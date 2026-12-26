@@ -426,7 +426,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
         if(listener.attention<.12)continue
         const dx=listener.x-p.x,dz=listener.z-p.z,d=hypot(dx,dz)
         if(d>=nearest||dx*sin(cat.root.rotation.y)+dz*cos(cat.root.rotation.y)<-.24*d)continue
-        const y=listener.y+2.37-.84*listener.attention
+        const y=listener.y+(listener.eye??2.37-.84*listener.attention)
         if(world.terrain.sight({x:p.x,y:p.y+.39,z:p.z},{x:listener.x,y,z:listener.z},.03,.04)<.98)continue
         pose.aim=aim.set(dx,y-p.y,dz).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
         nearest=d

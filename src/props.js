@@ -96,7 +96,7 @@ function painter(parent, name, ox, oz, solid) {
       A=C; B=D
     }
   }
-  function collision(x,z,w,d,h) { solid(ox+dx+x*scale,oz+dz+z*scale,w*scale,d*scale,h*scale) }
+  function collision(x,z,w,d,h) { return solid(ox+dx+x*scale,oz+dz+z*scale,w*scale,d*scale,h*scale) }
   function finish() {
     for (const [j,{p,c,i}] of layers.entries()) {
       if (!i.length) continue
@@ -707,10 +707,14 @@ function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
     disk(ink,u,.11,v,.208,.079,6)
     disk(wood,u,.452,v,.087,.35,6)
     disk(color,u,.52,v,.292,.106,8)
-    collision(u,v,.5,.5,.52)
+    const stool=collision(u,v,.5,.5,.52)
     // Two occupied stools keep their existing footprint. The narrower
     // upper part clears the camera and is too small for a ledge catch.
-    if(occupied&&i%2===0)collision(u,v,.412,.412,i===0?1.56:1.66)
+    if(occupied&&i%2===0){
+      const guest=collision(u,v,.412,.412,i===0?1.56:1.66)
+      if(stool)stool.occupied=true
+      if(guest)guest.occupied=true
+    }
   }
   if(occupied)return
   if (!umbrella) {

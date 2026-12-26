@@ -1,34 +1,12 @@
 import {Group,Quaternion,Vector3} from 'three'
-import {indoorGuest} from './students.js'
+import {guideHand,indoorGuest} from './students.js'
 import {chaiTable,setChaiTable} from './props.js'
 
-const {sin,cos,atan2,abs,hypot,exp,min,max,sqrt,PI}=Math
+const {sin,cos,atan2,abs,hypot,exp,min,max,PI}=Math
 const smooth=x=>(x=min(1,max(0,x)),x*x*(3-2*x))
 const beat=(t,a,b,c,d)=>smooth((t-a)/(b-a))*smooth((d-t)/(d-c))
 const down=new Vector3(0,-1,0),across=new Vector3(1,0,0)
 const {x,z,top,ground,radius}=chaiTable
-
-// The hands stay on their own side of the table even as the torso
-// shifts. Solve in the seated guest's local frame, with the elbow out.
-function reach(body,arm,elbow,hand){
-  const delta=new Vector3(),upper=new Vector3(),lower=new Vector3()
-  const qa=new Quaternion(),qb=new Quaternion()
-  const a=-elbow.position.y,b=-hand.position.y,side=Math.sign(arm.position.x)
-  return (wrist,rotation)=>{
-    delta.copy(arm.position).applyQuaternion(body.quaternion).add(body.position)
-    delta.subVectors(wrist,delta)
-    const d=min(a+b-.0001,delta.length()),l=(a*a-b*b+d*d)/(2*d)
-    delta.normalize()
-    upper.set(.43*side,-1,-.23)
-    upper.addScaledVector(delta,-upper.dot(delta)).setLength(sqrt(max(0,a*a-l*l))).addScaledVector(delta,l)
-    lower.copy(delta).multiplyScalar(d).sub(upper)
-    qa.setFromUnitVectors(down,upper.normalize())
-    qb.setFromUnitVectors(down,lower.normalize())
-    arm.quaternion.copy(body.quaternion).invert().multiply(qa)
-    elbow.quaternion.copy(qa).invert().multiply(qb)
-    hand.quaternion.copy(qb).invert().multiply(rotation)
-  }
-}
 
 function atTable(parent,people,side){
   const tea=side<0,axis=PI/4+chaiTable.rotation,yaw=tea?axis:axis-PI
@@ -38,7 +16,7 @@ function atTable(parent,people,side){
   mesh.name=tea?'Dhaba · chai':'Dhaba · conversation'
   const part=name=>mesh.getObjectByName(name)
   const body=part('body'),head=part('head')
-  const hands=[-1,1].map(s=>reach(body,part('arm'+s),part('elbow'+s),part('hand'+s)))
+  const hands=[-1,1].map(s=>guideHand(body,part('arm'+s),part('elbow'+s),part('hand'+s)))
   const feet=[-1,1].map(s=>part('shoe'+s))
   const wrist=new Vector3(),lip=new Vector3(),rotation=new Quaternion(),twist=new Quaternion()
   const listener={id:tea?'dhaba-tea':'dhaba-friend',teaTable:true,x:u,y:ground,z:v,attention:0}

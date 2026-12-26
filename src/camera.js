@@ -401,7 +401,18 @@ export function createCamera(world,camera){
       if(!ready||(!pose&&!greeting)||chosenView||manual||manualTime||targetZoom!==1||photoMix>.01)return
       let friend=state.reading
       if(greeting&&!friend)friend=cats.find(c=>hypot(c.x-p.x,c.z-p.z)<4.1)
-      const arc=state.reading?0:restArc(p,heading,greeting,narrow)
+      // Watch both sides of the exchange when Hummer sits for a photo.
+      // Stay behind him if the player is already looking at the group.
+      let arc=state.reading?0:restArc(p,heading,greeting,narrow)
+      if(!friend&&action==='sit'&&world.listeners)for(const person of world.listeners){
+        if(!person.gathering?.available||person.attention<.32||hypot(p.x-person.x,p.z-person.z)>5.75)continue
+        const {x,z}=person.gathering
+        const a=wrap(atan2(x-p.x,z-p.z)-view)
+        if(abs(a)>.86)continue
+        friend=person.gathering
+        arc=a-(a<0?-1:1)*(.47-.357*narrow)
+        break
+      }
       // An interrupted arrival already has a close view. Cross-fade
       // directly into the pose without widening twice.
       const age=intro>.92&&!arc?1.13:0
@@ -725,14 +736,17 @@ export function createCamera(world,camera){
     settle(p,root.rotation.y,state,step,!moving&&!jumping&&!swimming&&!onWall&&!state.seat,narrow)
     if(rest){
       const {mix,low,greeting,friend}=rest
+      const portrait=friend?.portrait
+      // Leave the friends below the score on a short portrait screen.
+      const headroom=portrait?narrow*(1-smoothstep(globalThis.innerHeight??800,545,808)):0
       const pair=greeting||!!friend
-      d=lerp(d,body*((pair?5.38:3.54)+.84*narrow-.29*low),mix)
+      d=lerp(d,body*((portrait?5.83+1.22*headroom:pair?5.38:3.54)+.84*narrow-.29*low),mix)
       // See a strip of ground behind a sleeping cat so a passer-by's
       // shoes stay visually separate from his back.
-      elevation=lerp(elevation,pitch-defaultPitch+.126+.136*low+(pair?0:.155)*low**4,mix)
-      fov=lerp(fov,(pair?45.5:48.4)+9.4*narrow,mix)
-      frameCenter.y=lerp(frameCenter.y,p.y+body*(.857-.376*low),mix)
-      aperture=lerp(aperture,pair?1.85:3.82,mix)
+      elevation=lerp(elevation,pitch-defaultPitch+(portrait?.077-.106*headroom:.126)+.136*low+(pair?0:.155)*low**4,mix)
+      fov=lerp(fov,(portrait?50.8:pair?45.5:48.4)+9.4*narrow,mix)
+      frameCenter.y=lerp(frameCenter.y,p.y+body*((portrait?1.094+.244*headroom:.857)-.376*low),mix)
+      aperture=lerp(aperture,portrait?.73:pair?1.85:3.82,mix)
     }
     if(shot>.0001){
       const introFov=41+10.25*narrow

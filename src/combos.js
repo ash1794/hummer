@@ -41,7 +41,7 @@ const spots={
 }
 const links=new Set(['Fast friends','Office hours','Study break','Standing ovation',
   'Sun salutation','Front-row seat','Room with a view','Clean sweep','Soft landing','Encore',
-  'Final answer','Bedtime ritual','Duet','Take a bow','Golden hour','Lunch break','Chai for three'])
+  'Final answer','Bedtime ritual','Duet','Take a bow','Golden hour','Lunch break','Chai for three','Mess Lawns portrait'])
 function cue(name,label=actions[name]?.label){
   return actions[name].key+' · '+label
 }
@@ -70,6 +70,7 @@ function evaluate(move,f,previous){
   if(move==='meow'&&f.visitor!=null)return reward('visitor','Cat hello',8,f.reply?'Duet':'',cue('purr','Purr together'))
   if(move==='purr'&&f.visitor!=null)return reward('visit','Side by side',7,previous?.id==='visitor'&&sameListener?'Fast friends':'',cue('loaf','Rest to finish'))
   if(move==='meow'&&f.heard!=null){
+    if(f.gathering)return reward('greet','Photobomb',8,'',cue('sit','Sit for a photo'))
     if(f.teaTable)return reward('greet','A little wave',8,'',cue('sit','Sit for chai'))
     if(quiet)return reward('greet','A reader looks up',8,'',cue('sit','Sit quietly'))
     return reward('greet','Student hello',8,'',cue('sit','Sit for a slow blink'))
@@ -78,6 +79,7 @@ function evaluate(move,f,previous){
     return reward('trust','Heard a purr',7,sameListener&&['meow','sit'].includes(prev)?'Fast friends':'',cue('loaf','Rest to finish'))
   }
   if(move==='sit'&&prev==='meow'&&sameListener&&f.visitor==null){
+    if(f.gathering)return reward('blink','Held still',8,'Mess Lawns portrait',cue('purr','Purr while they listen'))
     const link=f.teaTable?'Chai for three':quiet?'Study break':'Office hours'
     return reward('blink','Slow blink',8,link,cue('purr','Purr while they listen'))
   }
@@ -289,17 +291,18 @@ export function scoreContext(world,p,area,room,ground,peer=null){
   for(const person of world.listeners??[]){
     const d=metres(Math.hypot(person.x-p.x,person.z-p.z))
     if(d>=Math.max(nearest,noticed)||Math.abs(person.y-p.y)>2.7)continue
-    const from={x:p.x,y:p.y+.48,z:p.z},to={x:person.x,y:person.y+2.11,z:person.z}
+    const from={x:p.x,y:p.y+.48,z:p.z},to={x:person.x,y:person.y+(person.eye??2.11),z:person.z}
     if(terrain.sight(from,to,.015,.01)<.98)continue
     if(d<nearest){nearest=d;near=true}
     if(d<noticed&&person.attention>.32){
-      f.heard=person.id
+      f.gathering=!!person.gathering?.available
+      f.heard=f.gathering?'lawn-photo':person.id
       f.teaTable=!!person.teaTable
       noticed=d
     }
   }
   if(peer&&metres(peer.d)<2.4){
-    f.teaTable=false
+    f.teaTable=f.gathering=false
     f.heard=f.visitor='visitor'+peer.slot
     f.reply=peer.move==='meow'
   }

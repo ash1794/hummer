@@ -41,7 +41,7 @@ export function createHud(){
   const lowerControls=[$('#pad'),leap,$('.bottom-bar'),prompt]
   let location='',areaTimer,previousPrompt='',destination='',markerName='',symbol=''
   let roaming,inside,entry='',suggested,revealed,revealTimer,points
-  let width=0,height=0,top=0,bottom=0,half=0,left=0,right=0
+  let width=0,height=0,top=0,dock=0,bottom=0,half=0,left=0,right=0
   let available=firstMoves,shown=0,current=null
 
   toggle.innerHTML=icon('paw')+'<span>All<span> moves</span></span><kbd>Q</kbd>'
@@ -78,8 +78,10 @@ export function createHud(){
     const bounds=quest.parentElement.getBoundingClientRect()
     // Keep the marker tappable even during a reward, with room for both
     // the arrow and the thumbs on short landscape screens.
-    top=Math.max(bounds.bottom,explore.getBoundingClientRect().bottom,
-      points?.getBoundingClientRect().bottom||0,notice.hidden?0:notice.getBoundingClientRect().bottom)+30
+    const wallet=points?.getBoundingClientRect()
+    const underQuest=Math.max(bounds.bottom,explore.getBoundingClientRect().bottom,
+      notice.hidden?0:notice.getBoundingClientRect().bottom)+30
+    top=Math.max(underQuest,(wallet?.bottom||0)+30)
     bottom=height-30
     for(const control of lowerControls){
       if(!control.offsetHeight)continue
@@ -94,6 +96,9 @@ export function createHud(){
     half=Math.max(43,tracker.offsetWidth/2)
     left=half+bounds.left+2
     right=width-left
+    // When the marker stays in the left column it can sit alongside the
+    // combo receipt. Reserve space for the arrow as it turns.
+    dock=height>width&&prompt.hidden&&left+half+17<(wallet?.left||0)?underQuest:top
     tracker.style.visibility=crowded?'hidden':''
   }
   const watcher=new ResizeObserver(measure)
@@ -162,7 +167,7 @@ export function createHud(){
       // Keep the next destination under the quest while Hummer rests.
       // The shelf invitation leaves him asleep until the player moves.
       x=left
-      y=top
+      y=dock
     }else if(mark.offscreen){
       const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle)
       const r=Math.min((width*.5-left)/(Math.abs(dx)||.001),(bottom-top)*.5/(Math.abs(dy)||.001))
@@ -177,7 +182,7 @@ export function createHud(){
     }
     const clipped=x<left||x>right||y<top||y>bottom
     x=clamp(x,left,right)
-    y=clamp(y,top,bottom)
+    y=clamp(y,mark.resting?dock:top,bottom)
     const angle=mark.resting||mark.offscreen||clipped?mark.angle:Math.PI/2
     tracker.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
     // Stop at the edge of the pill even when the arrow is almost horizontal.

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createLawn} from './lawn.js'
 import {student,studentCount} from './students.js'
 import {createTeaBreak} from './dhaba.js'
 import {PLAN,fromMetres} from './scale.js'
@@ -446,7 +447,7 @@ function walk(parent,listeners,ids,x0,z0,x1,z1,start,pace,chatFor=0) {
   }
 }
 
-export function createLife(scene) {
+export function createLife(scene,terrain) {
   const root = new T.Group()
   root.name = 'Campus life'
   scene.add(root)
@@ -477,7 +478,8 @@ export function createLife(scene) {
     stroll([7],-22,-71,34,-71,16,1.59)
   ]
   const chai=createTeaBreak(root,listeners)
-  const shadows = contactShadows(root,birds.length+3*studentCount+6)
+  const lawn=createLawn(root,listeners,terrain)
+  const shadows = contactShadows(root,birds.length+3*studentCount+10)
   function update(t,dt,playerPos,action='',actionTime=0) {
     const meow = action==='meow' && actionTime<.72
     const delta = clamp(dt,0,.1)
@@ -486,6 +488,7 @@ export function createLife(scene) {
     for (const bird of birds) bird(t,delta,playerPos,meow,shadows)
     for (const route of routes) route(t,delta,playerPos,meow,action==='purr',shadows)
     chai(t,delta,playerPos,meow,action==='purr',shadows)
+    lawn(t,delta,playerPos,meow||action==='purr',shadows)
     shadows.finish()
   }
   update(0,0,spawn)

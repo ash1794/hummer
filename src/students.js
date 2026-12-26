@@ -533,7 +533,7 @@ function clothes(g,p,id,shoulder){
   }
 }
 
-function limbs(g,p,id,reading){
+function limbs(g,p,id,reading,lawn){
   const {near,shape,tube,block,oval,panel}=g
   const [skin,shirt,trim,pants,,sole,,look]=cast[id]
   const kurta=look==='kurta',hood=look==='hoodie',bike=look==='cycle'
@@ -566,7 +566,8 @@ function limbs(g,p,id,reading){
       [-.04,.086,.222,.082,sole],[-.009,.087,.212,.073],[.013,.084,.179,.048],
       [.048,.078,.11,-.011],[.072,.067,.085,-.015],[.076,.051,.066,-.019]]
     shape(foot,sole,near?shoe:shoe.filter((_,i)=>[0,1,3,5,7].includes(i)),14,.8)
-    shape(foot,kurta?skin:paper,[[.018,.064,.072,-.013],[.093,.059,.063,0],
+    if(lawn)shape(calf,paper,[[-.688,.05,.049],[-.624,.059,.063],[-.55,.058,.058]],9)
+    else shape(foot,kurta?skin:paper,[[.018,.064,.072,-.013],[.093,.059,.063,0],
       [.126,.057,.062,.001]],9)
     if(near){
       for(let i=0;i<3;i++){
@@ -699,10 +700,50 @@ function bicycle(g,p) {
   tube(crank,steel,[[.111,0,0],[.123,0,0]],.087,14)
 }
 
+// A blank, unbranded phone. It shares the student's draw call and wrist.
+function handset(g,hand){
+  const x=-.09,y=-.17,z=-.026
+  const rows=[[-.135,.054,.009],[-.131,.061,.014],[-.12,.065,.014],
+    [.12,.065,.014],[.131,.061,.014],[.135,.054,.009],[.135,0,0]]
+  g.shape(hand,0x17424b,rows.map(([v,w,d])=>[y+v,w,d,z,undefined,x]),10,.2)
+  g.block(hand,0x23313e,x,y,z+.014,.113,.244,.002)
+  if(g.near){
+    for(const v of [-.106,-.072]){
+      g.oval(hand,ink,x-.035,y+v,z-.015,.016,.016,.006,9,4)
+      g.oval(hand,0x689599,x-.038,y+v+.003,z-.02,.007,.007,.002,7,4)
+    }
+  }
+}
+
 // Visitors and walkers with the same outfit have the same bind pose.
 // Only the bones and their motion belong to an individual student.
+// Solve the wrist in a seated guest’s frame with the elbow pointing out.
+const down=new V(0,-1,0)
+export function guideHand(body,arm,elbow,hand){
+  const delta=new V(),upper=new V(),lower=new V()
+  const qa=new T.Quaternion(),qb=new T.Quaternion()
+  const a=-elbow.position.y,b=-hand.position.y,side=Math.sign(arm.position.x)
+  return (wrist,rotation)=>{
+    delta.copy(arm.position).applyQuaternion(body.quaternion).add(body.position)
+    delta.subVectors(wrist,delta)
+    const d=clamp(delta.length(),.0001,a+b-.0001),l=(a*a-b*b+d*d)/(2*d)
+    delta.normalize()
+    upper.set(.43*side,-1,-.23)
+    upper.addScaledVector(delta,-upper.dot(delta)).setLength(Math.sqrt(max(0,a*a-l*l))).addScaledVector(delta,l)
+    lower.copy(delta).multiplyScalar(d).sub(upper)
+    qa.setFromUnitVectors(down,upper.normalize())
+    qb.setFromUnitVectors(down,lower.normalize())
+    arm.quaternion.copy(body.quaternion).invert().multiply(qa)
+    elbow.quaternion.copy(qa).invert().multiply(qb)
+    hand.quaternion.copy(qb).invert().multiply(rotation)
+  }
+}
+
+const widths=[.238,.283,.25,.277,.249,.277,.287,.236]
 const outfits=[]
-function model(id,shoulder,hip,reading=false){
+export function studentFigure(id,pose){
+  const shoulder=widths[id],hip=cast[id][7]==='kurta'?.125:.119
+  const reading=pose==='read',lawn=pose==='lawn'||pose==='phone'
   const bike=id===3
   const {joints,part,bone}=skeleton(shoulder,hip)
   if(bike){
@@ -715,28 +756,27 @@ function model(id,shoulder,hip,reading=false){
     portrait(g,part,id)
     hairstyle(g,part,id)
     clothes(g,part,id,shoulder)
-    limbs(g,part,id,reading)
+    limbs(g,part,id,reading,lawn)
+    if(pose==='phone')handset(g,part.hand1)
     if(bike)bicycle(g,part)
     return g.finish()
   }
   // Swapping only the geometry avoids an extra skeleton, draw or animation
   // for the distant silhouette. Hysteresis keeps the threshold quiet.
-  const {near,far}=outfits[reading?cast.length+id:id]??={near:build(true),far:build(false)}
+  const {near,far}=outfits[id+(pose==='phone'?3:lawn?2:reading?1:0)*cast.length]??={near:build(true),far:build(false)}
   const mesh=new T.SkinnedMesh(far,fabric)
   for(const b of joints)if(!b.parent)mesh.add(b)
   mesh.name='Student '+(id+1)
   mesh.bind(new T.Skeleton(joints))
   mesh.boundingSphere=new T.Sphere(new V(0,1.41,0),bike?2.01:1.76)
   mesh.receiveShadow=true
-  return {part,mesh,near,far}
+  return {part,mesh,near,far,hip,scale:cast[id][8]}
 }
 
 export function student(parent,id,lane,paired,listener={}){
   const [,,,,,,,look,scale,stride]=cast[id]
   const bike=look==='cycle',books=look==='books',kurta=look==='kurta'
-  const shoulder=[.238,.283,.25,.277,.249,.277,.287,.236][id]
-  const hip=kurta?.125:.119
-  const {mesh,part:p,near,far}=model(id,shoulder,hip)
+  const {mesh,part:p,near,far,hip}=studentFigure(id)
   mesh.scale.setScalar(scale)
   parent.add(mesh)
   let heading,avoid=0,attention=0,crouch=0,watchTime=0,pivot=0
@@ -897,9 +937,7 @@ export function student(parent,id,lane,paired,listener={}){
 // so sitting, leaning to see a cat and shifting in a chair can overlap.
 export function indoorGuest(parent,x,z,yaw,variant,pose,y){
   const id=variant===3?7:variant%cast.length
-  const shoulder=[.238,.283,.25,.277,.249,.277,.287,.236][id]
-  const hip=id===0||id===7?.125:.119
-  const {mesh,part:p,near,far}=model(id,shoulder,hip,pose==='read')
+  const {mesh,part:p,near,far,hip}=studentFigure(id,pose)
   const seated=pose!=='stand'
   const scale=cast[id][8]
   const phase=(x*3.3+z*1.5+id)%tau

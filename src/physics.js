@@ -87,14 +87,17 @@ export function createGround(indoor=false){
       const fx=sin(heading),fz=cos(heading)
       const front=max(0,scale*(step>.1?1.11:.97)-r),rear=max(0,scale*.94-r)
       for(const b of local){
-        if(b.h<=y)continue
+        // Leave the seated students their space, including on the way down.
+        // Use their visible height for camera and sight checks.
+        if(b.h<=y&&!b.occupied)continue
         const seat=b.bench
         const rail=seat?scale*(p.y>=seat.h-.04&&b.part==='back'?.72:.8):0
         const ahead=rail||front,behind=rail||rear
-        const left=p.x-b.left+r+max(fx*ahead,-fx*behind)
-        const right=b.right-p.x+r+max(-fx*ahead,fx*behind)
-        const near=p.z-b.front+r+max(fz*ahead,-fz*behind)
-        const far=b.back-p.z+r+max(-fz*ahead,fz*behind)
+        const gap=b.occupied?r+.012:r
+        const left=p.x-b.left+gap+max(fx*ahead,-fx*behind)
+        const right=b.right-p.x+gap+max(-fx*ahead,fx*behind)
+        const near=p.z-b.front+gap+max(fz*ahead,-fz*behind)
+        const far=b.back-p.z+gap+max(-fz*ahead,fz*behind)
         // Rotation can introduce contact when neither axis moved.
         // Resolve the shallowest face to avoid sliding down a long wall.
         const penetration=min(left,right,near,far)
@@ -200,6 +203,19 @@ export function motor(root,terrain){
   }
   function reset(x,z,angle){
     p.set(x,terrain.floor(x,z,ceiling),z)
+    // A save from before a table or lawn was occupied can be inside a guest.
+    const pad=radius+.012
+    if(terrain.near(x,z).some(b=>b.occupied&&x>b.left-pad&&x<b.right+pad&&z>b.front-pad&&z<b.back+pad)){
+      // Find the closest clear patch, including when two seated people overlap.
+      // A normal rest on a nearby bench or spare stool keeps its saved position.
+      search:for(let i=1;i<=30;i++)for(let j=0;j<24;j++){
+        const a=angle+j*Math.PI/12,u=x+i*.09*sin(a),v=z+i*.09*cos(a)
+        const y=terrain.base(u,v)
+        if(terrain.floor(u,v,ceiling,max(pad,1.11*scale+.014))>y+.03)continue
+        p.set(u,y,v)
+        break search
+      }
+    }
     root.rotation.y=angle
     vx=vz=vy=buffer=stopped=age=flight=impact=cancel=yawRate=0
     grab=vault=swim=reading=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y
@@ -375,7 +391,7 @@ export function motor(root,terrain){
     const fx=sin(root.rotation.y),fz=cos(root.rotation.y)
     let best=null
     for(const box of terrain.near(p.x,p.z)){
-      if(reading&&box!==reading.box)continue
+      if(box.occupied||reading&&box!==reading.box)continue
       const y=box.h-p.y
       if(y<.124||y>scale*2.10||box.h<launch+1.54||box.h>ceiling)continue
       const px=clamp(p.x,box.left,box.right),pz=clamp(p.z,box.front,box.back)

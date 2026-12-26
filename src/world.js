@@ -314,7 +314,7 @@ export function createWorld(low){
   const details=placeProps(scene,terrain.solid)
   const climbs=createPerches(scene,terrain,low)
   const {woods,garden}=streetscape(scene,terrain,ao,low)
-  const life=createLife(scene),drift=petals(scene,low)
+  const life=createLife(scene,terrain),drift=petals(scene,low)
   const route=navigatorFor(terrain)
   function update(t,dt,camera,player,action,age,dusk,motion){
     lights.update(t,camera,player,dusk)
