@@ -1,5 +1,17 @@
 import {clamp} from './layout.js'
 
+// Keep the same physical drag response on small and large phone layouts.
+// The inner range belongs to measured steps. A long push blends continuously
+// from trot to sprint. Unlike a hard threshold, it can be feathered on turns.
+export function stickPace(distance,width){
+  const travel=clamp(width*.54,60,74)
+  const trot=clamp(width*.30,27,42)
+  const push=trot+5
+  const walk=clamp((distance-4)/(trot-4),0,1)
+  const outer=clamp((distance-push)/(travel-push),0,1)
+  return {stride:walk*(.28+.72*walk*walk),run:outer*outer*(3-2*outer)}
+}
+
 // Camera fingers belong to the canvas. A second thumb can stay on the
 // stick or press jump without becoming part of an orbit or pinch.
 export function createControls({canvas,pad,leap,active,playing}){
@@ -10,7 +22,7 @@ export function createControls({canvas,pad,leap,active,playing}){
   const down=key=>held.has(key)
   let right=0,forward=0,running=false
   let pointer=null,baseX=0,baseY=0,radius=0
-  let padX=0,padY=0,sprint=false
+  let padX=0,padY=0,boost=0,diameter=0
   let looking=0,previous=0
 
   function move(){
@@ -19,7 +31,7 @@ export function createControls({canvas,pad,leap,active,playing}){
     const x=padX+(down('KeyD')||down('ArrowRight'))-(down('KeyA')||down('ArrowLeft'))
     const y=padY+(down('KeyW')||down('ArrowUp'))-(down('KeyS')||down('ArrowDown'))
     const length=Math.max(1,Math.hypot(x,y))
-    const run=sprint||down('ShiftLeft')||down('ShiftRight')
+    const run=down('ShiftLeft')||down('ShiftRight')?true:pointer!==null?boost:false
     if(x/length===right&&y/length===forward&&running===run)return
     right=x/length
     forward=y/length
@@ -67,19 +79,19 @@ export function createControls({canvas,pad,leap,active,playing}){
     if(event.pointerId!==pointer)return
     const dx=event.clientX-baseX,dy=event.clientY-baseY
     const distance=Math.hypot(dx,dy)
-    const force=clamp((distance/radius-.09)/.69,0,1)
-    padX=force*dx/(distance||1)
-    padY=-force*dy/(distance||1)
-    sprint=distance/radius>(sprint?.85:.98)
-    pad.classList.toggle('sprint',sprint)
-    const offset=Math.min(1,radius/(distance||1))
+    const {stride,run}=stickPace(distance,diameter)
+    padX=stride*dx/(distance||1)
+    padY=-stride*dy/(distance||1)
+    boost=run
+    pad.classList.toggle('sprint',run>.12)
+    const offset=Math.min(1,radius*(.82+.18*run)/(distance||1))
     stick.style.transform='translate('+dx*offset+'px,'+dy*offset+'px)'
     move()
   }
   function releasePad(){
     pointer=null
     padX=padY=0
-    sprint=false
+    boost=0
     pad.classList.remove('sprint','held')
     stick.style.transform=''
     move()
@@ -90,9 +102,14 @@ export function createControls({canvas,pad,leap,active,playing}){
     const box=pad.getBoundingClientRect()
     pointer=event.pointerId
     pad.setPointerCapture(pointer)
-    baseX=box.x+box.width*.5
-    baseY=box.y+box.height*.5
-    radius=box.width*.36
+    diameter=box.width
+    const cx=box.x+diameter*.5,cy=box.y+diameter*.5
+    // A thumb rarely lands on the exact centre. Let a press within the
+    // knob settle before moving, while keeping the outer arrows tappable.
+    const slip=Math.min(diameter*.18,18)
+    baseX=cx+clamp(event.clientX-cx,-slip,slip)
+    baseY=cy+clamp(event.clientY-cy,-slip,slip)
+    radius=diameter*.36
     pad.classList.add('held')
     padDrag(event)
   })
@@ -153,5 +170,5 @@ export function createControls({canvas,pad,leap,active,playing}){
     pointers.clear()
     releasePad()
   }
-  return {key,clear,moving:()=>Math.hypot(right,forward)>.055}
+  return {key,clear,moving:()=>pointer!==null||Math.hypot(right,forward)>.055}
 }

@@ -345,6 +345,21 @@ body[data-touch=true] #actions button{min-height:43px}
     body[data-mode=game] #notice{max-width:calc(100% - 365px);left:calc(50% + 18px);padding:6px 10px;font-size:14px}
   }
 }
+/* Reserve a full leftward run and a thumb's edge clearance. In narrow
+   landscape the spare space comes from the gap beside Jump. */
+body[data-touch=true] #pad{
+  --grip:clamp(92px,26vw,122px);
+  left:max(calc(env(safe-area-inset-left) + 17px),calc(var(--grip) - .5 * var(--size)));
+}
+@media(max-height:500px) and (min-width:531px){
+  body[data-touch=true] #pad{--grip:clamp(92px,14vw,119px);bottom:calc(var(--bottom) + 22px)}
+  body[data-touch=true] .bottom-bar{
+    left:calc(50% + 30px);width:min(520px,calc(100vw - 2 * var(--edge) - 227px))
+  }
+}
+@media(min-width:671px) and (min-height:501px) and (max-width:1210px){
+  body[data-touch=true] .bottom-bar{left:calc(50% + 22px);width:min(600px,calc(100vw - 2 * var(--edge) - 346px))}
+}
 /* The portrait room uses the cream paper, ink and vermilion of the
    character sheet. Keep the reserved camera margins free of controls. */
 .back{top:var(--top);left:var(--edge);gap:6px}

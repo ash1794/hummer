@@ -43,11 +43,11 @@ body[data-line] #actions{justify-self:center}
 }
 @media(max-width:530px) and (min-height:501px){
   body[data-line][data-touch=true] #hud #near{
-    top:auto;bottom:calc(var(--bottom) + 74px);translate:-50% 0;left:calc(50% + 25px);
-    width:calc(100vw - 244px);min-width:110px;max-width:182px;height:58px;
+    top:calc(var(--top) + 70px);bottom:auto;translate:none;left:var(--edge);
+    width:min(47vw,182px);min-width:110px;min-height:46px;
     padding:5px 6px;gap:5px;font-size:16px
   }
-  body[data-line][data-touch=true] #hud:has(.named) #near{bottom:calc(var(--bottom) + 110px)}
+  body[data-line][data-touch=true] #hud:has(.named) #near{bottom:auto}
 }
 #panel:is(.linePause,.lineResult){width:min(94vw,440px);text-align:center;padding:clamp(16px,4vh,32px) 20px 12px}
 #panel:is(.linePause,.lineResult) h2{padding:0}

@@ -496,7 +496,7 @@ export function motor(root,terrain){
   // Walk the arc traced by the paws. At low speed a planted hind foot
   // carries much of the turn. At a run the cat brakes into the bend,
   // following a wider radius and accelerating as his shoulders line up.
-  function steerBody(sub,dt,x,z,mag,speed){
+  function steerBody(sub,dt,x,z,mag,speed,analog=false){
     const angle=root.rotation.y,pace=hypot(vx,vz)
     const active=mag>.05
     let error=active?wrap(Math.atan2(x,z)-angle):0
@@ -543,7 +543,10 @@ export function motor(root,terrain){
     const alignment=.5+.5*cos(error)
     const bendSpeed=groundedTurn?.066+.934*alignment**2.7:.176+.824*alignment
     const wanted=speed*min(mag,1)*bendSpeed
-    const forward=toward(pace,wanted,groundedTurn?18+14*(1-alignment):18,sub)
+    // Ease into the first supporting step even if a thumb goes straight
+    // to the rim. Braking and the powered push from a ledge stay immediate.
+    const acceleration=analog&&wanted>pace?Math.min(18,5.2+6.8*pace):groundedTurn?18+14*(1-alignment):18
+    const forward=toward(pace,wanted,acceleration,sub)
     const mid=angle+.5*bend
     vx=sin(mid)*forward;vz=cos(mid)*forward
     const pivot=scale*.31*(1-stride)**2
@@ -564,7 +567,9 @@ export function motor(root,terrain){
         break
       }
     }
-    const speed=sprint?SPRINT:TROT
+    // Keyboard input is binary. Stick input supplies a continuous boost.
+    const analog=typeof sprint==='number'
+    const speed=analog?mix(TROT,SPRINT,clamp(sprint,0,1)):sprint?SPRINT:TROT
     if(mag>.05||!touch)stopped=0;else stopped+=dt
     state.turn=0
     const steps=max(1,Math.ceil(dt*120)),sub=dt/steps
@@ -603,7 +608,7 @@ export function motor(root,terrain){
       if(!touch)flight+=sub
       pivotX=pivotZ=0
       if(reading)guideJump(sub,dt)
-      else if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed)
+      else if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed,analog)
       const ox=p.x,oz=p.z
       terrain.glide(p,sub*vx+pivotX,sub*vz+pivotZ,radius,height(),root.rotation.y,scale,touch||!launched)
       traveled+=hypot(p.x-ox,p.z-oz)
