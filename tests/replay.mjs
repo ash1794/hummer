@@ -1,10 +1,13 @@
 // Run the development server at 127.0.0.1:5282, then run
-//   node tests/replay.mjs [--seed=1701] [--diagnostics]
+//   node tests/replay.mjs [--seed=1701] [--diagnostics] [--cpu-canvas | --reference]
+// --cpu-canvas requests software rasterization of the painted 2D maps.
+// --reference also runs the same WebGL shaders through SwiftShader.
+// Both are optional and leave the exact pixel comparison unchanged.
 // Actual gameplay, recorded twice in fresh Chrome processes. Nothing here
 // runs in the game bundle. All times below are completed 60 Hz ticks.
 import {chromium} from 'playwright'
 import sharp from 'sharp'
-import {mkdir,readFile,readdir,writeFile} from 'node:fs/promises'
+import {mkdir,readFile,readdir,rm,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -12,12 +15,15 @@ import {parseArgs} from 'node:util'
 import {randomSeed,readingLedge} from '../src/layout.js'
 
 const {values}=parseArgs({options:{
-  diagnostics:{type:'boolean'},seed:{type:'string',default:'1701'}
+  reference:{type:'boolean'},'cpu-canvas':{type:'boolean'},diagnostics:{type:'boolean'},seed:{type:'string',default:'1701'}
 }})
 const seed=Number(values.seed)
 if(!Number.isInteger(seed)||seed<1||seed>=2147483647)throw Error('Use an integer seed between 1 and 2147483646.')
 const url='http://127.0.0.1:5282/',hz=60
-const out=fileURLToPath(new URL('../checks/replay/',import.meta.url))
+const reference=!!values.reference
+const software=reference||!!values['cpu-canvas']
+const suffix=reference?'-reference':software?'-cpu-canvas':''
+const out=fileURLToPath(new URL('../checks/replay'+suffix+'/',import.meta.url))
 const viewport={width:1280,height:720},deviceScaleFactor=1.25
 const json=(file,obj)=>writeFile(join(out,file),JSON.stringify(obj,null,2)+'\n')
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
@@ -103,10 +109,12 @@ async function capture(){
   h.render()
   const {width,height}=renderer.domElement
   const {calls,triangles}=renderer.info.render
+  const gl=renderer.getContext()
+  const extension=gl.getExtension('WEBGL_debug_renderer_info')
+  const device=gl.getParameter(extension?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)
   const pixels=renderer.domElement.toDataURL('image/png').split(',')[1]
   // A second paint with no clock step separates variation in rendering
   // from differences between the two simulations.
-  const gl=renderer.getContext()
   function read(){
     const bytes=new Uint8Array(width*height*4)
     gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
@@ -133,7 +141,7 @@ async function capture(){
   const pose=await hash(h.cat.body.skeleton.boneMatrices)
   const scene=await hash(new Float64Array(matrices))
   repaint.digest=await hash(second)
-  return {pixels,render:{width,height,calls,triangles,low:h.world.low,pose,scene,repaint}}
+  return {pixels,render:{width,height,device,calls,triangles,low:h.world.low,pose,scene,repaint}}
 }
 
 async function play(browser,pass){
@@ -248,8 +256,12 @@ async function compareShot({name,tick},first,second){
     hashes:[digest(a.data),digest(b.data)],poseMatch:first.pose===second.pose,sceneMatch:first.scene===second.scene,
     repaintMatch:first.repaint.digest===second.repaint.digest,
     sameTickRepaint:[first.repaint.count,second.repaint.count],
-    renderMatch:['width','height','calls','triangles','low'].every(k=>first[k]===second[k])}
-  if(!a.data.equals(b.data)){
+    renderMatch:['width','height','device','calls','triangles','low'].every(k=>first[k]===second[k])}
+  const maskPath=join(out,name+'-diff.png')
+  if(a.data.equals(b.data)){
+    // An old mask must not imply that a matching pair failed this run.
+    await rm(maskPath,{force:true})
+  }else{
     const mask=Buffer.alloc(width*height)
     for(let i=0;i<a.data.length;i+=4){
       let delta=0
@@ -260,7 +272,7 @@ async function compareShot({name,tick},first,second){
         mask[i/4]=255
       }
     }
-    await sharp(mask,{raw:{width,height,channels:1}}).png().toFile(join(out,name+'-diff.png'))
+    await sharp(mask,{raw:{width,height,channels:1}}).png().toFile(maskPath)
   }
   return result
 }
@@ -304,21 +316,24 @@ async function overview(){
 // Fully restart Chrome between passes. Two incognito contexts in a single
 // process can still share renderer caches and shader compilation state.
 async function fresh(pass){
-  const browser=await chromium.launch({channel:process.platform==='darwin'?'chrome':undefined,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]})
+  const args=reference?['--use-angle=swiftshader']:process.platform==='darwin'?['--use-angle=metal']:[]
+  if(software)args.push('--disable-accelerated-2d-canvas')
+  const browser=await chromium.launch({channel:process.platform==='darwin'?'chrome':undefined,args})
   try{
     return {chrome:browser.version(),...await play(browser,pass)}
   }finally{await browser.close()}
 }
 async function main(){
   await mkdir(out,{recursive:true})
-  const setup={url,hz,seed,viewport,deviceScaleFactor,timeline,source:await sourceDigest()}
+  const setup={url,hz,seed,viewport,deviceScaleFactor,timeline,source:await sourceDigest(),
+    canvas2d:software?'software requested':'browser default'}
   await json('inputs.json',setup)
   const a=await fresh('run-1'),b=await fresh('run-2')
   const ticks=compareTicks(a.rows,b.rows)
   const images=[]
   for(const shot of shots)images.push(await compareShot(shot,a.renders[shot.name],b.renders[shot.name]))
   const failures=[a,b].map(({rows,errors})=>[...checks(rows),...errors])
+  if(reference&&!/swiftshader/i.test(a.renders.arrival.device))failures[0].push('Reference renderer unavailable')
   if(a.chrome!==b.chrome)failures[1].push('Browser version changed between passes')
   if(setup.source!==await sourceDigest())failures[1].push('Source or model changed during replay')
   if(values.diagnostics){
@@ -333,14 +348,15 @@ async function main(){
   // *within* one tick is also reported, even when exactly reproducible.
   const ok=!ticks.different&&!changed&&!failures.flat().length&&
     images.every(image=>image.renderMatch&&image.poseMatch&&image.sceneMatch&&image.repaintMatch)
-  const report={ok,repaints,chrome:a.chrome,...setup,ticks,images,failures,diagnostics:!!values.diagnostics}
+  const report={ok,repaints,chrome:a.chrome,renderer:a.renders.arrival.device,...setup,ticks,images,failures,diagnostics:!!values.diagnostics}
   await json('report.json',report)
   await overview()
   const text=['# Hummer replay', '',
     '**'+(ok?'Replays matched':'Replay differences detected')+'**. Two fresh Chrome processes produced '+ticks.different+
     ' differing ticks out of '+ticks.count+' and '+changed+' differing pixels across '+images.length+' frames.',
-    '', 'Run `node tests/replay.mjs --seed='+seed+(values.diagnostics?' --diagnostics':'')+
+    '', 'Run `node tests/replay.mjs --seed='+seed+(reference?' --reference':software?' --cpu-canvas':'')+(values.diagnostics?' --diagnostics':'')+
     '` with the development server at '+url+'. Chrome '+report.chrome+' used a 1280 × 720 viewport at 1.25× and a fixed 60 Hz simulation.',
+    '', '2D canvas '+setup.canvas2d+'. WebGL renderer '+report.renderer+'.',
     '', 'The opening, turn, meow and sit start at the real spawn. Tick 424 places Hummer on the library approach. Movement, jump, release and nap use the game controls. The PNGs show the game canvas without HTML overlays.',
     '', 'The test compares the first and second paints separately between runs. Repainting without advancing time changed '+repaints+' pixels in total within the two runs.'+
       (repaints?' The render logs contain sample coordinates and before/after RGBA values.':''),
