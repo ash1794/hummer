@@ -14,7 +14,7 @@ Ash brought two creative starting points, [Cubbon Park by Pracosm](https://praco
 | `a759d5f` | Skinned Blender body, sound and ledge catches | The animation rig and the controller began sharing contact events. |
 | `f7ccd14` | Playable Sunset Catnap, journal, perches, portrait viewer | The five invitations and ending became a continuous, saved game. |
 | `f5c870e` | Measured layout, six rooms, camera and turn work, combos, groom and a private shared-walk prototype | Recovery point before splitting the single-player build. It also captures the gameplay surrounding the reported library alley. |
-| `56833c8` | Split shared walks out of the default build | The private relay remains testable while the solo game can start offline after loading. |
+| `56833c8` | Split shared walks out of the default build | The private relay remains testable. Solo play can continue through a disconnection once the required assets are loaded. The first visit still needs a connection. |
 | `5ae15d1` | Meet Chai on the lawn, face the camera, learn moves, make a library catch and keep a scorecard | The first encounter introduces Hummer. The library visit shows the jump, grip, climb and retry in ordinary play. |
 | `e0c5d77` | Reproduce the shaded bench, match the face and strand lighting, settle toes and gate the sharing prompt | A shaded coat had lit ears and whiskers. The contact layer painted over toes. |
 | `28bc086` | Continue even when storage rejects a save | Keeping the previous record and explaining temporary progress were both necessary. |
@@ -22,6 +22,12 @@ Ash brought two creative starting points, [Cubbon Park by Pracosm](https://praco
 | `a1a71cf` | Follow a sit and side wash, let the camera settle, place two students at the Dhaba | The motion draws on the owner’s footage. The spare seat gives Hummer a way into an ordinary conversation. |
 | `805211e` | Follow the asymmetric foreleg marking and loose coat | Keep the narrow ribcage and adult proportions visible through the fur. |
 | `2e5e620` | Roll on the grassy slope and stay for sunset | Let the group rest as long as the player likes. The photo and records are optional. This checkpoint exposed a hidden marker after the library nap. |
+| `4ad2e45` | Dock the next destination while resting | A player who napped beside Footnote could lose Miso’s direction. Both input paths hit this in a complete playthrough. |
+| `d88c9fb` | Make action changes immediate, separate narrow tap targets and teach the first line | Switching modes could show an old action for a frame. A 320 px view also placed Free roam over part of Butterflies. |
+| `6aee282` | Ask which butterfly the player meant when a tap straddles two | Preserve the original finger position even when the browser moves the click. The journal list resolves ties. |
+| `3d53a19` | Two tea drinkers wave, three readers make space, and a nap leaves a bookmark | The game remembers who answered and whether the cat is actually on a book. Show the earned name on the receipt when a pose also ends a line. |
+| `d6012ab` | Check both legal rooms on returning to a private walk | The browser test had assumed one specific random assignment. No game or relay code changed. |
+| `2fc28c8` | Compare repeatability on both the native GPU and a fixed reference renderer | Start with the ordinary browser. Use the separate reference for exact pose and pixel comparisons. The difference masks and original failures matter. |
 
 Use `git log --follow -- src/cat.js` for the rig and `git show --stat <commit>` for related changes. Most early work landed together. A later measurement in a document may describe a different stage than an older screenshot.
 
@@ -38,6 +44,16 @@ Use `git log --follow -- src/cat.js` for the rig and `git show --stat <commit>` 
 | What persists? | `src/progress.js`, `combos.js`, `main.js` | Journal key `hummer.campus.v1` includes a physical-coordinate migration. Apply it once. Saves are tied to the browser origin. |
 | What does a player see? | `index.html`, `main.js`, `menus.js`, `hud.js`, `score-hud.js`, `journal.js` | Unsolicited tips and invisible move labels both create friction. Test the first minute without a populated save. |
 | What is optional? | `vite.config.js`, `src/solo.js`, `sharing.js`, `visitors.js`, `walk.js`, `server/` | The private prototype places the local Hummer beside anonymous visitors with other coats. It must stay out of the solo bundle. |
+
+## How to recognise the campus
+
+The most useful playtest is a detour someone chooses. Watch a visitor decide where to go before explaining the references. The [campus audit](design/CAMPUS-AUDIT.md) records the student accounts and the places we condensed.
+
+- At the Dhaba the seats, gestures and scoring share the same table placement. `src/props.js` places the cups and stool. `src/dhaba.js` owns the two people and which one heard Hummer. A meow followed by a sit earns **Chai for three** if the same person is still engaged. The motion and score are separate.
+- The shelf outside the HDFC Library is the required climb. Going inside is optional. `src/rooms/library.js` builds five open books. The three readers' hands stay above the desk while they move apart. The score test uses the books' local axes and actual surface height. A nap below the desk cannot earn **Living bookmark**.
+- `src/combos.js` issues the receipt in the same frame as the last move. When testing a new discovery, verify that `src/score-hud.js` displays its name. An assertion on the wallet alone missed this fault.
+- `src/journal.js` resolves touch ambiguity only on the butterfly map. Mouse clicks, keyboard focus and completed markers have separate regression cases. The thumb-friendly list reuses the existing destination records.
+- The six friends linger at sunset until the player leaves. The player can keep the scene, save a group picture, read the best line or return to roaming.
 
 ## Character evidence
 

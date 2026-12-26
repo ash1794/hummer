@@ -8,33 +8,65 @@
 
 1. Work in the folder containing this file and `package.json`. Check `git status -sb`, `git log -6 --oneline --decorate` and the diff before editing. Changes can coexist with the checkpoint. Never reset the tree to the checkpoint over somebody’s work.
 2. Use a recent Node.js and npm. The reference machine uses Node 26.8.1, Chrome, WebGL 2 and an optional local Blender install. A fresh clone needs `npm ci`. The committed coat is playable without Blender. Avoid reinstalling dependencies under running servers.
-3. Launch locally with `npm run dev -- --host 127.0.0.1 --port 5283 --strictPort`. Check existing listeners first. For the public-shaped version use `npm run build`, then `npm run preview -- --host 127.0.0.1 --port 5275 --strictPort`. Use only the freshly built `dist/` as a candidate.
+3. Launch locally with `npm run dev -- --host 127.0.0.1 --port 5283 --strictPort`. Check existing listeners first. For a production preview use `npm run build`, then `npm run preview -- --host 127.0.0.1 --port 5275 --strictPort`. Use only the freshly built `dist/` as a candidate.
 4. The review address is [localhost on 5274](http://127.0.0.1:5274/). That listener serves a separate snapshot in ignored `checks/preview-06/`. Start it with `npm run preview -- --outDir checks/preview-06 --host 127.0.0.1 --port 5274 --strictPort` only if the folder still exists. Local-only query shortcuts `?view=play` and `?view=meet` are available there. A new clone can instead preview `dist/` on that port and press Play. Keep the host and port for a returning player. Use a fresh browser context for new-game testing.
 5. Read [Archaeology](ARCHAEOLOGY.md) for the rationale, [campus audit](design/CAMPUS-AUDIT.md) for accuracy and [production notes](design/PRODUCTION.md) for older measurements. Use the current tests and actual build over dated notes.
 
-## State at the scope freeze
+## What to resume
 
-- `f5c870e` preserves the first large integration including the opt-in network prototype. Its title still offered shared play. On the next revision single player is the default. The private shared mode is explicitly selected and writes a separate build under `checks/`. Do not deploy that directory.
-- The movement snapshot on 5274 has the braking fix, planted turns and paws-forward L rest. Chrome smoke tests used a separate save with three friends and two butterflies plus a new player and the character viewer. Eight movement, camera and route suites passed. The earlier reverse-paw failure was corrected when the motor and gait changes landed together.
-- Current work follows the first-minute review. Open near Chai on Hummer’s face, reduce initial prompts, require Footnote’s library catch with a forgiving retry, make the creator credit and unofficial status visible, and preserve the sunset best line. Finish one bounded proportion and tail pass using the owner's footage. Keep all controls available immediately.
-- The last anonymous GET to the intended host returned **525**. No physical Android device was attached. Emulated touch, a local preview or a successful build cannot satisfy these two checks. Confirm the target origin, legitimate administrative access and the certificate configuration before any authorized change. Never downgrade TLS or share private keys.
-- Keep the app playable without a server-side session. Cut further location rebuilding, new interiors, network features and a complete face rebuild from this candidate. Preserve experiments locally for later.
+- The solo candidate is `3d53a19`. The local static directory is `checks/freeze-3d53a19/`, with a sibling SHA-256 manifest. A second build from clean production settings matched byte for byte. The verified private ZIP is `checks/distribution/hummer-on-campus-3d53a19.zip`. Its adjacent checksum file uses the ZIP filename relative to that folder. The ZIP has 32 files and opens at `index.html` on a web server. The localhost shortcut on 5274 uses its assets plus a shortcut in the HTML. It kept the existing origin. It was tested with a fresh start, Meet Hummer and an isolated 3/5 save near AC 04. An already-open tab needs a reload.
+- Use `dist/` from a fresh matching production build for distribution after approval. Keep the local shortcut on 5274 and the development directory private. Default Play is solo. The shared mode requires an explicit build choice and stays outside this package. `d6012ab` only fixed a test which assumed a particular random room.
+- The opening shows Hummer’s face, then reveals the first moves near Chai. All moves remain accessible. Visit Toofan by the Dhaba and Nimbu by Sunken Field. A new player must reach Footnote on the outdoor library shelf. Miso waits near RH 2. At sunset, keep the six cats in view, take a group photograph, read the score or keep roaming. No timer limits the walk.
+- For a shorter art check use the spare stool at the tea table, one of the open books inside the library and the slope at Sunken Field. The personal details and the shape of Hummer’s plume matter more here than another landmark. The round amphitheatre, north academic cluster and activity levels are still approximations. The [campus audit](design/CAMPUS-AUDIT.md) records sources and discrepancies.
+- The film, local close-ups, captures and reports are private review material. See [launch notes](design/LAUNCH.md) for the cuts, an edited prompt history, a recognition test and publication boundaries. Only numerical annotations and fitted curves from the owner’s footage are needed for the motion checks.
 
-## Verification
+## Open checks
 
-Run short checks first. Stop at a failure and record the assertion, commit and scenario before changing a test.
+1. **Real handset.** The owner is travelling and deferred device testing. Keep local sessions on loopback. Chrome touch emulation completed a full run at 320 × 568. An actual mid-range phone still needs a first visit, real thumb reach, a ledge catch, tab background and resume, the finale, local save, native share cancellation and a repeat run when warm. Track sustained frame times, stalls, memory, heat and legibility in portrait and landscape. Record the exact device and build.
+2. **Public origin.** On 26 December at 16:31 UTC both the root of the intended host and its postcard returned HTTP 525. No server changes or public deployment were made. When authorized, confirm the VPS and origin certificate, restore working HTTPS, then verify the approved build, its postcard, the title, and a signed-out game from another connection. Keep TLS verification on. Neither a local pass nor the existence of a DNS record establishes reachability.
+3. **Recognition and permission.** No student or alum playtest has been conducted. The independent reviews found a promising personal scene and some generic stretches. Preserve that distinction. Before any post, submission or change of repository visibility, get Ash’s explicit decision and check the material that would become public. No contest eligibility is established here.
+
+## Reproduce the checks
+
+The local logs for the candidate are in `checks/gate-3d53a19/`. Read [the decision record](design/REVIEW.md) before treating any earlier pass as current. Keep any failed image, trace and assertion along with the exact commit and input before changing the code. Run from the game root, with each server in a separate terminal. Use a different loopback port if one is occupied and pass that address to the scripts which accept it.
 
 ```sh
 set -e
-for suite in locomotion hummer-motion plume adventure camera-benches camera-swimming camera-steering campus-routes player-perches
+for suite in field-roll adventure camera-rest camera-reading camera-steering camera-benches camera-swimming campus-routes combos departure dhaba hummer-motion locomotion plume side-wash side-wash-rig sit toofan
 do
   node "tests/$suite.mjs"
 done
 ```
 
-Run the browser scripts against a **local URL explicitly**. These scripts use their own browser storage. Do not erase the player’s origin. Recheck the opening with reduced motion, both keyboard and touch, an old save at the library, a slipped ledge, recovery, all five invitations, sunset, Continue, free roam and the photo controls. Capture errors and unsupported WebGL behaviour. Verify production fetches only local resources and the share image opens, record the commit, build hash, device and any remaining risks.
+With a solo Vite development server on 5283, run the controlled studies. The camera scene tests manage their own local listener on 5296.
 
-For a private regression of shared walks use `node tests/rooms-relay.mjs` and `node tests/visitors-browser.mjs`. See [the protocol](server/README.md). This is a separate test path.
+```sh
+set -e
+export URL=http://127.0.0.1:5283/
+for suite in lighting required-catch player-perches player-journal progression campus-memories
+do
+  node "tests/$suite.mjs" "$URL"
+done
+node tests/camera-rest-scenes.mjs
+node tests/camera-rest-scenes.mjs --phone
+```
+
+For the repeatability study, start a solo development server on 5282. In another terminal run `node tests/replay.mjs --diagnostics`. The two fresh Chrome processes should agree on every motion tick. For a separate fixed software renderer comparison run `node tests/replay.mjs --reference --diagnostics`. The optional `--cpu-canvas` flag alone changes how 2D textures are generated while keeping hardware WebGL. Inspect pixel and repaint differences separately. The test records both and keeps its exact comparison. Each configuration has a separate folder under `checks/`. Do not use the software run to estimate hardware performance.
+
+With the production preview on 5275, run the player checks using a clean browser profile. They use real rendered controls. They never require the owner’s saved game.
+
+```sh
+set -e
+export URL=http://127.0.0.1:5275/
+node tests/release.mjs dist --url "$URL"
+node tests/player.mjs "$URL" touch desktop
+for suite in sunset storage-browser scorecard player-ui player-bandanas narrow-controls player-butterflies
+do
+  node "tests/$suite.mjs" "$URL"
+done
+```
+
+For a separate private regression of shared walks use `node tests/rooms-relay.mjs` and `node tests/visitors-browser.mjs`. See [the protocol](server/README.md). These tests create their own loopback servers.
 
 ## Protect the work
 
