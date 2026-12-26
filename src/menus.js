@@ -160,7 +160,8 @@ export function menu(name,options){
     pause:()=>pause(options),
     finish:()=>finish(options.state,options.purse),
     restart:()=>title('Start over?')+
-      '<p>A new game clears your progress on this device, including friends, room visits, butterflies, perches, Meowcoins, combo records and bandanas.</p>'+
+      (options.damaged?'<p>This browser has a game we can’t read. Starting over replaces that save and the progress in this tab.</p>':
+        '<p>A new game clears your progress on this device, including friends, room visits, butterflies, perches, Meowcoins, combo records and bandanas.</p>')+
       main('new','Start over','replay')+quiet('close','Keep my game'),
     error:()=>title('Couldn’t load the scene')+
       '<p>Check your connection and try again. This adventure needs a browser with WebGL 2 and hardware acceleration.</p>'+

@@ -58,22 +58,65 @@ export function restore(perches,data=null){
   }
   return state
 }
+// A missing slot and an unreadable slot are different. Keep a private
+// snapshot in this tab if a prior save cannot be read or replaced safely.
+// Never erase the last checkpoint before writing its replacement.
+let memory=null,lastDisk,temporary=false,unrecognised=false
+export const sessionOnly=()=>temporary
+export const damagedSlot=()=>unrecognised
+
+// Only the confirmed Start over command can replace a damaged record.
+// A storage access error never permits replacing an unseen record.
+export function confirmNewGame(){
+  if(unrecognised){
+    unrecognised=false
+    temporary=false
+  }
+}
+function decode(raw){
+  if(raw==null)return null
+  const record=JSON.parse(raw)
+  const p=record?.player
+  const position=finite(p?.x)&&finite(p?.z)&&finite(p?.angle)
+  const history=['friends','found','climbs','visits'].some(k=>Array.isArray(record?.[k]))
+  if(record?.version!==journalVersion||!(position||history||finite(record?.purse?.coins)))
+    throw new Error('Unrecognised campus save')
+  if(p&&!position)delete record.player
+  if(position&&!record.physical){
+    p.x*=PLAN
+    p.z*=PLAN
+    record.physical=true
+  }
+  return record
+}
 export function readProgress(){
-  try{
-    const record=JSON.parse(localStorage.getItem(key))
-    if(record?.version!==journalVersion)return null
-    if(!record.physical&&record.player){
-      record.player.x*=PLAN
-      record.player.z*=PLAN
-      record.physical=true
-    }
-    return record
-  }catch{return null}
+  if(!temporary){
+    try{
+      const raw=localStorage.getItem(key)
+      lastDisk=raw
+      let data
+      try{data=decode(raw)}catch{
+        unrecognised=temporary=true
+        return decode(memory)
+      }
+      memory=raw
+      return data
+    }catch{temporary=true}
+  }
+  return decode(memory)
 }
 export function saveProgress({purse,friends,found,climbs,visits,finished,target,player}){
+  if(lastDisk===undefined&&!temporary)readProgress()
+  memory=JSON.stringify({version:journalVersion,physical:true,purse,friends,found,climbs,visits,finished,target,player})
+  if(temporary)return false
   try{
-    localStorage.setItem(key,JSON.stringify({version:journalVersion,physical:true,purse,friends,found,climbs,visits,finished,target,player}))
-    return true
-  }catch{return false}
+    // If another tab has advanced the game, preserve that save as well.
+    if(localStorage.getItem(key)===lastDisk){
+      localStorage.setItem(key,memory)
+      lastDisk=memory
+      return true
+    }
+  }catch{}
+  temporary=true
+  return false
 }
-export function resetSave(){try{localStorage.removeItem(key)}catch{}}

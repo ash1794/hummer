@@ -5,7 +5,7 @@ import {shareCue} from './share-cue.js'
 import {showCard} from './scorecard.js'
 import {icon,drawIcons} from './icons.js'
 import {actions,cats,randomSeed} from './layout.js'
-import {distance,readProgress} from './progress.js'
+import {damagedSlot,distance,readProgress,sessionOnly} from './progress.js'
 import {metres} from './scale.js'
 import {scoreHud} from './score-hud.js'
 import {showJournal} from './journal.js'
@@ -164,10 +164,13 @@ function suggestMove({state,area,place},free){
   }
   pendingHint=null
 }
+const storageNotice='Progress is temporary. Reloading will lose this run.'
+let warned=false
 function draw(frame){
   if(loading||dialog)return
   setAction(frame.action||'')
   if(mode!=='game')return
+  if(!warned&&sessionOnly()&&!frame.ending){warned=true;notify(storageNotice)}
   setEnding(!!frame.ending)
   if(ending){score.reset();return}
   const free=game.roaming()
@@ -298,7 +301,14 @@ function openPanel(name,options={}){
     if(options.butterflies)panel.querySelector('[data-show=butterfly]').click()
   }else{
     panel.innerHTML=menu(name,{enabled:enabled(),motion:motion(),touch:touch(),hints:prefs.hints!==false,
-      saved:!!readProgress(),purse:game?.purse,roaming:game?.roaming(),inGame:mode==='game',state:name==='finish'?game.snapshot():null,...options})
+      saved:mode==='home'&&(!!readProgress()||damagedSlot()),damaged:damagedSlot(),purse:game?.purse,roaming:game?.roaming(),inGame:mode==='game',state:name==='finish'?game.snapshot():null,...options})
+  }
+  if((name==='pause'||name==='finish')&&sessionOnly()){
+    const note=document.createElement('small')
+    note.className='storage-note'
+    note.setAttribute('role','status')
+    note.textContent=storageNotice
+    panel.querySelector('h2').append(note)
   }
   if(name==='card')showCard($('#scorecard'),game.snapshot())
   if(name==='finish')$('.end-credit').append($('#home .maker').cloneNode(true))

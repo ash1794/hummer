@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
 import {cats,centre,spawn,clamp,wrap,readingLedge} from './layout.js'
-import {advance,atReadingLedge,butterflies,distance,objective,readProgress,resetSave,resolve,restore,saveProgress,validTarget} from './progress.js'
+import {advance,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
 import {createTrails} from './trails.js'
 
@@ -167,7 +167,7 @@ export function createAdventure(world,audio,notify,win) {
   }
 
   function reset(fresh=false) {
-    if(fresh)resetSave()
+    if(fresh)confirmNewGame()
     state=restore(perches,fresh?null:readProgress())
     // Discard old placements inside towers if the campus layout changed.
     if(terrain.floor(state.player.x,state.player.z)>=5)state.player={...spawn}
