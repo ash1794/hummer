@@ -158,7 +158,12 @@ export function createHud(){
     }
     if(changed)measure()
     let x=mark.x*width,y=mark.y*height-36
-    if(mark.offscreen){
+    if(mark.resting){
+      // Keep the next destination under the quest while Hummer rests.
+      // The shelf invitation leaves him asleep until the player moves.
+      x=left
+      y=top
+    }else if(mark.offscreen){
       const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle)
       const r=Math.min((width*.5-left)/(Math.abs(dx)||.001),(bottom-top)*.5/(Math.abs(dy)||.001))
       x=width*.5+r*dx
@@ -173,7 +178,7 @@ export function createHud(){
     const clipped=x<left||x>right||y<top||y>bottom
     x=clamp(x,left,right)
     y=clamp(y,top,bottom)
-    const angle=mark.offscreen||clipped?mark.angle:Math.PI/2
+    const angle=mark.resting||mark.offscreen||clipped?mark.angle:Math.PI/2
     tracker.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
     // Stop at the edge of the pill even when the arrow is almost horizontal.
     const radius=Math.min(half/Math.max(.001,Math.abs(Math.cos(angle))),17/Math.max(.001,Math.abs(Math.sin(angle))))

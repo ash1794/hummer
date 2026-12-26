@@ -98,7 +98,7 @@ function trackedMarker(){
   const data={}
   const previous=new V(),heading=new V()
   let stageRange
-  return (camera,quest,player,dt)=>{
+  return (camera,quest,player,dt,resting)=>{
     const {target,state}=quest,location=resolve(state)
     if(!location||!target){stageRange=undefined;return null}
     const kind=state.target.type
@@ -127,7 +127,7 @@ function trackedMarker(){
     const behind=view.z>=-.04
     const offscreen=behind||abs(pin.x)>1||abs(pin.y)>1
     const angle=behind?atan2(max(.5,view.z),view.x):atan2(-pin.y,pin.x*camera.aspect)
-    return Object.assign(data,{name:location.name,type:kind,offscreen,distance,angle,x:.5+.5*pin.x,y:.5-.5*pin.y})
+    return Object.assign(data,{name:location.name,type:kind,resting,offscreen,distance,angle,x:.5+.5*pin.x,y:.5-.5*pin.y})
   }
 }
 
@@ -450,8 +450,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
     if(doorHold>.24&&door())return tick(0)
     draw({state:quest.state,near:entry?world.nearby(p):quest.near,
-      marker:entry||rig.greeting||rig.resting||m.gripping||(free&&quest.state.target?.type!=='room')||
-        (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt),
+      marker:entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
+        (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt,rig.resting),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
     return {stage:world,params}
   }

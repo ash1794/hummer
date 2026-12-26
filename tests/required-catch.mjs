@@ -184,7 +184,24 @@ if(process.argv[2]){
         else await page.keyboard.press('z')
         const invited=await step(1.66)
         assert.deepEqual(invited.friends,[0,1,2,3])
+        // A nap has no timer. A touch player must be able to face the
+        // next goal directly from the ledge without waking up first.
+        const pin=page.locator('#tracker')
+        for(const elapsed of [0,3.1]){
+          if(elapsed)await step(elapsed)
+          assert(await pin.isVisible(),'Next destination vanished during the library nap')
+          assert.match(await pin.getAttribute('aria-label'),/Miso/)
+          const tappable=await pin.evaluate(node=>{
+            const r=node.getBoundingClientRect()
+            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===node
+          })
+          assert(tappable,'Next destination covered while resting')
+        }
         await shot('nap')
+        await activate('#tracker')
+        await step(1.2)
+        assert(await pin.isVisible())
+        assert.equal(await page.evaluate(()=>__hummer.action),'nap')
         assert.deepEqual((await play()).friends,[0,1,2,3])
         // Retry from the actual takeoff after dropping the ledge.
         assert.equal((await resumeFrom(source)).cue,'Jump up to Footnote')
