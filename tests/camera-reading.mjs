@@ -63,5 +63,5 @@ for(const fps of [24,30,60,144]){
     trial(fps,0,s*(d/2+.63),0,'tap',false)
   }
 }
-assert.equal(failures,0)
+assert.equal(failures,0,'Reading ledge catch, drop or visibility mismatch')
 console.log(cases,'reading ledge cases,',frames,'frames')

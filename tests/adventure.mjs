@@ -56,11 +56,11 @@ assert.equal(quest.snapshot().route[0].x,spawn.x)
 // The journal follows the player in flight. Saves retain the last safe footing.
 const checkpoint={...mapPoint(-10,48),angle:.64}
 tick(checkpoint,'',0,{angle:checkpoint.angle,dt:4})
-assert.deepEqual(readProgress().player,checkpoint)
+assert.deepEqual(readProgress().player,checkpoint,'Physical save coordinates were rescaled')
 tick({...butterflies[0],y:3},'',0,{air:true})
 assert.equal(quest.snapshot().player.z,butterflies[0].z)
 assert.equal(quest.save(),true)
-assert.deepEqual(readProgress().player,checkpoint)
+assert.deepEqual(readProgress().player,checkpoint,'Airborne pose replaced the grounded checkpoint')
 assert.deepEqual(quest.state.found,[])
 assert.equal(quest.track(marker('butterfly',1)),true)
 tick(butterflies[0]);tick(butterflies[0])

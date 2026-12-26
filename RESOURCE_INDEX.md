@@ -1,0 +1,32 @@
+# Hummer · resource index
+
+Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just the relevant section and its test. The symbol after `#` is a declaration, heading or JSON key. A test requiring the game runs through the studio runner.
+
+| What needs work | Read first | Check |
+| --- | --- | --- |
+| Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |
+| Eyes, eyelids, nose, muzzle, expression | `src/skull.js#opening` · `src/nose.js#sculptNose` | `tests/hummer-motion.mjs` |
+| Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |
+| Fur hair, guard strands, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `model/validate.mjs` |
+| Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
+| Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |
+| Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
+| Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
+| Meow, hiss, purr, refusal, idle, wash, stretch, sit | `src/actions.js#actions` · `src/temperament.js#callReply` | `tests/actions-browser.mjs` |
+| Footsteps, sounds, foley, audio, landing surface | `src/game.js#movementSounds` · `src/audio.js#foley` | `tests/play-audio.mjs` |
+| Camera shake, hang, orbit, obstruction, follow | `src/camera.js#createCamera` · `src/game.js#trackedMarker` | `tests/camera-rest-scenes.mjs` |
+| Lighting, directional fur, shadow, exposure | `src/coat-light.js#exposeSun` · `src/lens.js#lens` | `tests/lighting.mjs` |
+| Campus nostalgia, scale, landmarks, routes, alleys | `design/CAMPUS-AUDIT.md#What people remember` · `src/physics.js#navigatorFor` | `tests/campus-routes.mjs` |
+| Bench clipping, shelf, perch, collision | `src/campus-props.js#bench` · `src/physics.js#createGround` | `tests/campus-props.mjs` |
+| Interiors, room, entrance, door | `src/doors.js#destinations` · `src/rooms/kit.js#makeRoom` | `tests/player-journal.mjs` |
+| Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
+| Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
+| Save, progress, resume, migration, storage | `src/progress.js#readProgress` · `src/progress.js#saveProgress` | `tests/storage-browser.mjs` |
+| Sharing, card, portrait, invite link, challenge | `src/scorecard.js#showCard` · `src/challenge.js#readChallenge` | `tests/scorecard.mjs` |
+| Shared walk, consent, multiplayer, offline fallback | `server/README.md#Client contract` · `src/visitors.js#visitors` | `tests/visitors-browser.mjs` |
+| Git privacy, license, credit, public source | `ops/SOURCE-RELEASE.md#Review the candidate` · `ops/source-scope.json#modules` | `tests/source-audit.mjs` |
+| Deploy, release, startup, asset size, stale link | `tests/release.mjs#checkGraph` · `public/licenses.txt` | `tests/published.mjs` |
+
+**External leads.** Start with [accessible controls](https://gameaccessibilityguidelines.com/basic/), [simulation timing](https://gafferongames.com/post/fix_your_timestep/), [pathfinding](https://www.redblobgames.com/pathfinding/a-star/introduction.html), [level blockouts](https://book.leveldesignbook.com/process/blockout), [Three.js GLB import](https://threejs.org/docs/pages/GLTFLoader.html) or [glTF Transform](https://gltf-transform.dev/) if a gap remains. For a missing campus prop, search [SimReady](https://huggingface.co/datasets/nvidia/simready-assets) metadata before considering an individual download. [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/) are possible material sources. Verify each file, origin, distribution rights and cost before adoption. Keep unrelated scans, biped motion libraries and third-party characters away from Hummer.
+
+The local glossary and fit notes live under ignored `design/reference/` on the authoring machine. Use them for vocabulary and visual comparison only. The search never reads the private library.

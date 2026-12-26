@@ -1,0 +1,238 @@
+// Quick local check before building or staging a release. This inspects one
+// snapshot, not Git history, dependency behavior or the finished website.
+import {isUtf8} from 'node:buffer'
+import {spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {lstatSync,readFileSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {parseArgs} from 'node:util'
+
+const scopeFile='ops/source-scope.json'
+const shared=['src/sharing.css','src/sharing.js','src/visitors.js','src/walk.js']
+// Authoring input only. It must never be copied to public/ or imported by src/.
+const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434'
+const digest=data=>createHash('sha256').update(data).digest('hex')
+const limit=32*1024*1024
+const pathRules=[
+  /^(?:index\.html|vite\.config\.js|package(?:-lock)?\.json|\.gitignore|\.vercelignore|\.env\.example)$/,
+  /^[\w.-]+\.md$/,
+  /^(?:design|docs)\/[\w./-]+\.(?:md|txt|json)$/,
+  /^(?:production|ops|tests)\/[\w./-]+\.(?:m?js|cjs|json|md|sh|py|txt|html|css|ya?ml)$/,
+  /^model\/[\w.-]+\.(?:mjs|py|json|sh|md)$/,
+  /^server\/(?:README\.md|licenses\.txt|rooms\.mjs)$/,
+  /^tools\/skills\/simready-props\/(?:SKILL\.md|scripts\/[\w.-]+\.(?:mjs|py)|agents\/openai\.yaml)$/
+]
+const privatePath=/(?:^|\/)(?:\.env|\.netrc|\.npmrc|\.ssh|\.aws|\.vercel|\.codex[^/]*|\.git|id_(?:rsa|ed25519)|credentials?|cookies?|secrets?|private|personal|reference|raw|captures|checks|dist|node_modules|audio-source|art-source)(?:[./]|$)|^ops\/(?:astra-auth|README-astra)\.|\.(?:pem|key|p12|pfx|jks|har|log)$/i
+const personalMedia=/(?:\b(?:IMG|VID|DSC|PXL|AUD)[_-]?\d{4,}|\bWA\d{4}|WhatsApp (?:Video|Audio|Image)|\bDCIM[\\/]|Camera Roll[\\/])/i
+const localSource=/(?:^|[\s'"(=`<>])(?:\/(?:Users|home|Volumes|private\/(?:var|tmp)|storage\/emulated|tmp|mnt\/[a-z]\/Users)\/[^\s"'\/]+\/|[a-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[\w.-]+[\\/]|file:\/\/)|\.codex-attachments[\\/]|\.photoslibrary[\\/]/im
+const credential=/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----|\b(?:gh[pousr]_[\w-]{16,}|github_pat_[\w-]{20,}|(?:hf_|npm_|glpat-|sk-(?:proj-)?|sk_live_)[\w-]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|xox[baprs]-[\w-]{12,}|eyJ[\w-]{10,}\.[\w-]{8,}\.[\w-]{8,})|\b(?:bearer|basic)\s+[\w.~+/=-]{10,}|(?:https?|wss?|ssh):\/\/[^/\s@]{1,160}@/i
+const assignment=/(?:^|[\s({;&,?])["']?(?:[\w.-]+[_-])?(?:api[_.-]?key|access[_.-]?(?:token|key)|auth[_.-]?token|secret(?:[_.-]?key)?|passwd|password|refresh[_.-]?token|client[_.-]?secret|sessionid|cookie|token|signature)["']?\s*[:=]\s*(?:(["'`])([\w!@#$%^&*+~./=:-]{6,})\1|([\w%+~./=-]{8,})(?=[&;\s,]|$))/gim
+const binaryStart=/^(?:\x89PNG|\xff\xd8\xff|GIF8[79]a|RIFF|ID3|OggS|fLaC|glTF|BLENDER|%PDF-|PXR-USDC|....ftyp|PK\x03\x04|\x1f\x8b|Rar!|7z\xbc)/s
+const embedded=/data:(?:image|audio|video|application)\/[^;\s]{1,64};base64,[a-z0-9+/]{20,}|^version https:\/\/git-lfs\.github\.com\/spec\//im
+const messages={
+  path:'Move personal, credential or generated files out of the selected inputs.',
+  link:'Replace links, submodules and special files with ordinary reviewed files.',
+  conflict:'Resolve the index conflict before checking.',
+  missing:'Restore the required input or review the deletion.',
+  scope:'Check the reviewed module paths and asset digests in ops/source-scope.json.',
+  unexpected:'Remove this extra file or review its role and update the allowed paths.',
+  binary:'Remove this unreviewed media, archive, binary or non-UTF-8 file.',
+  changed:'Restore the reviewed file or review its provenance and digest before updating the pin.',
+  size:'Review this file separately. The fast check accepts files up to 32 MiB.',
+  location:'Remove the local path or recording name. Use project-relative references.',
+  secret:'Remove the possible credential. Check whether a real credential needs revocation.',
+  reference:'Replace the remote, private or embedded reference with an approved local asset.'
+}
+
+function gitReader(cwd){
+  const env={...process.env,GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_ALLOW_PROTOCOL:'',
+    GIT_TERMINAL_PROMPT:'0',GIT_NO_REPLACE_OBJECTS:'1'}
+  // Preserve a caller's temporary index in this repository only.
+  for(const key of Object.keys(env)){
+    if(/^GIT_(DIR|COMMON_DIR|WORK_TREE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+))$/.test(key))delete env[key]
+  }
+  if(resolve(cwd)!==process.cwd())delete env.GIT_INDEX_FILE
+  return (args,input)=>{
+    const result=spawnSync('git',['--no-pager','-c','core.fsmonitor=false',...args],
+      {cwd,env,input,maxBuffer:limit+1024*1024,windowsHide:true})
+    if(result.error||result.status!==0)throw Error('Git read failed')
+    return result.stdout
+  }
+}
+
+function inventory(git,staged){
+  if(git(['rev-parse','--show-prefix']).toString().trim())throw Error('Expected project root')
+  const files=new Map()
+  const list=args=>git(['ls-files','-z',...args]).toString().split('\0').filter(Boolean)
+  for(const row of list(['--stage'])){
+    const sep=row.indexOf('\t')
+    const [mode,id,stage]=row.slice(0,sep).split(' '),path=row.slice(sep+1)
+    files.set(path,{path,id,mode,stage})
+  }
+  if(!staged){
+    // Git ignores do not prevent Vite from copying public files or reading
+    // local environment files. Avoid searching private working directories.
+    const extra=list(['--others','--','src','public','package.json','package-lock.json',
+      ...['*.html','*.js','*.mjs','*.cjs','*.ts','*.css','vite.config.*','.env*'].map(p=>':(top,glob)'+p)])
+    extra.push(...list(['--others','--exclude-standard','--','model','server']))
+    for(const path of extra)if(!files.has(path))files.set(path,{path})
+  }
+  return [...files.values()]
+}
+
+// A single ls-files snapshot fixes every staged object ID. Read those blobs
+// in batches with git show, splitting by byte length, never by line breaks.
+function indexBytes(git,entries,add){
+  if(!entries.length)return
+  const sizes=git(['cat-file','--batch-check=%(objecttype) %(objectsize)'],
+    entries.map(file=>file.id+'\n').join('')).toString().trim().split('\n')
+  let batch=[],total=0
+  function flush(){
+    if(!batch.length)return
+    const data=git(['show','--no-color','--no-ext-diff','--no-textconv',...batch.map(f=>f.id),'--'])
+    if(data.length!==total)throw Error('Incomplete index')
+    let pos=0
+    for(const file of batch){
+      file.bytes=data.subarray(pos,pos+file.size)
+      pos+=file.size
+    }
+    batch=[]
+    total=0
+  }
+  for(const [i,file] of entries.entries()){
+    const [type,length]=sizes[i].split(' ')
+    if(type!=='blob'||!/^\d+$/.test(length))throw Error('Expected blob')
+    file.size=Number(length)
+    if(file.size>limit){add(file,'size');continue}
+    if(total+file.size>limit||batch.length>=256)flush()
+    batch.push(file)
+    total+=file.size
+  }
+  flush()
+}
+
+function workingBytes(cwd,entries,add){
+  const dirs=new Set()
+  for(const file of entries){
+    try{
+      let dir=cwd
+      for(const part of file.path.split('/').slice(0,-1)){
+        dir=join(dir,part)
+        if(!dirs.has(dir)){
+          if(!lstatSync(dir).isDirectory()){add(file,'link');break}
+          dirs.add(dir)
+        }
+      }
+      if(file.issue)continue
+      const name=join(cwd,file.path),info=lstatSync(name)
+      if(!info.isFile())add(file,'link')
+      else if(info.size>limit)add(file,'size')
+      else file.bytes=readFileSync(name)
+    }catch{add(file,'missing')}
+  }
+}
+
+function getScope(file){
+  try{
+    const {modules,assets}=JSON.parse(file.bytes)
+    if(!Array.isArray(modules)||!modules.length||new Set(modules).size!==modules.length||
+      modules.some(path=>typeof path!=='string'||!/^src\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css)$/.test(path)))return
+    if(!assets||!Object.keys(assets).length||Object.entries(assets).some(([path,hash])=>
+      !/^(?:public\/[\w.-]+\.(?:mp3|png|jpe?g|webp|svg|txt|woff2)|model\/(?:coat-atlas\.webp|hummer-coat\.glb))$/.test(path)||
+      typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)))return
+    return {modules:new Set(modules),assets:new Map(Object.entries(assets))}
+  }catch{return}
+}
+
+function reviewText(file,add){
+  const text=file.bytes.toString('utf8')
+  if(credential.test(text))add(file,'secret')
+  for(const match of text.matchAll(assignment)){
+    const value=match[2]||match[3]
+    if(/^(?:process\.env\.|import\.meta\.env\.|os\.getenv|\$|<|example|placeholder|replace[_-]?me|your[_-]|[x*]+$)/i.test(value))continue
+    add(file,'secret')
+    break
+  }
+  if(localSource.test(text)||personalMedia.test(text))add(file,'location')
+  if(embedded.test(text))add(file,'binary')
+  if(file.path==='index.html'||file.path.startsWith('src/')){
+    const urls=text.match(/(?:https?|wss?):\/\/[^\s"'`<>)]*/gi)||[]
+    if(urls.some(url=>!/^https:\/\/(?:ash1794\.me\/|hummer\.ash1794\.me\/(?:postcard\.jpg)?)$/.test(url))||
+      /(?:javascript:|vbscript:|(?:src|href)=["']\/\/|(?:checks|design\/reference|ops\/private|audio-source|art-source)\/|model\/markings\.png)/i.test(text))
+      add(file,'reference')
+  }
+}
+
+function inspect(file,scope,add){
+  const {path,bytes}=file
+  if(!bytes)return
+  const pin=path==='model/markings.png'?markings:scope.assets.get(path)
+  if(pin){
+    if(digest(bytes)!==pin)add(file,'changed')
+    if(!/\.(?:txt|svg)$/i.test(path))return
+  }else if(!scope.modules.has(path)&&!shared.includes(path)&&!pathRules.some(test=>test.test(path))){
+    add(file,'unexpected')
+    return
+  }
+  if(bytes.includes(0)||!isUtf8(bytes)||binaryStart.test(bytes.subarray(0,32).toString('latin1')))
+    add(file,'binary')
+  else reviewText(file,add)
+}
+
+// Never print matching text, symlink targets, raw Git diagnostics, or names
+// of private or unrecognized files. The ordinal identifies an inventory row.
+function display(path,ordinal,redact){
+  if(!redact&&/^[\w./-]+$/.test(path)&&!credential.test(path)&&!personalMedia.test(path))return path
+  const folder=/^(src|public|ops|model|production|tests|tools|design|server)\//.exec(path)
+  return (folder?folder[0]:'')+'<file #'+ordinal+'>'
+}
+
+export function preflight({cwd=process.cwd(),staged=false}={}){
+  const git=gitReader(cwd),files=inventory(git,staged)
+  const byPath=new Map(files.map((f,i)=>[f.path,Object.assign(f,{ordinal:i+1})]))
+  const findings=[]
+  function add(file,code){
+    if(file.issue)return
+    file.issue=code
+    const mask=code==='path'||code==='unexpected'||code==='link'||privatePath.test(file.path)
+    findings.push({path:display(file.path,file.ordinal,mask),code,message:messages[code]})
+  }
+  for(const file of files){
+    const {path,stage,mode}=file
+    if(stage&&stage!=='0')add(file,'conflict')
+    else if(mode&&mode!=='100644'&&mode!=='100755')add(file,'link')
+    else if(!/^[\w./-]+$/.test(path)||path.split('/').some(p=>!p||p==='.'||p==='..')||
+      path!=='.env.example'&&privatePath.test(path)||personalMedia.test(path)||credential.test(path))add(file,'path')
+  }
+  const candidates=files.filter(f=>!f.issue)
+  if(staged)indexBytes(git,candidates,add)
+  else workingBytes(cwd,candidates,add)
+  const policy=byPath.get(scopeFile)??{path:scopeFile}
+  const scope=getScope(policy)
+  if(!scope)add(policy,'scope')
+  else{
+    for(const path of [...scope.modules,...scope.assets.keys()])if(!byPath.has(path))add({path},'missing')
+    for(const file of candidates)inspect(file,scope,add)
+  }
+  return {ok:!findings.length,mode:staged?'staged':'working',files:files.length,findings}
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const json=process.argv.includes('--json')
+  try{
+    const {values}=parseArgs({options:{staged:{type:'boolean'},json:{type:'boolean'}}})
+    const result=preflight(values)
+    if(json)console.log(JSON.stringify(result))
+    else{
+      console.log('Preflight',result.mode,result.ok?'passed':'failed',`(${result.files} files)`)
+      for(const row of result.findings)console.error(row.path,row.code,'—',row.message)
+    }
+    if(!result.ok)process.exitCode=1
+  }catch{
+    const error='Run node production/preflight.mjs [--staged] [--json] from a readable project Git root.'
+    if(json)console.log(JSON.stringify({ok:false,error}))
+    else console.error(error)
+    process.exitCode=2
+  }
+}

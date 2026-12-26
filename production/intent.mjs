@@ -1,0 +1,59 @@
+// One route from a player promise to the work and evidence that protect it.
+// Every executable test has a home. A cross-cutting test may serve several promises.
+export const vision='Recognise Hummer before the first input. Feel his weight in every step. Make an evening at Ashoka worth remembering and sharing.'
+const words=s=>s.trim()?s.trim().split(/\s+/):[]
+const area=(title,files,stop,review,unit,play='',ship='')=>({
+  title,files:words(files),stop,review,unit:words(unit),play:words(play),ship:words(ship)
+})
+export const promises={
+  likeness:area('A small adult Hummer, recognisable on a phone',
+    'model/ src/cat src/hummer src/skull src/nose src/coat src/studio src/lens src/atmosphere src/feline/',
+    'Stop a mismatched bind, missing ink, oversized head, tucked hock or short plume before replacing the asset.',
+    'Match the front, both profiles and pressed coat to the private references. Check eyes, lips, nose depth, ruff direction and ears in light and shade.',
+    'authoring-bind identity hummer-motion sit actors','lighting','coat-cache'),
+  motion:area('Let the paws carry the turn and the tail finish it',
+    'src/game src/runtime/ src/feline/ src/cat src/physics src/grounding src/plume src/tail src/actions src/temperament src/articulation src/sit src/perch-rest src/side-wash src/social-wash src/field-roll src/butterfly-play src/audio src/actors',
+    'Reject foot slip, pivot turns, identical tail timing, floating paws, skipped contacts or a reward from an idle action.',
+    'Watch start, reverse, run, climb, miss, landing, long stretch and wash at normal speed and in silence. Then check sound against contact.',
+    'actions approach butterfly-play field-roll hummer-motion locomotion loose-plume perch-rest play-audio plume plume-perches side-wash side-wash-rig sit social-wash walking-turn',
+    'actions-browser butterfly-play-browser loose-plume-camera perch-rest-browser replay'),
+  control:area('Reach the left edge as easily as the right and keep Hummer in frame',
+    'src/game src/runtime/ src/main src/controls src/camera src/hud src/icons src/lens src/menus src/style src/play src/loading src/layout src/score-hud',
+    'Reject a one-sided stick, first-step speed jump, obstructed hang, marker across the face or an unusable small viewport.',
+    'Use two thumbs on a real phone. Walk left, turn near a wall, climb, rotate the screen and resume. Look for jolts and unreadable prompts.',
+    'touch-left touch-pace camera-benches camera-reading camera-rest camera-steering camera-swimming walking-turn',
+    'touch-pace camera-rest-scenes tracker-clearance required-catch','player-ui narrow-controls player'),
+  campus:area('Familiar places invite feline detours',
+    'src/rooms/ src/architecture src/atmosphere src/doors src/dhaba src/garden src/grounding src/journal src/layout src/lawn src/life src/paving src/perches src/physics src/props src/scale src/students src/trails src/trees src/world src/campus-props src/campus/',
+    'Block a broken route, invisible obstacle, decorative perch without a landing, or ledge that cannot be left.',
+    'Follow a normal route through Mess Lawns, the Dhaba, library and amphitheatre. Ask a campus player what they recognise and which path feels false.',
+    'campus-props lawn dhaba toofan approach player-perches required-catch camera-benches camera-reading','campus-routes campus-memories lawn-browser player-journal player-perches required-catch'),
+  evening:area('A first greeting, five friends and a sunset worth replaying',
+    'src/actions src/adventure src/combos src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
+    'Stop lost progress, free-roam or challenge contamination, a skipped catch, truncated credits, a wrong best line or an automatic share.',
+    'Finish without dev controls. From a fresh browser try a shared challenge, then check the saved walk, best line, both crops and the invitation link.',
+    'adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves','player-bandanas player-butterflies scorecard storage-browser sunset player'),
+  delivery:area('A private source workspace and a self-contained, playable build',
+    'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
+    'Reject unreviewed files, a stale build, missing notices, unintended connections, a broken retry or a partial rollback.',
+    'Verify the live origin and every response against the candidate. Test clean profiles and real phone performance. Publication of source or a contest entry is separate.',
+    'actors preflight source-audit studio','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
+}
+
+export const phases=['unit','play','ship']
+export function coveredBy(paths){
+  const affected=[]
+  for(const [name,area] of Object.entries(promises)){
+    if(paths.some(file=>area.files.some(stem=>file.startsWith(stem))||
+      phases.some(phase=>area[phase].some(id=>file==='tests/'+id+'.mjs'))))affected.push(name)
+  }
+  return affected
+}
+
+export function casesFor(phase,focus=Object.keys(promises)){
+  if(!phases.includes(phase))throw Error('Unknown phase '+phase)
+  return [...new Set(focus.flatMap(key=>{
+    if(!Object.hasOwn(promises,key))throw Error('Unknown area '+key)
+    return promises[key][phase]
+  }))].sort()
+}

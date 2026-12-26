@@ -1,4 +1,4 @@
-// Run the development server at 127.0.0.1:5282, then run
+// Supply a loopback dev origin in URL or use the default, then run
 //   node tests/replay.mjs [--seed=1701] [--diagnostics] [--cpu-canvas | --reference]
 // --cpu-canvas requests software rasterization of the painted 2D maps.
 // --reference also runs the same WebGL shaders through SwiftShader.
@@ -19,7 +19,9 @@ const {values}=parseArgs({options:{
 }})
 const seed=Number(values.seed)
 if(!Number.isInteger(seed)||seed<1||seed>=2147483647)throw Error('Use an integer seed between 1 and 2147483646.')
-const url='http://127.0.0.1:5282/',hz=60
+const url=process.env.URL||'http://127.0.0.1:5282/',hz=60
+const origin=new URL(url)
+if(origin.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(origin.hostname)||url!==origin.origin+'/')throw Error('Use a loopback dev root')
 const reference=!!values.reference
 const software=reference||!!values['cpu-canvas']
 const suffix=reference?'-reference':software?'-cpu-canvas':''

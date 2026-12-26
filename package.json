@@ -1,14 +1,25 @@
 {
   "name": "hummer-on-campus",
   "version": "1.0.0",
-  "description": "",
+  "description": "An independent sunset adventure through a university campus with Hummer",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "rooms": "node server/rooms.mjs"
+    "rooms": "node server/rooms.mjs",
+    "find": "node production/find.mjs",
+    "studio": "node production/studio.mjs",
+    "preflight": "node production/preflight.mjs",
+    "test": "node production/studio.mjs test",
+    "test:staged": "node production/studio.mjs staged",
+    "save": "node production/studio.mjs save",
+    "proof": "node production/studio.mjs proof",
+    "model:check": "node production/studio.mjs model",
+    "verify": "node production/studio.mjs verify",
+    "candidate": "node production/studio.mjs candidate",
+    "audit:source": "node ops/source-audit.mjs --verify"
   },
-  "author": "",
+  "author": "Ashwin",
   "type": "module",
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",

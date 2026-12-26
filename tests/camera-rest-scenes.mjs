@@ -12,11 +12,11 @@ import {PLAN} from '../src/scale.js'
 
 const phone=process.argv.includes('--phone')
 const viewport=phone?{width:390,height:844}:{width:1366,height:768}
-const base='http://127.0.0.1:5296/'
+
 const out='checks/rest-'+(phone?'phone':'desk')
 const server=await createServer({
   ...await config({mode:'development'}),configFile:false,cacheDir:resolve('checks/vite-cache'),
-  server:{host:'127.0.0.1',port:5296,strictPort:true,hmr:false,
+  server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false,
     fs:{allow:[process.cwd(),await realpath('model'),await realpath('node_modules')]}}
 })
 const rows=[],errors=[]
@@ -24,6 +24,7 @@ let browser
 try{
   await mkdir(out,{recursive:true})
   await server.listen()
+  const base='http://127.0.0.1:'+server.httpServer.address().port+'/'
   browser=await chromium.launch(process.platform==='darwin'?{channel:'chrome',args:['--use-angle=metal']}:{})
   const page=await browser.newPage({viewport,deviceScaleFactor:1,reducedMotion:'no-preference',hasTouch:phone,isMobile:phone})
   page.on('pageerror',e=>errors.push(String(e)))
