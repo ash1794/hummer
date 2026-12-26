@@ -1,4 +1,5 @@
 import {Euler,Quaternion,Vector3} from 'three'
+import {fromSite} from './campus-props.js'
 import {perchApproach as approach,perchDuration,perchedDuration} from './actions.js'
 
 const {abs,atan2,cos,max,min,PI,sin}=Math
@@ -16,7 +17,7 @@ export function perchSite(root,terrain){
   for(const b of nearby){
     if(b.part!=='seat'||abs(p.y-b.h)>.002)continue
     const {x,z,nx,nz}=b.bench
-    const along=(p.x-x)*nz-(p.z-z)*nx,depth=(p.x-x)*nx+(p.z-z)*nz
+    const {s:along,t:depth}=fromSite(b.bench,p.x,p.z)
     const lip=.5*(nx?b.right-b.left:b.back-b.front)
     const edge=(lip-depth)/scale,across=s*nx+c*nz
     if(abs(along)>.78||edge<.94||edge>1.26||abs(across)>.18)continue

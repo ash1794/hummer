@@ -1,4 +1,5 @@
 import {PLAN,mapPoint,fromMetres} from './scale.js'
+import {placement,readingSite} from './campus-props.js'
 
 // The same hand-laid streets drive the 3D ground, player map and route guidance.
 // X points east. The north edge of the campus has negative Z.
@@ -83,16 +84,27 @@ export const planSurfaces=Object.fromEntries(Object.entries(surfaces).map(([name
 // A short walk to Chai. Preserve the old save coordinates when continuing.
 export const spawn = {...mapPoint(-10,54.35),angle:0}
 export const centre = {...mapPoint(-10,0),name:'Amphitheatre'}
+// Bench sites use plan coordinates and quarter turns. The facing pair
+// on Central Pathway shares one frame with its steel hoops and paving.
+export const benchSites=[
+  [-15,56,1],[-5,47,-1],[-14,38,1],[-5,29,-1],[-14,14.7,2],
+  [-18,69,2],[-2,69,2],[-22.5,10.5,1],[-22.5,-10.5,1],[-29,-9,-1],[-35,19.6,0],[-56,56,2],
+  [-2,-27,0],[-1.8,-31.5,2],[8.5,-33,0],[24,-74,2],[37,-10.7,-1],[36,7,-1],[28,15,1],
+  [36,49.4,-1],[36,-59.3,1],[27,-46,1],[-64,56,2],[-22,-76,1]
+].map(([x,z,turn])=>placement(x*PLAN,z*PLAN,turn*Math.PI/2))
+export const hoopSite=placement(-5*PLAN,38.5*PLAN)
+
 // A small raised reading shelf in the green strip between the Library
-// walks. The map pin is the reachable takeoff below the south face.
-export const readingLedge={...mapPoint(-6,-38.87),w:5.4,d:3.6,h:2.22,reach:1.85}
+// walks. The map pin follows the open face. Keep the original 1.09
+// plan-unit offset for the approach from the path.
+export const readingLedge=readingSite(placement(-6*PLAN,-38.87*PLAN),1.09*PLAN)
 export const cats = [
   {name:'Chai', variant:1, x:-10, z:58, area:'Mess Lawns', action:'meow', ask:'Meow hello to Chai', reply:'Chai heard you from two lawns away.', detail:'Saves you a patch of winter sun on Mess Lawns.'},
   {name:'Toofan', variant:4, x:-51, z:45.5, area:'Dhaba', action:'purr', ask:'Purr beside Toofan', reply:'Toofan picked you.', detail:'Someone calls “Toofan!” Three cats turn. This one doesn’t.'},
   {name:'Nimbu', variant:3, x:-46, z:1, area:'Sunken Field', action:'pounce', ask:'Pounce with Nimbu', reply:'Nimbu declares it a tie.', detail:'Once took a catch at silly mid-on.'},
-  {name:'Footnote', variant:2, x:-6, z:-37.78, ledge:readingLedge, area:'HDFC Library', action:'nap', ask:'Nap beside Footnote', reply:'Two more pages, said nobody.', detail:'Sleeps through finals. Still on the dean’s list.'},
+  {name:'Footnote', variant:2, ledge:readingLedge, area:'HDFC Library', action:'nap', ask:'Nap beside Footnote', reply:'Two more pages, said nobody.', detail:'Sleeps through finals. Still on the dean’s list.'},
   {name:'Miso', variant:5, x:38, z:12, area:'Residence Hall 2', action:'roll', ask:'Roll over with Miso', reply:'The pavement is exactly the right temperature.', detail:'Always first to find a patch of sun.'}
-].map(cat=>({...cat,...mapPoint(cat.x,cat.z)}))
+].map(cat=>({...cat,...(cat.ledge?.approach??mapPoint(cat.x,cat.z))}))
 // Existing layout consumers can continue to import actions from here.
 export {actions} from './actions.js'
 export const flutterSpots = [

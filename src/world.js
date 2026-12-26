@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {blocks, planStreets,randomSeed} from './layout.js'
+import {bench as design,drawBench,onSite,placement,siteBox} from './campus-props.js'
+import {benchSites,blocks,hoopSite,planStreets,randomSeed} from './layout.js'
 import {PLAN} from './scale.js'
 import {building,gate,backdrop} from './architecture.js'
 import {placeProps} from './props.js'
@@ -131,38 +132,31 @@ function streetscape(scene,terrain,ao,low){
     const n=Math.ceil(Math.hypot(x1-x2,z1-z2)/1.15)
     for(let i=0;i<=n;i++)bush(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,(.67+rng()*.34)*scale,i%4!==2)
   }
-  function bench(x,z,a=0){
-    const place=(c,xx,y,zz,w,h,d)=>inch(c,x+cos(a)*xx+sin(a)*zz,y,z+cos(a)*zz-sin(a)*xx,w,h,d,a)
-    for(const side of [-1,1]){
-      place(0x463e38,side*1.29,.312,0,.16,.64,1.05)
-      place(0x3c3e38,side*1.29,.84,-.453,.133,1.14,.13)
-      place(0x504238,side*1.61,.87,.16,.085,.43,.085)
-      place(0x534539,side*1.61,1.065,-.06,.12,.082,.78)
-    }
-    for(let j=0;j<4;j++)place(j%2?0x885538:0x995f3c,0,.69,-.357+j*.246,3.56,.102,.219)
-    for(let j=0;j<2;j++)place(j?0x966141:0x80543c,0,1.04+j*.244,-.456,3.55,.203,.114)
-    const rev=abs(sin(a))>.5
-    ao(x,z,rev?1.18:2.46,rev?2.46:1.18,.57)
-    terrain.bench(x,z,a)
+  function bench({x,z,yaw}){
+    drawBench(terrain.bench(x,z,yaw),inch,ao)
   }
-  function hoopSeats(x,z){
+  function hoopSeats(site){
+    function piece(color,s,y,t,w,h,d,pitch=0){
+      const {x,z}=onSite(site,s,t)
+      inch(color,x,y,z,w,h,d,site.yaw,pitch)
+    }
     // Pairs of curved steel frames join the facing seats on Central Pathway.
     const green=0x285748,radius=2.54,arc=1.995,count=22
-    inch(0xaa6644,x,.013,z,4.3,.026,5.32)
-    for(let j=0;j<8;j++)inch(j%2?0xc37d57:0xd38759,x,.026,z+(j-3.5)*.649,4.16,.024,.631)
+    piece(0xaa6644,0,.013,0,4.3,.026,5.32)
+    for(let j=0;j<8;j++)piece(j%2?0xc37d57:0xd38759,0,.026,(j-3.5)*.649,4.16,.024,.631)
     for(const side of [-1,1]){
-      bench(x,z+side*1.89,side===1?pi:0)
-      const u=x+side*1.61
+      bench({...onSite(site,0,side*1.89),yaw:site.yaw+(side===1?pi:0)})
+      const u=side*design.arm.s
       for(let i=0;i<count;i++){
         const a=arc*((i+.5)*2/count-1)
-        inch(green,u,1.93+radius*cos(a),z+radius*sin(a),.105,.125,2*radius*sin(arc/count)+.015,0,a)
+        piece(green,u,1.93+radius*cos(a),radius*sin(a),.105,.125,2*radius*sin(arc/count)+.015,a)
       }
       for(const end of [-1,1]){
-        inch(green,u,.375,z+end*2.09,.14,.75,.29)
-        inch(green,u,.215,z+end*1.96,.15,.1,.68)
+        piece(green,u,.375,end*2.09,.14,.75,.29)
+        piece(green,u,.215,end*1.96,.15,.1,.68)
       }
     }
-    for(const a of [-.52,0,.52])inch(green,x,1.93+radius*cos(a),z+radius*sin(a),3.25,.081,.097,0,a)
+    for(const a of [-.52,0,.52])piece(green,0,1.93+radius*cos(a),radius*sin(a),3.25,.081,.097,a)
   }
   function lamp(x,z){
     x*=PLAN;z*=PLAN
@@ -204,13 +198,8 @@ function streetscape(scene,terrain,ao,low){
   for(let z=-111;z<101;z+=14)tree(64,z,pick(['kachnar','kachnar','pink']),9.4+rng()*2)
   for(let i=-121;i<=112;i+=12)for(const s of [-1,1])if(s<0||Math.min(abs(i-102),abs(i+112))>10)trees.push([s*(80+rng()*6)*PLAN,i*PLAN,16+rng()*9,'green',true])
   for(let i=-70;i<73;i+=13)for(const z of [-129,118])trees.push([i*PLAN,z*PLAN,18+rng()*8,'green',true])
-  for(const [x,z,a] of [
-    [-15,56,pi/2],[-5,47,-pi/2],[-14,38,pi/2],[-5,29,-pi/2],[-14,14.7,pi],
-    [-18,69,pi],[-2,69,pi],[-22.5,10.5,pi/2],[-22.5,-10.5,pi/2],[-29,-9,-pi/2],[-35,19.6,0],[-56,56,pi],
-    [-2,-27,0],[-1.8,-31.5,pi],[8.5,-33,0],[24,-74,pi],[37,-10.7,-pi/2],[36,7,-pi/2],[28,15,pi/2],
-    [36,49.4,-pi/2],[36,-59.3,pi/2],[27,-46,pi/2],[-64,56,pi],[-22,-76,pi/2]
-  ])bench(x*PLAN,z*PLAN,a)
-  hoopSeats(-5*PLAN,38.5*PLAN)
+  for(const site of benchSites)bench(site)
+  hoopSeats(hoopSite)
   for(const x of [-14,-6])for(const z of [20,43.4,53,66])lamp(x,z)
   for(const z of [14,31,49,-8,-24,-39])lamp(7.6,z)
   for(const z of [-102,-80,-67,-41,-18,-8,8,42,51])lamp(z===-67||z===-18?33.15:33.9,z)
@@ -289,9 +278,9 @@ export function createWorld(low){
     // Keep gameplay, routing and the camera on the same recessed wall layout.
     // The building describes its footprint in local coordinates, including piers.
     if(block.userData.solids){
-      const nx=Math.round(sin(turn*pi/2)),nz=Math.round(cos(turn*pi/2))
+      const site=placement(x,z,block.rotation.y)
       for(const [u,v,width,depth,top] of block.userData.solids){
-        terrain.solid(x+nz*u+nx*v,z-nx*u+nz*v,turn%2?depth:width,turn%2?width:depth,top)
+        siteBox(terrain.solid,site,u,v,width,depth,top)
       }
     }else if(kind==='academic'){
       for(const sign of [-1,1]) terrain.solid(x+sign*(w+7*PLAN)/4,z,(w-7*PLAN)/2,d,h)

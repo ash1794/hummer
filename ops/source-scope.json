@@ -9,6 +9,7 @@
     "src/audio.js",
     "src/butterfly-play.js",
     "src/camera.js",
+    "src/campus-props.js",
     "src/cat.js",
     "src/challenge.css",
     "src/challenge.js",

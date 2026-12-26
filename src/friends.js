@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fromSite,onSite} from './campus-props.js'
 import {ActorGroup} from './actors.js'
 import {panInView} from './audio.js'
 import {CAT_SCALE,PLAN} from './scale.js'
@@ -185,6 +186,7 @@ export function createFriends(world,audio,camera) {
     rig.root.scale.setScalar(scale)
     group.add(rig.root)
     return {index,home,rig,scale,destination,personality:habits[index],p:rig.root.position,
+      facing:habits[index].facing+(home.ledge?.yaw??0),
       seatAngle:habits[index].angle,aim:new T.Vector3(),
       pose:{aim:null,feet:new Float32Array(4)},queue:[]}
   })
@@ -193,7 +195,7 @@ export function createFriends(world,audio,camera) {
   function place(f,atStage) {
     const point=atStage?f.destination:f.home.ledge??f.home
     f.p.set(point.x,world.terrain.floor(point.x,point.z),point.z)
-    f.rig.root.rotation.y=atStage?f.seatAngle:f.personality.facing
+    f.rig.root.rotation.y=atStage?f.seatAngle:f.facing
     f.rig.root.visible=true
     f.pose.aim=null
     f.pose.blink=0
@@ -294,15 +296,13 @@ export function createFriends(world,audio,camera) {
   // Footnote crosses to the sunlit edge and hops down before joining the
   // walking grid. Use the side opposite Hummer so their tails stay clear.
   function descend(f,dt,player){
-    const {x,z,h,d}=f.home.ledge
-    const side=f.drop.side,edge=z+d/2
+    const shelf=f.home.ledge,side=f.drop.side
     const t=f.drop.time+=dt
-    const yaw=turn(f,Math.atan2(1.19*side,d/2),dt,5.7)
+    const yaw=turn(f,shelf.yaw+Math.atan2(1.19*side,shelf.depth/2),dt,5.7)
     const a=clamp((t-.24)/.634,0,1),u=a*a*(2-a)
     const flight=Math.max(0,t-.874),fall=clamp(flight/.599,0,1)
-    f.p.x=x+side*1.19*(u+.47*fall)
-    f.p.z=z+(edge-z)*u+1.69*fall
-    f.p.y=h*(1-fall*fall)+.56*fall*(1-fall)
+    const point=onSite(shelf,side*1.19*(u+.47*fall),shelf.depth/2*u+1.69*fall)
+    f.p.set(point.x,shelf.h*(1-fall*fall)+.56*fall*(1-fall),point.z)
     f.speed=a>0?3.1:0
     if(fall===1){f.drop=null;leave(f,player)}
     return yaw
@@ -312,7 +312,7 @@ export function createFriends(world,audio,camera) {
     if(f.phase==='reply' && !f.queue.length) {
       if(f.home.ledge){
         f.phase='descend';f.action='';f.age=0
-        f.drop={side:player.x>f.p.x?-1:1,time:0}
+        f.drop={side:fromSite(f.home.ledge,player.x,player.z).s>0?-1:1,time:0}
       }else leave(f,player)
       return
     }
@@ -359,7 +359,7 @@ export function createFriends(world,audio,camera) {
       }
       const watches=!ending && (f.phase==='reply' || range<(stage?4:6.7) || f.attention>0)
       const look=atan2(player.x-f.p.x,player.z-f.p.z)
-      const goal=stage?f.seatAngle:watches && range>.68?look:profile.facing
+      const goal=stage?f.seatAngle:watches && range>.68?look:f.facing
       const turning=f.phase==='trot'?trot(f,dt):f.phase==='descend'?descend(f,dt,player):
         f.action==='roll'||f.action==='nap'?0:turn(f,goal,dt,watches?2.9:1.3)
       if(profile.approach&&f.phase==='reply'){

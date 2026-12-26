@@ -19,13 +19,13 @@ try{
   })
   await page.goto('http://campus.test/')
   const report=await page.evaluate(async({grid,full})=>{
-    const {Group}=await import('three')
+    const {Group,Matrix4,Vector3}=await import('three')
     const {createWorld}=await import('/src/world.js')
     const {motor,TROT,SPRINT}=await import('/src/physics.js')
     const {spawn,limit,flutterSpots,cats}=await import('/src/layout.js')
     const {destinations}=await import('/src/doors.js')
     const {mapPoint,CAT_SCALE,PLAN}=await import('/src/scale.js')
-    const {terrain,route}=createWorld(!full)
+    const {terrain,route,scene}=createWorld(!full)
     const {abs,hypot,ceil,atan2}=Math
     const root=new Group()
     root.scale.setScalar(CAT_SCALE)
@@ -102,10 +102,59 @@ try{
         if(path.length<2||length>1.08*hypot(b.x-a.x,b.z-a.z))fail(name,'navigation detour')
       }
     }
-    const targets=[...destinations,...cats,...flutterSpots.map(([x,z])=>({x,z}))]
+    // Exercise the actual instances, including the pair under the hoops.
+    // Compare the mesh transforms against the grid, not the prop recipe.
+    const {createCat}=await import('/src/cat.js')
+    const cat=createCat(),paw=new Vector3(),matrix=new Matrix4()
+    cat.root.scale.setScalar(CAT_SCALE)
+    const pads=cat.root.children[0].skeleton.bones.filter(b=>b.name==='Paw')
+    const land=motor(cat.root,terrain),boxes=[]
+    scene.updateMatrixWorld(true)
+    scene.traverse(mesh=>{
+      if(!mesh.isInstancedMesh||mesh.geometry.type!=='BoxGeometry')return
+      mesh.geometry.computeBoundingBox()
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix)
+        boxes.push(mesh.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld)))
+      }
+    })
+    if(pads.length!==4||terrain.benches.length!==26)throw Error('Missing paws or campus benches')
+    const approaches=[]
+    for(const b of terrain.benches){
+      const {x,z,nx,nz,h}=b
+      const fail=why=>{throw Error('Bench at '+[x/PLAN,z/PLAN]+': '+why)}
+      const parts=Array.from(terrain.region(x-2,z-2,x+2,z+2)).filter(item=>item.bench===b)
+      const near=boxes.filter(({min,max})=>abs((min.x+max.x)/2-x)<1.9&&abs((min.z+max.z)/2-z)<1.9)
+      if(parts.length!==4)fail('seat or rail missing')
+      for(const part of parts)if(part.part!=='seat'){
+        const matches=near.some(({min,max})=>abs(max.y-part.h)<.0001&&
+          abs(min.x-part.left)<.0001&&abs(max.x-part.right)<.0001&&
+          abs(min.z-part.front)<.0001&&abs(max.z-part.back)<.0001)
+        if(!matches||terrain.floor(part.x,part.z)!==part.h)fail('rail mismatch')
+      }
+      const boards=near.filter(box=>abs(box.max.y-h)<.0001)
+      if(boards.length!==4)fail('slat height')
+      const start={x:x+nx*1.45,z:z+nz*1.45}
+      approaches.push(start)
+      land.reset(start.x,start.z,atan2(-nx,-nz))
+      if(cat.root.position.y!==0)fail('approach blocked')
+      land.jump()
+      for(let i=0;i<90;i++){
+        const state=land.frame(1/60,0,0)
+        cat.update(i/60,1/60,state.speed,state.jumping,'',0,state.turn,{jump:state.jump})
+      }
+      cat.root.updateMatrixWorld(true)
+      if(cat.root.position.y!==h||land.state.jumping)fail('missed seat')
+      for(const pad of pads){
+        paw.setFromMatrixPosition(pad.matrixWorld)
+        const onWood=boards.some(({min,max})=>paw.x>min.x&&paw.x<max.x&&paw.z>min.z&&paw.z<max.z)
+        if(!onWood||terrain.floor(paw.x,paw.z,Infinity,.015)!==h)fail('unsupported paw')
+      }
+    }
+    const targets=[...destinations,...cats,...approaches,...flutterSpots.map(([x,z])=>({x,z}))]
     for(const target of targets){
       const path=route(spawn,target)
-      if(path.length<2)throw Error('No walking route to '+JSON.stringify(target))
+      if(path.length<2||hypot(path.at(-1).x-target.x,path.at(-1).z-target.z)>.1)throw Error('No walking route to '+JSON.stringify(target))
       let last=spawn
       for(const next of path){
         const x=next.x-last.x,z=next.z-last.z,n=ceil(hypot(x,z)/.12)
@@ -145,8 +194,8 @@ try{
       }
       connected=end
     }
-    return {walks,targets:targets.length,connected}
+    return {walks,targets:targets.length,benches:approaches.length,connected}
   },{grid:process.argv.includes('--grid'),full:process.argv.includes('--full')})
-  console.log(report.walks+' crossings and '+report.targets+' guided routes passed.'+
+  console.log(report.benches+' bench landings, '+report.walks+' crossings and '+report.targets+' guided routes passed.'+
     (report.connected?' All '+report.connected+' open samples connect to spawn.':''))
 }finally{await browser.close()}

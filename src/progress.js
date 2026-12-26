@@ -53,7 +53,7 @@ export function restore(perches,data=null){
     // The ledge used to be a lawn. Resume a pre-ledge save on the
     // launch path, and honour a saved landing only at that exact shelf.
     if(!state.friends.includes(reader)&&atReadingLedge(p,.16)&&p.onReadingLedge!==true){
-      state.player={x:bookworm.x,z:bookworm.z,angle:Math.PI}
+      state.player={x:bookworm.x,z:bookworm.z,angle:bookworm.ledge.yaw+Math.PI}
     }
   }
   return state

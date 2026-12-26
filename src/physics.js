@@ -1,4 +1,5 @@
 import {amphitheatreHeight} from './props.js'
+import {bench as design,fromSite,onSite,placement,siteBox} from './campus-props.js'
 import {blocks,centre,clamp,fieldRadius,limit,readingLedge,surfaces,wrap,toward} from './layout.js'
 import {PLAN,CAT_SCALE,fromMetres,bodyRadius} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
@@ -29,17 +30,13 @@ export function createGround(indoor=false){
   // The seat and the two rails have different heights. Store the local
   // axes as well, so a landing can aim between the armrests in any row.
   function bench(x,z,a=0){
-    const nx=Math.round(sin(a)),nz=Math.round(cos(a))
-    const seat={x,z,nx,nz,h:.742}
+    const seat={...placement(x,z,a),h:design.seat.h}
     benches.push(seat)
-    function part(kind,s,t,w,d,h){
-      const box=solid(x+nz*s+nx*t,z-nx*s+nz*t,nx?d:w,nx?w:d,h)
+    for(const part of design.parts){
+      const box=siteBox(solid,seat,part.s,part.t,part.w,part.d,part.h)
       box.bench=seat
-      box.part=kind
+      box.part=part.kind
     }
-    part('seat',0,0,3.56,.982,seat.h)
-    part('back',0,-.46,3.55,.132,1.395)
-    for(const side of [-1,1])part('arm',side*1.61,-.06,.12,.78,1.106)
     return seat
   }
   function base(x,z){
@@ -288,19 +285,19 @@ export function motor(root,terrain){
     let choice=null,best=Infinity
     for(const b of terrain.benches){
       if(b.h-p.y<.35||b.h-p.y>1.3)continue
-      const ox=p.x-b.x,oz=p.z-b.z
-      const s=ox*b.nz-oz*b.nx,t=ox*b.nx+oz*b.nz
+      const {s,t}=fromSite(b,p.x,p.z)
       const along=fx*b.nz-fz*b.nx,across=fx*b.nx+fz*b.nz
-      const nearestS=clamp(s,-1.69,1.69)-s,nearestT=clamp(t,-.49,.49)-t
+      const half=design.seat.w/2-.09,lip=design.seat.d/2
+      const nearestS=clamp(s,-half,half)-s,nearestT=clamp(t,-lip,lip)-t
       const gap=hypot(nearestS,nearestT)
       if(gap>reach||nearestS*along+nearestT*across<.24*gap)continue
       const travel=abs(across)>.13?clamp(-t/across,0,reach):gap
-      const u=clamp(s+along*travel,-.65,.65)
-      const x=b.x+u*b.nz+.061*b.nx,z=b.z-u*b.nx+.061*b.nz
+      const u=clamp(s+along*travel,-design.landingHalf,design.landingHalf)
+      const {x,z}=onSite(b,u,design.landingDepth)
       const distance=hypot(x-p.x,z-p.z)
       const offAxis=abs((x-p.x)*fz-(z-p.z)*fx)
       const score=distance+.6*offAxis
-      if(distance>reach||offAxis>1.61||score>=best)continue
+      if(distance>reach||offAxis>design.arm.s||score>=best)continue
       let blocked=false
       for(let i=.15;i<distance;i+=.15){
         const px=mix(p.x,x,i/distance),pz=mix(p.z,z,i/distance)
@@ -314,10 +311,10 @@ export function motor(root,terrain){
       // the rails. Crossing the backrest requires a higher arc.
       const side=abs(along)>.22?Math.sign(along):s>0?-1:1
       const yaw=Math.atan2(side*b.nz,-side*b.nx)
-      const peak=pouncing?max(t<-.46?1.69:abs(s)>1.35?1.38:1.07,.91+.11*distance):p.y+jumpHeight
+      const peak=pouncing?max(t<design.back.t?1.69:abs(s)>design.arm.s-.26?1.38:1.07,.91+.11*distance):p.y+jumpHeight
       const up=Math.sqrt(2*(peak-p.y)/gravity),down=Math.sqrt(2*(peak-b.h)/gravity)
       choice={x,z,seat:b,fromX:p.x,fromZ:p.z,yaw,fromYaw:root.rotation.y,up,duration:up+down,
-        delay:gap<1.3?(t<-.46?.29:.18):0}
+        delay:gap<1.3?(t<design.back.t?.29:.18):0}
       best=score
     }
     return choice
@@ -410,7 +407,7 @@ export function motor(root,terrain){
       const above=terrain.floor(px+mx*.24,pz+mz*.24,Infinity,.025)
       if(above>box.h+.2)continue
       const success=approach>.68&&room>=.153*scale&&y<=scale*1.68&&dy<jumpHeight+.60
-      best={px,pz,gx,gz,mx,mz,y,dist,depth,top:box.h,success,reading:!!reading}
+      best={px,pz,gx,gz,mx,mz,y,dist,depth,top:box.h,success,reading:reading&&box.readingLedge}
     }
     return best
   }
@@ -466,7 +463,7 @@ export function motor(root,terrain){
       p.x=g.px+mx*d;p.z=g.pz+mz*d
       p.y=min(ceiling,top+sin(Math.PI*u)*.068)
       if(age>=.174){
-        if(g.reading){cancel=.24;state.reading=readingLedge}
+        if(g.reading){cancel=.24;state.reading=g.reading===true?readingLedge:g.reading}
         touch=true;grab=null;impact=.46;transition('land')
       }
     }else{

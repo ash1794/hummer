@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {onSite} from './campus-props.js'
 import {randomSeed,readingLedge} from './layout.js'
 import {mapPoint} from './scale.js'
 
@@ -91,7 +92,7 @@ function stoneMap() {
 
 // The stone and vegetation use separate batches. Flat faces are useful
 // on worn stone. Leaves instead share a gently folded surface normal.
-function batch(organic=false) {
+function batch(organic=false,site=null) {
   const pos=[],rgb=[],uv=[],idx=[],bend=[]
   const cross=new V(),side=new V()
   function face(tone,points,light=1,motion=0) {
@@ -102,7 +103,10 @@ function batch(organic=false) {
     paint.setHex(tone)
     for(let i=0;i<points.length;i++){
       const {x,y,z}=points[i]
-      pos.push(x,y,z)
+      if(site){
+        const point=onSite(site,x-site.x,z-site.z)
+        pos.push(point.x,y,point.z)
+      }else pos.push(x,y,z)
       const k=typeof light==='number'?light:light[i]
       rgb.push(paint.r*k,paint.g*k,paint.b*k)
       if(organic)bend.push(typeof motion==='number'?motion:motion[i])
@@ -547,7 +551,7 @@ function growingMaterial(){
   return {clock,cat,mat,depth}
 }
 
-export function createPerches(scene,terrain,low=false){
+export function createPerches(scene,terrain,low=false,shelf=readingLedge){
   const stone=new T.MeshLambertMaterial({vertexColors:true,map:stoneMap()})
   const wind=growingMaterial()
   const perches=[]
@@ -574,11 +578,14 @@ export function createPerches(scene,terrain,low=false){
   }
   // The library shelf is part of Footnote's invitation. It never enters
   // the six optional garden discoveries, so their saved indices stay put.
-  const {x,z,w,d,h}=readingLedge
-  const plan=[x,z,w,d,h]
-  const ledge=terrain.solid(...plan)
-  ledge.readingLedge=true
-  const group=new T.Group(),tiles=batch(),green=batch(true)
+  const {x,z,w,d,h,width,depth}=shelf
+  const plan=[x,z,width,depth,h]
+  const ledge=terrain.solid(x,z,w,d,h)
+  ledge.readingLedge=shelf
+  // Rotate both batches into world space before computing normals and
+  // culling bounds. The wind shader samples the world-space positions.
+  const site=shelf.yaw?shelf:null
+  const group=new T.Group(),tiles=batch(false,site),green=batch(true,site)
   group.name='HDFC Library · Footnote’s reading ledge'
   groups.push(group)
   scene.add(group)
@@ -588,7 +595,7 @@ export function createPerches(scene,terrain,low=false){
   scatter(green,plan,6,randomSeed(3678),low)
   tiles.finish(group,'Library · red brick and sandstone',stone)
   green.finish(group,'Library · trailing flowers',wind.mat).customDepthMaterial=wind.depth
-  baseShadows(scene,[...route,plan])
+  baseShadows(scene,[...route,[x,z,w,d]])
   function update(t,camera,player){
     wind.clock.value=t
     if(player)wind.cat.value.copy(player)
