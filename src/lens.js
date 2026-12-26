@@ -97,7 +97,7 @@ void main(){
         float prevent=1.-smoothstep(span*.8,span*2.,nearer);
         local+=smoothstep(.019,.17,nearer)*prevent*smoothstep(.006,.08,valley);
       }
-      occ=local*.094*(1.-smoothstep(17.,36.,d));
+      occ=local*.054*(1.-smoothstep(17.,36.,d));
     }
     if(blur>.52){
       vec2 stepPx=px*blur;
@@ -122,10 +122,10 @@ void main(){
   vec3 flare=light*air*(.015+bloom.a*.159);
   float lum=y(c);
   float mid=smoothstep(.02,.81,lum);
-  c=mix(vec3(lum),c,mix(1.19,1.04,studio));
+  c=mix(vec3(lum),c,mix(.94,1.016,studio));
   c*=mix(vec3(.973,1.034,1.09),vec3(1.103,1.011,.941),mid);
   c=mix(c,c*vec3(.99,.987,1.08)+vec3(.008,0.,.007),dusk*.41);
-  c+=bloom.rgb*(.083-.053*studio)+flare;
+  c+=bloom.rgb*(.048-.018*studio)+flare;
   float vignette=dot(p-.5,p-.5);
   c*=exposure*(1.-.37*vignette-.35*vignette*vignette);
   c=film(c);
@@ -138,7 +138,7 @@ void main(){
 export function lens(renderer,lite=false){
   const high=renderer.extensions.has('EXT_color_buffer_float')&&!lite
   const targetOpts={type:high?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false}
-  const source=new T.WebGLRenderTarget(8,8,{...targetOpts,depthBuffer:true,samples:high?Math.min(2,renderer.capabilities.maxSamples):0})
+  const source=new T.WebGLRenderTarget(8,8,{...targetOpts,depthBuffer:true,samples:Math.min(high?4:2,renderer.capabilities.maxSamples)})
   const depth=source.depthTexture=new T.DepthTexture(8,8,T.UnsignedIntType)
   const glow=new T.WebGLRenderTarget(2,2,targetOpts)
   const soft=new T.WebGLRenderTarget(2,2,targetOpts)
@@ -167,12 +167,12 @@ export function lens(renderer,lite=false){
   const size=renderer.getDrawingBufferSize(new T.Vector2())
   resize(size.x,size.y)
   renderer.info.autoReset=false
-  function draw(scene,camera,sun,{focus=4,aperture=1.85,dusk=0,studio=false,exposure=1.07}={}){
+  function draw(scene,camera,sun,{focus=4,aperture=1.85,dusk=0,studio=false,exposure=1.07,indoor=false}={}){
     renderer.info.reset()
     renderer.setRenderTarget(source);renderer.render(scene,camera)
     const c=camera.getWorldDirection(forward).dot(sun)
     pos.copy(camera.position).addScaledVector(sun,100).project(camera)
-    u.sun.value.set(pos.x*.5+.5,pos.y*.5+.5,studio?0:T.MathUtils.smoothstep(c,.42,.94))
+    u.sun.value.set(pos.x*.5+.5,pos.y*.5+.5,studio||indoor?0:T.MathUtils.smoothstep(c,.42,.94))
     u.focus.value=focus;u.aperture.value=aperture;u.dusk.value=dusk;u.studio.value=studio?1:0
     u.bounds.value.set(camera.near,camera.far)
     u.exposure.value=exposure

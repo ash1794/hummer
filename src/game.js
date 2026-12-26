@@ -1,6 +1,10 @@
 import * as T from 'three'
+import {PLAN, CAT_SCALE} from './scale.js'
+import {combos,scoreContext,scarves} from './combos.js'
+import {temperament} from './temperament.js'
 import {makeHummer} from './hummer.js'
-import {actions,clamp,centre,getArea,spawn,streets,toward} from './layout.js'
+import {visitors} from './visitors.js'
+import {actions,clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
 import {readProgress,resolve} from './progress.js'
 import {motor} from './physics.js'
 import {createCamera} from './camera.js'
@@ -9,11 +13,12 @@ import {lens} from './lens.js'
 
 const {sin,cos,abs,hypot,atan2,min,max,sqrt,PI}=Math
 const V=T.Vector3
-const playerScale=.71
+const playerScale=CAT_SCALE
 
 function underFoot(p,ground){
-  if(abs(p.x-29)<6.5&&abs(p.z+92)<14.5)return 'pool'
-  if(p.y>ground+.09||hypot(p.x+10,p.z)<12.8)return 'terrace'
+  const pool=surfaces.pool
+  if(abs(p.x-pool.x)<pool.w/2&&abs(p.z-pool.z)<pool.d/2)return 'pool'
+  if(p.y>ground+.09||hypot(p.x-centre.x,p.z-centre.z)<12.8*PLAN)return 'terrace'
   for(const [x,z,u,v,w] of streets){
     const dx=u-x,dz=v-z
     const t=clamp(((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz),0,1)
@@ -25,35 +30,43 @@ function underFoot(p,ground){
 function contactRig(cat,world){
   const {scene,terrain}=world
   const p=cat.root.position
-  const body=contactShadow(scene,.84,1.52,.57)
-  const toes=cat.feet.map(()=>contactShadow(scene,.217,.276,.53))
-  const point=new V()
+  const body=contactShadow(scene,1.184*playerScale,2.141*playerScale,.58)
+  const toes=cat.feet.map(()=>contactShadow(scene,.306*playerScale,.389*playerScale,.53))
+  const point=new V(),bodyCenter=new V(),detail=cat.root.children[0]
   const feet=new Float32Array(4)
   function sample(jumping){
     if(jumping)return feet.fill(0)
     cat.root.updateMatrix()
+    detail.updateMatrix()
     for(let k=0;k<4;k++){
-      point.copy(cat.feet[k]).applyMatrix4(cat.root.matrix)
-      const y=terrain.floor(point.x,point.z,p.y+.21,.027)
+      point.copy(cat.feet[k]).applyMatrix4(detail.matrix).applyMatrix4(cat.root.matrix)
+      const y=terrain.floor(point.x,point.z,p.y+.166,.014)
       feet[k]=clamp((y-p.y)/playerScale,-.258,.26)
     }
     return feet
   }
-  function place(floor){
+  function place(floor,swim=0){
+    if(swim>.075){
+      body.visible=false
+      for(const toe of toes)toe.visible=false
+      return
+    }
     const root=cat.root
     const drop=max(0,p.y-floor)
     body.visible=drop<3.75
     body.rotation.y=root.rotation.y
-    body.position.set(p.x,floor+.012,p.z)
+    root.updateMatrix();detail.updateMatrix()
+    bodyCenter.set(0,.321,0).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
+    body.position.set(bodyCenter.x,floor+.012,bodyCenter.z)
     body.material.opacity=.58/(1+drop*3.45)
     body.scale.setScalar(1+drop*.28)
     for(let i=0;i<4;i++){
       const toe=toes[i]
-      point.copy(cat.feet[i]).applyMatrix4(root.matrix)
+      point.copy(cat.feet[i]).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
       const y=terrain.floor(point.x,point.z,point.y+.11,.014)
       toe.visible=point.y-y<.37
       toe.material.opacity=clamp(.59-2.3*abs(y-point.y),0,.59)
-      toe.position.set(point.x,y+.016,point.z)
+      toe.position.set(point.x,y+.014,point.z)
       toe.rotation.y=root.rotation.y
     }
   }
@@ -68,10 +81,13 @@ function trackedMarker(){
     const {target,state}=quest,location=resolve(state)
     if(!location||!target)return null
     const kind=state.target.type
-    pin.copy(target)
-    pin.y+=kind==='cat'?1.08:kind==='stage'?1.44:kind==='perch'?.62:1.22
+    // The HUD and face-trail command must aim down the same passage.
+    // Keep the range to the destination even when the pin leads to a turn.
+    const next=quest.waypoint??target
+    pin.set(next.x,next.y??player.y,next.z)
+    pin.y+=next!==target?.56:kind==='room'?1.28:kind==='cat'?.612:kind==='stage'?1.044:kind==='perch'?.488:.82
     view.copy(pin).applyMatrix4(camera.matrixWorldInverse)
-    const distance=hypot(pin.x-player.x,pin.z-player.z)
+    const distance=hypot(target.x-player.x,target.z-player.z)
     pin.project(camera)
     const behind=view.z>=-.04
     const offscreen=behind||abs(pin.x)>1||abs(pin.y)>1
@@ -80,26 +96,35 @@ function trackedMarker(){
   }
 }
 
-export async function createGame({canvas,audio,notify,win,draw}){
+export async function createGame({canvas,audio,notify,win,draw,sharing}){
   const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',alpha:false})
   const low=(navigator.deviceMemory||8)<4||renderer.capabilities.maxTextureSize<8192||
     (matchMedia('(pointer:coarse)').matches&&(navigator.hardwareConcurrency||4)<=8)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
-  const camera=new T.PerspectiveCamera(48,1,.045,410)
+  const camera=new T.PerspectiveCamera(48,1,.026,735)
   const optics=lens(renderer,low),pixels=new T.Vector2()
-  const cat=await makeHummer()
+  const cat=await makeHummer(),peers=visitors(audio)
+  peers.share(sharing?.allowed()===true)
   const p=cat.root.position,aim=new V(),marker=trackedMarker()
   const pose={feet:null,aim:null,jump:null,shadow:0}
-  let world,room,quest,rig,move,contact,active
+  let world,room,quest,rig,move,contact,active,campus,entry,places,doorHold=0,entryTime=-1
   let mode='home',action='',age=0,time=0,paused=false,photo=false,allowMotion=true
   let right=0,forward=0,sprint=false,dusk=0,sunset=false,clock=0,animation=0
-  let nextIdle=13,idleIndex=0,finishing=false
-  let manual=false,lastFrame
+  let wet=0,coatStep=0
+  let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
+  let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
+  try{free=localStorage.getItem('hummer.roam')==='on'}catch{}
+  function roam(on){
+    if(on&&!free)run?.finish()
+    free=!!on
+    try{localStorage.setItem('hummer.roam',free?'on':'off')}catch{}
+    return free
+  }
   function resize(){
     const width=max(1,innerWidth),height=max(1,innerHeight)
     const budget=low?1100000:2950000
-    const scale=min(low?1.44:1.92,devicePixelRatio||1,sqrt(budget/(width*height)))
+    const scale=min(low?1.44:1.92,max(low?1:1.18,devicePixelRatio||1),sqrt(budget/(width*height)))
     renderer.setPixelRatio(scale)
     renderer.setSize(width,height,false)
     renderer.getDrawingBufferSize(pixels)
@@ -112,20 +137,38 @@ export async function createGame({canvas,audio,notify,win,draw}){
   function input(x=0,z=0,run=false){
     right=clamp(x,-1,1);forward=clamp(z,-1,1);sprint=run
   }
-  function setAction(next=''){
+  function setAction(next='',self=false){
+    automatic=self
+    if(next==='groom'){
+      if(self)groomSide*=-1
+      cat.washSide?.(self?groomSide:1,self?0:manualGrooms++%4)
+    }
     action=next
     age=0
-    nextIdle=time+13.5+4.2*sin(time*.33)
+    nextIdle=time+8.7+1.66*sin(time*.33)
   }
   function act(next){
     if(!Object.hasOwn(actions,next)||paused||finishing||mode==='home')return false
+    if(action===next&&next==='roll')return true
     if(action===next&&actions[next].duration===Infinity){setAction();return true}
-    if(mode==='game'&&(move.state.gripping||move.state.jumping))return false
+    if(mode==='game'&&(move.state.gripping||move.state.jumping||move.state.swimPhase))return false
     if(next==='pounce'){
       if(mode==='game'&&!move.pounce())return false
       audio.effect('takeoff')
-    }else if(next==='meow')audio.effect('meow')
+    }else if(next==='meow'){
+      const greeting=mode==='game'&&!entry&&!free&&quest.near?.action==='meow'
+      if(greeting&&action==='meow'&&age<.58)return true
+      const reply=voice(time,greeting,action==='loaf'||action==='nap')
+      if(reply===-2)return true
+      cat.react?.(reply)
+      if(mode==='game'&&!free&&(reply<0||reply===9))run.declined()
+      if(reply<0)return true
+      if(mode==='game')peers.call(reply)
+      audio.effect('meow',0,1,reply)
+      if(reply===9)return true
+    }
     setAction(next)
+    if(mode==='game'&&!free&&!photo)run.start(next,!entry&&quest.near?.action===next?quest.near:null)
     return true
   }
   function jump(holding=false){
@@ -135,48 +178,98 @@ export async function createGame({canvas,audio,notify,win,draw}){
   }
   function face(){
     if(mode!=='game'||!rig||finishing)return
-    const target=quest.target
+    const target=entry||(free&&quest.state.target?.type!=='room')?null:quest.bearing()
     rig.face(target?atan2(target.x-p.x,target.z-p.z):cat.root.rotation.y)
   }
   function place(x,z,angle,intro=false){
     input();setAction()
     move.reset(x,z,angle)
     rig.reset(p,intro?0:angle,intro&&allowMotion)
-    for(let i=0;i<46;i++)cat.update(time,1/60,0,false,'',0,0)
+    const rest={terrain:world.terrain}
+    for(let i=0;i<46;i++)cat.update(time,1/60,0,false,'',0,0,rest)
+  }
+  function stage(area){
+    world=area
+    world.scene.add(cat.root)
+    cat.root.scale.setScalar(playerScale)
+    move=motor(cat.root,world.terrain)
+    contact=world.contact??=contactRig(cat,area)
+    active=rig=world.rig??=createCamera(area,camera)
+    pose.terrain=world.terrain
+    if(allowMotion&&mode==='game'&&!manual){
+      canvas.animate([{opacity:.13},{opacity:1}],{duration:235,easing:'ease-out'})
+    }
+    doorHold=0
+    entryTime=time
+  }
+  function door(){
+    if(mode!=='game'||paused||finishing||photo||move.state.jumping||move.state.gripping)return false
+    if(entry){
+      const {x,z,angle}=entry.outside
+      entry=null
+      stage(campus)
+      place(x,z,angle)
+    }else{
+      const portal=places.find(p)
+      if(!portal)return false
+      const inside=portal.getRoom()
+      quest.visit(portal.index)
+      entry=portal
+      stage(inside)
+      place(0,9.53,PI)
+    }
+    return true
+  }
+  function cycleBandana(index){
+    if(mode!=='game'||!Number.isInteger(index))return false
+    const {purse}=quest.state
+    if(!scarves[index]||purse.coins<scarves[index].cost)return false
+    purse.worn=purse.worn===index?-1:index
+    cat.scarf(purse.worn>=0,scarves[purse.worn]?.color)
+    quest.save()
+    if(paused)paint()
+    return true
   }
   function restore(){
+    wet=coatStep=0
     cat.setFur(1)
     cat.scarf(false)
     input();setAction()
     paused=photo=finishing=sunset=false
-    dusk=age=time=idleIndex=0
-    nextIdle=14
+    dusk=age=time=manualGrooms=0
+    nextIdle=8.7
+    automatic=false
+    voice=temperament()
     resize()
   }
   async function start(fresh=false){
-    if(!world){
-      const [{createWorld},{createAdventure}]=await Promise.all([import('./world.js'),import('./adventure.js')])
-      const stage=createWorld(low)
-      stage.low=low
-      quest=createAdventure(stage,audio,notify,win)
-      rig=createCamera(stage,camera)
-      contact=contactRig(cat,stage)
-      world=stage
+    if(!campus){
+      const [{createWorld},{createAdventure},{doorways}]=await Promise.all([import('./world.js'),import('./adventure.js'),import('./rooms/index.js')])
+      campus=createWorld(low)
+      campus.low=low
+      quest=createAdventure(campus,audio,notify,win)
+      places=doorways(low)
     }
     restore()
-    world.scene.add(cat.root)
-    cat.root.scale.setScalar(playerScale)
-    move=motor(cat.root,world.terrain)
+    entry=null
+    stage(campus)
     const resume=!fresh&&!!readProgress()
-    const {player}=quest.reset(fresh)
+    const {player,purse}=quest.reset(fresh)
+    cat.scarf(purse.worn>=0,scarves[purse.worn]?.color)
+    run=combos(purse,quest.save,(kind,amount)=>{
+      if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
+      if(kind==='move')audio.effect('coin',0,.58)
+    })
     if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
-    else place(-9.41,45.85,118*PI/180,true)
+    else place(spawn.x+.16,spawn.z-.04,118*PI/180,true)
     active=rig
     mode='game'
+    peers.play(true)
     present()
   }
   async function studio(){
-    if(mode==='game')quest.save()
+    peers.play(false)
+    if(mode==='game'){run.finish();quest.save()}
     if(!room)room=(await import('./studio.js')).createStudio(low)
     restore()
     room.enter(cat)
@@ -185,7 +278,8 @@ export async function createGame({canvas,audio,notify,win,draw}){
     present()
   }
   function home(){
-    if(mode==='game')quest.save()
+    peers.play(false)
+    if(mode==='game'){run.finish();quest.save()}
     mode='home'
     cancelAnimationFrame(animation)
     animation=0
@@ -201,6 +295,7 @@ export async function createGame({canvas,audio,notify,win,draw}){
   }
   function pause(on){
     paused=on
+    if(on)peers.hold()
     input()
     if(paused&&mode==='game'){move.releaseJump();quest.save()}
     clock=performance.now()
@@ -208,7 +303,7 @@ export async function createGame({canvas,audio,notify,win,draw}){
   function tick(dt){
     time+=dt
     age+=dt
-    if(action&&age>actions[action].duration)setAction()
+    if(action&&!automatic&&age>actions[action].duration)setAction()
     if(mode==='studio'){
       const params=room.frame(time,dt,camera,cat,action,age)
       audio.update(dt,{purring:action==='purr',surface:'terrace'})
@@ -216,41 +311,99 @@ export async function createGame({canvas,audio,notify,win,draw}){
       return {stage:room,params}
     }
     const moving=!photo&&!finishing&&hypot(right,forward)>.055
-    const a=rig.steer?.(moving?right:0,moving?forward:0,dt)??rig.view
+    const a=rig.steer(moving?right:0,moving?forward:0,dt)
     const dx=moving?forward*sin(a)-right*cos(a):0
     const dz=moving?forward*cos(a)+right*sin(a):0
     const m=move.frame(dt,dx,dz,sprint)
-    for(const event of m.events)audio.effect(event)
+    for(const event of m.events)audio.effect(m.swimPhase==='splash'&&event==='land'?'splash':event)
+    if(m.swimPhase&&action)setAction()
     if((moving||m.jumping)&&action&&action!=='pounce'&&action!=='meow')setAction()
-    if(!action&&allowMotion&&!moving&&!photo&&!finishing&&m.idle>9&&time>nextIdle&&!quest.near){
-      setAction(['stretch','groom','stretch'][idleIndex++%3])
+    // Only a deliberate move can win a friend. Idle behaviour runs in
+    // the same rig and can be interrupted at any point with movement.
+    if(!photo&&!finishing&&!moving&&!m.jumping&&!m.swimPhase&&allowMotion){
+      if(!action&&m.idle>8&&time>nextIdle)setAction('sit',true)
+      else if(automatic){
+        if(action==='sit'&&age>2.84)setAction('groom',true)
+        else if(action==='groom'&&age>4*actions.groom.duration)setAction('loaf',true)
+        else if(action==='loaf'&&age>6.3)setAction('nap',true)
+        else if(action==='nap'&&age>23.9)setAction('stretch',true)
+        else if(action==='stretch'&&age>actions.stretch.duration)setAction()
+      }
     }
-    quest.update(time,dt,p,action,age,moving,m.jumping,cat.root.rotation.y)
+    if(automatic&&!allowMotion)setAction()
+    pose.fullWash=automatic&&action==='groom'
+    if(!entry)quest.update(time,dt,p,automatic?'':action,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free)
     const ending=quest.endingTime>=0
     if(ending&&!finishing){
+      run.finish()
       input()
       move.reset(centre.x,centre.z,PI)
       if(action!=='nap')setAction('nap')
     }
     finishing=ending
     dusk=toward(dusk,(sunset||ending)?1:0,allowMotion?2.35:20,dt)
-    pose.feet=contact.sample(m.jumping)
+    pose.feet=contact.sample(m.jumping||!!m.swimPhase)
+    pose.blink=free?0:run.frame.blink
     pose.jump=m.jump
+    pose.turnAim=moving&&!m.swimPhase?atan2(dx,dz)-cat.root.rotation.y:null
+    pose.swim=m.swim||0
+    pose.swimPhase=m.swimPhase
+    pose.swimAge=m.swimAge
+    // The coat compresses on immersion and gradually fluffs as he dries.
+    wet=max(pose.swim,wet-dt/21)
+    pose.wet=wet
+    const step=Math.round(wet*48)
+    if(step!==coatStep){
+      cat.setFur(1-step/60)
+      coatStep=step
+    }
     pose.shadow=.105+.66*dusk
     pose.aim=null
-    if(quest.aim&&!ending&&!photo){
+    if(!entry&&quest.aim&&!ending&&!photo){
       aim.copy(quest.aim).sub(p).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
       if(aim.z>-.15)pose.aim=aim
     }
+    if(!entry&&!ending&&!photo&&!moving&&!m.swimPhase&&!m.jumping&&!pose.aim){
+      let nearest=5.75
+      for(const listener of world.listeners??[]){
+        if(listener.attention<.12)continue
+        const dx=listener.x-p.x,dz=listener.z-p.z,d=hypot(dx,dz)
+        if(d>=nearest||dx*sin(cat.root.rotation.y)+dz*cos(cat.root.rotation.y)<-.24*d)continue
+        const y=listener.y+2.37-.84*listener.attention
+        if(world.terrain.sight({x:p.x,y:p.y+.39,z:p.z},{x:listener.x,y,z:listener.z},.03,.04)<.98)continue
+        pose.aim=aim.set(dx,y-p.y,dz).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
+        nearest=d
+      }
+    }
+    const peer=peers.frame(entry?entry.index+1:0,world,cat.root,m,action,age,paused,performance.now(),time,dt,dusk)
+    if(peer&&!pose.aim&&!moving&&!m.jumping&&!ending&&!photo){
+      aim.copy(peer.point).sub(p).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
+      aim.y+=1.04
+      if(aim.z>.2)pose.aim=aim
+    }
     cat.update(time,dt,m.speed,m.jumping,action,age,m.turn,pose)
-    contact.place(m.floor)
+    contact.place(m.floor,pose.swim)
     m.action=action;m.moving=moving;m.motion=allowMotion
     const params=rig.frame(time,dt,cat,m,quest.endingTime)
-    params.dusk=dusk
-    world.update(time,dt,camera,p,action,age,dusk)
-    audio.update(dt,{speed:m.speed,purring:action==='purr'||ending,airborne:m.jumping,
-      surface:underFoot(p,world.terrain.base(p.x,p.z))})
-    draw({state:quest.state,near:quest.near,marker:marker(camera,quest,p),area:getArea(p.x,p.z),action,ending})
+    params.indoor=!!entry
+    params.exposure=entry?1.09:1.07
+    params.dusk=entry?.1*dusk:dusk
+    world.frameShot?.(camera,params,p,action,age,dt,rig.lookCount,photo,allowMotion,automatic)
+    world.update(time,dt,camera,p,action,age,dusk,m)
+    const area=entry?.name||getArea(p.x,p.z),surface=entry?'terrace':underFoot(p,world.terrain.base(p.x,p.z))
+    const result=run.frame
+    result.hidden=free||ending||photo
+    if(!result.hidden)run.update(dt,automatic?'':action,age,m,scoreContext(world,p,area,entry?.slug,surface,peer))
+    audio.update(dt,{speed:m.speed,purring:action==='purr'||ending,airborne:m.jumping||!!m.swimPhase,steps:cat.steps,
+      indoors:entry?.slug,surface})
+    const portal=entry?.exit??places.find(p)
+    const atDoor=entry?abs(p.x)<1.44&&p.z>12.93&&dz>.64:portal&&portal.near(p,true)&&dx*portal.nx+dz*portal.nz<-.64
+    doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
+    if(doorHold>.24&&door())return tick(0)
+    draw({state:quest.state,near:entry?world.nearby(p):quest.near,
+      marker:entry||m.gripping||(free&&quest.state.target?.type!=='room')||
+        (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p),
+      place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
     return {stage:world,params}
   }
   function paint(){
@@ -281,27 +434,50 @@ export async function createGame({canvas,audio,notify,win,draw}){
     if(!blob)throw Error('Canvas capture failed')
     const a=document.createElement('a')
     const url=a.href=URL.createObjectURL(blob)
-    a.download='Hummer – '+getArea(p.x,p.z)+'.png'
+    a.download='Hummer – '+(entry?.name||getArea(p.x,p.z))+'.png'
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),30000)
   }
-  function track(target){quest.track(target);face()}
+  function track(target){
+    if(!quest.track(target)||target===null)return
+    if(entry){
+      const {x,z,angle}=entry.outside
+      entry=null
+      stage(campus)
+      place(x,z,angle)
+    }
+    if(target.type!=='room')roam(false)
+    face()
+  }
   addEventListener('pagehide',()=>{if(mode==='game')quest.save()})
   document.addEventListener('visibilitychange',()=>{clock=performance.now()})
-  const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,track,
+  const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,track,door,roam,roaming:()=>free,
+    share(on){
+      peers.share(on)
+      if(mode==='game'){
+        if(on)peers.seed(cat.root,move.state,action,age,entry?entry.index+1:0)
+        else if(paused)paint()
+      }
+    },
+    get purse(){return quest?.state.purse},cycleBandana,
     releaseJump:()=>move?.releaseJump(),
     light:()=>sunset=!sunset,
-    view:name=>room?.view(name),portrait:()=>rig?.portrait(),snapshot:()=>quest.snapshot(),
-    resetPosition:()=>place(spawn.x,spawn.z,spawn.angle),
+    view:name=>room?.view(name),portrait:()=>rig?.portrait(),snapshot:()=>{
+      const state=quest.snapshot()
+      state.roaming=free
+      if(free&&state.target?.type!=='room')state.route=[]
+      return state
+    },
+    resetPosition:()=>{if(entry){entry=null;stage(campus)}place(spawn.x,spawn.z,spawn.angle)},
     motion:enabled=>allowMotion=!!enabled,
     drag:(dx,dy)=>{if(!finishing)active?.drag(dx,dy)},
     zoom:n=>{if(!finishing)active?.zoom(n)},fur:cat.setFur,scarf:cat.scarf}
   // Only the developer server can advance the actual world for repeatable
   // frame captures, checkpoint traversal and input latency tests.
-  if(import.meta.env.DEV)window.__hummer={game,cat,camera,renderer,
-    get world(){return world},get quest(){return quest},get rig(){return rig},
+  if(import.meta.env.DEV)window.__hummer={game,cat,camera,renderer,peers,
+    get world(){return world},get entry(){return entry},get doors(){return places?.doors},get quest(){return quest},get rig(){return rig},
     get mode(){return mode},get move(){return move},get time(){return time},
-    get action(){return action},get paused(){return paused},
+    get score(){return run?.frame},get action(){return action},get age(){return age},get automatic(){return automatic},get paused(){return paused},
     teleport:place,render:paint,
     manual(on=true){manual=on;if(!on)present()},
     simulate(seconds,step=1/60){

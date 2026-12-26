@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {CAT_SCALE,PLAN,mapPoint} from '../src/scale.js'
 import {Group,Scene,Vector3} from 'three'
 import {createAdventure} from '../src/adventure.js'
 import {blocks,cats,centre,spawn} from '../src/layout.js'
@@ -9,7 +10,7 @@ import {placeProps} from '../src/props.js'
 
 const scene=new Scene(),terrain=createGround()
 for(const [kind,x,z,w,d,h,turn] of blocks) {
-  if(kind==='academic')for(const side of [-1,1])terrain.solid(x+side*(w+7)/4,z,(w-7)/2,d,h)
+  if(kind==='academic')for(const side of [-1,1])terrain.solid(x+side*(w+7*PLAN)/4,z,(w-7*PLAN)/2,d,h)
   else terrain.solid(x,z,turn%2?d:w,turn%2?w:d,h)
 }
 placeProps(scene,terrain.solid)
@@ -39,8 +40,11 @@ assert.equal(quest.endingTime,-1)
 for(const invalid of [null,{},marker('wing'),marker('cat',5),marker('perch',-.5)])assert.equal(quest.track(invalid),false)
 tick(spawn)
 assert.equal(quest.near,null)
+assert.equal(quest.aim,null)
+const approach={...butterflies[0],z:butterflies[0].z-3.75}
+tick(approach)
 assert.equal(distance(quest.aim,butterflies[0]),0)
-tick(spawn,'',0,{angle:Math.PI})
+tick(approach,'',0,{angle:Math.PI})
 assert.equal(quest.aim,null)
 const copy=quest.snapshot()
 copy.friends.push(4);copy.route[0].x=0;copy.player.x=0;copy.target.type='stage'
@@ -50,11 +54,11 @@ assert.equal(quest.state.player.x,spawn.x)
 assert.equal(quest.snapshot().route[0].x,spawn.x)
 
 // The journal follows the player in flight. Saves retain the last safe footing.
-const checkpoint={x:-10,z:48,angle:.64}
+const checkpoint={...mapPoint(-10,48),angle:.64}
 tick(checkpoint,'',0,{angle:checkpoint.angle,dt:4})
 assert.deepEqual(readProgress().player,checkpoint)
 tick({...butterflies[0],y:3},'',0,{air:true})
-assert.equal(quest.snapshot().player.z,51)
+assert.equal(quest.snapshot().player.z,butterflies[0].z)
 assert.equal(quest.save(),true)
 assert.deepEqual(readProgress().player,checkpoint)
 assert.deepEqual(quest.state.found,[])
@@ -78,7 +82,7 @@ assert.deepEqual(quest.state.climbs,[])
 tick(perches[0])
 assert.deepEqual(quest.snapshot().route,perches.slice(0,3).map(({x,z})=>({x,z})))
 const root=new Group()
-root.scale.setScalar(.71)
+root.scale.setScalar(CAT_SCALE)
 const move=motor(root,terrain)
 move.reset(perches[1].x,perches[1].z+.35,0)
 move.jump()
@@ -108,7 +112,7 @@ for(const [i,cat] of cats.entries()) {
   const age=[.55,1.12,0,1.35,1.06][i]
   assert.deepEqual(quest.state.target,marker('cat',i))
   tick(p)
-  assert.deepEqual(quest.near,{action:cat.action,text:cat.ask})
+  assert.deepEqual(quest.near,{action:cat.action,text:cat.ask,name:cat.name})
   assert.equal(distance(quest.aim,cat),0)
   tick(p,'groom',2)
   tick(p,cat.action,age?age-.04:.36)
@@ -170,7 +174,13 @@ assert.equal(audio.filter(s=>s==='confirm').length,6)
 assert.deepEqual(quest.snapshot().route,[])
 assert.equal(readProgress().finished,true)
 
-saveProgress({...quest.state,player:{x:-3,z:-51,angle:1}})
+// Older saves store the small plan coordinates. Migrate exactly once.
+record=JSON.stringify({version:1,player:{x:8,z:33,angle:.43},friends:[0,3]})
+assert.deepEqual(readProgress().player,{...mapPoint(8,33),angle:.43})
+saveProgress({...quest.state,player:readProgress().player})
+assert.deepEqual(readProgress().player,{...mapPoint(8,33),angle:.43})
+// The middle of the HDFC Library is a solid exterior shell.
+saveProgress({...quest.state,player:{...mapPoint(-3,-51),angle:1}})
 assert.deepEqual(quest.reset().player,spawn)
 quest.reset(true)
 assert.deepEqual(readProgress().friends,[])

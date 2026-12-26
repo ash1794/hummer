@@ -1,0 +1,130 @@
+// node tests/player-ui.mjs [dev or preview URL]
+import assert from 'node:assert/strict'
+import {existsSync,mkdirSync} from 'node:fs'
+import {chromium} from 'playwright'
+const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
+  args:process.platform==='darwin'?['--use-angle=metal']:[]})
+const url=process.argv[2]||'http://127.0.0.1:5282/'
+mkdirSync('checks',{recursive:true})
+const errors=[]
+async function check(touch){
+  const page=await browser.newPage({viewport:{width:touch?320:1366,height:touch?568:768},isMobile:touch,hasTouch:touch})
+  page.setDefaultTimeout(6500)
+  await page.routeWebSocket('**/*',()=>{})
+  page.on('pageerror',e=>errors.push(e.message))
+  const wait=ms=>page.waitForTimeout(ms)
+  const el=selector=>page.locator(selector)
+  const click=selector=>touch?el(selector).tap():el(selector).click()
+  const press=key=>page.keyboard.press(key)
+  const shot=id=>page.screenshot({path:'checks/player-'+(touch?'finger':'key')+'-'+id+'.png'})
+  const layout=async(id,width,height)=>{
+    await page.setViewportSize({width,height})
+    await wait(200)
+    const problems=await page.evaluate(()=>{
+      const boxes=[],issues=[]
+      for(const node of document.querySelectorAll('button,#pad,#notice,#scoreHud')){
+        if(!node.checkVisibility())continue
+        const {x,y,right,bottom}=node.getBoundingClientRect()
+        const id=node.id||node.innerText
+        if(x<0||y<0||right>innerWidth+1||bottom>innerHeight+1)issues.push(id+' offscreen')
+        if(node.parentElement.id==='actions'&&node.querySelector('span').getBoundingClientRect().width>node.clientWidth+2&&node.parentElement.classList.contains('named'))issues.push('label '+id)
+        for(const b of boxes){
+          const dx=Math.min(right,b.right)-Math.max(x,b.x),dy=Math.min(bottom,b.bottom)-Math.max(y,b.y)
+          if(dx>1&&dy>1)issues.push(id+' overlaps '+b.id+' by '+Math.round(dx)+'x'+Math.round(dy))
+        }
+        boxes.push({id,x,y,right,bottom})
+      }
+      return issues
+    })
+    if(problems.length)errors.push({id,width,height,problems})
+    if(problems.length||[320,568,390,1366].includes(width))await shot(id+'-'+width)
+  }
+  try{
+    await page.goto(url)
+    await page.evaluate(()=>document.fonts.ready)
+    await click('#meet')
+    await el('#studio').waitFor()
+    await click('[data-action="groom"]:visible')
+    await wait(720)
+    await shot('groom')
+    await click('#leave-studio')
+    await click('#play')
+    await el('#hud').waitFor()
+    await wait(580)
+    assert.equal(await el('#actions button').count(),9)
+    for(const action of ['meow','groom','loaf','stretch','sit','roll','purr','nap','pounce']){
+      await click('#'+action)
+      await el('#'+action+'[aria-pressed=true]').waitFor()
+      assert.equal(await el('#panel').isVisible(),false)
+      if(action==='loaf')await shot('loaf')
+    }
+    await wait(650)
+    await click('#roam')
+    await el('#roam[aria-pressed=true]').waitFor()
+    await page.reload()
+    await click('#play')
+    await el('#roam[aria-pressed=true]').waitFor()
+    await wait(500)
+    for(const node of ['#quest','#tracker','#butterflies','#near'])assert.equal(await el(node).isVisible(),false)
+    await shot('free')
+    console.log(touch?'Touch':'Desktop','nine inline actions and free-roam reload passed')
+    await press('o')
+    await el('#tracker').waitFor()
+    await click('#pause')
+    await click('[data-command="reset"]')
+    await wait(260)
+    await page.keyboard.down('w')
+    try{await page.waitForFunction(()=>!document.getElementById('near').hidden,null,{timeout:18000})}finally{await page.keyboard.up('w')}
+    await wait(600)
+    assert.equal(await el('#meow.suggested').count(),1)
+    const sizes=touch?[[320,568],[360,720],[375,667],[390,844],[414,896],[430,932],[568,320],[667,375],[720,360],[740,415],[844,390],[932,430],[768,1024],[1024,768]]:[[1366,768],[1280,720],[1140,880],[1024,768],[960,680],[800,600],[360,720]]
+    for(const [width,height] of sizes)await layout('near',width,height)
+    await press('q')
+    assert.equal(await el('#panel').isVisible(),false)
+    assert.equal(await el('#actions.named').count(),1)
+    for(const [width,height] of sizes)await layout('names',width,height)
+    await press('q')
+    await click('#meow')
+    await page.waitForFunction(()=>document.getElementById('score').innerText==='1/5')
+    await wait(300)
+    await click('#roam')
+    await el('#roam[aria-pressed=true]').waitFor()
+    await click('#roam')
+    await el('#roam[aria-pressed=false]').waitFor()
+    assert.equal(await el('#score').innerText(),'1/5')
+    await click('#view')
+    await el('#photo').waitFor()
+    const download=page.waitForEvent('download')
+    await click('#capture')
+    const photo=await download
+    assert.equal(await photo.failure(),null)
+    assert.match(photo.suggestedFilename(),/\.png$/)
+    await click('#back-photo')
+    await press('Escape')
+    assert.equal(await el('#panel.pause').isVisible(),true)
+    await click('[data-command=home]')
+    await click('#settings')
+    await click('[data-command=restart]')
+    await click('.restart .link-button')
+    assert.equal(await el('#panel.settings').isVisible(),true)
+    await click('[data-command=restart]')
+    await click('[data-command=new]')
+    await el('#hud').waitFor()
+    await wait(370)
+    assert.equal(await el('#score').innerText(),'0/5')
+    console.log(touch?'Touch':'Desktop','inline labels, invitation, photo, return to title, new game passed')
+  }catch(error){
+    await shot('failure')
+    throw error
+  }finally{
+    await page.close()
+  }
+}
+try{
+  await check(true)
+  await check(false)
+  console.log(JSON.stringify(errors))
+  assert.deepEqual(errors,[])
+}finally{
+  await browser.close()
+}

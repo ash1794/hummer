@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {student,studentCount} from './students.js'
+import {PLAN,fromMetres} from './scale.js'
+import {spawn,surfaces} from './layout.js'
 
 const { PI, sin, cos, atan2, hypot, abs, max, min, exp } = Math
 const tau = 2 * PI
@@ -213,12 +215,12 @@ function contactShadows(parent, count) {
 
 // Steer onto a small orbit above the lawn. The control points match the
 // velocity on the circle, so the birds can stay aloft as long as needed.
-function gardenBird(parent, makeBird, x, z, id) {
+function gardenBird(parent, makeBird, x, z, id, ground) {
   const {mesh,parts:p} = makeBird()
   const phase = (id + 1) * 2.399963
   const scale = .94 + .09 * sin(phase*3)
   mesh.scale.setScalar(scale)
-  const pos = mesh.position, home = new T.Vector3(x,z < -61 ? .036 : .024,z)
+  const pos = mesh.position, home = new T.Vector3(x,ground+.024,z)
   pos.copy(home)
   parent.add(mesh)
   const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), end = new T.Vector3()
@@ -228,8 +230,12 @@ function gardenBird(parent, makeBird, x, z, id) {
   let state = 'feeding', elapsed = 0, safe = 0, angle = phase, lean = 0, lift = 0
   let heading = phase, pitch = 0, hop = 0, hopTime = 1 + cos(phase), hopCount = id
   let targetX = x, targetZ = z, fromX = x, fromZ = z
+  // The three parakeets by the garden wall turn towards the open lawn.
+  // Keep the low part of their circuit clear of the tallest capstone.
+  const overWall=x>-18*PLAN&&x<-14*PLAN&&z>50*PLAN
+  const cx=overWall?x+3.45:x,cz=overWall?z-1.2:z
   function orbit(out,theta) {
-    out.set(x+radius*cos(theta),height+.48*sin(2*theta),z+radius*sin(theta))
+    out.set(cx+radius*cos(theta),height+.48*sin(2*theta),cz+radius*sin(theta))
     tangent.set(-radius*sin(theta)*rate,.96*cos(2*theta)*rate,radius*cos(theta)*rate)
   }
   function launch(player) {
@@ -247,7 +253,7 @@ function gardenBird(parent, makeBird, x, z, id) {
     elapsed = 0
     a.copy(pos)
     b.copy(a).addScaledVector(tangent,.465)
-    c.set(x + radius*cos(angle+rate*.99),.28,z + radius*sin(angle+rate*.99))
+    c.set(cx + radius*cos(angle+rate*.99),ground+.28,cz + radius*sin(angle+rate*.99))
     end.copy(home)
   }
   return function update(t,dt,player,call,shadows) {
@@ -372,8 +378,8 @@ function skyFlock(parent) {
   mesh.receiveShadow = false
   parent.add(mesh)
   return function update(t) {
-    const a = .097*t - 1.14
-    mesh.position.set(-7 + 92*cos(a),28+3*sin(2*a),-7 + 63*sin(a))
+    const a = .097*t/PLAN - 1.14
+    mesh.position.set((-7 + 92*cos(a))*PLAN,48+3*sin(2*a),(-7 + 63*sin(a))*PLAN)
     mesh.rotation.y = atan2(-92*sin(a),63*cos(a))
     for (let i=0; i<count; i++) {
       const b = parts['bird'+i], k = i%2 ? -1 : 1
@@ -387,18 +393,32 @@ function skyFlock(parent) {
 }
 
 // Companions share one route clock, so a greeting never splits the pair.
-function walk(parent,ids,x0,z0,x1,z1,start,pace) {
+function walk(parent,listeners,ids,x0,z0,x1,z1,start,pace,chatFor=0) {
   const length = hypot(x1-x0,z1-z0), ux=(x1-x0)/length, uz=(z1-z0)/length
   const bearing = atan2(ux,uz), cyclist = ids[0]===3
-  const route = {x:0,z:0,yaw:bearing,ux,uz,distance:0,speed:1,watch:0}
-  const group = ids.map((id,i)=>student(parent,id,ids.length>1 ? (i?1:-1)*.957 : cyclist ? .001 : .52,ids.length>1))
-  let progress = start, direction = 1, pause = 0, stop = 0
+  const route = {x:0,z:0,yaw:bearing,ux,uz,distance:0,speed:1,watch:0,chat:0,reset:false}
+  const group = ids.map((id,i)=>student(parent,id,ids.length>1 ? (i?1:-1)*.957 : cyclist ? .001 : .52,ids.length>1,listeners[id]))
+  let progress = start, direction = 1, pause = 0, stop = 0, previous=0
   return function update(t,dt,player,meow,purr,shadows) {
-    const d = hypot(x0+ux*progress-player.x,z0+uz*progress-player.z)
-    if ((meow && d<9) || (purr && d<5.1)) stop = 2.7
+    // A new game can reuse the campus scene. Start the walk afresh while
+    // retaining the listener identities held by the scoring system.
+    route.reset=t<previous
+    previous=t
+    if(route.reset){
+      progress=start;direction=1;pause=stop=route.distance=0;route.speed=1
+    }
+    // Use the nearer companion's position after stepping around Hummer.
+    // The centre line of a pair can be too far away to hear a quiet purr.
+    let d=Infinity
+    if(meow||purr)for(const id of ids){
+      const at=listeners[id]
+      d=min(d,hypot(at.x-player.x,at.z-player.z))
+    }
+    if ((meow && d<9) || (purr && d<fromMetres(3.45))) stop = 2.7
     else stop = max(0,stop-dt)
     route.watch = smooth(stop/.79)
-    const cruising = cyclist ? 1 : (1-route.watch)*(pause>0 ? 0 : .12+.88*smooth(min(progress,length-progress)/.92))
+    route.chat=chatFor?smooth(t/.9)*(1-smooth((t-chatFor)/.84)):0
+    const cruising = cyclist ? 1 : (1-route.watch)*(1-route.chat)*(pause>0 ? 0 : .12+.88*smooth(min(progress,length-progress)/.92))
     route.speed = mix(route.speed,cruising,1-exp(-dt*8))
     const advance = route.speed*dt*pace
     route.distance += advance
@@ -432,22 +452,28 @@ export function createLife(scene) {
   const makeBird = parakeet()
   const flock = skyFlock(root), birds = []
   const lawns = [
-    [-16,52,3], [-5.6,32,2], [-40,2,3], [.1,-16.8,2],
-    [-30,-23,2], [-48,-77,3], [-54,66,2], [29.85,-9,2]
+    [-16,52,3], [-5.6,32,2], [-40,2,3,surfaces.cricket.y], [.1,-16.8,2],
+    [-30,-23,2], [-48,-77,3,surfaces.football.y], [-54,66,2], [29.85,-9,2]
   ]
-  for (const [x,z,count] of lawns) {
+  for (const [x,z,count,y=0] of lawns) {
     for (let i=0; i<count; i++) {
       const a = .27*x + tau*i/count
-      birds.push(gardenBird(root,makeBird,x+.985*cos(a),z+.883*sin(a),birds.length))
+      birds.push(gardenBird(root,makeBird,x*PLAN+.985*cos(a),z*PLAN+.883*sin(a),birds.length,y))
     }
   }
+  // Only the route endpoints and starting distance belong to the campus
+  // plan. Bodies, stride lengths and speeds stay at pedestrian scale.
+  const listeners=Array.from({length:studentCount},(_,id)=>({id,x:0,y:0,z:0,attention:0}))
+  const stroll=(ids,x,z,u,v,start,pace,chat)=>walk(root,listeners,ids,x*PLAN,z*PLAN,u*PLAN,v*PLAN,start*PLAN,pace,chat)
   const routes = [
-    walk(root,[0,1],-10,16,-10,69,12,1.58),
-    walk(root,[2],-46,54,-46,23,8,1.73),
-    walk(root,[3],33,38,33,-61,24,4.53),
-    walk(root,[4,5],-23,-30,39,-30,21,1.66),
-    walk(root,[6],30,60,-58,60,9,1.82),
-    walk(root,[7],-22,-68,34,-68,16,1.59)
+    // Two friends pass within earshot at the start. Their lane leaves
+    // the middle of Central Pathway open towards Chai and Mess Lawns.
+    stroll([0,1],-9.24,16,-9.24,56,31.14,1.58,3.8),
+    stroll([2],-46,54,-46,23,8,1.73),
+    stroll([3],31,11,31,-65,24,4.53),
+    stroll([4,5],6,-4,62,-4,21,1.66),
+    stroll([6],30,59.5,-58,59.5,9,1.82),
+    stroll([7],-22,-71,34,-71,16,1.59)
   ]
   const shadows = contactShadows(root,birds.length+3*studentCount)
   function update(t,dt,playerPos,action='',actionTime=0) {
@@ -459,6 +485,6 @@ export function createLife(scene) {
     for (const route of routes) route(t,delta,playerPos,meow,action==='purr',shadows)
     shadows.finish()
   }
-  update(0,0,{x:-10,z:46})
-  return {update}
+  update(0,0,spawn)
+  return {update,listeners}
 }

@@ -75,6 +75,12 @@ def body(pos):
 def paint(data,region):
     point=data['p']
     coords=facial(local(point)) if region=='head' else ear(point) if region=='ear' else body(point)
+    if region=='whole':
+        mask=smooth(.68,.81,data['s'].ravel())
+        front=facial(local(point))
+        a=mask>.5
+        coords[a]=front[a]
+        coords[:,2]*=smooth(.18,.77,np.abs(mask-.5)*2)
     ink=pick(coords)
     # The paper is warmer than a white guard hair under neutral light.
     ink*=np.array([1.,1.044,1.075])

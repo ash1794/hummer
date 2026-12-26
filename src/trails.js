@@ -169,7 +169,7 @@ function insects(scene,capacity,low){
         if(shell>.5&&shell<1.5){
           vec4 cell=texture2D(pattern,st);
           if(cell.a<.38)discard;
-          col=cell.rgb*light*vec3(1.33,1.064,.88);
+          col=cell.rgb*light*vec3(1.06,1.02,.96);
         }else if(shell>1.5)col=vec3(1.,.54,.047);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
@@ -309,7 +309,7 @@ function prints(scene,terrain,low){
     void main(){
       q=position.xy;
       ink=tint;
-      vec2 plane=q*vec2(.255,.375)*center.w;
+      vec2 plane=q*vec2(.124,.155)*center.w;
       vec2 offset=vec2(shape.y,-shape.x)*plane.x+shape.xy*plane.y;
       vec3 p=center.xyz+vec3(offset.x,dot(offset,shape.zw),offset.y);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -350,7 +350,7 @@ function prints(scene,terrain,low){
     for(let i=1;i<route.length;i++){
       distance+=hypot(route[i].x-route[i-1].x,route[i].z-route[i-1].z)
     }
-    const range=low?12:16,step=1.29
+    const range=low?8:11,step=.81
     let k=floor((distance-.64)/step),s=distance-k*step-.64
     let progress=0
     for(let j=1;j<route.length&&s<distance-.49&&s<range;j++){
@@ -370,19 +370,19 @@ function prints(scene,terrain,low){
           const inv=1/max(.001,hypot(fx,fz))
           fx*=inv;fz*=inv
         }
-        const foot=k%2?.113:-.113
+        const foot=k%2?.072:-.072
         const x=a.x+dx*u+fz*foot,z=a.z+dz*u-fx*foot
         const ahead=hypot(x-p.x,z-p.z)
         const pulse=(time*.44+(distance-s)*.085)%1
         const light=smooth(0,.15,pulse)*(1-smooth(.22,.67,pulse))
-        const alpha=fade*smooth(.7,1.9,ahead)*(1-smooth(range*.66,range,s))*(.115+light*.67)
+        const alpha=fade*smooth(.5,1.35,ahead)*(1-smooth(range*.66,range,s))*(.094+light*.51)
         if(alpha<=.01)continue
         const y=base(x,z)
         if(surface(x,z,Infinity,.155)>y+.235)continue
         const tiltX=(base(x+.33,z)-base(x-.33,z))/.66
         const tiltZ=(base(x,z+.33)-base(x,z-.33))/.66
         const n=batch.geo.instanceCount++
-        at.setXYZW(n,x,y+.042+.052*(abs(tiltX)+abs(tiltZ)),z,1+.14*light)
+        at.setXYZW(n,x,y+.014+.052*(abs(tiltX)+abs(tiltZ)),z,1+.14*light)
         form.setXYZW(n,fx,fz,tiltX,tiltZ)
         col.setXYZW(n,1.35+.42*light,.78+.27*light,.21+.21*light,alpha)
       }
@@ -395,7 +395,7 @@ function prints(scene,terrain,low){
 
 function source(terrain,x,z,index,rng){
   const y=terrain.floor(x,z)
-  let height=1.33
+  let height=.79
   // Clear low obstacles beside an otherwise open landing place.
   for(const b of terrain.near?.(x,z)||[]){
     if(b.h>y+1.6||b.h<=y)continue
@@ -459,19 +459,20 @@ export function createTrails(scene,terrain,low=false){
     winds.add(pos.x,pos.y,pos.z,size,yaw+rise*3.2,-.43+.19*sin(phase*2.11)-.36*rise,
       .31*cos(phase*1.47)+.19*rise*sin(spin),beat+rise*4,1-.79*glide,1.08+.15*s.hue+.77*rise)
   }
-  function hover(s,t,p){
+  function hover(s,t,p,guide){
     const distance=hypot(s.point.x-p.x,s.point.z-p.z)
     const range=low?28:39
     if(distance>range)return
     const visibility=1-smooth(range*.79,range,distance)
     const phase=t*s.speed+s.offset
-    const size=(.71+.34*smooth(5,26,distance))*visibility
+    const size=(.229+.041*smooth(5,24,distance))*visibility
     wing(s,t,size)
+    if(!guide)return
     const {x,y,z}=pos
-    dust.add(halo,x,y,z,.68*size,honey,.24*visibility)
+    dust.add(halo,x,y,z,.68*size,honey,.13*visibility)
     if(s.flat&&distance<12){
-      const reflected=(1-smooth(8,12,distance))*.119/(y-s.point.y)
-      dust.add(reflection,x,s.point.y+.021,z,.57,honey,reflected)
+      const reflected=(1-smooth(8,12,distance))*.042/(y-s.point.y)
+      dust.add(reflection,x,s.point.y+.01,z,.21,honey,reflected)
     }
     const glint=smooth(.24,.91,sin(phase*3.41))
     dust.add(spark,x+.36*size,y+.29*size,z-.12,.092*size*glint,custard,glint,phase*.47,.77)
@@ -480,7 +481,7 @@ export function createTrails(scene,terrain,low=false){
       const u=(.95*t+j/n+s.hue)%1
       flight(s,t-u*.95,trail)
       const flicker=.5+.5*cos(u*13+j)
-      const r=(.025+.026*flicker)*(1-.72*u)
+      const r=(.011+.009*flicker)*(1-.72*u)
       dust.add(j===0?spark:pollen,trail.x+.093*u*sin(4*u+j),trail.y-.45*u,
         trail.z+.092*u*cos(2*u+j),j===0?r*2:r,honey,visibility*(1-u*u),2*u)
     }
@@ -490,10 +491,10 @@ export function createTrails(scene,terrain,low=false){
     const u=age/duration[kind]
     const finale=kind==='finale',love=kind==='heart',stone=kind==='perch'
     if(spot)flight(spot,t-age,point)
-    const x=point.x,y=point.y+(spot?0:love?1.29:stone?.17:1.17),z=point.z
+    const x=point.x,y=point.y+(spot?0:love?.6:stone?.1:.71),z=point.z
     if(kind==='butterfly'){
       const rise=smooth(0,.86,u)
-      const size=(.71+.25*sin(PI*u))*(1-smooth(.47,.88,u))
+      const size=(.23+.047*sin(PI*u))*(1-smooth(.47,.88,u))
       if(spot)wing(spot,t,size,rise)
       else{
         pos.set(x,y+1.85*rise,z)
@@ -507,9 +508,9 @@ export function createTrails(scene,terrain,low=false){
         if(r<=0)continue
         const show=smooth(0,.092,r)*(1-smooth(.51,1,r))
         const toss=smooth(0,.37,r)
-        const shift=(i===0?0:i===1?-1:1)*(.19+.19*toss)+.046*sin(r*7+i)
-        const size=(i===0?.205:.113)*(.6+.4*show)
-        const h=y+.16+.99*r+(i===0?.211:0)
+        const shift=(i===0?0:i===1?-1:1)*(.09+.09*toss)+.046*sin(r*7+i)
+        const size=(i===0?.094:.058)*(.6+.4*show)
+        const h=y+.11+.55*r+(i===0?.13:0)
         dust.add(heart,x,h,z,size,i?rose:coral,show,.14*sin(i*4+r*7),shift)
       }
     }
@@ -521,12 +522,12 @@ export function createTrails(scene,terrain,low=false){
         const h=(.98+1.22*c)*sin(k*2.3)
         const s=smooth(0,.14,k)*(1-smooth(.67,1,k))
         winds.add(x+h*sin(angle),y+3.25*k+.51*sin(7*k+a*2.86),z+h*cos(angle),
-          .61*s,angle+PI/2,-.54,.33*sin(a+11*k),29*t+a,.92,1.24)
+          .234*s,angle+PI/2,-.54,.33*sin(a+11*k),29*t+a,.92,1.24)
       }
     }
     const pop=1-smooth(0,.37,u)
-    dust.add(halo,x,y,z,(1.03-pop*.73)*(stone?.63:1),love?rose:honey,.56*pop)
-    const count=finale?57:stone?21:love?11:26
+    dust.add(halo,x,y,z,(1.03-pop*.73)*(stone?.63:1),love?rose:honey,.29*pop)
+    const count=finale?36:stone?10:love?7:14
     for(let i=0;i<(low?count*.55:count);i++){
       const [a,b,c,d]=flakes[i]
       const v=(u-.14*b)/(1-.14*b)
@@ -545,7 +546,7 @@ export function createTrails(scene,terrain,low=false){
       const spin=card===heart?.27*sin(a+4*v):theta+v*3.42
       const r=card===heart?0:card===petal?.23+.34*d:1
       dust.add(card,x+orbit*sin(theta),y+rise,z+orbit*cos(theta),
-        size*(.54+.46*alpha)*(love?.66:1),tint,alpha,spin,r)
+        size*(.26+.24*alpha)*(love?.66:1),tint,alpha,spin,r)
     }
   }
   function update(time,dt,player,found=[],route=[]){
@@ -559,7 +560,7 @@ export function createTrails(scene,terrain,low=false){
       if(event.age>=duration[event.kind])bursts.splice(i,1)
       else celebrate(event,time)
     }
-    for(const s of spots)if(!taken[s.index])hover(s,time,player)
+    for(const s of spots)if(!taken[s.index])hover(s,time,player,route.length>0&&hypot(route.at(-1).x-s.point.x,route.at(-1).z-s.point.z)<.4)
     winds.end()
     dust.end()
     guide(time,dt,player,route)

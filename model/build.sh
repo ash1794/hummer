@@ -14,6 +14,7 @@ mkdir -p checks
 node model/bind.mjs
 run_blender -P model/skin.py
 run_blender -P model/game.py
+node model/bake-atlas.mjs
 if [ "${1:-}" = "--studio" ]; then
   shift
   run_blender -P model/studio.py -- --save "$@"

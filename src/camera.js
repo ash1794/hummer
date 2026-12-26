@@ -1,11 +1,15 @@
 import * as T from 'three'
-import {clamp,wrap} from './layout.js'
+import {clamp,surfaces,wrap} from './layout.js'
+import {CAT_SCALE,PLAN} from './scale.js'
 
 const {PI,sin,cos,abs,min,max,exp,tan,atan,atan2,hypot}=Math
 const V=T.Vector3,rad=PI/180
 const {lerp,smoothstep}=T.MathUtils
 const opening=-17*rad
-const defaultPitch=.251
+const defaultPitch=.196
+const {food}=surfaces
+const body=CAT_SCALE
+const clearance=.105
 
 // Bearing is measured toward the scene, from +Z toward +X. Orbiting and
 // field-of-view changes never alter the game's definition of "forward".
@@ -17,23 +21,30 @@ export function createCamera(world,camera){
   const optics={focus:4,aperture:1.82}
   const game={yaw:0,pitch:defaultPitch,zoom:1}
   let yaw=0,pitch=defaultPitch,scale=1
+  let aside=0,view=0,lookCount=0,yawSpeed=0,pitchSpeed=0,sideSpeed=0,focusDistance=0,lensBoost=0,liftTilt=0,liftSpeed=0
   let targetYaw=0,targetPitch=defaultPitch,targetZoom=1
   let intro=0,leaving=false,photo=false,photoMix=0,close=false,closeMix=0
   let automatic=false,manual=false,first=true,ending=false,initialized=false
   let air=0,pace=0,posture=0,jumpHeight=0,obstruction=0,grip=0
-  let yawAtReset=0,fitDistance=0,fitShift=0
-  let rig,markers=[]
+  let yawAtReset=0,fitDistance=0,fitShift=0,extraFov=0,filmShift=0,filmRise=0
+  let rig,tipRoot,tailTip,markers=[]
+  let basis=0,inputAngle=0,stick=false,inputAge=0,manualTime=0
+  let approach=null,catchYaw=0,dropYaw=null,swimYaw=null,tracking=false,fall=0,preview=0
 
   function reset(p,angle=0,showIntro=false){
-    yawAtReset=angle
+    basis=yawAtReset=angle
+    inputAge=manualTime=fall=preview=0
+    stick=tracking=false
+    approach=dropYaw=swimYaw=null
     yaw=targetYaw=showIntro?opening+12.8*rad*(1-smoothstep(camera.aspect,.6,1.21)):angle
+    aside=yawSpeed=pitchSpeed=sideSpeed=focusDistance=lensBoost=liftTilt=liftSpeed=0;view=yaw
     pitch=targetPitch=defaultPitch
     scale=targetZoom=1
     intro=showIntro?1:0
     jumpHeight=p.y
     last.copy(p)
     velocity.set(0,0,0)
-    fitDistance=fitShift=air=pace=posture=obstruction=grip=photoMix=closeMix=0
+    filmRise=filmShift=extraFov=fitDistance=fitShift=air=pace=posture=obstruction=grip=photoMix=closeMix=0
     leaving=photo=close=automatic=manual=ending=false
     first=initialized=true
   }
@@ -43,20 +54,28 @@ export function createCamera(world,camera){
   }
   function drag(dx,dy){
     if(!dx&&!dy)return
+    lookCount++
     dismiss()
+    if(aside){
+      yaw=targetYaw=view
+      aside=sideSpeed=0
+    }
     manual=true
+    manualTime=.92
     const width=clamp(camera.aspect,.51,2.15)
     targetYaw-=dx*PI/clamp(width*402,318,730)
     targetPitch=clamp(targetPitch+dy*.00286,photo?-.244:-.12,1.24)
   }
   function zoom(multiplier){
-    if(!(multiplier>0))return
+    if(!(multiplier>0)||multiplier===1)return
+    lookCount++
     targetZoom=clamp(targetZoom*multiplier,photo?.52:.61,photo?2.12:1.49)
   }
   function face(angle){
     if(!Number.isFinite(angle))return
     dismiss()
     manual=false
+    manualTime=.74
     targetYaw=angle
   }
   function setPhoto(on){
@@ -76,6 +95,8 @@ export function createCamera(world,camera){
       automatic=false
     }
     photo=!!on
+    stick=false
+    manualTime=on?0:.53
     manual=close=false
   }
   function portrait(){
@@ -86,16 +107,111 @@ export function createCamera(world,camera){
     targetPitch=close?.038:.051
     targetZoom=1
   }
+  // A held direction keeps its world heading as the lens turns.
+  // A sustained D press therefore sends the cat along a straight path.
+  // Taking a fresh direction or dragging the camera deliberately reframes it.
+  function steer(right,forward,dt){
+    const a=atan2(-right,forward)
+    if(approach!==null){
+      // The same key that took us to the lip must not count as a fresh
+      // push away, even if we came in backwards relative to the lens.
+      const active=hypot(right,forward)>.055
+      if(!stick||!active||abs(wrap(a-inputAngle))>.66)basis=approach
+      stick=active
+      if(stick)inputAngle=a
+      return basis
+    }
+    if(hypot(right,forward)<=.055){
+      stick=false
+      return view
+    }
+    const newHeading=abs(wrap(a-inputAngle))>.66
+    if(!stick||newHeading||manualTime>0){
+      // A wall can push the lens over one shoulder. Preserve the chosen
+      // direction through that detour, so W still walks down the aisle.
+      // A deliberate drag already folds the shoulder offset into yaw.
+      basis=intro&&!leaving?yawAtReset:yaw
+      inputAge=0
+    }
+    inputAngle=a
+    stick=true
+    inputAge+=dt||0
+    return basis
+  }
+
+  // Evaluate the two three-quarter views once per catch. Stay on the
+  // chosen side throughout the hang, even as the shoulders clear the lip.
+  function sideView(p,angle,dropDistance=null){
+    let best=angle,cost=Infinity
+    // During a drop, judge the camera choices at the foot of the wall.
+    // A clear view above the lip may run straight into a lower step.
+    const drop=dropDistance!==null
+    const x=p.x-(dropDistance??0)*sin(angle),z=p.z-(dropDistance??0)*cos(angle)
+    const y=drop?terrain.floor(x,z,p.y,.1):p.y
+    const radius=body*((drop?6.38:5.52)+.82*(1-smoothstep(camera.aspect,.55,1.18)))
+    const offsets=drop?[1.52,-1.52,1.24,-1.24,.82,-.82,0]:[1.311,-1.311,.946,-.946,0]
+    torso.set(x,y+.97*body,z)
+    for(const offset of offsets){
+      const a=angle+offset
+      probe.set(x-radius*sin(a),y+body*(drop?3.1:1.39),z-radius*cos(a))
+      const top=y+5.42*body
+      const score=arm(torso,probe,top)*3+cushion(torso,probe,top)
+        +.235*(offsets[0]-abs(offset))+(drop?.39:.086)*abs(wrap(yaw-a))
+      if(score<cost){best=a;cost=score}
+    }
+    return best
+  }
+
+  function waterView(p,bank){
+    const preferred=bank+clamp(wrap(view-bank),-1.63,1.63)
+    // A shallow ladder projects into the pool. Choose the open side
+    // before the turn instead of lifting the lens over the rail.
+    torso.set(p.x,p.y+.77*body,p.z)
+    let best=preferred,cost=Infinity
+    for(const a of [preferred,bank,bank-.68,bank+.68,bank-1.44,bank+1.44,bank+PI]){
+      probe.set(p.x-2.52*sin(a),p.y+.896,p.z-2.52*cos(a))
+      const hit=arm(torso,probe,p.y+1.91)
+      const score=2.78*hit+.38*abs(wrap(a-preferred))+.12*abs(wrap(a-view))
+      if(score<cost){best=a;cost=score}
+      if(!hit&&a===preferred)break
+    }
+    return best
+  }
+
   function lens(fov,focus,aperture){
     camera.fov=fov
     camera.position.copy(eye)
     camera.up.set(0,1,0)
     camera.lookAt(aim)
     camera.updateProjectionMatrix()
+    if((filmShift||filmRise)&&!ending){
+      camera.projectionMatrix.elements[9]-=filmRise
+      camera.projectionMatrix.elements[8]+=filmShift/(camera.aspect*tan(fov*rad*.5))
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    }
     camera.updateMatrixWorld(true)
     optics.focus=max(.12,focus)
     optics.aperture=aperture
     return optics
+  }
+
+  // Integrate the change in angular speed over this frame. The previous
+  // velocity is kept on a turn or reversal, even across the ±π seam.
+  function followBearing(dt,motion,tracking,rate,limit){
+    const delta=wrap(targetYaw-yaw)
+    if(!motion){yawSpeed=0;yaw=targetYaw;return}
+    if(manual){
+      const response=32,k=exp(-response*dt),gap=delta*response-yawSpeed
+      const turn=delta-(delta+gap*dt)*k
+      yaw=wrap(yaw+clamp(turn,-6*dt,6*dt))
+      yawSpeed=clamp((yawSpeed+gap*response*dt)*k,-6,6)
+      return
+    }
+    const response=tracking?max(18.8,rate*3.43):32
+    const wanted=limit*Math.tanh(delta*rate/limit)
+    const change=(wanted-yawSpeed)*(1-exp(-response*dt))
+    yaw=wrap(yaw+wanted*dt-change/response)
+    yawSpeed+=change
   }
   function finale(p,time,motion){
     ending=true
@@ -104,13 +220,13 @@ export function createCamera(world,camera){
     const settle=motion?smoothstep(time,0,5.4):1
     const narrow=1-smoothstep(aspect,.57,1.3)
     const fov=43+14*narrow
-    const d=max(4.38,(3.81-.63*narrow)/(tan(fov*.5*rad)*aspect)-.97)
-    const h=2.24+max(0,d-4.38)*.334
+    const d=body*max(6.17,(5.37-.89*narrow)/(tan(fov*.5*rad)*aspect)-1.37)
+    const h=3.155*body+max(0,d-6.17*body)*.334
     // Angle past the front cat to keep Footnote visible. As the cats
     // settle, replace the horizon with the inlaid sun on the stage.
-    eye.set(p.x+.316*d,p.y+h*(1+.95*settle),p.z-d+.27*settle)
-    aim.set(p.x,p.y+1.04-.44*settle,p.z+1.23)
-    yaw=atan2(aim.x-eye.x,aim.z-eye.z)
+    eye.set(p.x+.316*d,p.y+h*(1+.95*settle),p.z-d+.38*body*settle)
+    aim.set(p.x,p.y+body*(1.465-.62*settle),p.z+1.733*body)
+    view=yaw=atan2(aim.x-eye.x,aim.z-eye.z)
     return lens(fov,eye.distanceTo(aim),1.91)
   }
 
@@ -120,8 +236,8 @@ export function createCamera(world,camera){
   function arm(origin,to,top){
     const x=origin.x,z=origin.z,y=origin.y
     const dx=to.x-x||1e-9,dz=to.z-z||1e-9,dy=to.y-y
-    const ax=min(x,to.x)-.15,bx=max(x,to.x)+.15
-    const az=min(z,to.z)-.15,bz=max(z,to.z)+.15
+    const ax=min(x,to.x)-clearance,bx=max(x,to.x)+clearance
+    const az=min(z,to.z)-clearance,bz=max(z,to.z)+clearance
     let hard=0
     // The first safe position is just in front of a wall or high enough
     // to look over it. Use the exact slab intersection for narrow poles
@@ -132,18 +248,20 @@ export function createCamera(world,camera){
       if(gap<=0)return
       hard=max(hard,min(1-near,gap/(gap+t*(top-y))))
     }
-    for(const box of terrain.solids){
-      if(box.h+.154<min(y,to.y)||box.right<ax||box.left>bx||box.back<az||box.front>bz)continue
-      const l=(box.left-.15-x)/dx,r=(box.right+.15-x)/dx
-      const a=(box.front-.15-z)/dz,b=(box.back+.15-z)/dz
+    for(const box of terrain.region?.(ax,az,bx,bz)??terrain.solids){
+      if(box.h+clearance<min(y,to.y)||box.right<ax||box.left>bx||box.back<az||box.front>bz)continue
+      const l=(box.left-clearance-x)/dx,r=(box.right+clearance-x)/dx
+      const a=(box.front-clearance-z)/dz,b=(box.back+clearance-z)/dz
       const near=max(0,min(l,r),min(a,b)),far=min(1,max(l,r),max(a,b))
-      if(near<=far)lift(near,far,box.h+.154)
+      if(near<=far)lift(near,far,box.h+clearance)
     }
     // The sloping lawn and amphitheatre steps use a height field.
     const n=max(1,Math.ceil(hypot(dx,dz)/.107))
     for(let i=1;i<=n;i++){
       const t=i/n
-      lift(max(0,t-.08/n),t,terrain.base(x+dx*t,z+dz*t)+.18)
+      // A riser can begin anywhere between the previous sample and
+      // this one. Reserve the whole interval at the higher elevation.
+      lift((i-1)/n,t,terrain.base(x+dx*t,z+dz*t)+.128)
     }
     return hard>0?min(.998,hard+.003):0
   }
@@ -159,69 +277,156 @@ export function createCamera(world,camera){
     let amount=0
     for(let i=1;i<=n;i++){
       const s=i/n,x=origin.x+dx*s,z=origin.z+dz*s
-      const pad=.199+min(1.13,.59*reach*s)
+      const pad=.129+min(.63,.375*reach*s)
       const y=lerp(origin.y,to.y,s)
       for(const b of terrain.near(x,z)){
-        if(b.h+.24<=y)continue
+        if(b.h+.16<=y)continue
+        const separation=max(b.left-origin.x,origin.x-b.right,b.front-origin.z,origin.z-b.back)
+        const end=max(b.left-to.x,to.x-b.right,b.front-to.z,to.z-b.back)
+        const broad=max(b.right-b.left,b.back-b.front)>3.9
+        if(broad&&end>=separation&&separation>=clearance)continue
+        const approach=broad&&end>clearance?smoothstep((separation-end)/(separation-clearance),0,.8):1
         const d=max(0,b.left-x,x-b.right,b.front-z,z-b.back)
         if(d>pad)continue
         const a=s*(top-origin.y)
-        const limit=max(s,a/(a+b.h+.24-y))
-        amount=max(amount,(1-limit)*(1-smoothstep(d,.185,pad)))
+        const limit=max(s,a/(a+b.h+.16-y))
+        // Running parallel to a lamp leaves room for the eye beside it.
+        // Reserve the full margin when the boom begins to swing across it.
+        let nearby=1
+        if(max(b.back-b.front,b.right-b.left)<.52&&b.h>origin.y+1.35){
+          const side=abs((b.x-origin.x)*dz-(b.z-origin.z)*dx)
+          const gap=(side-.5*((b.right-b.left)*abs(dz)+(b.back-b.front)*abs(dx)))/(reach||1)
+          nearby=1-.511*smoothstep(gap,.105,.171)*(1-smoothstep(abs(yawSpeed),.03,.67))
+        }
+        amount=max(amount,min(nearby,approach*(1-limit)*(1-smoothstep(d,.115,pad))))
       }
     }
     return amount
   }
-  function protect(p,dt,motion,fov,state){
+  // Backed against a façade, a short boom alone would look vertically
+  // down at the cat. Find the nearest clear side of the wall instead.
+  // Preserve the chosen shoulder until we are clear of the obstruction.
+  function wallView(p,d,elevation,enabled,step){
+    let offset=0
+    if(enabled&&terrain.near(p.x,p.z).some(b=>b.h>p.y+1.7&&max(b.right-b.left,b.back-b.front)>1.16)){
+      const reach=d*cos(elevation),height=frameCenter.y+d*sin(elevation),top=max(height,p.y+1.91)
+      function blocked(angle){
+        probe.set(frameCenter.x-reach*sin(angle),height,frameCenter.z-reach*cos(angle))
+        return arm(torso,probe,top)
+      }
+      const direct=blocked(yaw)
+      if(direct>.39){
+        let score=direct*1.65
+        for(const sign of [1,-1]){
+          for(let i=1;i<=8;i++){
+            const a=sign*i*.222,hit=blocked(yaw+a)
+            const cost=hit*1.65+abs(a)*.277+abs(a-aside)*.142
+            if(cost<score){score=cost;offset=a}
+            if(hit<.035)break
+          }
+        }
+      }
+    }
+    if(first)aside=offset
+    else{
+      const speed=clamp((offset-aside)*5.2,-2.2,2.2)
+      const change=(speed-sideSpeed)*(1-exp(-17*step))
+      aside+=speed*step-change/17
+      sideSpeed+=change
+    }
+    if(abs(aside)<.001&&abs(sideSpeed)<.01)aside=sideSpeed=0
+    view=wrap(yaw+aside)
+    right.set(-cos(view),0,sin(view))
+  }
+  function protect(p,dt,motion,fov,state,tailward){
     const start=eye.distanceTo(aim)
     // Timber canopies and the Atrium bridge do not block the walkable
     // ground under them. Keep the lens under those roofs during a jump.
-    const atCourt=abs(p.x+61)<8.1&&abs(p.z-38.5)<15.15
-    const atBridge=abs(p.x+7)<5.8&&abs(p.z-89)<11
-    const roof=atCourt?4.29:atBridge?6.48:Infinity
-    eye.y=min(eye.y,max(roof,torso.y+.57))
-    const top=max(eye.y,min(roof,p.y+clamp(2.29+.39*start,3.06,5.39)))
+    const atCourt=abs(p.x-food.x+2.95*PLAN)<4.85*PLAN+3&&abs(p.z-food.z)<13.8*PLAN+3
+    const atBridge=abs(p.x+7*PLAN)<5.8*PLAN&&abs(p.z-89*PLAN)<11*PLAN
+    // Clear the underside before the boom enters either mouth of the
+    // passage. A high, zoomed-out view needs room to descend during a sprint.
+    const toAC02=max(abs(p.x-17*PLAN)-7.5*PLAN,abs(p.z-38.5*PLAN)-3.445)
+    const roof=terrain.indoor?5.96:toAC02<11?4.13+5.3*smoothstep(toAC02,3.6,11):
+      atCourt?food.eaves-.46:atBridge?7.32:Infinity
+    eye.y=min(eye.y,max(roof,torso.y+.18))
+    const top=max(eye.y,min(roof,p.y+clamp(1.04+.34*start,1.6,2.79)))
     const hard=arm(torso,eye,top)
     let soft=max(hard,cushion(torso,eye,top))
     // Look a fraction of a stride ahead to anticipate a wall or post
     // sliding in from the side, without putting lag into movement input.
-    if(motion&&velocity.lengthSq()>.08&&hard<.98){
-      future.copy(torso).addScaledVector(velocity,.132)
-      if(terrain.sight(torso,future,.22,.17)===1){
-        probe.copy(eye).addScaledVector(velocity,.132)
-        soft=max(soft,.78*cushion(future,probe,top))
+    if(motion&&(velocity.lengthSq()>.08||abs(yawSpeed)>.3)&&hard<.98){
+      // A sprint turn can sweep a pole across the sightline between two
+      // frames. Predict both the travel and the rotation of the boom.
+      const dx=eye.x-torso.x,dz=eye.z-torso.z,remaining=wrap(targetYaw-yaw)
+      for(let i=1;i<=5;i++){
+        const t=i*.041
+        // Never extrapolate past the intended heading into the opposite wall.
+        const a=manual?yawSpeed*t:clamp(yawSpeed*t,min(0,remaining),max(0,remaining))+sideSpeed*t
+        future.copy(torso).addScaledVector(velocity,t)
+        if(terrain.sight(torso,future,.124,.112)<1)break
+        probe.set(future.x+dx*cos(a)+dz*sin(a),eye.y,future.z+dz*cos(a)-dx*sin(a))
+        soft=max(soft,(1-.017*i*i)*arm(future,probe,top))
+        if(i===3)soft=max(soft,.87*cushion(future,probe,top))
       }
     }
     // In a failed catch the back wall can rise through the boom in
     // three frames. Test the falling arc before the hind feet land.
     if(state.jump?.vy<-.5&&state.floor<p.y){
-      const drop=min(p.y-state.floor,.17*(-state.jump.vy)+.21)
+      const drop=min(p.y-state.floor,.13*(-state.jump.vy)+.138)
       future.copy(torso);future.y-=drop
       probe.copy(eye);probe.y-=drop
       soft=max(soft,.91*cushion(future,probe,top-drop))
     }
-    const response=1-exp(-(soft>obstruction?12:7.5)*dt)
+    // An abrupt reversal beside a post can carry the waist around its
+    // far corner before the camera turns. Test the next few steps on
+    // both sides of the pole, including the turn of the shoulders.
+    let hazard=0
+    if(motion){
+      const length=hypot(eye.x-torso.x,eye.z-torso.z)||1
+      const swinging=smoothstep(abs(yawSpeed)+2.1*abs(state.turn||0),.04,1.15)
+      for(const b of terrain.near(torso.x,torso.z)){
+        if(b.h<p.y+1.65||max(b.back-b.front,b.right-b.left)>1.15)continue
+        const bx=b.x-p.x,bz=b.z-p.z
+        const radius=hypot(b.right-b.left,b.back-b.front)*.5+.13
+        for(let i=0;i<=3;i++){
+          const t=i*.047,dx=bx-velocity.x*t,dz=bz-velocity.z*t
+          const gap=hypot(dx,dz)-radius
+          const along=(dx*(eye.x-torso.x)+dz*(eye.z-torso.z))/length
+          const lateral=abs(dx*(eye.z-torso.z)-dz*(eye.x-torso.x))/length
+          const margin=smoothstep(along,-.76,-.08)*(1-smoothstep(lateral,radius+.08,radius+.64))
+          const danger=(1-smoothstep(radius,.34,.54))*(1-smoothstep(gap,.296,.763))
+          hazard=max(hazard,margin*danger)
+          const retract=.265+(.515+.191*danger)*swinging
+          soft=max(soft,margin*clamp(1-(gap-.27)/length,0,retract)-.005*i*i)
+        }
+      }
+    }
+    const response=1-exp(-(soft>obstruction?16.5+19.7*hazard:5.2)*dt)
     const damped=lerp(obstruction,soft,response)
-    obstruction=first?soft:max(hard,obstruction+clamp(damped-obstruction,-3.7*dt,3.7*dt))
-    if(obstruction<.0005){obstruction=0;return fov}
+    obstruction=first?soft:max(hard,obstruction+clamp(damped-obstruction,-1.48*dt,(manual?3.97-.83*hazard:2.84)*dt))
+    if(obstruction<.0005)obstruction=0
     const y=lerp(eye.y,top,obstruction)
     eye.lerp(torso,obstruction);eye.y=y
     aim.lerp(torso,obstruction)
-    const ratio=clamp(start/max(.35,eye.distanceTo(aim)),1,1.38)
-    return min(79,2*atan(tan(fov*.5*rad)*ratio)/rad)
+    aim.y-=body*(.14+1.22*tailward)*pace*smoothstep(obstruction,0,.42)
+    const ratio=clamp(start/max(.35,eye.distanceTo(aim)),1,1.39)
+    const boost=min(17,.84*(2*atan(tan(fov*.5*rad)*ratio)/rad-fov))
+    lensBoost=first?boost:lerp(lensBoost,boost,1-exp(-8.2*dt))
+    return min(79,fov+lensBoost)
   }
 
   // On a phone the tail can sweep almost an entire frame as it passes
   // close to the lens. The joints give us a cheap conservative fit. Each
   // joint sets an interval of safe horizontal offsets at the current
   // depth. Back away only when those intervals no longer intersect.
-  function compose(cat,center,distance,shift,fov,tilt,step){
+  function compose(cat,center,distance,shift,fov,tilt,step,playing=false){
     if(cat!==rig){
       rig=cat
       markers=[]
       for(const b of cat.root.children[0]?.skeleton?.bones||[]){
-        const r=b.name==='Head'?.269:b.name==='Paw'?.093:b.name==='Spine'?.25:
-          b.name.startsWith('Tail ')?.163:0
+        const r=body*(b.name==='Head'?.379:b.name==='Paw'?.131:b.name==='Spine'?.352:
+          b.name.startsWith('Tail ')?.23:0)
         if(r)markers.push({b,r})
       }
     }
@@ -232,7 +437,7 @@ export function createCamera(world,camera){
     }
     cat.root.updateMatrixWorld(true)
     const width=.889*tan(fov*rad*.5)*camera.aspect
-    direction.set(sin(yaw)*cos(tilt),-sin(tilt),cos(yaw)*cos(tilt))
+    direction.set(sin(view)*cos(tilt),-sin(tilt),cos(view)*cos(tilt))
     let left=Infinity,rightmost=-Infinity
     for(const {b,r} of markers){
       probe.setFromMatrixPosition(b.matrixWorld).sub(center)
@@ -243,7 +448,7 @@ export function createCamera(world,camera){
     const range=max(distance,(rightmost-left)/(2*width))
     fitDistance=max(range,lerp(fitDistance,range,1-exp(-7.4*step)))
     const low=rightmost-width*fitDistance,high=left+width*fitDistance
-    const next=lerp(shift,(low+high)*.5,.57)
+    const next=playing?clamp(shift,low,high):lerp(shift,(low+high)*.5,.57)
     fitShift=clamp(lerp(fitShift,next,1-exp(-12*step)),low,high)
   }
 
@@ -266,18 +471,77 @@ export function createCamera(world,camera){
     if(leaving)intro=max(0,intro-(motion?step/.57:1))
     const shot=smoothstep(intro,0,1)
     const narrow=1-smoothstep(camera.aspect,.55,1.18)
+    const lastView=view
+    const phase=state.jump?.phase
+    const swimming=!!state.swimPhase,wet=state.swim||0
+    const onWall=!!state.gripping&&phase!=='land'
+    const caught=onWall&&phase!=='slip'&&(phase!=='reach'||state.jump?.grip)
+    const dropping=phase==='fall'||phase==='slip'
+    manualTime=max(0,manualTime-step)
+    tracking=false
+    if(onWall&&approach===null){
+      // Ledges are axis-aligned. A diagonal reach straightens into the
+      // lip, and the backwards key must still push off along this normal.
+      approach=state.jump?.wallYaw??root.rotation.y
+      catchYaw=sideView(p,approach)
+    }
+    if(phase==='slip'&&dropYaw===null)dropYaw=sideView(p,approach,state.jump.dropDistance)
+    if(!dropping&&(phase!=='land'||state.moving))dropYaw=null
+    if(!swimming){
+      if(!moving||state.moving||jumping)swimYaw=null
+    }else if(swimYaw===null){
+      // Keep the deck and the paddling paws in the same shot without
+      // following each change in heading during the turn back to shore.
+      swimYaw=waterView(p,state.swimHeading)
+      if(first&&motion)yaw=swimYaw
+    }
     if(automatic){
       targetYaw=root.rotation.y-PI+(close?.118:.55-.22*narrow)
+    }else if(!photo&&motion&&!manualTime){
+      if(swimYaw!==null){
+        targetYaw=swimYaw
+        tracking=true
+      }else if(state.seat){
+        // A side-on landing reads best from the open edge of the seat,
+        // just off the direction of travel, clear of the back and arms.
+        const front=atan2(-state.seat.nx,-state.seat.nz)
+        targetYaw=front+.32*wrap((state.jump?.landingYaw??root.rotation.y)-front)
+        tracking=true
+      }else if(dropYaw!==null){
+        targetYaw=dropYaw
+        tracking=true
+      }else if(caught){
+        targetYaw=catchYaw
+        tracking=true
+      }else if(!onWall&&(moving||jumping||approach!==null)){
+        const heading=stick?basis+inputAngle:root.rotation.y
+        // Lead the shoulders a little. During a reversal this keeps the
+        // lens on the same side of the arc as the cat, across ±π as well.
+        targetYaw=approach??(intro>0||!state.turn?heading:
+          root.rotation.y+clamp(wrap(heading-root.rotation.y),-.48,.48))
+        tracking=true
+      }
+      if(tracking)manual=false
     }
-    const delta=wrap(targetYaw-yaw)
-    const limit=manual||!motion?PI:step*(automatic?4.91:5.42)
-    yaw=wrap(yaw+clamp(delta*(motion?ease(manual?38:10.2):1),-limit,limit))
-    pitch=lerp(pitch,targetPitch,motion?ease(manual?33:9.1):1)
+    if(!onWall)approach=null
+    const ramp=stick?smoothstep(inputAge,0,.136):1
+    const rate=swimming?3.44:caught?10.3:(5.53+speed*1.72)*(.62+.38*ramp)
+    const limit=swimming?1.55:tracking?(caught?4.18:2.24+.57*ramp+speed*.49):automatic?4.91:5.42
+    followBearing(step,motion,tracking,tracking?rate:10.2,limit)
+    if(motion&&manual){
+      const response=32,k=exp(-response*step),delta=targetPitch-pitch,gap=delta*response-pitchSpeed
+      pitch+=clamp(delta-(delta+gap*step)*k,-4*step,4*step)
+      pitchSpeed=clamp((pitchSpeed+gap*response*step)*k,-4,4)
+    }else{
+      pitch=lerp(pitch,targetPitch,motion?ease(9.1):1)
+      pitchSpeed=0
+    }
     scale=lerp(scale,targetZoom,ease(18))
     photoMix=lerp(photoMix,photo?1:0,motion?ease(7.6):1)
     closeMix=lerp(closeMix,close?1:0,motion?ease(9.5):1)
     air=lerp(air,jumping&&motion?1:0,ease(jumping?10:6))
-    grip=lerp(grip,state.gripping&&motion?1:0,ease(8.2))
+    grip=lerp(grip,caught&&motion?1:0,ease(caught?7.1:5.8))
+    fall=lerp(fall,dropping&&motion?1:0,ease(dropping?9:6))
     pace=lerp(pace,motion?speed:0,ease(5.58))
     const low=action==='nap'?1:action==='roll'?.73:action==='stretch'?.41:0
     posture=lerp(posture,low,ease(6.2))
@@ -287,54 +551,156 @@ export function createCamera(world,camera){
       velocity.lerp(probe,ease(22))
     }
     last.copy(p)
-    jumpHeight=clamp(lerp(jumpHeight,p.y,ease(jumping?10.2:14.5)),p.y-.69,p.y+.48)
-    torso.set(p.x,p.y+.688-.294*posture,p.z)
+    // Sample the landing plane a short stride ahead. During a miss
+    // follow the body all the way down to the ground.
+    const landing=jumping&&!onWall&&motion?terrain.floor(p.x+velocity.x*.21,
+      p.z+velocity.z*.21,p.y+.34,.13)-p.y:0
+    preview=lerp(preview,clamp(landing,-1.75,.34),ease(8.2))
+    jumpHeight=clamp(lerp(jumpHeight,p.y,ease(dropping?23:jumping?14:16.5)),p.y-.425,p.y+.16)
+    torso.set(p.x,p.y+body*(.97-.414*posture-.21*wet),p.z)
     if(cat.headPoint)cat.headPoint(head)
     else head.copy(torso)
-    right.set(-cos(yaw),0,sin(yaw))
     const ratio=camera.aspect
     const aperture=lerp(lerp(1.61,5.49,shot),5.15+1.27*closeMix,photoMix)
     let fov=51.3+6.54*narrow+3.16*pace+.81*air
-    let d=4.61+.47*narrow+.68*pace+.38*air
-    let elevation=pitch+.046*pace+.073*air+.026*grip
-    let lateral=.12*grip
-    frameCenter.set(p.x,jumpHeight+1.203-.08*narrow-.248*posture+.032*air-.247*grip,p.z)
+    let d=body*(6.73+.74*narrow+1.66*pace+.85*air)
+    let elevation=pitch+.027*pace+.079*air+.072*fall-.042*wet
+    let lateral=0
+    const lead=motion?.041*pace+.041*air:0
+    frameCenter.set(p.x+velocity.x*lead,jumpHeight+body*(1.621-.09*narrow-.35*posture
+      -.092*fall-.09*(state.land||0)-.39*wet)+.08*preview,p.z+velocity.z*lead)
+    if(grip>.0001){
+      const a=approach??root.rotation.y
+      // Leave room behind the hips for the plume to sweep out as he pulls up.
+      const along=body*(.128-.448*narrow)
+      frameCenter.x=lerp(frameCenter.x,p.x+along*sin(a),grip)
+      frameCenter.y=lerp(frameCenter.y,p.y+body*(.425+.144*narrow),grip)
+      frameCenter.z=lerp(frameCenter.z,p.z+along*cos(a),grip)
+      d=lerp(d,body*(5.54+.82*narrow),grip)
+      elevation=lerp(elevation,.147+.53*(pitch-defaultPitch),grip)
+      fov=lerp(fov,43.5+8.4*narrow,grip)
+    }
     if(shot>.0001){
       const introFov=41+10.25*narrow
-      const introDist=max(3.18,1.41/(max(.3,ratio)*tan(.5*introFov*rad)))
+      const introDist=body*max(4.48,1.986/(max(.3,ratio)*tan(.5*introFov*rad)))
       fov=lerp(fov,introFov,shot)
       d=lerp(d,introDist,shot)
       elevation=lerp(elevation,-.0129,shot)
-      frameCenter.y=lerp(frameCenter.y,p.y+.883-.141*narrow,shot)
-      lateral=lerp(lateral,-.14+.523*(1-smoothstep(ratio,.83,1.58)),shot)
+      // Keep the front paws above the move strip, even in landscape
+      // where it takes up a larger fraction of a phone's short edge.
+      const small=1-smoothstep(globalThis.innerHeight??720,340,650)
+      frameCenter.y=lerp(frameCenter.y,p.y+body*(1.079-.034*narrow-.168*small),shot)
+      lateral=lerp(lateral,body*(-.197+.737*(1-smoothstep(ratio,.83,1.58))),shot)
     }
-    if(photoMix>.0001){
-      const profile=abs(sin(yaw-root.rotation.y))
-      const width=1.62+1.37*profile
-      const full=max(2.307,width/max(.3,ratio))
+    wallView(p,d/scale**.65,elevation,motion&&speed<.45&&!manual&&!manualTime&&!state.jump&&!jumping&&!swimming&&!state.seat&&!shot&&photoMix<=.0001,step)
+    if(ratio<1.25&&shot<.0001&&photoMix<=.0001){
+      compose(cat,frameCenter,d,0,fov,elevation,step,true)
+      d=fitDistance
+      lateral=fitShift
+    }else if(photoMix>.0001){
+      const profile=abs(sin(view-root.rotation.y))
+      const width=2.282+1.93*profile
+      const full=body*max(3.25,width/max(.3,ratio))
       const fullFov=36.2+10*narrow,faceFov=26.1+6*narrow
       const fullDist=full/(2*tan(fullFov*.5*rad))
-      const faceDist=max(.799,.682/max(.3,ratio))/(2*tan(faceFov*.5*rad))
-      target.set(p.x,p.y+.685-.251*posture,p.z)
-      const shift=.289*sin(root.rotation.y-yaw)+.116*narrow
+      const faceDist=body*max(1.125,.96/max(.3,ratio))/(2*tan(faceFov*.5*rad))
+      target.set(p.x,p.y+body*(.965-.354*posture),p.z)
+      const shift=body*(.407*sin(root.rotation.y-view)+.163*narrow)
       compose(cat,target,fullDist,shift,fullFov,elevation,step)
       fov=lerp(fov,lerp(fullFov,faceFov,closeMix),photoMix)
       d=lerp(d,lerp(fitDistance,faceDist,closeMix),photoMix)
       target.lerp(head,closeMix)
-      target.y+=closeMix*.034
+      target.y+=closeMix*.048*body
       frameCenter.lerp(target,photoMix)
       lateral=lerp(lateral,fitShift*(1-closeMix),photoMix)
     }
     d/=scale**.65
     fov=clamp(fov/scale**.35,18,76)
     aim.copy(frameCenter).addScaledVector(right,lateral)
-    eye.set(-sin(yaw)*cos(elevation),sin(elevation),-cos(yaw)*cos(elevation))
+    eye.set(-sin(view)*cos(elevation),sin(elevation),-cos(view)*cos(elevation))
       .multiplyScalar(d).add(aim)
-    fov=protect(p,step,motion,fov,state)
+    if(motion&&manual&&abs(wrap(view-lastView))>.0001){
+      const arc=wrap(view-lastView),reach=d*cos(elevation)
+      const top=max(eye.y,p.y+clamp(1.04+.34*d,1.6,2.79))
+      const allowed=obstruction+3.38*step
+      if(arm(torso,eye,top)>allowed){
+        let left=0,rightEdge=1
+        for(let i=0;i<8;i++){
+          const t=(left+rightEdge)*.5,angle=lastView+arc*t
+          probe.set(aim.x-reach*sin(angle),eye.y,aim.z-reach*cos(angle))
+          if(arm(torso,probe,top)>allowed)rightEdge=t
+          else left=t
+        }
+        yaw=view=wrap(lastView+arc*left)
+        right.set(-cos(view),0,sin(view))
+        eye.set(aim.x-reach*sin(view),eye.y,aim.z-reach*cos(view))
+      }
+    }
+    const tailward=max(0,cos(view-root.rotation.y))
+    fov=protect(p,step,motion,fov,state,tailward)
+    const horizontal=hypot(aim.x-eye.x,aim.z-eye.z)
+    const need=atan2(eye.y-aim.y,horizontal)-elevation
+    if(motion){
+      const desired=clamp((need-liftTilt)*(manual?27:21),-1.9,manual?3.6:2.37)
+      const change=(desired-liftSpeed)*(1-exp(-35*step))
+      liftTilt+=desired*step-change/35
+      liftSpeed+=change
+      const lag=.276-.124*tailward
+      const low=need-lag
+      // Round the lower travel stop so a sudden contraction of the
+      // boom does not also cause an instant jump in tilt velocity.
+      const band=.127
+      const rounded=max(low,liftTilt)+max(0,band-abs(low-liftTilt))**2/(4*band)*min(1,60*step)
+      liftTilt=first?need:clamp(rounded,low,min(1.53-elevation,need+.224))
+      aim.y=eye.y-horizontal*tan(liftTilt+elevation)
+    }else{liftTilt=need;liftSpeed=0}
     direction.subVectors(aim,eye).normalize()
+    // A lamp or wall may have forced the eye closer after composition.
+    // On tall screens widen just enough for the last tail joints to pass,
+    // then ease back to the normal lens once the corner is clear.
+    if(ratio<.7&&obstruction>0&&markers.length&&shot<.0001&&photoMix<=.0001&&scale<=1){
+      let left=Infinity,rightmost=-Infinity
+      for(const {b,r} of markers){
+        probe.setFromMatrixPosition(b.matrixWorld).sub(eye)
+        const dist=max(.1,probe.dot(direction)),x=probe.dot(right)
+        left=min(left,(x-r)/dist);rightmost=max(rightmost,(x+r)/dist)
+      }
+      const composition=clamp((rightmost+left)*.47,-.112,.112)*smoothstep(obstruction,.04,.41)
+      filmShift=lerp(filmShift,composition,ease(22))
+      const width=max(rightmost-filmShift,filmShift-left)
+      const safe=2*atan(width/ratio)/rad-fov
+      const ideal=2*atan(width/(.913*ratio))/rad-fov
+      extraFov=max(safe,min(extraFov+72*step,max(extraFov*exp(-8*step),ideal)))
+    }else{
+      filmShift*=exp(-12*step)
+      extraFov*=exp(-8*step)
+    }
+    fov=min(89,fov+extraFov)
+    // While turning the plume can trail behind the pelvis by most of a
+    // stride. Follow its actual tip with a small vertical film offset.
+    let lift=0
+    if(obstruction>.015&&pace>.1&&!photo&&motion&&scale<=1){
+      if(tipRoot!==root){
+        tipRoot=root
+        tailTip=null
+        for(const joint of root.children[0]?.skeleton?.bones||[]){
+          if(joint.name.startsWith('Tail '))tailTip=joint
+        }
+      }
+      if(tailTip){
+        tailTip.getWorldPosition(probe).sub(eye)
+        const depth=max(.1,probe.dot(direction))
+        const down=(depth*direction.y-probe.y)/max(.06,hypot(direction.x,direction.z))
+        const edge=down/(depth*tan(.5*fov*rad))
+        lift=clamp(edge-.69,0,.43)*smoothstep(obstruction,.015,.165)*smoothstep(pace,.1,.66)
+      }
+    }
+    filmRise=lerp(filmRise,lift,ease(lift>filmRise?24:8))
     const focus=probe.copy(torso).lerp(head,.46+.54*closeMix).sub(eye).dot(direction)
+    focusDistance=lerp(focusDistance,focus,ease(14))
     first=false
-    return lens(fov,focus,aperture)
+    return lens(fov,focusDistance,aperture)
   }
-  return {reset,drag,zoom,face,setPhoto,portrait,frame,get view(){return yaw}}
+  return {reset,drag,zoom,face,steer,setPhoto,portrait,frame,
+    get view(){return view},get lookCount(){return lookCount}}
 }

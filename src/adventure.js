@@ -7,7 +7,7 @@ import {createTrails} from './trails.js'
 // Reward the recognisable moment of the move, before the recovery animation.
 // A pounce launches immediately and can carry Hummer past Nimbu in one leap.
 const respondAt={meow:.55,purr:1.12,pounce:0,nap:1.35,roll:1.06}
-const invitations=cats.map(cat=>({action:cat.action,text:cat.ask}))
+const invitations=cats.map(cat=>({action:cat.action,text:cat.ask,name:cat.name}))
 const sunset={action:'nap',text:'Nap with your friends'}
 const finaleLength=6
 
@@ -66,6 +66,41 @@ export function createAdventure(world,audio,notify,win) {
     route.push(...jumps)
   }
 
+  // Aim at the furthest clear point along the trail when a building
+  // blocks the destination. Re-sample at command time, including the
+  // standing start after resuming a paused trail.
+  let cachedRoute,waypoint
+  function bearing(refresh=true){
+    if(!target||!terrain.sight)return target
+    if(refresh&&grounded.distanceToSquared(routeStart)>.03)navigate()
+    if(route===cachedRoute)return waypoint
+    cachedRoute=route
+    waypoint=nextVisible()
+    return waypoint
+  }
+  function nextVisible(){
+    const origin={x:grounded.x,y:grounded.y+.48,z:grounded.z}
+    const visible=point=>{
+      const end={x:point.x,z:point.z,y:(point.y??terrain.base(point.x,point.z))+.48}
+      if(terrain.sight(origin,end,.325,.06)<1)return false
+      // A line of sight across the pool need not be a walking route.
+      if(terrain.water&&!terrain.water(origin.x,origin.z)&&!terrain.water(end.x,end.z)){
+        const n=Math.ceil(distance(origin,end)/.56)
+        for(let i=1;i<n;i++)if(terrain.water(origin.x+(end.x-origin.x)*i/n,origin.z+(end.z-origin.z)*i/n,.36))return false
+      }
+      return true
+    }
+    if(visible(target))return target
+    let first
+    for(let i=1;i<route.length;i++){
+      const pt=route[i]
+      if(distance(grounded,pt)<.68)continue
+      first??=pt
+      if(distance(grounded,pt)>22)break
+      if(visible(pt))first=pt
+    }
+    return first??target
+  }
   function destination() {
     advance(state)
     const goal=resolve(state)
@@ -74,11 +109,27 @@ export function createAdventure(world,audio,notify,win) {
   }
 
   function track(mark) {
+    if(mark===null&&state?.target?.type==='room'&&endingTime<0){
+      state.target=objective(state)
+      destination()
+      save()
+      return true
+    }
     if(!state || endingTime>=0 || !validTarget(state,mark) || (state.finished && mark.type==='stage'))return false
     state.target={type:mark.type,index:mark.index}
     destination()
     save()
     return true
+  }
+
+  function visit(index){
+    if(!validTarget(state,{type:'room',index}))return false
+    if(!state.visits.includes(index))state.visits.push(index)
+    if(state.target?.type==='room'&&state.target.index===index){
+      state.target=objective(state)
+      destination()
+    }
+    return save()
   }
 
   function reset(fresh=false) {
@@ -103,8 +154,8 @@ export function createAdventure(world,audio,notify,win) {
   }
 
   function snapshot() {
-    return {...state,player:{...state.player},target:state.target&&{...state.target},
-      friends:state.friends.slice(),found:state.found.slice(),climbs:state.climbs.slice(),
+    return {...state,purse:{...state.purse,discoveries:state.purse.discoveries.slice()},player:{...state.player},target:state.target&&{...state.target},
+      friends:state.friends.slice(),found:state.found.slice(),climbs:state.climbs.slice(),visits:state.visits.slice(),
       perches:state.perches.map(p=>({...p})),
       route:route.map(({x,z})=>({x,z}))}
   }
@@ -191,7 +242,7 @@ export function createAdventure(world,audio,notify,win) {
     aim=null
     if(airborne)return
     const angle=state.player.angle
-    eye.copy(position);eye.y+=.93
+    eye.copy(position);eye.y+=.48
     let best=Infinity
     function glance(point,height,maxRange,weight=1) {
       const d=distance(point,position)
@@ -204,31 +255,34 @@ export function createAdventure(world,audio,notify,win) {
       aim=focus.copy(probe)
     }
     if(interest) {
-      const rise=interest.kind==='heart'?.91:1.33+interest.age*.89
+      const rise=interest.kind==='heart'?.5:.79+interest.age*.89
       glance(interest.point,rise,5.1,.32)
     }
-    if(friend)glance(friend.point,.85,7.2,.8)
-    if(wing && !state.found.includes(wing.index))glance(wing.point,1.33+.16*Math.sin(t*2.3),5.8)
+    if(friend)glance(friend.point,.48,7.2,.8)
+    if(wing && !state.found.includes(wing.index))glance(wing.point,.79+.16*Math.sin(t*2.3),5.8)
     if(state.target?.type==='perch' && target)glance(target,.16,5.65,1.12)
   }
 
-  function update(t,dt,player,action='',actionTime=0,moving=false,airborne=false,playerAngle) {
+  function update(t,dt,player,action='',actionTime=0,moving=false,airborne=false,playerAngle,roam=false) {
     remember(player,playerAngle,airborne)
     if(endingTime>=0)endingTime+=dt
     else {
       saveAge+=dt
       if(interest && (interest.age+=dt)>1.32)interest=null
       const wing=trails.nearest(position),friend=friends.nearest(position)
-      collect(wing,airborne)
-      interact(friend,action,actionTime,airborne)
+      if(roam)near=null
+      else {
+        collect(wing,airborne)
+        interact(friend,action,actionTime,airborne)
+      }
       if(endingTime<0) {
         attention(friend,wing,t,moving,airborne)
-        if(target && grounded.distanceToSquared(routeStart)>.52)navigate()
+        if((!roam||state.target?.type==='room') && target && grounded.distanceToSquared(routeStart)>.52)navigate()
         if(dirty && !airborne && saveAge>=4)save()
       }
     }
     friends.update(t,dt,position,action,actionTime,endingTime)
-    trails.update(t,dt,position,state.found,route)
+    trails.update(t,dt,position,state.found,roam&&state.target?.type!=='room'?[]:route)
     if(endingTime>=finaleLength-1e-7) {
       endingTime=-1
       state.finished=true
@@ -237,7 +291,8 @@ export function createAdventure(world,audio,notify,win) {
       win(state)
     }
   }
-  return {reset,update,snapshot,track,save,
+  return {reset,update,snapshot,track,visit,save,bearing,
     get state(){return state},get near(){return near},get aim(){return aim},
+    get waypoint(){return bearing(false)},
     get endingTime(){return endingTime},get target(){return target}}
 }

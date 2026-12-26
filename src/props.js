@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {PLAN,METRES} from './scale.js'
+import {blocks,centre,surfaces} from './layout.js'
 
 const { sin, cos, PI, abs, hypot } = Math
 const tau = PI * 2
@@ -16,6 +18,21 @@ function painter(parent, name, ox, oz, solid) {
   group.name = name
   parent.add(group)
   const rgb = new T.Color()
+  let scale=1,dx=0,dz=0
+  // Keep separate stalls, tables and entire courts in one geometry batch.
+  function at(x,z,k,draw){
+    dx=x
+    dz=z
+    scale=k
+    draw()
+    dx=dz=0
+    scale=1
+  }
+  function label(mesh,x,y,z){
+    mesh.scale.setScalar(scale)
+    mesh.position.set(dx+x*scale,y*scale,dz+z*scale)
+    group.add(mesh)
+  }
   const layers = [{p:[], c:[], i:[]}, {p:[], c:[], i:[]}]
   const v = new T.Vector3(), n = new T.Vector3(), b = new T.Vector3()
 
@@ -23,7 +40,7 @@ function painter(parent, name, ox, oz, solid) {
     const {p,c,i} = layers[+lit], start = p.length / 3
     rgb.setHex(color)
     for (const point of d ? [a,l,r,d] : [a,l,r]) {
-      p.push(...point)
+      p.push(dx+scale*point[0],scale*point[1],dz+scale*point[2])
       c.push(rgb.r, rgb.g, rgb.b)
     }
     i.push(start,start+1,start+2)
@@ -79,7 +96,7 @@ function painter(parent, name, ox, oz, solid) {
       A=C; B=D
     }
   }
-  function collision(x,z,w,d,h) { solid(ox+x,oz+z,w,d,h) }
+  function collision(x,z,w,d,h) { solid(ox+dx+x*scale,oz+dz+z*scale,w*scale,d*scale,h*scale) }
   function finish() {
     for (const [j,{p,c,i}] of layers.entries()) {
       if (!i.length) continue
@@ -96,133 +113,277 @@ function painter(parent, name, ox, oz, solid) {
       group.add(mesh)
     }
   }
-  return {box,patch,disk,pole,band,collision,group,finish}
+  return {box,patch,disk,pole,band,collision,label,at,finish}
 }
 
-function basketball(p) {
-  const {box,band,pole,disk,collision} = p
-  const y=.063
-  box(0xd58456,0,.019,0,15,.05,27)
-  box(0x298084,0,.049,0,13.8,0,25.6)
-  collision(0,0,15,27,.05)
-  for (const s of [-1,1]) {
-    box(chalk,s*6.91,y,0,.095,0,25.67)
-    box(chalk,0,y,s*12.8,13.91,0,.095)
-    const key=s*7.4, basket=s*11.43
-    box(0xdf764a,0,.054,s*10.1,4.65,0,5.4)
-    for (const k of [-1,1]) {
-      box(chalk,2.32*k,y,s*10.1,.085,0,5.4)
-      box(chalk,6.12*k,y,s*12.13,.09,0,1.36)
+// Dimensions inside these builders are in metres. Convert the geometry and
+// its collision surfaces together, independently of the painted campus map.
+function basketball({box,band,pole,disk,collision}){
+  const {w,d,y}=surfaces.basketball, line=y*METRES, edge=.055
+  box(0xd58456,0,.013,0,w*METRES,.026,d*METRES)
+  box(0x247f83,0,.031,0,15,0,28)
+  collision(0,0,w*METRES,d*METRES,line)
+  for(const s of [-1,1]){
+    box(chalk,s*7.5,line,0,edge,0,28.05)
+    box(chalk,0,line,s*14,15.05,0,edge)
+    const key=s*8.2, basket=s*12.425
+    box(0xdf764a,0,.034,s*11.1,4.9,0,5.8)
+    for(const k of [-1,1]){
+      box(chalk,2.45*k,line,s*11.1,edge,0,5.8)
+      box(chalk,6.60*k,line,s*12.5,edge,0,3.01)
+      for(let j=0;j<4;j++)box(chalk,2.535*k,line,s*(12.21-j*.92),.17,0,edge)
     }
-    box(chalk,0,y,key,4.72,0,.09)
-    band(chalk,0,y,key,1.57,.085)
-    band(chalk,0,y,basket,6.12,.09,0,-s*PI)
-    band(chalk,0,y,basket,1.1,.075,0,-s*PI,20)
-
-    const z=s*13.12
-    box(ink,0,.13,z,1.15,.25,.75)
-    box(ink,0,1.64,z,.18,3.25,.18)
-    box(0x237a8a,0,.82,z,.38,1.4,.36)
-    pole(ink,[0,2.42,z],[0,3.32,s*11.87],.086)
-    box(ink,0,3.35,s*12.52,.13,.14,1.42)
-    box(chalk,0,3.39,s*11.87,1.93,1.12,.095)
-    box(0x336379,0,3.4,s*11.815,1.81,1.0,.034)
-    box(0xb5e1d9,0,3.4,s*11.79,1.73,.91,.018)
-    box(chalk,0,3.29,s*11.767,.7,.51,.04)
-    box(0x478697,0,3.29,s*11.73,.59,.39,.04)
-    box(scarlet,0,3.03,s*11.74,.22,.11,.19)
-    band(scarlet,0,3.07,basket,.288,.064,0,tau,20)
-    band(scarlet,0,3.042,basket,.288,.064,0,tau,20)
-    for(let k=0;k<10;k++) {
-      const angle=k*tau/10
-      for (const dir of [-1,1]) pole(chalk,round(0,3.07,basket,.275,angle),
-        round(0,2.68,basket,.17,angle+.36*dir),.008,3)
+    box(chalk,0,line,key,4.95,0,edge)
+    band(chalk,0,line,key,1.8,edge)
+    const angle=Math.acos(6.6/6.75)
+    band(chalk,0,line,basket,6.75,edge,-s*angle,-s*(PI-angle))
+    band(chalk,0,line,basket,1.25,edge,0,-s*PI,20)
+    const z=s*14.46
+    box(ink,0,.135,z,.87,.22,.61)
+    box(ink,0,1.665,z,.14,3.25,.14)
+    box(0x237a8a,0,.86,z,.31,1.64,.31)
+    pole(ink,[0,2.42,z],[0,3.32,s*12.85],.073)
+    box(ink,0,3.33,s*13.56,.14,.17,1.59)
+    box(chalk,0,3.425,s*12.86,1.8,1.05,.095)
+    box(0x336379,0,3.425,s*12.805,1.7,.95,.036)
+    box(0xb5e1d9,0,3.425,s*12.78,1.63,.89,.018)
+    box(chalk,0,3.30,s*12.76,.59,.45,.04)
+    box(0x478697,0,3.30,s*12.73,.51,.37,.04)
+    box(scarlet,0,3.08,s*12.69,.17,.09,.18)
+    band(scarlet,0,3.096,basket,.232,.028,0,tau,24)
+    band(scarlet,0,3.075,basket,.232,.028,0,tau,24)
+    for(let k=0;k<12;k++){
+      const a=k*tau/12
+      for(const dir of [-1,1])pole(chalk,round(0,3.076,basket,.22,a),
+        round(0,2.68,basket,.143,a+.34*dir),.006,3)
     }
-    collision(0,z,.48,.46,3.3)
+    collision(0,z,.45,.46,3.3)
   }
-  box(chalk,0,y,0,13.8,0,.085)
-  disk(0xdf764a,0,.055,0,1.65,0,48)
-  band(chalk,0,y,0,1.65,.098)
+  box(chalk,0,line,0,15,0,edge)
+  disk(0xdf764a,0,.0341,0,1.8,0,48)
+  band(chalk,0,line,0,1.8,edge)
 }
 
-function football(p) {
-  const {box,band,pole,disk,collision} = p
-  const y=.055
-  collision(0,0,38,52,.032)
-  for(let i=0;i<12;i++) box(i%2?0x719e42:0x80ac4b,0,.032,(i-5.5)*52/12,38,0,52/12)
-  box(chalk,0,y,0,36.1,0,.135)
-  band(chalk,0,y,0,5.5,.14)
-  disk(chalk,0,y,0,.19)
-  for(const s of [-1,1]) {
-    box(chalk,18*s,y,0,.135,0,48.1)
-    box(chalk,0,y,s*24,36,0,.135)
-    box(chalk,0,y,s*15.5,18,0,.135)
-    box(chalk,0,y,s*20.4,9.2,0,.135)
-    disk(chalk,0,y,s*18.7,.17)
-    const spread = Math.acos(3.2/4.75)
-    band(chalk,0,y,s*18.7,4.75,.135,-s*PI/2-spread,-s*PI/2+spread,20)
-    for(const k of [-1,1]) {
-      box(chalk,k*9,y,s*19.75,.135,0,8.55)
-      box(chalk,k*4.6,y,s*22.2,.135,0,3.65)
-      box(chalk,k*3,1.15,s*24,.155,2.3,.155)
-      pole(steel,[k*3,0,s*25.7],[k*3,2.3,s*24],.059)
-      for(let i=1;i<6;i++) pole(ivory,[k*3,.06,s*(24+i*.28)],[k*3,2.3-.375*i,s*(24+i*.28)],.014,3)
-      collision(k*3,s*24,.19,.19,2.33)
-      pole(chalk,[k*18,.03,s*24],[k*18,1.63,s*24],.038)
-      p.patch(scarlet,[k*18,1.64,s*24],[k*18,1.16,s*24],[k*18-.65,1.49,s*24.2])
-    }
-    box(chalk,0,2.28,s*24,6.17,.155,.155)
-    for(let i=-9;i<=9;i++) pole(ivory,[i/3,.02,s*25.7],[i/3,2.28,s*24],.012,3)
-    for(let i=0;i<9;i++) {
-      const z=s*(25.7-1.7*i/9), h=.03+2.25*i/9
-      pole(ivory,[-3,h,z],[3,h,z],.012,3)
+function volleyball({box,collision,pole}){
+  const {w,d,y}=surfaces.volleyball, line=y*METRES+.006, post=4.86, tape=line+2.38
+  box(0xc8503d,0,.036,0,w*METRES,.072,d*METRES)
+  box(0x349976,0,line-.01,0,9,0,18)
+  collision(0,0,w*METRES,d*METRES,y*METRES)
+  for(const s of [-1,1]){
+    box(chalk,s*4.5,line,0,.06,0,18.06)
+    for(const z of [3,9])box(chalk,0,line,s*z,9.06,0,.06)
+    pole(ink,[s*post,.077,0],[s*post,tape+.15,0],.053,7)
+    pole(jade,[s*post,.075,0],[s*post,1.24,0],.105,8)
+    box(chalk,s*post,1.17,0,.2,.063,.2)
+    pole(chalk,[s*4.5,tape-.57,0],[s*4.5,tape+.76,0],.017,5)
+    for(let j=0;j<4;j++)pole(scarlet,[s*4.5,tape+j*.2,0],[s*4.5,tape+j*.2+.1,0],.02,5)
+    // The cat can walk under the net between the two padded supports.
+    collision(s*post,0,.21,.21,tape+.15)
+  }
+  box(chalk,0,line,0,9,0,.053)
+  const knot=(x,q)=>[x,tape-.06*(1-x*x/(post*post))-q,0]
+  for(let col=0;col<=64;col++){
+    const x=post*(col/32-1)
+    pole(ink,knot(x,0),knot(x,1),.007,3)
+    if(!col||col%4)continue
+    const prev=x-post/8
+    for(let row=0;row<=7;row++){
+      const edge=row===0||row===7
+      pole(edge?chalk:ink,knot(prev,row/7),knot(x,row/7),edge?.022:.007,4)
     }
   }
 }
 
-function pool(p) {
-  const {box,patch,pole,collision}=p
-  box(0xe2a468,0,.024,0,13,.048,29)
-  box(0x25728c,0,.058,0,11.6,0,26.7)
-  collision(0,0,13,29,.048)
-  collision(0,0,11,26,.08)
-  const hues=[0x22c3d1,0x47d1d5,0x22bdc7,0x38c9cd,0x32d1db,0x37bfce]
-  // A slightly ridged, faceted surface with highlights across wave crests.
-  const surface=(x,z)=>[x,.078+.007*sin(2*x+1.3*z),z]
-  for(let i=0;i<11;i++) for(let j=0;j<26;j++) {
-    const x=i-5.5, z=j-13, k=i*17+j*29+j*i
-    patch(hues[k%6],surface(x,z),surface(x,z+1),surface(x+1,z+1))
-    patch(hues[(k+1)%6],surface(x,z),surface(x+1,z+1),surface(x+1,z))
-    if(k%3===0) patch(0xacffec,[x,.096,z+.35],[x+.72,.096,z+.3],[x+.5,.096,z+.42])
-  }
-  for(const s of [-1,1]) {
-    box(ivory,s*5.83,.09,0,.64,.18,27)
-    box(ivory,0,.09,s*13.45,11.1,.18,.90)
-    collision(s*5.83,0,.64,27,.18)
-    collision(0,s*13.45,11.1,.9,.18)
-    for (const x of [-5.94,-5.37]) {
-      const path=[[x,.15,s*9.45],[x,.82,s*9.45],[x,1,s*9.23],[x,1,s*8.63],[x,.86,s*8.45],[x,.08,s*8.45]]
-      path.slice(1).forEach((v,i)=>pole(steel,path[i],v,.048))
+function football({box,band,pole,disk,collision,patch}){
+  const {w,d,y}=surfaces.football, line=y*METRES, width=w*METRES, depth=d*METRES
+  collision(0,0,width,depth,line)
+  for(let i=0;i<16;i++)box(i%2?0x719e42:0x80ac4b,0,.018,(i-7.5)*depth/16,width,0,depth/16)
+  box(chalk,0,line,0,64.1,0,.12)
+  band(chalk,0,line,0,9.15,.12,0,tau,80)
+  disk(chalk,0,line,0,.18)
+  for(const s of [-1,1]){
+    box(chalk,32*s,line,0,.12,0,90.1)
+    box(chalk,0,line,s*45,64.1,0,.12)
+    box(chalk,0,line,s*28.5,40.32,0,.12)
+    box(chalk,0,line,s*39.5,18.32,0,.12)
+    disk(chalk,0,line,s*34,.15)
+    const spread=Math.acos(5.5/9.15)
+    band(chalk,0,line,s*34,9.15,.12,-s*PI/2-spread,-s*PI/2+spread,28)
+    for(const k of [-1,1]){
+      box(chalk,k*20.16,line,s*36.75,.12,0,16.5)
+      box(chalk,k*9.16,line,s*42.25,.12,0,5.5)
+      box(chalk,k*3.72,1.27,s*45,.12,2.5,.12)
+      pole(steel,[k*3.72,.025,s*45.98],[k*3.72,2.47,s*45],.04)
+      for(let i=1;i<6;i++)pole(ivory,[k*3.72,.05,s*(45+i*.16)],[k*3.72,2.47-.4*i,s*(45+i*.16)],.01,3)
+      collision(k*3.72,s*45,.15,.15,2.5)
+      pole(chalk,[k*32,.03,s*45],[k*32,1.68,s*45],.032)
+      patch(scarlet,[k*32,1.68,s*45],[k*32,1.24,s*45],[k*31.41,1.49,s*45.2])
+      const start=Math.atan2(-s,-k)
+      band(chalk,k*32,line,s*45,1,.1,start-PI/4,start+PI/4,12)
     }
-  }
-  for(let i=-2;i<=2;i++) {
-    const x=2.2*i
-    box(0x20869d,x,.09,0,.12,0,23.2)
-    for(const s of [-1,1]) box(0x20869d,x,.09,s*11.6,.72,0,.13)
-    box(steel,x,.42,13.38,.4,.49,.54)
-    box(ivory,x,.674,13.38,.78,.12,.8)
-    box(0x306595,x,.75,13.38,.72,.04,.74)
-    collision(x,13.38,.78,.8,.77)
-    if (i===2) continue
-    for(let j=0;j<52;j++) {
-      const c=j%2 ? ivory : (j<7||j>44 ? scarlet : 0x205998)
-      box(c,x+1.1,.125,j*.5-12.75,.117,.11,.5)
+    box(chalk,0,2.53,s*45,7.56,.12,.12)
+    for(let i=-15;i<=15;i++)pole(ivory,[i*.247,.025,s*45.98],[i*.247,2.49,s*45],.01,3)
+    for(let i=0;i<=10;i++){
+      const z=s*(45.98-.98*i/10), h=.035+2.45*i/10
+      pole(ivory,[-3.72,h,z],[3.72,h,z],.01,3)
     }
   }
 }
 
-const stageX = -10, stageRadius = 5.85, stageHeight = .08
-const tierDepth = 1.7, rise = .35, tiers = 4
+function pool({box,pole,collision}){
+  // Published Ashoka pool size, 25 x 21 metres. The dry apron is extra.
+  const {w,d,y,deck}=surfaces.pool
+  const rim=deck*METRES
+  box(0xdcb597,0,.026,0,w*METRES,.052,d*METRES)
+  collision(0,0,w*METRES,d*METRES,y*METRES)
+  for(const s of [-1,1]){
+    box(ivory,s*11,rim/2,0,1,rim,27)
+    box(ivory,0,rim/2,s*13,21,rim,1)
+    collision(s*11,0,1,27,rim)
+    collision(0,s*13,21,1,rim)
+    for(let i=0;i<27;i++)box(0xb29e82,s*11,rim+.001,i-13,1,0,.02)
+    for(let i=-10;i<=10;i++)box(0xb29e82,i,rim+.001,s*13,.02,0,1)
+    box(0x7d8381,s*10.66,rim+.003,0,.126,0,25.32)
+    box(0x7d8381,0,rim+.003,s*12.66,21.32,0,.126)
+    box(steel,s*10.66,rim+.005,0,.024,0,25.32)
+    box(steel,0,rim+.005,s*12.66,21.32,0,.024)
+    const z=s*9.1
+    for(const v of [z-.305,z+.305]){
+      const path=[[-11,rim,v],[-11,.8,v],[-10.868,.934,v],[-10.42,.934,v],[-10.3,.816,v],[-10.3,.064,v]]
+      path.slice(1).forEach((point,i)=>pole(steel,path[i],point,.032,8))
+      collision(-10.65,v,.83,.12,.96)
+    }
+    box(steel,-10.3,.172,z,.163,.045,.65)
+  }
+  for(let i=0;i<8;i++){
+    const x=(i-3.5)*2.5
+    box(steel,x,.411,13,.28,.55,.32)
+    box(ivory,x,.711,13,.65,.13,.6)
+    box(0x306595,x,.79,13,.71,.04,.63)
+    for(const side of [-1,1]){
+      pole(steel,[x+side*.224,.63,12.725],[x+side*.224,.47,12.49],.022)
+      pole(steel,[x+side*.224,.47,12.49],[x+side*.224,.62,12.49],.022)
+    }
+    pole(steel,[x-.224,.47,12.49],[x+.224,.47,12.49],.022)
+    collision(x,13,.71,.63,.81)
+  }
+}
+
+// One shaded surface projects the two adjacent wings into the water. This
+// keeps the reflection aligned to camera motion without a second scene pass.
+function poolWater(scene){
+  const {x,z,y,waterW,waterD}=surfaces.pool
+  const uniforms={
+    poolTime:{value:0},poolDusk:{value:0},poolDirection:{value:new T.Vector2(0,1)},
+    poolWake:{value:new T.Vector3()},poolSplash:{value:new T.Vector3(0,0,10)}
+  }
+  for(const [key,label,side] of [['poolEast','RH 5',-1],['poolWest','Sports',1]]){
+    const [,cx,cz,w,d,h,turn]=blocks.find(b=>b[7]===label)
+    const dx=(turn%2?d:w)/2, dz=(turn%2?w:d)/2
+    uniforms[key]={value:new T.Vector4(cx+side*dx-x,cz-dz-z,cz+dz-z,h).multiplyScalar(METRES)}
+  }
+  const material=new T.MeshLambertMaterial()
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,uniforms)
+    shader.vertexShader='varying vec2 vPool; varying vec3 vPoolRay;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vPool=position.xz*${METRES};
+        vPoolRay=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+      `)
+    shader.fragmentShader=`
+      varying vec2 vPool;
+      varying vec3 vPoolRay;
+      uniform float poolTime,poolDusk;
+      uniform vec2 poolDirection;
+      uniform vec3 poolWake,poolSplash;
+      uniform vec4 poolEast,poolWest;
+      vec3 reflection(vec3 ray){
+        float height=clamp(ray.y*1.45,0.,1.);
+        vec3 sky=mix(vec3(.96,.82,.69),vec3(.26,.52,.80),height);
+        sky=mix(sky,mix(vec3(.98,.46,.32),vec3(.16,.19,.39),height),poolDusk);
+        vec4 wall=ray.x>0.?poolEast:poolWest;
+        float distanceToWall=abs(wall.x-vPool.x)/max(.01,abs(ray.x));
+        vec2 hit=vec2(vPool.y,0.)+ray.zy*distanceToWall;
+        float edge=min(min(hit.x-wall.y,wall.z-hit.x),wall.w-hit.y);
+        float bays=ray.x>0.?3.1:8.8;
+        vec2 grid=abs(fract(vec2((hit.x-wall.y)/bays,hit.y/3.45))-.5);
+        float opening=1.-smoothstep(.18,.25,max(grid.x,grid.y*.76));
+        if(ray.x<0.)opening=1.-smoothstep(.096,.123,grid.x);
+        vec3 brick=mix(vec3(.41,.217,.15),vec3(.099,.16,.215),opening);
+        brick+=vec3(.07,.04,.01)*smoothstep(.44,.5,grid.y);
+        return mix(sky,brick,smoothstep(-.18,.16,edge)*.79);
+      }
+    `+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        vec2 p=vPool;
+        vec3 ray=normalize(vPoolRay);
+        float t=poolTime;
+        vec3 waves=sin(vec3(dot(p,vec2(2.69,4.11))+t*.93,
+          dot(p,vec2(-7.21,4.29))-t*1.31,dot(p,vec2(12.61,8.2))+t*1.89));
+        vec2 delta=p-poolWake.xy;
+        float r=length(delta);
+        // Short paddle strokes radiate from the shoulders. The trailing
+        // ripples diverge behind the swimmer in the direction of travel.
+        float behind=-dot(delta,poolDirection);
+        float along=abs(dot(delta,vec2(-poolDirection.y,poolDirection.x)));
+        float wakeEdge=along-.13-.48*max(0.,behind)+.019*waves.y;
+        float tail=poolWake.z*exp(-1.63*max(0.,behind)-38.*wakeEdge*wakeEdge);
+        tail*=smoothstep(-.22,.12,behind);
+        float wake=poolWake.z*exp(-2.91*r)*sin(r*22.-t*13.+.44*waves.y);
+        wake+=tail*sin(wakeEdge*19.+.39*waves.z);
+        vec2 splash=p-poolSplash.xy;
+        float radius=length(splash);
+        float crest=radius-.13-1.34*poolSplash.z+.012*waves.x;
+        float ring=(1.-smoothstep(.11,1.86,poolSplash.z))*exp(-102.*crest*crest);
+        vec2 slope=vec2(.014*waves.x+.009*waves.y,.011*waves.x-.013*waves.z);
+        slope+=wake*.049*delta/max(.03,r)+ring*.047*splash/max(.03,radius);
+        vec2 q=p+slope*1.1;
+        float axis=abs(fract(q.x*.4)-.5)*2.5;
+        float lane=min(max(axis-.088,abs(q.y)-10.5),max(axis-.49,abs(abs(q.y)-10.5)-.088));
+        float aa=clamp(fwidth(lane)*.7,.004,.19);
+        vec3 water=mix(vec3(.016,.13,.24),vec3(.09,.56,.79),smoothstep(-aa,aa,lane));
+        float light=.98+.09*sin(q.y*5.+waves.x)*waves.y+.055*waves.z;
+        diffuseColor.rgb=water*light;
+      `)
+      .replace('#include <opaque_fragment>',`
+        vec3 surface=normalize(vec3(slope.x,1.,slope.y));
+        vec3 mirror=reflect(ray,surface);
+        float glancing=pow(1.-max(0.,dot(-ray,surface)),3.);
+        vec3 sun=normalize(vec3(-.6-.12*poolDusk,.47-.21*poolDusk,.78));
+        float glint=pow(max(0.,dot(mirror,sun)),256.);
+        outgoingLight=mix(outgoingLight,reflection(mirror),.12+.62*glancing);
+        outgoingLight+=vec3(1.,.82,.57)*glint*.56;
+        outgoingLight+=vec3(.79,.93,1.)*(.14*ring+.13*max(0.,wake)+.15*tail);
+        #include <opaque_fragment>
+      `)
+  }
+  const water=new T.Mesh(new T.PlaneGeometry(waterW,waterD).rotateX(-PI/2),material)
+  water.name='Swimming pool · lane markers and reflections'
+  water.position.set(x,y,z)
+  water.receiveShadow=true
+  scene.add(water)
+  let entry=-10,swimming=false
+  function update(t,dusk,player,camera,state){
+    uniforms.poolTime.value=t
+    uniforms.poolDusk.value=dusk||0
+    const u=(player.x-x)*METRES,v=(player.z-z)*METRES
+    const depth=state?.swim||0,active=state?.swimPhase==='splash'||depth>0
+    if(active&&!swimming){
+      entry=t
+      uniforms.poolSplash.value.set(u,v,0)
+    }
+    swimming=active
+    const heading=state?.swimHeading||0
+    uniforms.poolDirection.value.set(sin(heading),cos(heading))
+    uniforms.poolSplash.value.z=Math.min(10,Math.max(0,t-entry))
+    uniforms.poolWake.value.set(u,v,depth)
+  }
+  return {update}
+}
+
+const stageX = centre.x, stageRadius = 5.85*PLAN, stageHeight = .08
+const tierDepth = 1.7*PLAN, rise = .35, tiers = 4
 const outerRadius = stageRadius + tiers * tierDepth
 const stepAngle = tau / 64, halfSpan = 12 * stepAngle
 const tolerance = 1e-7
@@ -250,15 +411,15 @@ function amphitheatre({patch}) {
   // The inlaid border is flush with the playing surface. Sixteen sandstone
   // petals echo the perforated screens on the academic buildings.
   for (let i=0;i<64;i++) {
-    const inner = i%4===0 ? 3.88 : 4.46
+    const inner = PLAN*(i%4===0 ? 3.88 : 4.46)
     const next = (i+1)%4===0 ? 3.88 : 4.46
     const a = point(i,inner), b = point(i+1,next)
     patch(0xf2bb83,[0,stageHeight,0],b,a)
-    patch(i%4<2 ? 0xdf8550 : 0xcf6744,a,b,point(i+1,4.55),point(i,4.55))
-    ring(i,4.55,4.63,ivory)
-    ring(i,4.63,4.82,rust)
-    ring(i,4.82,5.68,i%2 ? sandstone : 0xebb385)
-    ring(i,5.68,stageRadius,biscuit)
+    patch(i%4<2 ? 0xdf8550 : 0xcf6744,a,b,point(i+1,4.55*PLAN),point(i,4.55*PLAN))
+    ring(i,4.55*PLAN,4.63*PLAN,ivory)
+    ring(i,4.63*PLAN,4.82*PLAN,rust)
+    ring(i,4.82*PLAN,5.68*PLAN,i%2 ? sandstone : 0xebb385)
+    ring(i,5.68*PLAN,stageRadius,biscuit)
     face(i,stageRadius,0,stageHeight,clay)
   }
 
@@ -284,12 +445,12 @@ function amphitheatre({patch}) {
   }
 }
 
-const eaves = 5.4
+const eaves = surfaces.food.eaves
 
 function canopy({patch,pole,disk,collision}) {
   // Each pleat reverses slope at the ridge. The fan of narrow strips gives
   // the underside of the roof a woven texture even from the cat's viewpoint.
-  const straw = [0xedb359,0xf5c56f,0xe2a14d,0xf6ca7b,0xedaf57,0xf4bb65]
+  const straw = [0xcda56f,0xe4c79d,0xc0926e,0xead7b6,0xd0ad81,0xe4c297]
   function fan(a,b,tip) {
     let start = a
     straw.forEach((color,j)=>{
@@ -299,8 +460,9 @@ function canopy({patch,pole,disk,collision}) {
     })
   }
   const seam = i => {
-    const z = (i-4)*3.45, peak = i%2
-    return [[-7.8,4.85-.98*peak,z],[-3.85,5.55+.82*peak,z],[1.4+.64*peak,eaves+2.02*peak,z]]
+    const z = (i-4)*3.45*PLAN, peak = i%2
+    return [[-7.8*PLAN,7.52-1.3*peak,z],[-3.85*PLAN,8.6+1.55*peak,z],
+      [(1.4+.64*peak)*PLAN,eaves+2.8*peak,z]]
   }
   for (let i=0;i<=8;i++) {
     const a = seam(i), b = seam(i+1)
@@ -319,8 +481,8 @@ function canopy({patch,pole,disk,collision}) {
   }
   for (const i of [0,4,8]) {
     const z = seam(i)[0][2]
-    for (const x of [-7.35,.45]) {
-      const socket = [x,1.16,z]
+    for (const x of [-7.35*PLAN,.45*PLAN]) {
+      const socket = [x,1.44,z]
       disk(rust,x,.31,z,.29,.31,8)
       disk(sandstone,x,.38,z,.325,.09,8)
       pole(bamboo,[x,.32,z],socket,.16,8)
@@ -333,7 +495,7 @@ function canopy({patch,pole,disk,collision}) {
         pole(bamboo,socket,seam(i+k)[1],.071)
         pole(wood,seam(i)[side],seam(i+k*2)[side],.087,6)
       }
-      for (const y of [.98,1.12,1.26]) disk(wood,x,y,z,.2,.055,8)
+      for (const y of [1.19,1.33,1.47]) disk(wood,x,y,z,.2,.055,8)
       collision(x,z,.4,.4,eaves)
     }
   }
@@ -356,19 +518,20 @@ function festoon({pole,disk,collision}) {
       disk(bulbs[i%4],u,h-.092,v,.095,.156,6,true)
     }
   }
-  for(const z of [-13.8,0,13.8]) {
-    disk(wood,7.37,eaves+.21,z,.095,eaves+.18,7)
-    disk(amber,7.37,eaves+.26,z,.131,.105,7)
-    disk(bamboo,7.37,.32,z,.185,.32,7)
-    collision(7.37,z,.23,.23,eaves+.26)
-    strand(1.4,z,7.37,z,7)
-    if (z===13.8) continue
-    strand(7.37,z,7.37,z+13.8,15)
-    strand(1.4,z,1.4,z+13.8,15)
+  const x=7.37*PLAN,inner=1.4*PLAN,span=13.8*PLAN
+  for(const z of [-span,0,span]){
+    disk(wood,x,eaves+.21,z,.117,eaves+.18,7)
+    disk(amber,x,eaves+.26,z,.152,.105,7)
+    disk(bamboo,x,.32,z,.212,.32,7)
+    collision(x,z,.27,.27,eaves+.26)
+    strand(inner,z,x,z,11)
+    if(z===span)continue
+    strand(x,z,x,z+span,21)
+    strand(inner,z,inner,z+span,21)
   }
 }
 
-function sign(group,title,z,paint) {
+function sign(label,title,z,paint) {
   if (typeof document==='undefined') return
   const canvas=document.createElement('canvas')
   canvas.width=1024
@@ -405,13 +568,12 @@ function sign(group,title,z,paint) {
   map.anisotropy=4
   const mesh=new T.Mesh(new T.PlaneGeometry(5.5,1.2),new T.MeshBasicMaterial({map}))
   mesh.rotation.y=PI/2
-  mesh.position.set(-3.08,3.17,z)
   mesh.name=title
-  group.add(mesh)
+  label(mesh,-3.08,3.17,z)
 }
 
 function stall(p,z,title,paint,trim) {
-  const {box,patch,pole,disk,collision,group}=p
+  const {box,patch,pole,disk,collision,label}=p
   const shadow=0x482934
   box(paint,-5.6,1.8,z,3.16,3.58,9.3)
   box(wood,-5.55,3.66,z,3.55,.21,9.48)
@@ -442,7 +604,7 @@ function stall(p,z,title,paint,trim) {
   }
   box(wood,-3.24,3.17,z,.28,1.36,5.68)
   for(const s of [-1,1]) pole(bamboo,[-3.3,3.1,z+2.5*s],[-4,3.65,z+2.5*s],.055)
-  sign(group,title,z,paint)
+  sign(label,title,z,paint)
 
   // Drinks on a shelf, a painted menu, dishes of chutney and a stack of
   // steel plates. Leave most of the serving ledge clear for a jumping cat.
@@ -503,37 +665,88 @@ function cafeTable(p,x,z,color,umbrella,angle) {
 }
 
 function foodCourt(p) {
-  const {box,collision}=p
-  box(clay,0,.012,0,16,.024,31)
-  collision(0,0,16,31,.032)
-  for (let i=0;i<10;i++) for (let j=0;j<20;j++) {
-    const color = [0xf1af7b,0xe9a673,0xe7a06e,0xf0ad78][(i*7+j*13+i*j)%4]
-    box(color,(i-4.5)*1.56,.032,(j-9.5)*1.528,1.54,0,1.51)
+  const {box,collision,at}=p
+  const {w,d,y}=surfaces.food
+  box(clay,0,.012,0,w,.024,d)
+  collision(0,0,w,d,y)
+  const stepX=(w-.48)/26,stepZ=(d-.5)/52
+  for(let i=0;i<26;i++)for(let j=0;j<52;j++){
+    const color=[0xe4b488,0xdab285,0xc99374,0xddaa7d][(i*7+j*13+i*j)%4]
+    box(color,(i-12.5)*stepX,y,(j-25.5)*stepZ,stepX-.022,0,stepZ-.022)
   }
   canopy(p)
   festoon(p)
-  stall(p,-6.9,'Dhaba',0xb13023,scarlet)
-  stall(p, 6.9,'Dosai',0x126464,jade)
-  for (const z of [-10.8,-4.1,4.1,10.8]) {
-    cafeTable(p,.22,z,z<0?scarlet:jade,false,PI/4)
+  // Spread fixtures across the plaza without enlarging the stools, plated
+  // food, doors or serving counter to the scale of the geography.
+  const stallScale=1.37
+  for(const side of [-1,1]){
+    const x=-5.6*PLAN,z=side*6.9*PLAN
+    const title=side<0?'Dosai':'Dhaba'
+    const paint=side<0?0x126464:0xb13023, trim=side<0?jade:scarlet
+    at(x+5.6*stallScale,z,stallScale,()=>stall(p,0,title,paint,trim))
+    // Flanking timber shutters and a shallow tiled plinth.
+    for(const end of [-1,1]){
+      const v=z+end*10.24
+      box(wood,x,2.29,v,4.28,4.58,7.83)
+      box(0x975637,x+.21,2.34,v,4.1,4.42,7.51)
+      box(cane,x,4.62,v,4.78,.19,7.86)
+      for(let k=0;k<18;k++)box(k%3?0xb3754e:0x996344,x+2.28,2.28,v+(k-8.5)*.415,.16,4.34,.35)
+      box(paint,x+2.38,3.91,v,.155,.33,7.68)
+      collision(x+.09,v,4.55,7.83,4.72)
+    }
   }
-  cafeTable(p,4.7,-10.2,jade,true,0)
-  cafeTable(p,4.3,-2.6,amber,false,.4)
-  cafeTable(p,4.86,3.7,scarlet,true,PI/4)
-  cafeTable(p,4.68,10.66,amber,true,.2)
+  for(const side of [-1,1]){
+    for(let i=0;i<5;i++){
+      const z=side*(6.37+7.73*i)
+      const tone=i%2?amber:side<0?jade:scarlet
+      at(-3.91,z,1.37,()=>cafeTable(p,0,0,tone,false,PI/4))
+      if(i!==2)at(6.27,z+.63*side,1.37,()=>cafeTable(p,0,0,tone,i%2===1,.31))
+      at(15.54,z,1.37,()=>cafeTable(p,0,0,tone,i%2===0,PI/4))
+    }
+  }
+}
+
+function flagpole({box,pole,patch,disk,collision}){
+  for(let i=0;i<3;i++){
+    const size=2.28-.42*i
+    box(i===2?ivory:clay,0,.085+i*.17,0,size,.17,size)
+    collision(0,0,size,size,(i+1)*.17)
+  }
+  pole(steel,[0,.5,0],[0,13.9,0],.077,12)
+  disk(amber,0,14,0,.122,.16,12)
+  collision(0,0,.18,.18,14)
+  const point=(u,v,d=0)=>[.085+u,12.54+v-.075*u+.06*sin(3*u),.19*sin(2.2*u)+d]
+  const stripes=[0xff9933,0xffffff,0x138808],blue=0x000080
+  for(let row=0;row<3;row++){
+    const top=1.08-.72*row,bottom=top-.72
+    for(let j=0;j<36;j++){
+      const a=.09*j,b=.09*(j+1)
+      patch(stripes[row],point(a,top),point(a,bottom),point(b,bottom),point(b,top))
+    }
+  }
+  const spoke=(i,r,d)=>point(1.62+r*cos(i*tau/24),r*sin(i*tau/24),d)
+  for(const d of [-.009,.009])for(let i=0;i<24;i++){
+    patch(blue,spoke(i,.319,d),spoke(i+1,.319,d),spoke(i+1,.291,d),spoke(i,.291,d))
+    patch(blue,spoke(i-.08,.29,d),spoke(i+.08,.29,d),point(1.62,0,d))
+    patch(blue,spoke(i,.046,d),spoke(i+1,.046,d),point(1.62,0,d))
+  }
 }
 
 export function placeProps(scene,solid) {
   const landmarks = [
-    ['Food court',-58,38.5,foodCourt],
-    ['Basketball court',-34,37,basketball],
-    ['Football pitch',-47,-87,football],
-    ['Swimming pool',29,-92,pool],
-    ['Amphitheatre',stageX,0,amphitheatre]
+    ['Flagpole',{x:-11.7*PLAN,z:99.45*PLAN},flagpole,1.5],
+    ['Food court',surfaces.food,foodCourt,1],
+    ['Basketball court',surfaces.basketball,basketball,1/METRES],
+    ['Volleyball court',surfaces.volleyball,volleyball,1/METRES],
+    ['Football pitch',surfaces.football,football,1/METRES],
+    ['Swimming pool',surfaces.pool,pool,1/METRES],
+    ['Amphitheatre',centre,amphitheatre,1]
   ]
-  for (const [name,x,z,draw] of landmarks) {
+  for(const [name,{x,z},draw,scale] of landmarks){
     const p=painter(scene,name,x,z,solid)
-    draw(p)
+    if(scale===1)draw(p)
+    else p.at(0,0,scale,()=>draw(p))
     p.finish()
   }
+  return poolWater(scene)
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {CAT_SCALE,PLAN} from './scale.js'
 import {createCat} from './cat.js'
 import {cats,centre,clamp,toward,wrap} from './layout.js'
 
@@ -11,24 +12,24 @@ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const habits=[
   {scale:.72,facing:PI,pace:3.78,seat:[-2.63,1.42],sleep:1.65,
     rest:[['sit',6.4],['',1.8]],
-    idle:[['sit',5.2],['',2.3],['groom',3.4],['',2]],
+    idle:[['sit',5.2],['',2.3],['groom',7.25],['',2]],
     hello:[['',.25],['meow',1.05]],reply:[['',.72],['meow',1.05]]},
   {scale:.76,facing:1.68,pace:3.45,seat:[1.39,2.77],sleep:.76,
     rest:[['sit',4.1],['purr',3.4]],
-    idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],['stretch',2.2],['',1.4]],
+    idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],['stretch',8.8],['',1.4]],
     hello:[['sit',.75],['purr',2.4]],reply:[['purr',1.13],['meow',1.05]]},
   {scale:.68,facing:-.32,pace:4.32,seat:[-1.33,2.64],sleep:1.84,
-    rest:[['sit',5],['stretch',2.2],['',.9]],
-    idle:[['',3.25],['stretch',2.2],['',2.1],['pounce',.56],['',2.2],['sit',3.25]],
+    rest:[['sit',5],['stretch',8.8],['',.9]],
+    idle:[['',3.25],['stretch',8.8],['',2.1],['pounce',.56],['',2.2],['sit',3.25]],
     hello:[['',.38],['pounce',.56]],reply:[['pounce',.56],['meow',1.05]]},
   {scale:.735,facing:-.19,pace:3.56,seat:[.04,3.29],sleep:.38,
     rest:[['sit',3.65],['nap',7.85]],
-    idle:[['nap',11.6],['',.8],['groom',3.4],['sit',2.8]],
-    hello:[['sit',2.2]],reply:[['',.32],['stretch',2.2],['meow',1.05]]},
+    idle:[['nap',11.6],['',.8],['groom',7.25],['sit',2.8]],
+    hello:[['sit',2.2]],reply:[['',.32],['stretch',8.8],['meow',1.05]]},
   {scale:.712,facing:-1.7,pace:3.85,seat:[2.69,1.38],sleep:1.27,
-    rest:[['sit',5.7],['groom',3.4]],
-    idle:[['groom',3.4],['',2.7],['roll',2.4],['',2.4],['sit',4.6]],
-    hello:[['',.87],['roll',2.4]],reply:[['roll',2.4],['meow',1.05]]}
+    rest:[['sit',5.7],['groom',7.25]],
+    idle:[['groom',7.25],['',2.7],['roll',5.4],['',2.4],['sit',4.6]],
+    hello:[['',.87],['roll',5.4]],reply:[['roll',5.4],['meow',1.05]]}
 ]
 
 // Remove the grid zigzags only along clear segments. Test a rounded corner
@@ -42,12 +43,12 @@ function walkToStage(world,from,to,player) {
       if(floor(x,z,Infinity,.43)>.28)return false
       // The curved stone seats are part of the ground, so floor's box
       // margin alone cannot keep the whole cat inside the narrow aisle.
-      if(abs(x-centre.x)<14 && abs(z-centre.z)<14 &&
+      if(abs(x-centre.x)<14*PLAN && abs(z-centre.z)<14*PLAN &&
         max(base(x+.42,z),base(x-.42,z),base(x,z+.42),base(x,z-.42))>.28)return false
     }
     return true
   }
-  const aisle={x:centre.x,z:centre.z+(from.z<centre.z?-5:5)}
+  const aisle={x:centre.x,z:centre.z+(from.z<centre.z?-5:5)*PLAN}
   const raw=[{x:from.x,z:from.z},...world.route(from,aisle)]
   if(distance(raw.at(-1),aisle)>.001)raw.push(aisle)
   const path=[raw[0]]
@@ -112,7 +113,7 @@ function walkToStage(world,from,to,player) {
 
 // One soft body shadow and four smaller contact patches, all in one draw.
 // The paw positions come from the animated joints, including raised paws.
-function shadows(scene,terrain) {
+export function catShadows(scene,terrain) {
   const side=48,data=new Uint8Array(side*side*4)
   for(let y=0;y<side;y++)for(let x=0;x<side;x++){
     const a=(2*x+1)/side-1,b=(2*y+1)/side-1,k=4*(y*side+x)
@@ -169,10 +170,11 @@ export function createFriends(world,audio) {
   const group=new T.Group()
   group.name='Sunset catnap'
   world.scene.add(group)
-  const shadow=shadows(group,world.terrain)
+  const shadow=catShadows(group,world.terrain)
   const friends=cats.map((home,index)=>{
-    const {seat,scale}=habits[index],rig=createCat(home.variant)
-    const destination={x:centre.x+seat[0],z:centre.z+seat[1]}
+    const {seat,scale:size}=habits[index],rig=createCat(home.variant)
+    const ratio=CAT_SCALE/.71,scale=size*ratio
+    const destination={x:centre.x+seat[0]*ratio,z:centre.z+seat[1]*ratio}
     rig.root.name=home.name
     rig.root.scale.setScalar(scale)
     group.add(rig.root)
@@ -315,10 +317,10 @@ export function createFriends(world,audio) {
         if(watches && f.phase!=='trot' && range>.4) {
           const c=cos(rig.root.rotation.y),s=sin(rig.root.rotation.y)
           const x=player.x-p.x,z=player.z-p.z
-          const eye=action==='nap'?.3:action==='roll'?.5:1
+          const eye=(action==='nap'?.46:action==='roll'?.69:1.23)*CAT_SCALE
           pose.aim=f.aim.set((x*c-z*s)/scale,(player.y+eye-p.y)/scale,(x*s+z*c)/scale)
         } else pose.aim=null
-        rig.update(t,f.elapsed,f.speed/(10*scale),jump>0&&jump<1,f.action,f.age,turning,pose)
+        rig.update(t,f.elapsed,f.speed/9.25,jump>0&&jump<1,f.action,f.age,turning,pose)
         f.elapsed=0
       }
       if(range<35)shadow.paint(f)

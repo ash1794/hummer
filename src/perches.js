@@ -1,21 +1,23 @@
 import * as T from 'three'
 import {randomSeed} from './layout.js'
+import {mapPoint} from './scale.js'
 
 const {sin,cos,PI,floor,min,max,abs}=Math
 const tau=PI*2, V=T.Vector3
 const up=new V(0,1,0)
 const paint=new T.Color()
 
-// All lengths refer to the outside of the capstones. Their upper plane is
-// exactly the physical landing plane. The open jump is 1.78 across, 2.92 up.
+// Only the two garden anchors move with the plan. The stone seats are
+// 45 cm high. Each open jump spans 90 cm and climbs 1.34 m to the coping.
+const sun=mapPoint(-18.70,47.30),tea=mapPoint(-40.90,54.15)
 const route=[
-  // x, z, width, depth, height, name
-  [-18.70,47.30,1.64,2.69,1.08,'Sun Bench'],
-  [-18.70,50.00,1.78,2.60,2.02,'Sun Steps'],
-  [-18.70,54.40,1.88,2.64,4.94,'Gulmohar Lookout'],
-  [-20.74,55.30,2.17,1.82,3.00,'Marigold Ledge'],
-  [-40.90,54.15,2.70,1.65,1.04,'Tea Bench'],
-  [-37.93,54.15,3.18,1.75,3.02,'Dhaba Wall']
+  // x, z, outer width, depth, landing height, name
+  [sun.x,     sun.z,     1.30,2.70, .75,'Sun Bench'],
+  [sun.x,     sun.z+2.65,1.78,2.30,1.55,'Sun Steps'],
+  [sun.x,     sun.z+6.62,2.04,2.64,3.79,'Gulmohar Lookout'],
+  [sun.x-2.28,sun.z+7.02,2.17,1.82,2.30,'Marigold Ledge'],
+  [tea.x,     tea.z,     2.70,1.30, .75,'Tea Bench'],
+  [tea.x+4.44,tea.z,     3.18,1.75,2.99,'Dhaba Wall']
 ]
 
 function stoneMap() {
@@ -126,17 +128,17 @@ function batch(organic=false) {
   return {face,finish}
 }
 
-const blockColors=[0xc95532,0xce6841,0xb44731,0xc85539,0xb75339,0xd2653c,0xce6040,0xae4531,0xb94935]
-const capColors=[0xf6b780,0xf3ab74,0xfbb67e,0xeaa271,0xf5bc88]
+const blockColors=[0xb65a3d,0xb96946,0xa24e37,0xb05640,0xab5a43,0xc06944,0xba6248,0x9c4a38,0xac5340]
+const capColors=[0xe6b98d,0xe2ae82,0xe9b989,0xd9a57b,0xe8bf96]
 const seam=0x965742, copper=0xb46437, brass=0xe9a34b
 
 function terrace(batch,plan,index,rng,low) {
   const [x,z,w,d,height]=plan
   const {face}=batch
-  const cap=.172, top=height-cap
+  const cap=.15, top=height-cap
   const high=height>2.5
   const bed=high?.31:.18
-  const pitch=.214
+  const pitch=.145
   const levels=Math.max(1,Math.round((top-bed-.094)/pitch))
   const rise=(top-bed-.094)/levels
 
@@ -154,7 +156,7 @@ function terrace(batch,plan,index,rng,low) {
     surface(0xc1633f,l-.045,r+.045,bed-.055,bed,-.021,-.061,[.94,.94,.71,.71])
     surface(0x9f422f,l-.04,r+.04,top-.101,top-.04,-.028,-.028,.48)
     surface(copper,l-.04,r+.04,top-.04,top,-.028,-.007,.63)
-    const count=max(2,Math.round((r-l)/.48))
+    const count=max(2,Math.round((r-l)/.40))
     const span=(r-l)/count
     for(let j=0;j<levels;j++){
       const offset=(j%2)*span*.5
@@ -305,7 +307,7 @@ function flowers(batch,p,normal,rng,tint) {
   const v=new V().crossVectors(u,normal).normalize()
   const shade=tint?0xff7923:0xe53647
   for(let j=0;j<3;j++){
-    const a=tau*j/3, size=.072+rng()*.043
+    const a=tau*j/3, size=.052+rng()*.032
     const base=p.clone().addScaledVector(u,cos(a)*.058).addScaledVector(v,sin(a)*.068)
     const center=base.clone().addScaledVector(normal,.026)
     for(let i=0;i<4;i++){
@@ -336,6 +338,7 @@ function vines(batch,plan,index,rng,low) {
   const sides=high?[0,1,2,3]:index===1?[1,3]:[0,1]
   for(const side of sides){
     const nx=[0,1,0,-1][side],nz=[1,0,-1,0][side]
+    const catchFace=index===2&&side===2||index===5&&side===3
     const normal=new V(nx,0,nz), tangent=new V(nz,0,-nx)
     const extent=(nx?d:w)/2
     const anchor=new V(x+nx*(w/2+.016),0,z+nz*(d/2+.016))
@@ -373,7 +376,7 @@ function vines(batch,plan,index,rng,low) {
         const axis=tangent.clone().multiplyScalar(tilt*.7)
           .addScaledVector(up,(rng()-.71)*.97)
           .addScaledVector(normal,.18+rng()*.53).normalize()
-        const len=.205+rng()*.13
+        const len=.16+rng()*.095
         const color=greens[floor(rng()*greens.length)]
         leaf(batch,pos,axis,normal,color,len,-.041,.44+rng()*.59)
         if(!low||j%2===1){
@@ -381,7 +384,8 @@ function vines(batch,plan,index,rng,low) {
           secondary.y-=.51
           leaf(batch,pos,secondary.normalize(),normal,greens[(j+3)%greens.length],len*.82,-.03,.84)
         }
-        if(j%7===3||steps<7&&j===steps-1){
+        // Keep blooms below the forepaws in the side view of a catch.
+        if((j%7===3||steps<7&&j===steps-1)&&(!catchFace||pos.y<h-.72)){
           const tip=pos.clone().addScaledVector(normal,.169)
           ribbon(batch,[pos,tip],0x694531,.014,3)
           flowers(batch,tip,normal,rng,(side+i+index)%2)
@@ -421,7 +425,7 @@ function pawprints(batch,plan,index) {
   const start=new V(x,h+.003,z)
   const n=index===2?1:2
   for(let step=0;step<n;step++) {
-    const run=step*.43-.24,across=step?.124:-.102
+    const run=step*.28-.15,across=step?.064:-.053
     const center=start.clone().add(new V(dx*run+dz*across,0,dz*run-dx*across))
     const angle=step?.16:-.11
     const forward=new V(dx*cos(angle)+dz*sin(angle),0,dz*cos(angle)-dx*sin(angle))
@@ -434,10 +438,10 @@ function pawprints(batch,plan,index) {
       }
       batch.face(tone,points,1.19)
     }
-    oval(0,0,.061,.047)
+    oval(0,0,.032,.024)
     for(const s of [-1,1]){
-      oval(s*.069,.051,.019,.027)
-      oval(s*.027,.083,.02,.03)
+      oval(s*.036,.027,.010,.014)
+      oval(s*.014,.043,.010,.016)
     }
   }
 }
@@ -484,7 +488,7 @@ function growingMaterial(){
         vec3 p=position-cat;
         float breeze=sin(time*1.6+position.y*2.36+position.x);
         float twitch=sin(time*2.8+position.z*5.16+position.y);
-        float brush=1.-smoothstep(.18,.98,length(p));
+        float brush=1.-smoothstep(.1,.53,length(p));
         transformed+=bend*(vec3(.021*breeze,.016*twitch,.014*breeze)+.078*brush*p);`)
   }
   mat.onBeforeCompile=depth.onBeforeCompile=patch

@@ -36,16 +36,19 @@ export function createControls({canvas,pad,leap,active,playing}){
     game.drag((down('KeyK')-down('KeyH'))*dt*.335,(down('KeyJ')-down('KeyU'))*dt*.31)
     looking=requestAnimationFrame(orbit)
   }
-  function key(code){
+  function key(code,repeat){
     const arrows=!playing()&&code.startsWith('Arrow')
     const direction=arrows?{ArrowLeft:'KeyH',ArrowRight:'KeyK',ArrowUp:'KeyU',ArrowDown:'KeyJ'}[code]:code
     if(orbitKeys.includes(direction)){
+      if(repeat)return true
       held.add(direction)
       if(!looking){
         previous=performance.now()-12
         orbit(previous+12)
       }
     }else if(playing()&&moveKeys.includes(code)){
+      // Only a new press can resume motion after a prompt or pause.
+      if(repeat)return true
       held.add(code)
       move()
     }else return false
@@ -150,5 +153,5 @@ export function createControls({canvas,pad,leap,active,playing}){
     pointers.clear()
     releasePad()
   }
-  return {key,clear}
+  return {key,clear,moving:()=>Math.hypot(right,forward)>.055}
 }

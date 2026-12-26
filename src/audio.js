@@ -18,6 +18,9 @@ const cues = {
   slide:     {duration:.34,  peak:.12,  cooldown:.16},
   miss:      {duration:.31,  peak:.122, cooldown:.16},
   hover:     {duration:.078, peak:.061, cooldown:.06},
+  coin:      {duration:.19,  peak:.11,  cooldown:.11},
+  wallet:    {duration:.51,  peak:.15,  cooldown:.19},
+  splash:    {duration:.68,  peak:.21,  cooldown:.48},
   confirm:   {duration:.19,  peak:.127, cooldown:.06},
   heart:     {duration:.64,  peak:.182, cooldown:.2},
   butterfly: {duration:.44,  peak:.15,  cooldown:.09},
@@ -133,6 +136,28 @@ function foley(ctx) {
         layer(0,.072,584,747,.46,.005)
         brush(0,.038,750,4750,.36,.0017)
         break
+      case 'coin':
+      case 'wallet':{
+        // A short, irregular metal tick. For a completed line, two more
+        // contacts and a low cloth scrape as it drops into the pocket.
+        const drop=name==='wallet'
+        for(const t of drop?[0,.071,.184]:[0]){
+          brush(t,.042,1980,6800,.54,.0007)
+          layer(t+.002,.14,2219,2136,.37,.001)
+          layer(t+.004,.086,3670,3512,.13,.0016)
+          layer(t,.114,957,921,.21,.0007)
+        }
+        if(drop)brush(.13,.35,240,1100,.91,.039)
+        break
+      }
+      case 'splash':
+        brush(.004,.65,190,3160,.86,.021)
+        brush(.019,.37,290,5170,.77,.085)
+        for(let i=0;i<16;i++){
+          const when=.047+rand()*.42,rate=244+rand()*891
+          layer(when,.044+rand()*.09,rate,rate*2,.07+rand()*.13,.004)
+        }
+        break
       case 'confirm':
         layer(0,.106,640,298,.22)
         brush(0,.047,340,4200,.52,.001)
@@ -185,7 +210,7 @@ function ramp(param,value,now,seconds) {
 export function createAudio() {
   let ctx, master, limiter, sounds, ready, suspendTimer
   let enabled=true, paused=false, hidden=document.hidden, disposed=false, requested=false
-  let mode='home', surface='grass', running=0, stride=0, purring=false
+  let mode='home', surface='grass', running=0, stride=0, purring=false, interior=false
   let purr, meow, pendingMeow, nextMew=0
   const voices=new Set(), last=new Map(), tracks={}, recordings={}
   const controller=new AbortController()
@@ -234,8 +259,8 @@ export function createAudio() {
       finish(purr,.18)
       purr=null
     }
-    if(tracks.music)ramp(tracks.music.gain.gain,music*(purr ? .54 : 1),now,purr ? .19 : .55)
-    if(tracks.ambience)ramp(tracks.ambience.gain.gain,ambience*(purr ? .78 : 1),now,.48)
+    if(tracks.music)ramp(tracks.music.gain.gain,music*(purr ? .54 : 1)*(interior?.71:1),now,purr ? .19 : .55)
+    if(tracks.ambience)ramp(tracks.ambience.gain.gain,ambience*(purr ? .78 : 1)*(interior?.14:1),now,.48)
   }
   async function load(name) {
     const response=await fetch('/'+name+'.mp3',{signal:controller.signal})
@@ -245,8 +270,11 @@ export function createAudio() {
     if(name.startsWith('mew')) {
       recordings[name]={buffer}
       if(pendingMeow && ctx.currentTime-pendingMeow.at<.55)
-        effect('meow',pendingMeow.pan,pendingMeow.volume)
-      pendingMeow=null
+        if(pendingMeow.take==null||name==='mew'+pendingMeow.take) {
+          const call=pendingMeow
+          pendingMeow=null
+          effect('meow',call.pan,call.volume,call.take)
+        }
     } else if(name==='purr') {
       recordings.purr=prepareLoop(buffer,name)
       if(purring)mix()
@@ -273,7 +301,7 @@ export function createAudio() {
       return a<.58 ? x : Math.sign(x)*(.58+.35*Math.tanh((a-.58)/.35))
     })
     limiter.connect(master).connect(ctx.destination)
-    ready=Promise.allSettled(['golden-hour','garden','mew0','mew1','purr'].map(load))
+    ready=Promise.allSettled(['golden-hour','garden','mew0','mew1','purr',...Array.from({length:8},(_,i)=>'mew'+(i+2))].map(load))
   }
   function resume() {
     if(ctx.state!=='running' && ctx.state!=='closed')ctx.resume().catch(()=>{})
@@ -323,6 +351,7 @@ export function createAudio() {
   function setScene(next) {
     if(mode===next || !Object.hasOwn(levels,next))return
     mode=next
+    interior=false
     stride=running=0
     purring=false
     if(ctx && !disposed)mix()
@@ -339,37 +368,54 @@ export function createAudio() {
   window.addEventListener('pagehide',hidePage)
   window.addEventListener('pageshow',visibility)
 
-  function effect(name,pan=0,volume=1) {
+  // Spatial calls from visiting cats share a small background voice budget.
+  // Never cut off the player's own meow to play one.
+  function visitor(take,pan,volume){
+    if(!ctx||!active()||!recordings['mew'+take]||!(volume>0))return
+    const t=ctx.currentTime
+    if(t-(last.get('visitor')??-Infinity)<.36)return
+    play(recordings['mew'+take],volume*(take===9?.39:.61),pan,.932+Math.random()*.12)
+    last.set('visitor',t)
+  }
+  function effect(name,pan=0,volume=1,take=null) {
     if(!ctx || !active() || !Object.hasOwn(cues,name) || !(volume>0))return
     const now=ctx.currentTime
-    if(now-(last.get(name) ?? -Infinity)<cues[name].cooldown)return
+    if(take==null && now-(last.get(name) ?? -Infinity)<cues[name].cooldown)return
+    if(name==='meow' && take==null && meow?.foreground)return
     const level=Math.min(volume,1.5)
     if(name==='meow') {
-      const key=recordings['mew'+nextMew] ? nextMew : 1-nextMew
+      const key=take??(recordings['mew'+nextMew] ? nextMew : 1-nextMew)
       const record=recordings['mew'+key]
       if(!record) {
-        pendingMeow={at:now,pan,volume}
+        pendingMeow={at:now,pan,volume,take}
         return
       }
       if(meow)finish(meow,.046)
-      meow=play(record,0,pan,.977+Math.random()*.058)
-      ramp(meow.gain.gain,(key ? .65 : .75)*level,now,.006)
-      nextMew=1-key
+      const rate=take==null?.973+Math.random()*.051:.992+Math.random()*.016
+      meow=play(record,0,pan,rate)
+      meow.foreground=take!=null
+      ramp(meow.gain.gain,[.72,.63,.74,.71,.7,.76,.64,.76,.81,.62][key]*level,now,.006)
+      if(take==null)nextMew=1-key
     } else {
       const rate=name==='step' ? .872+Math.random()*.22 : .957+Math.random()*.086
       play({buffer:sounds(name,surface)},level,pan,rate)
     }
     last.set(name,now)
   }
-  function update(dt,{speed=0,surface:ground='grass',purring:on=false,airborne=false}={}) {
+  function update(dt,{speed=0,surface:ground='grass',purring:on=false,airborne=false,steps=null,indoors=false}={}) {
     surface=surfaces.includes(ground)?ground:'grass'
     if(!ctx || !active())return
     const audible=!!on && mode!=='home'
-    if(audible!==purring) {
+    if(audible!==purring||interior!==!!indoors) {
+      interior=!!indoors
       purring=audible
       mix()
     }
     if(mode!=='game')return
+    if(steps){
+      if(!airborne)for(const s of steps)effect('step',-.11*s,(.48+.52*speed)*(s<0?1:.91)*(indoors?.73:1))
+      return
+    }
     // Same stride and smoothing as the paw animation, one contact per
     // diagonal pair. Advance through jumps without sounding those contacts.
     dt=clamp(dt,0,.055)
@@ -401,5 +447,5 @@ export function createAudio() {
       sounds=purr=meow=null
     },35)
   }
-  return {unlock,setEnabled,setScene,setPaused,effect,update,dispose}
+  return {unlock,setEnabled,setScene,setPaused,effect,visitor,update,dispose}
 }

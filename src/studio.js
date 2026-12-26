@@ -14,6 +14,7 @@ function landmarks(cat){
   const find=name=>bones.find(b=>b.name===name)
   const head=find('Head'),spine=find('Spine')
   const tail=bones.filter(b=>b.name.startsWith('Tail '))
+  const elbows=bones.filter(b=>b.name==='Elbow')
   const markers=[]
   function add(bone,x,y,z,r,face=false){
     markers.push({bone,anchor:new V(x,y,z),p:new V(),r,face})
@@ -44,6 +45,7 @@ function landmarks(cat){
     stage.spine.setFromMatrixPosition(spine.matrixWorld)
     stage.chest.set(0,0,.956).applyMatrix4(spine.matrixWorld)
     for(let i=0;i<4;i++)stage.pads[i].copy(cat.feet[i]).applyMatrix4(mesh.matrixWorld)
+    for(let i=0;i<2;i++)stage.elbows[i].setFromMatrixPosition(elbows[i].matrixWorld)
     stage.plume.forEach((p,i)=>p.setFromMatrixPosition(tail[Math.round((i+1)*(tail.length-1)/7)].matrixWorld))
   }
   return {head,markers,read}
@@ -86,6 +88,7 @@ export function createStudio(low=false){
     yaw=targetYaw=angles.full[0]
     pitch=targetPitch=angles.full[1]
     close=side=age=0
+    pose.restAside=0
     pose.profileTail=.083
     first=true
     scale=targetScale=1
@@ -180,6 +183,7 @@ export function createStudio(low=false){
     close=lerp(close,mode==='portrait'?1:0,ease(7.8*turnIn))
     side=lerp(side,mode==='profile'?1:0,ease(7.8*turnIn))
     pose.profileTail=side+close+.083*(1-side-close)
+    pose.restAside=side*smoothstep(-cos(yaw),.454,.893)
     const look=.178*(1-side)+.076*sin(.613*age)*(1-side)
     const interest=close*smoothstep(cos(yaw),.14,.79)
     const az=lerp(look,Math.atan2(sin(yaw),cos(yaw))*.877,interest)

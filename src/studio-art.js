@@ -65,19 +65,20 @@ export function paperStage(scene){
   // The broad source sets the direction of the cast shadow. Tight, soft
   // smudges track the actual feet, belly and low sections of the plume.
   const pads=Array.from({length:4},()=>new T.Vector3())
+  const elbows=[new T.Vector3(),new T.Vector3()]
   const plume=Array.from({length:7},()=>new T.Vector3())
   const spine=new T.Vector3(),chest=new T.Vector3()
   const shadow=new T.ShadowMaterial({color:0x4f3423,opacity:.101,depthWrite:false})
   shadow.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
-      pads:{value:pads},plume:{value:plume},
+      pads:{value:pads},elbows:{value:elbows},plume:{value:plume},
       hip:{value:spine},chest:{value:chest},stock:{value:sheet}
     })
     shader.vertexShader='varying vec2 plane;\n'+shader.vertexShader
       .replace('#include <project_vertex>','#include <project_vertex>\n plane=(modelMatrix*vec4(transformed,1.)).xz;')
     shader.fragmentShader=`
       varying vec2 plane;
-      uniform vec3 pads[4],plume[7],hip,chest;
+      uniform vec3 pads[4],elbows[2],plume[7],hip,chest;
       uniform sampler2D stock;
       float oval(vec2 p,vec2 span){
         vec2 d=p/span;
@@ -95,6 +96,13 @@ export function paperStage(scene){
           a+=.64*contact*oval(p,vec2(.069,.102)+lift*.74);
           a+=.28*exp(-7.*lift)*oval(p,vec2(.15,.198)+lift*.6);
         }
+        for(int i=0;i<2;i++){
+          vec2 forearm=pads[i].xz-elbows[i].xz;
+          float f=clamp(dot(plane-elbows[i].xz,forearm)/max(.0001,dot(forearm,forearm)),0.,.91);
+          vec2 v=plane-elbows[i].xz-forearm*f;
+          float lean=(1.-smoothstep(.11,.33,elbows[i].y))*(1.-smoothstep(.004,.092,pads[i].y));
+          a+=.44*lean*(1.-f*.55)*oval(v,vec2(.091));
+        }
         for(int i=0;i<7;i++){
           vec2 p=plane-plume[i].xz;
           a+=.195*(1.-smoothstep(.1,.5,plume[i].y))*oval(p,vec2(.194));
@@ -107,7 +115,7 @@ export function paperStage(scene){
   floor.position.y=-.004
   floor.receiveShadow=true
   scene.add(floor)
-  return {size,pads,plume,spine,chest}
+  return {size,pads,elbows,plume,spine,chest}
 }
 
 export function portraitLights(scene,low){

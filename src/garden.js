@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { blocks, streets, randomSeed } from './layout.js'
+import { blocks, streets, limit, surfaces, centre, randomSeed } from './layout.js'
+import { CAT_SCALE, PLAN } from './scale.js'
 
 const { sin, cos, PI, floor, abs, max, min, hypot } = Math
 const tau = PI * 2, goldenAngle = PI * (3 - Math.sqrt(5))
@@ -31,22 +32,30 @@ function gardenMap() {
     c.quadraticCurveTo(u,v,X,Y)
     c.stroke()
   }
-  wash('#99a6b3','#dfebea','#faffec')
+  wash('#98a397','#d8e5df','#f6f8e9')
   for(const s of [-1,1]) {
     for(let j=0;j<7;j++){
       const y=251-j*34
-      stroke('#3c617234',3,128,y,128+s*67,y-20,128+s*142,y-89)
-      stroke('#fffbd574',3,128,y-4,128+s*62,y-23,128+s*142,y-93)
+      stroke('#304f4843',3,128,y,128+s*67,y-20,128+s*142,y-89)
+      stroke('#fffbd574',2,128,y-3,128+s*62,y-23,128+s*142,y-93)
+      for(let k=0;k<7;k++){
+        const x=128+s*(20+13*k)
+        stroke('#fffcda3a',1.3,x,y-7-k*7,x+s*5,y-k*7-22,x+s*21,y-k*7-45)
+      }
     }
     stroke('#ffffbbaa',7,128+s*123,260,128+s*119,90,128+s*127,7)
   }
   stroke('#fffacd',6,128,265,127,126,127,-4)
+  for(let i=0;i<1120;i++){
+    c.fillStyle=i%3?'#32452919':'#fff9d343'
+    c.fillRect(rng()*256,rng()*256,1+rng()*3,1+rng()*2)
+  }
   c.save()
   c.translate(256,0)
-  wash('#c27869','#f9e1d2','#fff3e8','#fffdf2')
-  for(let i=0;i<22;i++) {
+  wash('#983636','#f3aa98','#ffe8da','#fffdf2')
+  for(let i=0;i<39;i++) {
     const x=rng()*256
-    stroke(i%3?'#ffffff62':'#ab49511b',1+4*rng(),128+(x-128)*.38,253,x+rng()*42-21,168,x,rng()*74)
+    stroke(i%3?'#ffffff62':'#b23c4e40',1+4*rng(),128+(x-128)*.22,253,x+rng()*42-21,168,x,rng()*74)
   }
   c.restore()
   c.save()
@@ -57,14 +66,53 @@ function gardenMap() {
     stroke(i%2?'#ffffff80':'#61765552',1+8*rng(),x,256,x+4,140,x,19*rng())
   }
   c.restore()
+  // A small strip above the unpainted stem swatch gives the terracotta
+  // garden edging a fired surface and a softened lip at cat height.
+  c.save()
+  c.translate(256,256)
+  c.fillStyle='#e7dcd0'
+  c.fillRect(0,0,256,112)
+  for(let i=0;i<2500;i++){
+    c.fillStyle=i%3?'#6e483527':'#fff5d969'
+    c.fillRect(rng()*256,rng()*108,1+3*rng(),1+2*rng())
+  }
+  c.strokeStyle='#97604294'
+  c.lineWidth=4
+  c.strokeRect(2,2,252,108)
+  c.strokeStyle='#fff4da'
+  c.lineWidth=3
+  c.strokeRect(6,6,244,100)
+  c.restore()
   const map = new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   return map
 }
 
+function edging(){
+  const box=new T.BoxGeometry()
+  const {position,uv}=box.attributes,light=[]
+  for(let i=0;i<position.count;i++){
+    uv.setXY(i,(257+254*uv.getX(i))/512,(145+110*uv.getY(i))/512)
+    const shade=position.getY(i)>0?1.21:.47
+    light.push(shade,shade,shade)
+  }
+  box.setAttribute('color',new T.Float32BufferAttribute(light,3))
+  return box
+}
+
 function shapes(){
-  const positions=[], colors=[], normals=[], uv=[], detail=[], index=[]
+  const positions=[], colors=[], normals=[], uv=[], detail=[], anchors=[], index=[]
   const shade = new T.Color()
+  // Each shoot leans as a unit. A flower shares the joint at its base, so
+  // its pollen column and lobes keep their shape even on a yielding stem.
+  let anchorX=0,anchorZ=0,jointY
+  function stalk(point){
+    anchorX=point.x
+    anchorZ=point.z
+  }
+  function joint(height){
+    jointY=height
+  }
   function vertex(p,normal,hex,light,cell=3,u=.5,v=.5,tint=0) {
     positions.push(p.x,p.y,p.z)
     normals.push(normal.x,normal.y,normal.z)
@@ -72,6 +120,7 @@ function shapes(){
     colors.push(shade.r,shade.g,shade.b)
     uv.push(((cell%2)+.02+u*.96)*.5,(1-floor(cell/2)+.02+v*.96)*.5)
     detail.push(tint,cell===1?1:0)
+    anchors.push(anchorX,jointY??p.y,anchorZ)
     return positions.length/3-1
   }
   function quad(a,b,c,d){
@@ -80,29 +129,30 @@ function shapes(){
   function finish(){
     const geo=new T.BufferGeometry()
     for(const [name,data,size] of [['position',positions,3],['normal',normals,3],
-      ['color',colors,3],['uv',uv,2],['gardenDetail',detail,2]]) {
+      ['color',colors,3],['uv',uv,2],['gardenDetail',detail,2],['gardenStalk',anchors,3]]) {
       geo.setAttribute(name,new T.Float32BufferAttribute(data,size))
     }
     geo.setIndex(index)
     geo.computeBoundingSphere()
     return geo
   }
-  return { vertex, quad, index, finish }
+  return { vertex, quad, index, finish, stalk, joint }
 }
 
 function shrub(form,simple){
   const random=randomSeed(8123+form*53083)
   const signed=()=>random()*2-1
-  const {vertex,quad,index,finish}=shapes()
+  const {vertex,quad,index,finish,stalk,joint}=shapes()
   const broad=form===1, flowering=form!==0
   const palette=[
-    [0x155347,0x297358,0x358441,0x639e3a,0x86ae42],
-    [0x104b41,0x1b6848,0x317d3c,0x519338,0x72a431],
-    [0x1d633d,0x3c823b,0x559237,0x71a534,0x91b83a]
+    [0x294932,0x3a633e,0x4b773a,0x698941,0x8a9f51],
+    [0x273f31,0x305735,0x386c36,0x547f37,0x779648],
+    [0x375b37,0x507740,0x60813b,0x7a9340,0x94a751]
   ][form]
 
   function stem(base,tip,r){
     if(simple)return
+    joint()
     const axis=tip.clone().sub(base).normalize()
     const u=new V(1,0,0).cross(axis).normalize(),v=axis.clone().cross(u)
     let start=0
@@ -118,6 +168,7 @@ function shrub(form,simple){
 
   // A raised spine, rolled shoulders, and translucent-looking young tips.
   function leaf(base,a,len,rise,w,arch,tone,light,lean){
+    joint()
     const tip=offset(base,a,len,rise)
     const across=radial(a+PI/2,1,lean)
     const normal=radial(a,.49,.86).normalize()
@@ -130,24 +181,30 @@ function shrub(form,simple){
       quad(b,l,t,r)
       return
     }
-    for(const t of [.33,.69]){
+    let prev=b
+    for(const t of [.16,.38,.64,.843]){
       const p=offset(base,a,len*t,rise*t+sin(t*PI)*arch)
-      const width=w*(t<.5?1:.8)
+      const width=w*sin(PI*t)**.71*(1.14-.35*t)
       for(let s=-1;s<=1;s++){
         const q=p.clone().addScaledVector(across,s*width)
-        q.y-=abs(s)*width*.37
-        const n=normal.clone().addScaledVector(across,s*.57).normalize()
-        vertex(q,n,tone,light*(s===0?1.14:s===1?.91:.72)*(.62+t*.69),0,(s+1)*.5,t)
+        q.y-=abs(s)*width*(.32+.18*cos(a*2.9+t*5))
+        const n=normal.clone().addScaledVector(across,s*.48).addScaledVector(up,.38-t*.61).normalize()
+        vertex(q,n,tone,light*(s===0?1.07:s===1?.94:.79)*(.62+t*.69),0,.5+.49*s*width/w,t)
       }
+      const next=prev===b?b+1:prev+3
+      if(prev===b)index.push(b,next,next+1,b,next+1,next+2)
+      else{
+        quad(prev,next,next+1,prev+1)
+        quad(prev+1,next+1,next+2,prev+2)
+      }
+      prev=next
     }
     const end=vertex(tip,normal,tone,1.29*light,0,.5,1)
-    index.push(b,b+1,b+2,b,b+2,b+3)
-    quad(b+1,b+4,b+5,b+2)
-    quad(b+2,b+5,b+6,b+3)
-    index.push(b+4,end,b+5,b+5,end,b+6)
+    index.push(prev,end,prev+1,prev+1,end,prev+2)
   }
 
   function flower(base,angle,radius,tilt,brightness){
+    joint(base.y)
     const normal=radial(angle,sin(tilt),cos(tilt))
     const u=radial(angle+PI/2,1)
     const v=normal.clone().cross(u)
@@ -172,6 +229,28 @@ function shrub(form,simple){
       const dir=u.clone().multiplyScalar(cos(a)).addScaledVector(v,sin(a))
       const n=normal.clone().addScaledVector(dir,-.26).normalize()
       const root=petal(point(a,.08,-.07),n,.61,.5,0)
+      if(broad){
+        // The outer edge of a hibiscus petal curls independently of the
+        // funnel near its base. Vary the lobes around the corolla.
+        let prev=root
+        for(const t of [.34,.73,1.03]){
+          const first=prev===root?root+1:prev+7
+          for(let k=-3;k<=3;k++){
+            const s=k/3,ang=a+w*s*(1.04-.18*t)-.087*t
+            const edge=sin(ang*19+phase)*t*t
+            const len=t*(1-.213*s*s+.025*edge)
+            const curl=.09*s*s*t+.04*edge+.046*s*sin(a)
+            const height=h*(.16+t*.9)+curl-.16*sin(t*PI)
+            const N=n.clone().addScaledVector(u,s*.12).addScaledVector(v,.26*curl).normalize()
+            const next=petal(point(ang,len,height),N,.88+.26*t+.109*edge,.5+s*.48,t*.95,.99-.076*t)
+            if(k===-3)continue
+            if(prev===root)index.push(root,next-1,next)
+            else quad(next-8,next-1,next,next-7)
+          }
+          prev=first
+        }
+        continue
+      }
       const l=petal(point(a-w,.68,h*.8),n,.84,0,.55)
       const r=petal(point(a+w,.73,h*.62),n,1,.99,.58)
       const m=petal(point(a,.59,h*.3),n,1.14,.5,.5)
@@ -181,12 +260,24 @@ function shrub(form,simple){
       index.push(root,l,m,root,m,r,l,L,m,m,L,R,m,R,r)
       index.push(L,tip,R)
     }
-    const center=vertex(point(0,0,.31),normal,0xffda42,1.4)
+    const center=vertex(point(0,0,broad?.18:.31),normal,broad?0xf94b30:0xffda42,1.4)
     const ring=[]
     for(let j=0;j<7;j++){
-      ring.push(vertex(point(j*tau/7,broad?.2:.27,.072),normal,j%2?0xffb01e:0xfb7e17,1.1))
+      const color=broad?0x962336:j%2?0xffb01e:0xfb7e17
+      ring.push(vertex(point(j*tau/7,broad?.2:.27,.072),normal,color,1.1))
     }
     for(let j=0;j<7;j++)index.push(center,ring[j],ring[(j+1)%7])
+    if(broad){
+      // The projecting column and pollen tips distinguish hibiscus even
+      // when one of the broad petals is seen edge-on.
+      const tip=vertex(point(phase,.122,.63),normal,0xff8d36,1.32)
+      for(let j=0;j<4;j++){
+        const a=phase+j*PI/2
+        const left=vertex(point(a,.112,.44),normal,0xf77424,1.04)
+        const right=vertex(point(a+1.6,.125,.5),normal,0xffe55a,1.5)
+        index.push(center,left,right,left,tip,right)
+      }
+    }
   }
 
   const stalks=22
@@ -196,6 +287,7 @@ function shrub(form,simple){
     const h=.88-.39*f+.11*signed()
     const root=radial(a,r*.57,.007)
     const tip=radial(a,r,h)
+    stalk(root.clone().lerp(tip,.58))
     stem(root,tip,.016)
     if(simple){
       // Keep the shaded skirts attached to the planting bed as the finer
@@ -214,7 +306,7 @@ function shrub(form,simple){
       const color=palette[min(4,floor(t*2.2+2.51*random()))]
       const brightness=.63+.37*t+.18*signed()
       const lean=signed()*.64
-      if(simple&&j<3&&j!==1)continue
+      if(simple&&j!==1&&j!==4)continue
       leaf(point,b,length,lift,simple?width*1.95:width,arch,color,brightness,lean)
     }
     const blossom=flowering&&(i%3===1||i%5===0)
@@ -237,20 +329,28 @@ function shrub(form,simple){
 }
 
 // Narrow leaves at the garden edge, interspersed with smaller open flowers.
-function groundCover() {
-  const {vertex,quad,index,finish}=shapes()
+function groundCover(simple=false) {
+  const {vertex,quad,index,finish,stalk,joint}=shapes()
   const rand=randomSeed(2581)
   for(let i=0;i<19;i++){
     const a=i*goldenAngle, r=.39+rand()*.62, h=1.08-.74*r+rand()*.19
-    const tip=radial(a,r,h),mid=radial(a,r*.51,h*.8+.23)
-    const side=radial(a+PI/2,.048+rand()*.071)
+    const tip=radial(a,r,h),mid=radial(a,r*.49,h*.8+.17)
+    const side=radial(a+PI/2,(.038+rand()*.059)*(simple?1.6:1))
     const n=radial(a,.6,.8)
-    const tone=[0x2f7542,0x589331,0x8fb637,0x457d36][i%4]
+    const tone=[0x3a6438,0x5f8237,0x889f47,0x496d34][i%4]
+    if(simple&&i%3===0)continue
+    stalk(mid)
     const b=vertex(radial(a,r*.2,.015),n,tone,.43,0,.5,0)
     const l=vertex(mid.clone().sub(side),n,tone,.86,0,0,.5)
-    const c=vertex(mid.clone().addScaledVector(up,.076),n,tone,1.27,0,.5,.5)
+    if(simple){
+      const t=vertex(tip,n,tone,1.23,0,.5,1)
+      const r=vertex(mid.clone().add(side),n,tone,.97,0,1,.5)
+      quad(b,l,t,r)
+      continue
+    }
+    const c=vertex(mid.clone().addScaledVector(up,.031),n,tone,1.25,0,.5,.5)
     const f=vertex(mid.clone().add(side),n,tone,1,0,1,.5)
-    const end=mid.clone().lerp(tip,.6).addScaledVector(up,.068)
+    const end=mid.clone().lerp(tip,.57).addScaledVector(up,.047)
     const L=vertex(end.clone().addScaledVector(side,-.66),n,tone,.98,0,0,.82)
     const R=vertex(end.clone().addScaledVector(side,.66),n,tone,1.06,0,1,.82)
     const t=vertex(tip,n,tone,1.38,0,.5,1)
@@ -258,49 +358,67 @@ function groundCover() {
   }
   for(let j=0;j<5;j++){
     const a=j*goldenAngle,r=.18+.39*rand()
-    const top=radial(a,r,.73+rand()*.32)
+    const top=radial(a,r,.67+rand()*.31)
+    stalk(top)
+    joint()
     const n=radial(a,.72,.69)
     const x=radial(a+PI/2,1),y=n.clone().cross(x)
     const pt=(ang,r,h)=>top.clone().addScaledVector(x,r*cos(ang))
       .addScaledVector(y,r*sin(ang)).addScaledVector(n,h)
+    if(simple){
+      const center=vertex(top,n,0xffd991,1.1,1,.5,.61)
+      for(let i=0;i<7;i++){
+        const p=vertex(pt(i*tau/6,.183,.057),n,0xffffff,1.19,1,.5,.83,1)
+        if(i)index.push(center,p-1,p)
+      }
+      continue
+    }
     const base=radial(a,.18,.08)
     const s=vertex(base,n,0x46742f,.7)
     vertex(base.clone().addScaledVector(x,.04),n,0x56893a,.8)
     vertex(top,n,0x67973f,1)
     vertex(top.clone().addScaledVector(x,-.021),n,0x59883e,1)
     quad(s,s+1,s+2,s+3)
-    const center=vertex(pt(0,0,.072),n,0xffbe28,1.5)
+    joint(top.y)
+    const center=vertex(pt(0,0,.059),n,0xf0c450,1.28,1,.5,.85)
     for(let i=0;i<5;i++){
-      const u=i*tau/5
-      const p=vertex(pt(u-.58,.054,.02),n,0xffb927,1.04)
-      vertex(pt(u-.49,.127,.045),n,0xffffff,.95,1,.02,.62,1)
-      vertex(pt(u-.08,.179,.068),n,0xffffff,1.36,1,.45,.94,.94)
-      vertex(pt(u+.42,.144,.06),n,0xffffff,1.18,1,.92,.79,1)
-      vertex(pt(u+.65,.054,.02),n,0xffc842,1.1)
-      index.push(p,p+1,p+2,p,p+2,p+4,p+2,p+3,p+4,p,center,p+4)
+      const u=i*tau/5+j*.51,lip=.07+.024*sin(3*u)
+      const p=vertex(pt(u-PI/5,.042,.012),n,0xffaa27,1.04,1,.4,.37)
+      vertex(pt(u-.54,.113,.039),n,0xffffff,.91,1,.02,.51,1)
+      vertex(pt(u-.29,.164,lip+.01),n,0xffffff,1.12,1,.24,.93,.93)
+      vertex(pt(u+.19,.172,lip),n,0xffffff,1.2,1,.69,.98,.95)
+      vertex(pt(u+.51,.123,.048),n,0xffffff,1.09,1,.98,.57,1)
+      vertex(pt(u+PI/5,.042,.012),n,0xffcb31,1.1,1,.6,.37)
+      const m=vertex(pt(u,.109,.017),n,0xffffff,.87,1,.51,.59,1)
+      const tip=vertex(pt(u+.019,.181,lip+.012),n,0xffffff,1.22,1,.53,.94,.93)
+      index.push(p,p+1,m,m,p+1,p+2,m,p+2,tip,m,tip,p+3,m,p+3,p+4,m,p+4,p+5,p,m,p+5,p,center,p+5)
     }
   }
   return finish()
 }
 
-function blades(dense) {
+function blades(level) {
   const {vertex,quad,index,finish}=shapes()
-  const random=randomSeed(dense?16163:42879)
-  const count=dense?24:10
+  const random=randomSeed([42879,16163,30427][level])
+  const count=[9,21,77][level]
+  const fine=level===2,dense=level===1
+  const colors=[0x8a9b4f,0x99a64d,0x7d9945,0xadb359,0x7e9c42,0x749143,0xbdb16d]
   for(let i=0;i<count;i++){
-    const tall=i<7
-    const a=i*goldenAngle, base=radial(a,Math.sqrt(random())*.223,-.005)
-    const heading=a+.76*random()-.38
-    const across=radial(heading+PI/2,.005+random()*.009)
-    const h=(.055+.116*random())*(tall?1:.61),length=.023+.069*random()
-    const n=radial(heading,.58,.816)
-    const tone=[0x96be41,0x9dbb47,0x79ae3e,0xb2c54c,0x83b63c][i%5]
-    const b=vertex(base.clone().sub(across),n,0x59883b,.88,2,0,0,1)
-    vertex(base.clone().add(across),n,0x7d9d36,.96,2,1,0,1)
-    if(dense&&tall){
-      const m=offset(base,heading,length*.27,h*.57)
-      vertex(m.clone().addScaledVector(across,.54),n,tone,1.12,2,1,.6,1)
-      vertex(m.clone().addScaledVector(across,-.54),n,tone,1.02,2,0,.6,1)
+    const tall=i<8,angle=i*goldenAngle
+    const base=radial(angle,Math.sqrt(random())*(fine?.244:.21),-.003)
+    const heading=angle+random()*1.62-.81
+    const width=(.0034+random()*.0068)*(fine?.72:dense?.85:1.)
+    const across=radial(heading+PI/2,width)
+    const h=(.046+.081*random())*(fine?.55:tall?1:.68)
+    const length=h*(.23+random()*.73)
+    const n=radial(heading,.59,.81)
+    const tone=colors[i%colors.length]
+    const b=vertex(base.clone().sub(across),n,0x4e6b35,.8,2,0,0,1)
+    vertex(base.clone().add(across),n,0x6a8238,.91,2,1,0,1)
+    if((dense||fine)&&tall){
+      const m=offset(base,heading,length*.26,h*.68)
+      vertex(m.clone().addScaledVector(across,.68),n,tone,1.12,2,1,.6,1)
+      vertex(m.clone().addScaledVector(across,-.68),n,tone,1.02,2,0,.6,1)
       quad(b,b+1,b+2,b+3)
     }
     const t=vertex(offset(base,heading,length,h),n,tone,1.22,2,.5,1,1)
@@ -360,36 +478,56 @@ function thatch(near,range,flowers=false){
   return ground
 }
 
-function materials(map,time,player,range=0){
+function materials(map,time,player,ray,range=0){
   const paint=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide})
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   function animate(shader){
     shader.uniforms.gardenTime=time
     shader.uniforms.gardenPlayer=player
+    shader.uniforms.gardenRay=ray
     shader.uniforms.grassRange={value:range}
     shader.vertexShader=`
       attribute vec2 gardenDetail;
+      attribute vec3 gardenStalk;
       uniform float gardenTime, grassRange;
-      uniform vec3 gardenPlayer;
+      uniform vec3 gardenPlayer,gardenRay;
       varying float vPetal;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 worldPlant=(instanceMatrix*vec4(position,1.)).xyz;
       vec2 axis=normalize(vec2(instanceMatrix[0].x,instanceMatrix[2].x));
       vec2 toCat=worldPlant.xz-gardenPlayer.xz;
-      float brush=1.-smoothstep(.03,.47,length(toCat)+max(0.,gardenPlayer.y-worldPlant.y));
-      float wave=sin(gardenTime*1.73+dot(worldPlant.xz,vec2(.77,.56)));
-      wave+=.48*sin(gardenTime*2.55+dot(worldPlant.xz,vec2(2.52,-1.43)));
+      float wave=sin(gardenTime*1.12+dot(worldPlant.xz,vec2(.25,.14)));
+      wave+=.51*sin(gardenTime*2.18+dot(worldPlant.xz,vec2(1.53,-.81)));
+      wave+=.28*sin(gardenTime*4.19+dot(worldPlant.xz,vec2(6.42,2.21)));
       float h=max(0.,position.y);
       if(grassRange>0.){
         float d=distance(cameraPosition,worldPlant);
         transformed.y=mix(transformed.y,-.018,smoothstep(grassRange*.68,grassRange,d));
-        transformed.xz+=axis*(wave*.182*h);
+        transformed.xz+=axis*(wave*.169*h);
+        float brush=1.-smoothstep(.026,.256,length(toCat)+max(0.,gardenPlayer.y-worldPlant.y));
+        transformed.xz+=vec2(dot(vec2(axis.x,-axis.y),toCat),dot(axis.yx,toCat))*brush*h;
+        transformed.y*=1.-.50*brush;
       }else{
         transformed.xz+=axis*(wave*.036*h*h);
+        if(dot(toCat,toCat)<2.*dot(gardenRay,gardenRay)+8.){
+          // A soft passage from Hummer to the lens. Short plants pass
+          // underneath as the camera rises. Roots remain in the soil.
+          vec2 stem=(instanceMatrix*vec4(gardenStalk,1.)).xz-gardenPlayer.xz;
+          float u=clamp(dot(stem,gardenRay.xz)/max(.04,dot(gardenRay.xz,gardenRay.xz)),0.,1.);
+          vec2 gap=stem-gardenRay.xz*u;
+          float size=instanceMatrix[1].y;
+          float lift=gardenPlayer.y+gardenRay.y*u-.38*${CAT_SCALE};
+          float press=(1.-smoothstep(.115,${CAT_SCALE}+.54*size,length(gap)))*
+            (1.-smoothstep(.43*size,1.21*size,lift));
+          vec2 away=gap*inversesqrt(dot(gap,gap)+.064);
+          float hinge=mix(h,gardenStalk.y,.62);
+          float bend=press*min(.89,hinge*1.12)*smoothstep(.02,.44,hinge);
+          transformed.xz+=vec2(dot(vec2(axis.x,-axis.y),away),dot(axis.yx,away))*bend;
+          // Compressed leaves settle on the soil rather than sinking through it.
+          transformed.y=max(min(h,.024+.062*h),h-press*(.93-.37*dot(away,away))*hinge);
+        }
       }
-      transformed.xz+=vec2(dot(vec2(axis.x,-axis.y),toCat),dot(axis.yx,toCat))*brush*h;
-      transformed.y*=1.-.50*brush;
       vPetal=gardenDetail.y;
     `)
   }
@@ -429,16 +567,16 @@ function clearances(){
   for(const [,x,z,w,d,,turn] of blocks) {
     rectangle(x,z,(turn%2?d:w)+1.16,(turn%2?w:d)+1.16)
   }
-  rectangle(-58,38.5,16,31)
-  rectangle(-34,37,15,27)
-  rectangle(-47,-87,38,52)
-  rectangle(29,-92,13,29)
+  for(const s of Object.values(surfaces))if(s!==surfaces.cricket)rectangle(s.x,s.z,s.w,s.d)
   function distance(m,x,z) {
     const dx=x-m.x,dz=z-m.z
     return max(abs(dx*m.ux+dz*m.uz)-m.rx,abs(dz*m.ux-dx*m.uz)-m.rz)
   }
   function room(x,z,local=masks) {
-    let free=min(73-x,x+74,110-z,z+120,hypot(x+10,z)-12.81,hypot(x+46,z*18/17)-18.28)
+    const field=surfaces.cricket
+    let free=min(limit.east-x,x-limit.west,limit.south-z,z-limit.north,
+      hypot(x-centre.x,z-centre.z)-12.81*PLAN,
+      hypot(x-field.x,(z-field.z)*field.w/field.d)-field.w*.5-.19)
     for(const m of local){
       free=min(free,distance(m,x,z))
       if(free<=0)break
@@ -448,7 +586,7 @@ function clearances(){
   return {room,near:(x,z,r)=>masks.filter(m=>distance(m,x,z)<r)}
 }
 
-const blooms=[0xff4d2c,0xff7452,0xffc149,0xfff3d8,0xf24973,0xff8681,0xffecc1,0xffab24]
+const blooms=[0xe44c34,0xe27258,0xedb453,0xf5eed9,0xd35a71,0xe29788,0xf6e7c9,0xe59d32]
 
 function planting(beds,room){
   const plants=[],edges=[],random=randomSeed(7807)
@@ -509,11 +647,12 @@ function planting(beds,room){
   }
   // Pockets of low flowers spill along the two central lawns, interrupted
   // at every crossing and the gaps in front of the benches.
-  for(const side of [-1,1])for(const start of [14,25,38,43,48,63,-26,-36]){
-    for(let j=0;j<13;j++){
-      const x=-10+side*(2.99+.4*random())
-      const z=start+.37*j+.18*random()
-      const r=.218+random()*.273
+  const halfWidth=streets.find(([x,z,X])=>x===centre.x&&X===centre.x&&z>0)[4]/2
+  for(const side of [-1,1])for(const start of [14,19,22,27,32,35,40,44,47,50,54,-17,-22,-26,-34]){
+    for(let j=0;j<21;j++){
+      const x=centre.x+side*(halfWidth+.67+.42*random())
+      const z=start*PLAN+.35*j+.17*random()
+      const r=.188+random()*.242
       if(room(x,z)<r+.03 || random()<.19)continue
       const color=(abs(start)+floor(j/5)+(side>0?3:0))%8
       plant(x,z,r,3,blooms[color])
@@ -525,13 +664,14 @@ function planting(beds,room){
   }
   // Dense patches of taller flowers punctuate the ribbon of small ones.
   // Leave the sides of the benches open and the two walks unobstructed.
-  for(const [x,z,r,tone] of [
-    [-13.93,45.42,.69,0xff4a20],[-6.18,45.06,.61,0xff693b],
-    [-13.8,50.29,.56,0xffad34],[-6,51.85,.54,0xff7152],
-    [-13.9,22.47,.6,0xf6401e],[-6.08,22.82,.59,0xff7a3c],
-    [-13.87,-21.74,.55,0xe43756],[-6.24,-21.21,.59,0xf94c1e]
+  for(const [side,z,r,tone] of [
+    [-1,45.42,.69,0xe65b35],[1,45.06,.61,0xeb6d4c],
+    [-1,50.29,.56,0xebac52],[1,51.85,.54,0xe97761],
+    [-1,22.47,.6,0xdd5132],[1,22.82,.59,0xec7b46],
+    [-1,-21.74,.55,0xca4259],[1,-21.21,.59,0xde502f]
   ]){
-    if(room(x,z)>r*1.17)plant(x,z,r,1,tone)
+    const x=centre.x+side*(halfWidth+1.71)
+    if(room(x,z*PLAN)>r*1.17)plant(x,z*PLAN,r,1,tone)
   }
   return {plants,edges}
 }
@@ -540,35 +680,52 @@ function planting(beds,room){
 // and only when the camera first approaches it. Blade heights fade from
 // the tips down before a patch leaves the active set.
 function lawn(terrain,mask,low,plants){
-  const cache=new Map(), step=4
-  const beds=plants.filter(p=>p.form<3)
+  const cache=new Map(), step=4, limit=low?256:512
+  const beds=new Map()
+  for(const p of plants){
+    if(p.form===3)continue
+    for(let i=floor((p.x-1)/step);i<=floor((p.x+1)/step);i++){
+      for(let j=floor((p.z-1)/step);j<=floor((p.z+1)/step);j++){
+        const key=i+256*j
+        if(!beds.has(key))beds.set(key,[])
+        beds.get(key).push(p)
+      }
+    }
+  }
   function patch(i,j){
-    const key=i+128*j
+    const key=i+256*j
     if(cache.has(key))return cache.get(key)
     const x0=i*step,z0=j*step
     const local=mask.near(x0+step*.5,z0+step*.5,4)
-    const adjacent=beds.filter(p=>abs(p.x-x0-2)<3.2&&abs(p.z-z0-2)<3.2)
-    const rng=randomSeed(211231+key*19)
-    const lists=[[],[],[]]
+    const adjacent=beds.get(key)
+    const rng=randomSeed(2112310+key*19)
+    const lists=[[],[],[],[]]
     const cells=low?10:14
     for(let u=0;u<cells;u++)for(let v=0;v<cells;v++){
       const x=x0+(u+rng())*step/cells,z=z0+(v+rng())*step/cells
       const border=mask.room(x,z,local)
       if(border<.072||terrain.floor(x,z,Infinity,.05)>.13)continue
-      if(adjacent.some(p=>(x-p.x)**2+(z-p.z)**2<.78*.78))continue
+      if(adjacent?.some(p=>(x-p.x)**2+(z-p.z)**2<.78*.78))continue
       const y=terrain.base(x,z)
       const hue=sin(x*.85+cos(z*.41))*.44+cos(1.9*z+.73*x)*.22+rng()*.47
       const r=min(border*2.3,.68+rng()*.56+hue*.18)
       const scale=r*(.78+rng()*.46)
       const a=rng()*tau
       const kind=rng()<.235?0:1
-      lists[kind].push(x,y,z,cos(a)*r,sin(a)*r,scale,.79+hue*.29,.93+hue*.16,.83-.26*hue)
+      const red=.86+hue*.23,green=.92+hue*.14,blue=.91-.18*hue
+      lists[kind].push(x,y,z,cos(a)*r,sin(a)*r,scale,red,green,blue)
+      // A continuous, shorter underlayer fills the gaps between the clumps.
+      // It only renders within a few strides of the cat.
+      const width=min(border*2.61,low?1.24:1)
+      lists[3].push(x,y,z,-sin(a)*width,cos(a)*width,.68+.37*scale,red,green,blue)
       if(rng()<.024&&border>.26&&hue>.31){
         const size=.075+.077*rng()
         lists[2].push(x,y,z,cos(a)*size,sin(a)*size,size,1,.69+.31*rng(),rng()<.5?.23:.8)
       }
     }
     const result=lists.map(data=>new Float32Array(data))
+    // Keep a local working set even after walking all the way between gates.
+    if(cache.size>=limit)cache.delete(cache.keys().next().value)
     cache.set(key,result)
     return result
   }
@@ -582,7 +739,7 @@ export function createGarden(scene,beds,terrain,low=false){
   const map=gardenMap(), time={value:0}, player={value:new V()}
   const mask=clearances(), {plants,edges}=planting(beds,mask.room)
   const grass=lawn(terrain,mask,low,plants)
-  const leaves=materials(map,time,player)
+  const ray={value:new V()},leaves=materials(map,time,player,ray)
   const all=[]
   function instances(name,shape,material,count,cast=false){
     const mesh=new T.InstancedMesh(shape,material.paint,max(1,count))
@@ -600,12 +757,14 @@ export function createGarden(scene,beds,terrain,low=false){
   const shrubNames=['Glossy foliage','Hibiscus','Daisies']
   const large=shrubNames.map((name,i)=>instances(name,shrub(i,false),leaves,plants.length,!low))
   const small=shrubNames.map((name,i)=>instances(name+' · distant',shrub(i,true),leaves,plants.length))
-  const spray=groundCover()
+  const spray=groundCover(),shortSpray=groundCover(true)
   const cover=instances('Flower borders',spray,leaves,plants.length)
-  const curb=instances('Garden edging',new T.BoxGeometry(),{paint:new T.MeshLambertMaterial()},edges.length)
-  const radii=low?[17,7.4,9]:[23,10.7,13]
-  const tufts=[blades(false),blades(true),spray].map((shape,i)=>
-    instances(['Meadow','Grass blades','Clover'][i],shape,materials(map,time,player,radii[i]),i===2?480:7300))
+  const distantCover=instances('Flower borders · distant',shortSpray,leaves,plants.length)
+  const curb=instances('Garden edging',edging(),{paint:new T.MeshLambertMaterial({map,vertexColors:true})},edges.length)
+  const radii=low?[15,7.1,8,3.9]:[20,8.6,10,5.4]
+  const tufts=[blades(0),blades(1),shortSpray,blades(2)].map((shape,i)=>
+    instances(['Meadow','Grass blades','Clover','Fine grass'][i],shape,
+      materials(map,time,player,ray,radii[i]),[3800,3200,290,1150][i]))
   const roots=thatch(tufts[1],radii[1])
   const shade=thatch(cover,low?18:24,true)
   garden.add(roots,shade)
@@ -618,6 +777,9 @@ export function createGarden(scene,beds,terrain,low=false){
     if(playerPos)player.value.copy(playerPos)
     if(!camera?.isCamera)return
     const eye=camera.position
+    // Shadow passes use the sun as their camera. Give both materials the
+    // player's sightline, including on frames when visibility is cached.
+    ray.value.subVectors(eye,player.value)
     camera.getWorldDirection(heading)
     if(eye.distanceToSquared(lastPos)<.016 && heading.dot(lastDir)>.99988 &&
       lastProjection.equals(camera.projectionMatrix))return
@@ -626,19 +788,20 @@ export function createGarden(scene,beds,terrain,low=false){
     lastProjection.copy(camera.projectionMatrix)
     proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     clip.setFromProjectionMatrix(proj)
-    const inView=(x,z,r)=>{
-      sphere.center.set(x,.42,z)
+    const inView=(x,z,r,y=.42)=>{
+      sphere.center.set(x,y,z)
       sphere.radius=r
       return clip.intersectsSphere(sphere)
     }
     for(const m of all)m.count=0
     for(const p of plants){
       const d2=(p.x-eye.x)**2+(p.z-eye.z)**2+eye.y**2
-      if(d2>92*92||!inView(p.x,p.z,2.35))continue
-      const close=(low?11.8:14)+(p.near?1.25:0)
+      const smallCover=p.form===3
+      if(d2>(smallCover?(low?18*18:24*24):92*92))continue
+      if(!inView(p.x,p.z,p.r*1.34+.27+Math.sqrt(d2)*.018,p.r*.47))continue
+      const close=(smallCover?(low?5.7:8.6):(low?7.1:9.25))+(p.near?1.25:0)
       p.near=d2<close*close
-      const m=p.form===3?cover:p.near?large[p.form]:small[p.form]
-      if(p.form===3&&d2>(low?18*18:24*24))continue
+      const m=smallCover?(p.near?cover:distantCover):p.near?large[p.form]:small[p.form]
       m.setMatrixAt(m.count,p.matrix)
       m.setColorAt(m.count++,tint.setHex(p.flower))
     }
@@ -656,12 +819,15 @@ export function createGarden(scene,beds,terrain,low=false){
         const dist=hypot(eye.x-x,eye.z-z,eye.y)
         if(dist>radius)continue
         const data=patch(i,j)
-        for(let k=0;k<3;k++){
+        for(let k=0;k<tufts.length;k++){
           const mesh=tufts[k],values=data[k],reach=radii[k]+.24
           if(dist>reach+3)continue
           for(let q=0;q<values.length && mesh.count<mesh.instanceMatrix.count;q+=9){
             const x=values[q],y=values[q+1],z=values[q+2]
             if((x-eye.x)**2+(z-eye.z)**2+(y-eye.y)**2>reach*reach)continue
+            // Patches straddle the frustum. Leave enough margin for the
+            // bending tips and for camera motion between visibility updates.
+            if(!inView(x,z,.55+.016*reach,y+.08))continue
             const a=values[q+3],b=values[q+4],h=values[q+5]
             record.set(a,0,b,x, 0,h,0,y, -b,0,a,z, 0,0,0,1)
             mesh.setMatrixAt(mesh.count,record)

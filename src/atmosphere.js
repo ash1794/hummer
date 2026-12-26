@@ -2,7 +2,7 @@ import * as T from 'three'
 import {randomSeed} from './layout.js'
 
 export function skyLight(scene,low=false,studio=false){
-  const ambient=new T.HemisphereLight(0xb8d6ff,0xf3b6a2,studio?1.65:1.34)
+  const ambient=new T.HemisphereLight(0xb8d6ff,studio?0xf3b6a2:0xd8c2ac,studio?1.65:1.34)
   const key=new T.DirectionalLight(0xffd5a1,3.4)
   scene.add(key,ambient,key.target)
   const rim=new T.DirectionalLight(studio?0xffc080:0xb2d4ff,studio?1.87:.23)
@@ -18,7 +18,7 @@ export function skyLight(scene,low=false,studio=false){
   key.castShadow=true
   const sunPos=new T.Vector3(-.60,.47,.78).normalize()
   const skySun=sunPos.clone()
-  scene.fog=new T.FogExp2(0xffcf9e,studio?.025:.0122)
+  scene.fog=new T.FogExp2(0xffcf9e,studio?.025:.0049)
   const uniforms={sun:{value:skySun},time:{value:0},dusk:{value:0}}
   // Layered noise over a hemispherical projection, with an airy warm horizon.
   const material=new T.ShaderMaterial({
@@ -54,23 +54,23 @@ export function skyLight(scene,low=false,studio=false){
       vec3 d=normalize(ray);
       float ht=max(0.,d.y);
       float toward=clamp(dot(d,sun),0.,1.);
-      vec3 sky=mix(vec3(.997,.68,.41),vec3(.96,.36,.26),dusk);
-      sky=mix(sky,mix(vec3(.097,.499,.78),vec3(.25,.22,.48),dusk),smoothstep(.01,.49,ht+.059-.18*toward));
-      sky=mix(sky,mix(vec3(.023,.177,.375),vec3(.031,.058,.21),dusk),smoothstep(.35,.88,ht));
+      vec3 sky=mix(vec3(.95,.784,.615),vec3(.93,.425,.30),dusk);
+      sky=mix(sky,mix(vec3(.229,.462,.74),vec3(.25,.22,.48),dusk),smoothstep(.01,.49,ht+.059-.18*toward));
+      sky=mix(sky,mix(vec3(.083,.198,.392),vec3(.031,.058,.21),dusk),smoothstep(.35,.88,ht));
       vec2 projected=d.xz/(.13+ht);
       float c=clouds(projected*vec2(1.75,2.2)+vec2(time*.004,0.));
-      vec3 cloud=mix(vec3(1.45,1.076,.744),vec3(.94,.61,.51),smoothstep(.43,.74,c));
+      vec3 cloud=mix(vec3(1.27,1.097,.905),vec3(.78,.71,.674),smoothstep(.43,.74,c));
       cloud=mix(cloud,vec3(.83,.37,.36),dusk*.73);
-      sky=mix(sky,cloud,.87*smoothstep(.462,.59,c)*smoothstep(.025,.15,ht));
-      sky+=vec3(1.,.52,.18)*(.235*pow(toward,6.)+.83*pow(toward,46.)+1.35*pow(toward,230.));
-      sky+=vec3(1.,.88,.53)*4.7*smoothstep(.9978,.9981,toward);
+      sky=mix(sky,cloud,(.57+.20*dusk)*smoothstep(.447,.634,c)*smoothstep(.025,.15,ht));
+      sky+=vec3(1.,.704,.428)*(.235*pow(toward,6.)+.83*pow(toward,46.)+1.35*pow(toward,230.));
+      sky+=vec3(1.,.88,.53)*4.7*smoothstep(.99972,.99996,toward);
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>
     }`
   })
   const sky=new T.Mesh(new T.SphereGeometry(310,32,16),material)
   sky.renderOrder=1300;sky.frustumCulled=false;scene.add(sky)
-  const day=new T.Color(0xffd4a7),evening=new T.Color(0xe6a094),baseKey=new T.Color(0xffd9a3),nightKey=new T.Color(0xff975c)
+  const day=new T.Color(studio?0xffd4a7:0xe9d9c2),evening=new T.Color(0xe2aa96),baseKey=new T.Color(0xffe0bd),nightKey=new T.Color(0xff975c)
   const normalSky=new T.Color(0xbcdcff),lateSky=new T.Color(0x9baff1)
   function update(t,camera,target,dusk=0){
     const unit=size*2/key.shadow.mapSize.x
@@ -93,7 +93,7 @@ export function skyLight(scene,low=false,studio=false){
 
 // A quiet layer of sunlit motes, with irregular spiralling petals lower down.
 export function petals(scene,low){
-  const rng=randomSeed(744),count=low?95:185
+  const rng=randomSeed(744),count=low?64:116
   const g=new T.OctahedronGeometry(1)
   const m=new T.MeshBasicMaterial({side:T.DoubleSide})
   const batch=new T.InstancedMesh(g,m,count)
@@ -101,9 +101,9 @@ export function petals(scene,low){
   const M=new T.Object3D(),c=new T.Color()
   const seeds=[]
   for(let i=0;i<count;i++){
-    const flower=rng()>.56
+    const flower=rng()>.8
     batch.setColorAt(i,c.setHex(flower?[0xff7544,0xffc52a,0xff566a][i%3]:0xffed9f))
-    seeds.push([rng()*50,rng()*16,rng()*50,.4+rng(),flower?(rng()+.5)*.076:.018])
+    seeds.push([rng()*50,rng()*16,rng()*50,.4+rng(),flower?(rng()+.5)*.049:.006])
   }
   scene.add(batch)
   return (t,p)=>{

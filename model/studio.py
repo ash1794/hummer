@@ -108,13 +108,12 @@ def surface(name,data,mat):
     save_colors(obj,data['c'])
     obj.data.materials.append(mat)
     return obj
-for name,label,hcount in [('body','Shoulders, torso and legs',142000),('head','Skull and muzzle',88000)]:
-    data=dict(np.load(work/(name+'.npz')))
-    # Soften and desaturate the undercoat, so the pale fibres carry the light.
-    obj=surface(label,data,coat)
-    if args.density>0:
+data=dict(np.load(work/'coat.npz'))
+obj=surface('Continuous sculpt • chin to paws',data,coat)
+if args.density>0:
+    for name,label,hcount in [('body','Body and ruff',154000),('head','Face',107000)]:
         field=sample(data,int(hcount*args.density),name=='head')
-        emit_curves(label+' • groom',field,.00062 if name=='head' else .00084).data.materials.append(hair)
+        emit_curves(label+' • groom',field,.00050 if name=='head' else .00071).data.materials.append(hair)
 for name,kind in [('ear','ear'),('iris','eye'),('lid',''),('whiskers',''),('mouth',''),('nose','nose'),('jaw',''),('scarf','cloth'),('pads','pads'),('tail','base')]:
     if args.bare and name=='scarf':continue
     data=eyes() if name=="iris" else original(name)
@@ -197,10 +196,10 @@ def frame(azimuth,altitude,target,dist,focal=69,ortho=0):
     camera.data.ortho_scale=ortho or 1
     look(camera,lookat)
     camera.data.dof.use_dof=False
-views={'threequarter':(46,8,(.18,.92,-.09),6.59,71),'head':(27,6,(.02,1.19,.72),2.21,75),
+views={'threequarter':(46,8,(.18,.92,-.09),6.59,71),'head':(27,6,(.02,1.235,.72),2.46,73),
        'front':(0,3,(.21,.95,0),6.,72,3.21),'rear':(180,3,(.22,.95,0),6.,72,3.21),
-       'side':(90,1,(0,.94,-.23),6.,72,3.08),'profile':(89,4,(.016,1.19,.65),1.9,78),
-       'straight':(0,3,(.006,1.19,.69),2.24,73),'plume':(128,14,(.29,1.24,-.97),4.35,67)}
+       'side':(90,1,(0,.94,-.23),6.,72,3.08),'profile':(89,4,(.016,1.23,.65),2.49,73),
+       'straight':(0,3,(.006,1.234,.69),2.51,73),'plume':(128,14,(.29,1.24,-.97),4.35,67)}
 for i,key in enumerate(args.views.split(',')):
     frame(*views[key])
     if args.save and i==0:

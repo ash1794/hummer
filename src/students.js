@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {CAT_SCALE} from './scale.js'
 
 const {PI,cos,sin,exp,atan2,hypot,abs,min,max}=Math
 const tau=PI*2
@@ -711,7 +712,7 @@ function model(id,shoulder,hip){
   return {part,mesh,near,far}
 }
 
-export function student(parent,id,lane,paired){
+export function student(parent,id,lane,paired,listener={}){
   const [,,,,,,,look,scale,stride]=cast[id]
   const bike=look==='cycle',books=look==='books',kurta=look==='kurta'
   const shoulder=[.238,.283,.25,.277,.249,.277,.287,.236][id]
@@ -719,10 +720,14 @@ export function student(parent,id,lane,paired){
   const {mesh,part:p,near,far}=model(id,shoulder,hip)
   mesh.scale.setScalar(scale)
   parent.add(mesh)
-  let heading,avoid=0,attention=0,crouch=0,watchTime=0
+  let heading,avoid=0,attention=0,crouch=0,watchTime=0,pivot=0
   const side=Math.sign(lane)
   return function update(t,dt,player,route,shadows){
     const {x,z,ux,uz,yaw,distance,speed,watch}=route
+    if(route.reset){
+      heading=undefined
+      avoid=attention=crouch=watchTime=pivot=0
+    }
     const lateral=(player.x-x)*uz-(player.z-z)*ux
     const forward=(player.x-x)*ux+(player.z-z)*uz
     const otherSide=-side*cos(yaw-atan2(ux,uz))
@@ -734,20 +739,34 @@ export function student(parent,id,lane,paired){
     const stagger=paired?side*(.185+.128*sin(t*.39+id)):.0
     const pos=mesh.position
     pos.set(x+uz*offset+ux*stagger,.009,z-ux*offset+uz*stagger)
+    // Gameplay follows the same feet as the rendered pedestrian, including
+    // the spacing between companions and sideways steps around the cat.
+    listener.x=pos.x
+    listener.y=pos.y
+    listener.z=pos.z
     const dx=player.x-pos.x,dz=player.z-pos.z,range=hypot(dx,dz)
     mesh.visible=range<89
-    if(!mesh.visible){heading=undefined;return}
+    if(!mesh.visible){
+      heading=undefined
+      listener.attention=attention=crouch=watchTime=pivot=0
+      return
+    }
     mesh.castShadow=range<30
     if(range<18)mesh.geometry=near
     else if(range>21)mesh.geometry=far
     const focus=atan2(dx,dz)
     const catNearby=watch*ease((10-range)/3)
     attention=mix(attention,catNearby,1-exp(-dt*5.6))
+    listener.attention=attention
     watchTime=attention>.1?watchTime+dt:0
-    const greet=bike||id===1||id===5?0:attention*ease((5.2-range)*.54)*(books?.46:1)
+    const greet=bike||id===1||id===5?0:attention*ease((5.85-range)*.54)*(books?.46:1)
     crouch=mix(crouch,greet,1-exp(-dt*4.5))
-    const facing=turn(yaw,focus,bike?0:attention*.93)
-    heading=turn(heading??yaw,facing,1-exp(-dt*8))
+    const facing=turn(yaw+.42*otherSide*(route.chat||0),focus,bike?0:attention*.93)
+    const previous=heading??yaw
+    heading=turn(previous,facing,1-exp(-dt*8))
+    const rotation=abs(heading-previous)
+    if(!bike)pivot+=rotation
+    const turning=bike?0:ease(rotation/max(.001,dt)*.53)*(1-speed)
     mesh.rotation.y=heading
     const lookAt=clamp(turn(heading,focus,1)-heading,-.96,.96)
     // A question and a reply. The speaker turns first, the listener
@@ -770,7 +789,7 @@ export function student(parent,id,lane,paired){
     p.hem.rotation.set(-tilt-(kurta?.575:0)*crouch,-shoulderTurn*1.33,.63*sway)
     p.hem.position.set(0,(kurta?.105:.127)*crouch,(kurta?.043:.01)*travel-(kurta?.145:0)*crouch)
     p.hem.scale.set(1+.121*crouch,1,1+(kurta?.165:.046)*travel*(.5+.5*abs(cos(gait)))+.43*crouch)
-    const lookDown=atan2(hipY+1.135-(player.y||0)-.901,max(.51,range))
+    const lookDown=atan2(hipY+1.135-(player.y||0)-CAT_SCALE*1.08,max(.51,range))
     const nod=.041*sin(2.3*time)+.052*reply*sin(time*5.8)
     p.head.position.y=1.163+breathe*.76
     p.head.rotation.set(-tilt*.935+attention*clamp(lookDown,-.32,.824)+nod+.021,
@@ -797,7 +816,8 @@ export function student(parent,id,lane,paired){
       const toe=ease((step-.425)/.21)*(1-ease((step-.65)/.283))
       const toeAngle=travel*(.49*toe-.195*heel-.196*ease((step-.89)/.11))
       const reach=stride*(.265-step+ease(swing))
-      const lift=travel*(.131*toe+.023*heel+.155*sin(PI*swing)**2+.025*ease((step-.89)/.11))
+      const pivotStep=.118*turning*max(0,s*sin(pivot*3.2))
+      const lift=travel*(.131*toe+.023*heel+.155*sin(PI*swing)**2+.025*ease((step-.89)/.11))+pivotStep
       const az=bike?-.205+s*.246*sin(pedalling):travel*reach+.183*s*crouch
       const ay=bike?.619+s*.246*cos(pedalling):.087+lift
       const ax=s*(bike?.173:hip+.067*crouch)
@@ -828,6 +848,14 @@ export function student(parent,id,lane,paired){
       }else if(cup){
         arm=-.079+.027*beat;elbow=-1.384-.042*beat;spread=.149;cross=-.16
         wrist=-PI*.5-arm-elbow-tilt
+      }else if((id===1||id===5)&&s<0){
+        // The standing companion gives a short wave with the free hand.
+        const hello=attention*ease((watchTime-.24)*3.6)*(1-ease((watchTime-1.28)*2.41))
+        arm=mix(arm,-.749,hello)
+        elbow=mix(elbow,-1.85,hello)
+        spread=mix(spread,-.54,hello)
+        cross=mix(cross,-.29+.32*sin(watchTime*9),hello)
+        wrist-=.31*hello
       }else if(bike){
         arm=-.289;elbow=-1.735;spread=s*.13;cross=s*.016;wrist=-.112
         p['wheel'+s].position.set(0,.51,s*.86)
@@ -844,4 +872,70 @@ export function student(parent,id,lane,paired){
     }
     if(range<47)shadows.add(pos.x,.013,pos.z,heading,(bike?.392:.497)*scale,(bike?1.51:.627)*scale)
   }
+}
+
+// Interior guests reuse the street cast. Hips move independently of feet
+// so sitting, leaning to see a cat and shifting in a chair can overlap.
+export function indoorGuest(parent,x,z,yaw,variant,pose,y){
+  const id=variant===3?7:variant%cast.length
+  const shoulder=[.238,.283,.25,.277,.249,.277,.287,.236][id]
+  const hip=id===0||id===7?.125:.119
+  const {mesh,part:p,near,far}=model(id,shoulder,hip)
+  const seated=pose!=='stand'
+  const scale=cast[id][8]
+  const phase=(x*3.3+z*1.5+id)%tau
+  const legY=seated?.746/scale:1.41,bend=seated?-1.56:0
+  mesh.position.set(x,y,z)
+  mesh.scale.setScalar(scale)
+  mesh.rotation.y=yaw
+  mesh.castShadow=true
+  mesh.name=(seated?'Seated reader ':'Guest ')+(id+1)
+  parent.add(mesh)
+  let attention=0,gesture=0
+  mesh.userData.gesture=v=>gesture=clamp(v)
+  function update(time,dt,cat,camera){
+    const t=time+phase
+    const dx=cat.x-x,dz=cat.z-z,d=hypot(dx,dz)
+    const angle=turn(yaw,atan2(dx,dz),1)-yaw
+    const notice=ease((4.9-d)/2.75)*ease((1.98-abs(angle))/.63)
+    attention=mix(attention,notice,1-exp(-dt*3.76))
+    mesh.geometry=d<12?near:far
+    const breath=.009*sin(t*2.37)
+    const sway=seated?.025*cos(t*.51):.042*cos(t*.57)
+    const tilt=(seated?.124:.03)+breath+.091*attention+.084*gesture
+    p.body.position.set(sway,legY+breath,seated?-.069:0)
+    p.body.rotation.set(tilt,.13*angle*attention+.024*sin(.9*t),-.64*sway,'YXZ')
+    p.hem.rotation.set(-tilt-(seated?.82:0),0,.32*sway)
+    p.hem.position.set(0,seated?.122:0,seated?-.157:0)
+    p.hem.scale.z=seated?1.47:1
+    p.head.rotation.set(-tilt+.105+(seated?.133:0)+.062*sin(t*.96)+attention*(.31+(seated?0:.137)),
+      .11*sin(.763*t)+attention*clamp(angle*.69,-.842,.842),.024*sin(t*1.45)-.12*attention,'YXZ')
+    p.eyes.scale.y=1-.932*max(0,sin(t*1.624))**238
+    p.plait.rotation.x=.162-.1*attention
+    for(const s of sides){
+      const ax=hip*s,lean=seated?.096*s:0
+      const thigh=p['thigh'+s],calf=p['calf'+s],foot=p['shoe'+s]
+      thigh.position.set(ax+sway,legY,seated?-.064:0)
+      thigh.rotation.set(bend,0,lean,'ZXY')
+      calf.position.set(ax+lean,seated?.735:.75,seated?.584:0)
+      calf.rotation.set(seated?-.068*s:0,0,.034*s)
+      foot.position.set(ax+lean,.087,seated?.584+s*.046:0)
+      foot.rotation.y=s*.104
+      const arm=p['arm'+s],elbow=p['elbow'+s],hand=p['hand'+s]
+      const part=s<0?gesture:0
+      arm.rotation.set((seated?-.875:.12)-part*.19,.072*s,s*(.132+.022*sin(.65*t)+part*.6))
+      elbow.rotation.set((seated?-1.252:-.286)+breath+.031*cos(t*1.1)+part*.116,0,-s*(.137+.18*attention))
+      hand.rotation.set(-.061,.12*s,.04*sin(t*.46))
+      if(id===1&&s>0){
+        arm.rotation.x=-.093;elbow.rotation.x=-1.286
+        hand.rotation.x=-PI*.5-arm.rotation.x-elbow.rotation.x-tilt
+      }
+    }
+    if(camera){
+      const cx=camera.position.x-x,cz=camera.position.z-z
+      mesh.visible=hypot(cx,cz)>.55||camera.position.y>y+2.85
+    }
+  }
+  update(0,0,{x:100,z:100})
+  return {mesh,update,get attention(){return attention}}
 }

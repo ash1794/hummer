@@ -1,11 +1,20 @@
 import {amphitheatreHeight} from './props.js'
-import {clamp,limit,wrap,toward} from './layout.js'
+import {blocks,centre,clamp,limit,surfaces,wrap,toward} from './layout.js'
+import {PLAN,CAT_SCALE,fromMetres} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
+const gravity=fromMetres(9.81),jumpHeight=fromMetres(1.14)
+const launchSpeed=Math.sqrt(2*gravity*jumpHeight),riseTime=launchSpeed/gravity
+export const TROT=3.4,SPRINT=9.25
+const {basketball,volleyball,pool,football,food,cricket}=surfaces
+const courts=[basketball,volleyball,football,pool,food]
+const waterX=pool.waterW*.5,waterZ=pool.waterD*.5
+const [,atriumX,atriumZ,,atriumDepth]=blocks.find(([kind])=>kind==='academic')
 
 // A square cell index keeps both the camera and feet clear of solid objects.
-export function createGround(){
-  const solids=[],cells=new Map()
-  const key=(x,z)=>(Math.floor(x/8)+20)*100+Math.floor(z/8)+20
+export function createGround(indoor=false){
+  const solids=[],cells=new Map(),benches=[]
+  const rows=Math.ceil((limit.south-limit.north)/8)+4
+  const key=(x,z)=>Math.floor(x/8)*rows+Math.floor(z/8)
   function solid(x,z,w,d,h){
     const box={x,z,left:x-w/2,right:x+w/2,front:z-d/2,back:z+d/2,h}
     solids.push(box)
@@ -15,16 +24,35 @@ export function createGround(){
         if(!cells.has(k))cells.set(k,[])
         cells.get(k).push(box)
       }
+    return box
+  }
+  // The seat and the two rails have different heights. Store the local
+  // axes as well, so a landing can aim between the armrests in any row.
+  function bench(x,z,a=0){
+    const nx=Math.round(sin(a)),nz=Math.round(cos(a))
+    const seat={x,z,nx,nz,h:.742}
+    benches.push(seat)
+    function part(kind,s,t,w,d,h){
+      const box=solid(x+nz*s+nx*t,z-nx*s+nz*t,nx?d:w,nx?w:d,h)
+      box.bench=seat
+      box.part=kind
+    }
+    part('seat',0,0,3.56,.982,seat.h)
+    part('back',0,-.46,3.55,.132,1.395)
+    for(const side of [-1,1])part('arm',side*1.61,-.06,.12,.78,1.106)
+    return seat
   }
   function base(x,z){
-    if(abs(x+10)<14 && abs(z)<13)return amphitheatreHeight(x,z)
-    if(abs(x+34)<7.5 && abs(z-37)<13.5)return .064
-    if(abs(x+47)<19 && abs(z+87)<26)return .055
-    if(abs(x-29)<6.5 && abs(z+92)<14.5)return .14
+    if(indoor)return 0
+    if(abs(x-atriumX)<3.5*PLAN+.31&&abs(z-atriumZ)<atriumDepth*.5+.48)return .018
+    if(abs(x-centre.x)<14*PLAN&&abs(z-centre.z)<13*PLAN)return amphitheatreHeight(x,z)
+    for(const s of courts)if(abs(x-s.x)<s.w/2&&abs(z-s.z)<s.d/2)
+      return s===pool&&!water(x,z)?pool.deck:s.y
     // Smoothly descend the cricket slope at the edge of Sunken Field.
-    const r=hypot((x+46)/18,z/17)
+    if(abs(x-cricket.x)>=cricket.w/2||abs(z-cricket.z)>=cricket.d/2)return 0
+    const r=hypot((x-cricket.x)*2/cricket.w,(z-cricket.z)*2/cricket.d)
     const u=clamp((1-r)*5,0,1)
-    return u>0 ? -1.2*u*u*(3-2*u) : 0
+    return u>0 ? cricket.y*u*u*(3-2*u) : 0
   }
   function floor(x,z,ceiling=Infinity,margin=.11){
     let height=base(x,z)
@@ -32,17 +60,58 @@ export function createGround(){
     if(local) for(const b of local)if(b.h<=ceiling&&b.h>height&&x>b.left-margin&&x<b.right+margin&&z>b.front-margin&&z<b.back+margin)height=b.h
     return height
   }
-  function glide(p,dx,dz,r=.36,step=.27){
+  function water(x,z,margin=0){
+    return !indoor&&abs(x-pool.x)<waterX+margin&&abs(z-pool.z)<waterZ+margin
+  }
+  function glide(p,dx,dz,r=.36,step=.27,heading,scale=CAT_SCALE,avoidWater=true){
     const y=p.y+step
-    p.x=clamp(p.x+dx,limit.west+r,limit.east-r)
+    // The outdoor auditorium is part of the height field. Walk along
+    // the edge of a high tier until a jump clears its vertical face.
+    const nearSeats=!indoor&&abs(p.x-centre.x)<14*PLAN&&abs(p.z-centre.z)<13*PLAN
+    if(!nearSeats||base(p.x+dx,p.z)<=y)p.x=clamp(p.x+dx,limit.west+r,limit.east-r)
     let local=cells.get(key(p.x,p.z))
     if(local) for (const b of local){
+      if(b.bench&&heading!==undefined)continue
       if(b.h>y&&p.z>b.front-r&&p.z<b.back+r&&p.x>b.left-r&&p.x<b.right+r) p.x=p.x<b.x?b.left-r:b.right+r
     }
-    p.z=clamp(p.z+dz,limit.north+r,limit.south-r)
+    if(!nearSeats||base(p.x,p.z+dz)<=y)p.z=clamp(p.z+dz,limit.north+r,limit.south-r)
     local=cells.get(key(p.x,p.z))
     if(local) for (const b of local){
+      if(b.bench&&heading!==undefined)continue
       if(b.h>y&&p.z>b.front-r&&p.z<b.back+r&&p.x>b.left-r&&p.x<b.right+r) p.z=p.z<b.z?b.front-r:b.back+r
+    }
+    // A cat can slip through a gap shoulders first. Only extend the
+    // waist radius along the body axis, with a little more room in front
+    // for the nose. A jump tucks the head in to reach a lip with the paws.
+    if(local&&heading!==undefined){
+      const fx=sin(heading),fz=cos(heading)
+      const front=max(0,scale*(step>.1?1.11:.97)-r),rear=max(0,scale*.94-r)
+      for(const b of local){
+        if(b.h<=y)continue
+        const seat=b.bench
+        const rail=seat?scale*(p.y>=seat.h-.04&&b.part==='back'?.72:.8):0
+        const ahead=rail||front,behind=rail||rear
+        const left=p.x-b.left+r+max(fx*ahead,-fx*behind)
+        const right=b.right-p.x+r+max(-fx*ahead,fx*behind)
+        const near=p.z-b.front+r+max(fz*ahead,-fz*behind)
+        const far=b.back-p.z+r+max(-fz*ahead,fz*behind)
+        // Rotation can introduce contact when neither axis moved.
+        // Resolve the shallowest face to avoid sliding down a long wall.
+        const penetration=min(left,right,near,far)
+        if(penetration<=0)continue
+        if(penetration===left)p.x-=left
+        else if(penetration===right)p.x+=right
+        else if(penetration===near)p.z-=near
+        else p.z+=far
+      }
+    }
+    // Follow the rim at a walk, including a glancing approach at full
+    // speed. Only an intentional launch can take the cat over the water.
+    const pad=max(r,scale*.95)
+    if(avoidWater&&water(p.x,p.z,pad)){
+      const x=p.x-pool.x,z=p.z-pool.z
+      if(waterX-abs(x)<waterZ-abs(z))p.x=pool.x+Math.sign(x)*(waterX+pad)
+      else p.z=pool.z+Math.sign(z)*(waterZ+pad)
     }
   }
   function sight(start,end,margin=.15,extra=.15){
@@ -54,19 +123,72 @@ export function createGround(){
     return 1
   }
   const near=(x,z)=>cells.get(key(x,z))||[]
-  return {solid,solids,base,floor,glide,sight,near}
+  // The follow camera usually occupies just one grid cell. At an edge
+  // include only the extra cells its boom crosses, even on a large map.
+  const crossed=new Set()
+  function region(x,z,u,v){
+    if(key(x,z)===key(u,v))return near(x,z)
+    crossed.clear()
+    for(let i=Math.floor(x/8);i<=Math.floor(u/8);i++)
+      for(let j=Math.floor(z/8);j<=Math.floor(v/8);j++)
+        for(const box of near(i*8,j*8))crossed.add(box)
+    return crossed
+  }
+  return {solid,solids,bench,benches,base,floor,glide,sight,near,region,indoor,water}
+}
+
+// Test a straight swim and the entire pull-out, including the handrails
+// that extend into the pool. Start at the nearest point on each edge
+// and try small offsets to either side of any ladder or starting block.
+function nearestDeck(p,terrain,detour=true){
+  const start={x:p.x,y:pool.deck+.105,z:p.z}
+  const end={...start}
+  let best=Infinity,route=null
+  for(const [nx,nz] of [[-1,0],[1,0],[0,-1],[0,1]]){
+    const span=(nx?waterZ:waterX)-.79
+    const along=nx?p.z-pool.z:p.x-pool.x
+    const x=pool.x+nx*waterX,z=pool.z+nz*waterZ
+    if(abs(nx*(x-p.x)+nz*(z-p.z))>=best)continue
+    for(let i=0;i<=48;i++){
+      const shift=Math.ceil(i/2)*(i%2?.145:-.145)
+      if(abs(shift)>best+.79)break
+      const cross=clamp(along+shift,-span,span)
+      const ex=x+abs(nz)*cross,ez=z+abs(nx)*cross
+      const distance=hypot(ex-p.x,ez-p.z)
+      if(distance>=best)continue
+      const toX=ex+.767*nx,toZ=ez+.767*nz
+      if(terrain.floor(toX,toZ,Infinity,.421)>pool.deck+.025||
+        terrain.floor(ex,ez,Infinity,.421)>pool.deck+.025)continue
+      end.x=ex-.321*nx;end.z=ez-.321*nz
+      if(terrain.sight(start,end,.243,0)<1)continue
+      best=distance
+      route={x:end.x,z:end.z,toX,toZ,yaw:Math.atan2(nx,nz)}
+    }
+  }
+  // A landing between the rails can put the closest deck behind one
+  // rail. Paddle out of that channel first, then approach from the side.
+  if(detour&&best>min(waterX-abs(p.x-pool.x),waterZ-abs(p.z-pool.z))+2.39){
+    const via={x:clamp(p.x,pool.x-waterX+1.68,pool.x+waterX-1.68),
+      z:clamp(p.z,pool.z-waterZ+1.68,pool.z+waterZ-1.68)}
+    const next=nearestDeck(via,terrain,false)
+    if(next)return {...next,via}
+  }
+  return route
 }
 
 export function motor(root,terrain){
   const p=root.position
   const scale=root.scale?.x||1
   const radius=.32*scale+.04
+  const ceiling=terrain.indoor?5.35:Infinity
+  const pushOff=.16,drift=1.06,dropTravel=pushOff+.42*drift
   const height=()=>(touch?.26:.035)
   const ease=u=>u*u*(3-2*u)
   const mix=(a,b,t)=>a+(b-a)*t
-  let vx,vz,vy,touch,coyote,buffer,stopped,phase,age,grab,launch,flight,impact,cancel
+  let vx,vz,vy,touch,coyote,buffer,stopped,phase,age,grab,launch,flight,impact,cancel,vault
   const events=[]
-  let held=false
+  let held=false,yawRate=0,pivotX=0,pivotZ=0
+  let swim=null,launched=false
   const state={events}
   function transition(next){
     phase=next;age=0
@@ -77,24 +199,139 @@ export function motor(root,terrain){
     if(next==='crest')events.push('climb')
   }
   function reset(x,z,angle){
-    p.set(x,terrain.floor(x,z),z)
+    p.set(x,terrain.floor(x,z,ceiling),z)
     root.rotation.y=angle
-    vx=vz=vy=buffer=stopped=age=flight=impact=cancel=0
-    grab=null;held=false;phase='';touch=true;coyote=.105;launch=p.y
+    vx=vz=vy=buffer=stopped=age=flight=impact=cancel=yawRate=0
+    grab=vault=swim=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y
     events.length=0
-    Object.assign(state,{speed:0,jumping:false,turn:0,floor:p.y,land:0,idle:0,jump:null})
+    Object.assign(state,{speed:0,jumping:false,gripping:false,holding:false,turn:0,floor:p.y,land:0,idle:0,jump:null,seat:null,
+      swim:0,swimPhase:'',swimAge:0,swimHeading:angle})
+    if(terrain.water(p.x,p.z)&&p.y<=pool.deck+.01)enterWater()
   }
   function jump(holding=false){
+    if(swim)return
     held=holding
     if(phase!=='hang'&&phase!=='pull'&&!grab)buffer=.16
   }
   function releaseJump(){held=false}
+  function enterWater(){
+    swim=nearestDeck(p,terrain)
+    if(!swim)return
+    p.y=state.floor=pool.y
+    state.swimHeading=swim.yaw
+    state.swimPhase='splash'
+    state.swimAge=state.swim=0
+    grab=vault=null;held=launched=touch=false;phase=''
+    vx=vz=vy=buffer=coyote=age=impact=flight=yawRate=cancel=0
+    swim.speed=0
+    events.push('land')
+  }
+  function swimStep(dt){
+    const s=swim
+    const dest=s.via??s
+    const dx=dest.x-p.x,dz=dest.z-p.z,distance=hypot(dx,dz)
+    const heading=state.swimPhase!=='climb'&&(distance>.15||s.via)?Math.atan2(dx,dz):s.yaw
+    const turn=wrap(heading-root.rotation.y)
+    root.rotation.y+=clamp(turn*(1-Math.exp(-10*dt)),-6.45*dt,6.45*dt)
+    const elapsed=state.swimAge+=dt
+    if(state.swimPhase==='splash'){
+      state.swim=ease(min(1,elapsed/.18))
+      if(elapsed>=.22){state.swimPhase='paddle';state.swimAge=0}
+    }else if(state.swimPhase==='paddle'){
+      state.swimHeading=heading
+      s.speed=toward(s.speed,1.96,6.4,dt)
+      const step=min(distance,s.speed*dt*(.58+.42*cos(turn)))
+      if(distance>.001){
+        p.x+=dx*step/distance
+        p.z+=dz*step/distance
+      }
+      if(s.via&&distance<=step+.002)s.via=null
+      else if(distance<=step+.002&&elapsed>.21){
+        state.swimPhase='climb';state.swimAge=0
+      }
+    }else{
+      state.swimHeading=s.yaw
+      const u=min(1,elapsed/.538),rise=ease(min(1,u*1.55))
+      p.x=mix(s.x,s.toX,ease(u))
+      p.z=mix(s.z,s.toZ,ease(u))
+      p.y=mix(pool.y,pool.deck,rise)+.067*sin(Math.PI*rise)
+      state.floor=u>.34?pool.deck:pool.y
+      state.swim=1-ease(u)
+      if(u===1){
+        touch=true;coyote=.108;swim=null
+        state.swimPhase='';state.swimAge=0
+        p.y=state.floor=pool.deck
+      }
+    }
+  }
+  // A normal pounce peaks below the seat. Aimed pounces and short
+  // jump taps use the reachable piece of seat in front of Hummer.
+  // Ignore a bench behind us, across a wall or already under our feet.
+  function seatAhead(a,pouncing){
+    const fx=sin(a),fz=cos(a),reach=pouncing?4.45:3.05
+    let choice=null,best=Infinity
+    for(const b of terrain.benches){
+      if(b.h-p.y<.35||b.h-p.y>1.3)continue
+      const ox=p.x-b.x,oz=p.z-b.z
+      const s=ox*b.nz-oz*b.nx,t=ox*b.nx+oz*b.nz
+      const along=fx*b.nz-fz*b.nx,across=fx*b.nx+fz*b.nz
+      const nearestS=clamp(s,-1.69,1.69)-s,nearestT=clamp(t,-.49,.49)-t
+      const gap=hypot(nearestS,nearestT)
+      if(gap>reach||nearestS*along+nearestT*across<.24*gap)continue
+      const travel=abs(across)>.13?clamp(-t/across,0,reach):gap
+      const u=clamp(s+along*travel,-.65,.65)
+      const x=b.x+u*b.nz+.061*b.nx,z=b.z-u*b.nx+.061*b.nz
+      const distance=hypot(x-p.x,z-p.z)
+      const offAxis=abs((x-p.x)*fz-(z-p.z)*fx)
+      const score=distance+.6*offAxis
+      if(distance>reach||offAxis>1.61||score>=best)continue
+      let blocked=false
+      for(let i=.15;i<distance;i+=.15){
+        const px=mix(p.x,x,i/distance),pz=mix(p.z,z,i/distance)
+        for(const box of terrain.near(px,pz)){
+          if(box.bench===b||box.h<=p.y+.26)continue
+          if(px>box.left-radius&&px<box.right+radius&&pz>box.front-radius&&pz<box.back+radius)blocked=true
+        }
+      }
+      if(blocked)continue
+      // Turn along the seat in the air so all four paws fit between
+      // the rails. Crossing the backrest requires a higher arc.
+      const side=abs(along)>.22?Math.sign(along):s>0?-1:1
+      const yaw=Math.atan2(side*b.nz,-side*b.nx)
+      const peak=pouncing?max(t<-.46?1.69:abs(s)>1.35?1.38:1.07,.91+.11*distance):p.y+jumpHeight
+      const up=Math.sqrt(2*(peak-p.y)/gravity),down=Math.sqrt(2*(peak-b.h)/gravity)
+      choice={x,z,seat:b,fromX:p.x,fromZ:p.z,yaw,fromYaw:root.rotation.y,up,duration:up+down,
+        delay:gap<1.3?(t<-.46?.29:.18):0}
+      best=score
+    }
+    return choice
+  }
+  function vaultStep(dt){
+    flight+=dt
+    const v=vault,t=min(flight,v.duration),u=t/v.duration
+    const progress=ease(clamp((u-v.delay)/(1-v.delay),0,1))
+    p.x=mix(v.fromX,v.x,progress);p.z=mix(v.fromZ,v.z,progress)
+    p.y=launch+gravity*t*(v.up-.5*t)
+    vy=gravity*(v.up-t)
+    root.rotation.y=v.fromYaw+wrap(v.yaw-v.fromYaw)*ease(clamp((u-.17)/.69,0,1))
+    if(phase==='rise'&&vy<=0)transition('fall')
+    state.floor=terrain.floor(p.x,p.z,p.y+.04,.04)
+    if(t>=v.duration){
+      state.floor=p.y=v.seat.h
+      impact=clamp(-vy/launchSpeed,.01,1)
+      vx=vz=vy=yawRate=0;touch=true;vault=null;cancel=.125
+      transition('land')
+    }
+  }
   function pounce(){
-    if(!touch||phase==='gather')return false
+    if(swim||!touch||phase==='gather')return false
+    launched=true
+    yawRate=0
     const a=root.rotation.y
-    vx=sin(a)*8.7;vz=cos(a)*8.7;vy=5.15;touch=false;launch=p.y;coyote=buffer=flight=0
-    transition('pounce')
-    events.push('takeoff')
+    vault=seatAhead(a,true)
+    vx=sin(a)*8.1;vz=cos(a)*8.1;vy=Math.sqrt(gravity*.96);touch=false;launch=p.y;coyote=buffer=flight=0
+    if(vault)transition('rise')
+    else {transition('pounce');events.push('takeoff')}
     return true
   }
   // A catch is determined by the arc, facing and actual paw clearance.
@@ -104,7 +341,7 @@ export function motor(root,terrain){
     let best=null
     for(const box of terrain.near(p.x,p.z)){
       const y=box.h-p.y
-      if(y<.21||y>scale*2.10||box.h<launch+1.54||box.h>6.4)continue
+      if(y<.124||y>scale*2.10||box.h<launch+1.54||box.h>ceiling)continue
       const px=clamp(p.x,box.left,box.right),pz=clamp(p.z,box.front,box.back)
       const dx=px-p.x,dz=pz-p.z,dist=hypot(dx,dz)
       if(dist<.011||dist>1.05*scale||dist>=(best?.dist??Infinity))continue
@@ -120,26 +357,43 @@ export function motor(root,terrain){
       const dy=box.h-launch
       const above=terrain.floor(px+mx*.24,pz+mz*.24,Infinity,.025)
       if(above>box.h+.2)continue
-      const success=approach>.68&&room>=.153*scale&&y<=scale*1.68&&dy<3.62
+      const success=approach>.68&&room>=.153*scale&&y<=scale*1.68&&dy<jumpHeight+.60
       best={px,pz,gx,gz,mx,mz,y,dist,depth,top:box.h,success}
     }
     return best
   }
+  // A wall immediately behind a catch leaves less room for the push-off.
+  // Reserve a little over half the slot for the outstretched forepaws,
+  // then divide the remaining travel between the slip and the fall.
+  function recoil(lip,standoff){
+    const {px,pz,mx,mz}=lip
+    let opening=Infinity
+    for(const b of terrain.near(px,pz)){
+      if(b.h<=terrain.base(px,pz)+.26)continue
+      if(mx?(pz<b.front-radius||pz>b.back+radius):(px<b.left-radius||px>b.right+radius))continue
+      const gap=mx>0?px-b.right:mx<0?b.left-px:mz>0?pz-b.back:b.front-pz
+      if(gap>0)opening=min(opening,gap)
+    }
+    const travel=max(0,.53*opening-standoff)
+    return clamp(travel/dropTravel,0,1)
+  }
   function latch(lip){
     grab=lip;buffer=0
     const {mx,mz,top,px,pz}=lip
-    Object.assign(grab,{fromX:p.x,fromZ:p.z,fromY:p.y,angle:root.rotation.y,
-      x:px-mx*.824*scale,z:pz-mz*.824*scale,hangY:top-scale*1.51})
-    vx=vz=vy=0
+    // In a miss the forepaws strike the vertical face instead of
+    // curling over the lip, so the shoulders stop a paw length sooner.
+    const standoff=scale*(lip.success?.824:1.04)
+    Object.assign(grab,{fromX:p.x,fromZ:p.z,fromY:p.y,angle:root.rotation.y,normal:Math.atan2(mx,mz),recoil:recoil(lip,standoff),
+      x:px-mx*standoff,z:pz-mz*standoff,hangY:top-scale*1.51})
+    vx=vz=vy=yawRate=0
     transition('reach')
   }
   function climb(dt,x,z){
     const g=grab
     const {mx,mz,top,gx,gz}=g
-    const aim=Math.atan2(mx,mz)
     if(phase==='reach'){
       const u=ease(clamp(age/.106,0,1))
-      root.rotation.y=g.angle+wrap(aim-g.angle)*u
+      root.rotation.y=g.angle+wrap(g.normal-g.angle)*u
       p.x=mix(g.fromX,g.x,u);p.z=mix(g.fromZ,g.z,u)
       p.y=mix(g.fromY,g.success?g.hangY+.045:g.fromY+.027,u)
       if(age>=.106)transition(g.success?'hang':'slip')
@@ -155,18 +409,19 @@ export function motor(root,terrain){
       if(u===1)transition('crest')
     }else if(phase==='crest'){
       const u=ease(min(1,age/.174))
-      const d=mix(-.55*scale,min(g.depth*.5,.51*scale),u)
+      // Carry the hind feet beyond the lip before transferring weight.
+      const d=mix(-.55*scale,min(g.depth*.5,1.01*scale),u)
       p.x=g.px+mx*d;p.z=g.pz+mz*d
-      p.y=top+sin(Math.PI*u)*.068
+      p.y=min(ceiling,top+sin(Math.PI*u)*.068)
       if(age>=.174){
         touch=true;grab=null;impact=.46;transition('land')
       }
     }else{
       const u=clamp(age/.19,0,1)
       if(!g.lose)g.lose=p.y
-      p.x=g.x-mx*.205*u;p.z=g.z-mz*.205*u;p.y=g.lose-.37*u*u
+      p.x=g.x-mx*pushOff*u*g.recoil;p.z=g.z-mz*pushOff*u*g.recoil;p.y=g.lose-.5*gravity*age*age
       if(u===1){
-        vy=-3.65;vx=-mx*1.14;vz=-mz*1.14;cancel=.34
+        vy=-gravity*age;vx=-mx*drift*g.recoil;vz=-mz*drift*g.recoil;cancel=.34
         grab=null;transition('fall')
       }
     }
@@ -174,26 +429,103 @@ export function motor(root,terrain){
   }
   function pose(){
     if(!phase||phase==='pounce')return null
+    if(vault)return {phase,u:clamp(phase==='rise'?flight/vault.up:(flight-vault.up)/(vault.duration-vault.up),0,1),
+      vy,grip:null,landingYaw:vault.yaw}
     let grip=null
-    const duration={gather:.083,rise:.407,reach:.106,hang:.248,pull:.328,slip:.19,fall:.37,land:.215,crest:.174}
+    const duration={gather:.083,rise:riseTime,reach:.106,hang:.248,pull:.328,slip:.19,fall:riseTime,land:.215,crest:.174}
     if(grab&&phase!=='crest'&&phase!=='slip'&&(phase!=='reach'||grab.success)){
       const a=root.rotation.y,dx=grab.gx-p.x,dz=grab.gz-p.z
       grip={x:(dx*cos(a)-dz*sin(a))/scale,y:(grab.top-p.y)/scale,z:(dx*sin(a)+dz*cos(a))/scale}
     }
-    return {phase:phase==='crest'?'land':phase,u:clamp(age/duration[phase],0,1),vy,grip}
+    return {phase:phase==='crest'?'land':phase,u:clamp(age/duration[phase],0,1),vy,grip,
+      wallYaw:grab?.normal,dropDistance:grab?grab.recoil*dropTravel:0}
+  }
+  // Walk the arc traced by the paws. At low speed a planted hind foot
+  // carries much of the turn. At a run the cat brakes into the bend,
+  // following a wider radius and accelerating as his shoulders line up.
+  function steerBody(sub,dt,x,z,mag,speed){
+    const angle=root.rotation.y,pace=hypot(vx,vz)
+    const active=mag>.05
+    let error=active?wrap(Math.atan2(x,z)-angle):0
+    if(abs(error)>Math.PI-.003&&abs(yawRate)>.1)error=Math.sign(yawRate)*abs(error)
+    const stride=clamp(pace/SPRINT,0,1)
+    const turning=touch&&phase!=='gather'
+    const previous=yawRate
+    const groundedTurn=turning&&speed===TROT
+    if(groundedTurn&&active){
+      // The eyes and shoulders lead as weight transfers between paws.
+      // Brake early enough for the pelvis to settle into the new heading.
+      const remaining=max(0,abs(error)-.5*sub*previous*Math.sign(error))
+      const acceleration=64*(1+.3*(1-Math.tanh(2*abs(error))))
+      const limit=7.63
+      const braking=min(Math.sqrt(2*acceleration*remaining),70*remaining)
+      const wanted=Math.sign(error)*limit*Math.tanh(.88*braking/limit)
+      yawRate=clamp(wanted,previous-acceleration*sub,previous+acceleration*sub)
+    }else{
+      const limitYaw=turning?10.65-4.38*stride:11.9
+      yawRate=toward(previous,clamp(error*15.3,-limitYaw,limitYaw),active?29:42,sub)
+    }
+    let bend=(previous+yawRate)*.5*sub
+    if(active&&bend*error>=0&&(abs(bend)>=abs(error)||abs(error)<.0016)){bend=error;yawRate=0}
+    const next=angle+bend
+    state.turn+=bend/max(dt,.0001)/10.65
+    root.rotation.y=next
+    if(!active&&pace<.018){
+      vx=vz=0
+      return
+    }
+    if(!turning){
+      // A launch keeps its selected trajectory. In flight the body can
+      // turn more quickly than its ballistic momentum can change course.
+      const response=touch?18:(active?5.6:2.2)
+      const amount=phase==='gather'?.34:1
+      vx=toward(vx,speed*x*amount,response,sub)
+      vz=toward(vz,speed*z*amount,response,sub)
+      return
+    }
+    if(!active){
+      vx=toward(vx,0,18,sub);vz=toward(vz,0,18,sub)
+      return
+    }
+    const alignment=.5+.5*cos(error)
+    const bendSpeed=groundedTurn?.066+.934*alignment**2.7:.176+.824*alignment
+    const wanted=speed*min(mag,1)*bendSpeed
+    const forward=toward(pace,wanted,groundedTurn?18+14*(1-alignment):18,sub)
+    const mid=angle+.5*bend
+    vx=sin(mid)*forward;vz=cos(mid)*forward
+    const pivot=scale*.31*(1-stride)**2
+    pivotX=pivot*(sin(next)-sin(angle));pivotZ=pivot*(cos(next)-cos(angle))
   }
   function frame(dt,x,z,sprint=false){
     events.length=0
-    const mag=hypot(x,z)
+    let mag=hypot(x,z)
     if(mag>1){x/=mag;z/=mag}
-    const speed=sprint?9.25:4.17
+    // When already perched, a push against the backrest should scoot
+    // along the boards. A fresh jump is still free to cross the rail.
+    if(touch&&!buffer&&phase!=='gather'&&mag>.05&&p.y>0){
+      for(const b of terrain.near(p.x,p.z)){
+        if(b.part!=='seat'||p.y!==b.h||p.x<b.left||p.x>b.right||p.z<b.front||p.z>b.back)continue
+        const {nx,nz}=b.bench
+        const inward=min(0,nx*x+nz*z)
+        x-=nx*inward;z-=nz*inward;mag=hypot(x,z)
+        break
+      }
+    }
+    const speed=sprint?SPRINT:TROT
     if(mag>.05||!touch)stopped=0;else stopped+=dt
     state.turn=0
     const steps=max(1,Math.ceil(dt*120)),sub=dt/steps
     let traveled=0
     for(let i=0;i<steps;i++){
       age+=sub
+      if(swim){
+        const x0=p.x,z0=p.z
+        swimStep(sub)
+        traveled+=hypot(p.x-x0,p.z-z0)
+        continue
+      }
       if(grab){climb(sub,x,z);continue}
+      if(vault){vaultStep(sub);continue}
       if(phase==='land'&&age>.215)transition('')
       cancel=max(0,cancel-sub)
       if(touch)coyote=.108
@@ -204,22 +536,23 @@ export function motor(root,terrain){
       }
       buffer=max(0,buffer-sub)
       if(phase==='gather'&&age>=.083){
-        vy=10.3;touch=false;launch=p.y;coyote=flight=0;transition('rise')
-      }
-      if(!touch)flight+=sub
-      if(phase!=='pounce'&&cancel<=0){
-        const response=touch?18:(mag>.03?5.6:2.2)
-        const amount=phase==='gather'?.34:1
-        vx=toward(vx,speed*x*amount,response,sub);vz=toward(vz,speed*z*amount,response,sub)
-        if(mag>.05){
-          const d=clamp(wrap(Math.atan2(x,z)-root.rotation.y),-sub*12,sub*12)
-          state.turn+=d/max(dt,.0001)/12;root.rotation.y+=d
+        launched=true
+        if(touch&&!sprint&&(!held||mag<.05))vault=seatAhead(mag>.05?Math.atan2(x,z):root.rotation.y,false)
+        vy=launchSpeed;touch=false;launch=p.y;coyote=flight=0;transition('rise')
+        if(vault){vaultStep(sub);continue}
+        // Push from the hind paws at takeoff. A short approach still
+        // reaches the next ledge, and neutral Space stays vertical.
+        if(mag>.05&&hypot(vx,vz)<speed*min(mag,1)*.68){
+          vx=x*speed*.68;vz=z*speed*.68
         }
       }
+      if(!touch)flight+=sub
+      pivotX=pivotZ=0
+      if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed)
       const ox=p.x,oz=p.z
-      terrain.glide(p,sub*vx,sub*vz,radius,height())
+      terrain.glide(p,sub*vx+pivotX,sub*vz+pivotZ,radius,height(),root.rotation.y,scale,touch||!launched)
       traveled+=hypot(p.x-ox,p.z-oz)
-      const floor=terrain.floor(p.x,p.z,p.y+height(),radius+.001)
+      const floor=terrain.floor(p.x,p.z,min(ceiling,p.y+height()),radius+.001)
       state.floor=floor
       if(touch&&floor>=p.y-.38)p.y=floor
       else if(touch){
@@ -227,23 +560,32 @@ export function motor(root,terrain){
         if(phase!=='gather')transition('fall')
       }
       if(!touch){
-        vy-=23*sub;p.y+=vy*sub
+        p.y+=sub*(vy-.5*gravity*sub);vy-=gravity*sub
+        if(p.y>ceiling){p.y=ceiling;vy=0}
         if(phase==='rise'&&vy<=.07)transition('fall')
         if(phase==='fall'&&cancel<=0&&flight>.34&&vy>=-5.8&&p.y>launch+1.24){
           const lip=seek()
           if(lip){latch(lip);continue}
         }
         if(p.y<=floor){
-          impact=clamp(-vy/11,.01,1)
+          if(floor<=pool.deck+.01&&terrain.water(p.x,p.z)){
+            enterWater()
+            if(swim)continue
+          }
+          launched=false
+          impact=clamp(-vy/launchSpeed,.01,1)
           p.y=floor;vy=0;touch=true
           if(phase!=='gather')transition('land')
         }
       }
     }
     state.land=phase==='land'?impact*Math.exp(-age*13):0
-    state.jumping=!touch
-    state.speed=toward(state.speed,grab?0:clamp(traveled/max(dt,.001)/9.25,0,1),18,dt)
+    state.turn=clamp(state.turn,-1,1)
+    state.jumping=!touch&&!swim
+    state.speed=toward(state.speed,grab?0:clamp(traveled/max(dt,.001)/SPRINT,0,1),18,dt)
     state.idle=stopped
+    if(vault)state.seat=vault.seat
+    else if(phase!=='land')state.seat=null
     state.jump=pose()
     state.gripping=Boolean(grab)
     state.holding=phase==='hang'&&held
@@ -255,18 +597,33 @@ export function motor(root,terrain){
 
 // A coarse walkable graph yields breadcrumbs that also lead around blind corners.
 export function navigatorFor(terrain){
-  const size=1.4,w=108,h=167,n=w*h
+  const {west,east,north,south}=limit
+  const size=1.4,w=Math.ceil((east-west)/size)+1,h=Math.ceil((south-north)/size)+1,n=w*h
   const walk=new Uint8Array(n)
-  const index=(x,z)=>clamp(Math.round((x+75)/size),1,w-2)+clamp(Math.round((z+121)/size),1,h-2)*w
-  const world=i=>({x:(i%w)*size-75,z:Math.floor(i/w)*size-121})
+  const index=(x,z)=>clamp(Math.round((x-west)/size),1,w-2)+clamp(Math.round((z-north)/size),1,h-2)*w
+  const world=i=>({x:west+(i%w)*size,z:north+Math.floor(i/w)*size})
   for(let i=0;i<n;i++){
     const {x,z}=world(i)
-    if(x>-74&&x<73&&z>-120&&z<110&&terrain.floor(x,z,Infinity,.64)<.5)walk[i]=1
+    if(x<=west+1||x>=east-1||z<=north+1||z>=south-1||
+      terrain.water(x,z,size/2)||terrain.floor(x,z,Infinity,.54)>.26)continue
+    // A curved tier can cross the segment between two otherwise open
+    // samples. Test the edges and corners of each cell in the stands.
+    if(abs(x-centre.x)<14*PLAN&&abs(z-centre.z)<13*PLAN){
+      const d=size/2
+      if(terrain.base(x-d,z)>.26||terrain.base(x+d,z)>.26||terrain.base(x,z-d)>.26||terrain.base(x,z+d)>.26||
+        terrain.base(x-d,z-d)>.26||terrain.base(x-d,z+d)>.26||terrain.base(x+d,z-d)>.26||terrain.base(x+d,z+d)>.26)continue
+    }
+    walk[i]=1
   }
   let last='',dist=new Int32Array(n),queue=new Int32Array(n)
   const dirs=[1,-1,w,-w]
   function next(p,target){
     if(!target)return []
+    if(terrain.water(target.x,target.z)){
+      const deck=nearestDeck(target,terrain)
+      if(!deck)return []
+      target={x:deck.toX,z:deck.toZ,y:pool.deck}
+    }
     const goal=index(target.x,target.z)
     if(goal!==last){
       last=goal;dist.fill(99999)

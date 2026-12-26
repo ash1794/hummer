@@ -62,6 +62,13 @@
         <button id="how" class="menu-button" aria-haspopup="dialog"><i data-icon="controller"></i>How to play</button>
       </nav>
     </div>
+    <div id="sharingAsk" role="group" aria-labelledby="sharingTitle" aria-describedby="sharingNote" hidden>
+      <div><strong id="sharingTitle">See other cats online?</strong><p id="sharingNote"></p></div>
+      <div class="sharing-choices">
+        <button type="button" id="sharingAllow">Allow</button>
+        <button type="button" id="sharingSolo">Solo</button>
+      </div>
+    </div>
     <div class="home-foot"><button id="settings" class="link-button" aria-haspopup="dialog"><i data-icon="settings"></i>Settings</button>
       <span class="location"><i data-icon="pin"></i>Ashoka University<span class="locrest">, Sonipat</span></span>
     </div>
@@ -82,6 +89,11 @@
         <button id="mapBtn" aria-keyshortcuts="M" class="small-button" aria-haspopup="dialog" title="Open field journal (M)"><i data-icon="map"></i>Map <kbd>M</kbd></button>
         <button class="small-button" id="butterflies" aria-haspopup="dialog" title="Butterflies found"><i data-icon="butterfly"></i><b>0/30</b></button>
       </div>
+      <button id="door" class="small-button" aria-keyshortcuts="B" hidden><i></i><span></span><kbd>B</kbd></button>
+    </div>
+    <div class="explore">
+      <button id="roam" class="small-button" aria-label="Free roam" aria-keyshortcuts="O" aria-pressed="false" title="Free roam (O)"><i data-icon="compass"></i><span>Free roam</span></button>
+      <button id="view" aria-keyshortcuts="V" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
     </div>
     <div class="here" id="here"><i data-icon="pin"></i><span></span></div>
     <button id="tracker" aria-keyshortcuts="X" type="button" hidden>
@@ -91,11 +103,8 @@
     <button id="near" class="gold" hidden></button>
     <div class="bottom-bar">
       <button id="moves" title="How to play" aria-haspopup="dialog"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <span>Drag to look</span></button>
-      <div class="play-buttons">
-        <button id="view" aria-keyshortcuts="V" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
-        <button id="meow" aria-keyshortcuts="E" class="small-button"><i data-icon="meow"></i><span>Meow</span> <kbd>E</kbd></button>
-        <button id="acts" aria-keyshortcuts="Q" class="small-button" aria-haspopup="dialog"><i data-icon="paw"></i><span>Cat moves</span> <kbd>Q</kbd></button>
-      </div>
+      <div id="actions" role="group" aria-label="Cat moves"></div>
+      <button id="acts" class="small-button" aria-controls="actions" aria-label="Show move names" aria-keyshortcuts="Q" aria-pressed="false"><i data-icon="paw"></i>Move names <kbd>Q</kbd></button>
     </div>
     <div id="pad" aria-hidden="true"><span class="directions" data-icon="axes"></span><div data-icon="paw"></div></div>
     <button id="leap" class="circle" aria-label="Jump" data-icon="jump"></button>

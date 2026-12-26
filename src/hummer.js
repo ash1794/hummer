@@ -4,7 +4,7 @@ import {createCat} from './cat.js'
 import {randomSeed} from './layout.js'
 
 const coatURL=new URL('../model/hummer-coat.glb',import.meta.url).href
-const pigmentURL=new URL('../model/markings.png',import.meta.url).href
+const pigmentURL=new URL('../model/coat-atlas.webp',import.meta.url).href
 let pending,pigmentPromise
 function skinSource(){
   pigmentPromise??=new T.TextureLoader().loadAsync(pigmentURL).then(tex=>{
@@ -19,31 +19,99 @@ export function preloadCoat(){
   return pending
 }
 
-// The GLB contains the fused, rest-space torso and head. Eyes, whiskers,
-// ear cups, feet, flowing cloth and the sprung tail articulate separately.
+// Each procedural part owns a contiguous vertex range. The sculpt replaces
+// the torso, head and legs. Keep articulated pieces in their original order
+// with the removable scarf last so a draw-range change can toggle it.
+function packDetails(mesh){
+  const {geometry:geo,skeleton:{bones}}=mesh
+  const keep=new Set(['iris','lid','ear','mouth','tongue','jaw','nose','whiskers','tail','tailFur','pads'])
+  const {position,skinIndex}=geo.attributes
+  const parts=mesh.userData.parts
+  const sections=[],cloth=[]
+  for(const p of parts){
+    if(p.name==='scarf')cloth.push(p)
+    else if(keep.has(p.name)||(p.name==='faceFur'&&bones[skinIndex.getX(p.vertexStart)].name.startsWith('Ear')))sections.push(p)
+  }
+  sections.push(...cloth)
+  let vertices=0,indices=0,withoutScarf=0
+  const spans=sections.map(p=>{
+    const span={...p,vertexStart:vertices,start:indices}
+    vertices+=p.vertexCount
+    indices+=p.count
+    if(p.name!=='scarf')withoutScarf=indices
+    return span
+  })
+  const source=geo.index.array,index=new Uint32Array(indices),earCup=new Uint8Array(vertices)
+  for(let i=0;i<spans.length;i++){
+    const p=sections[i],out=spans[i]
+    if(p.name==='ear')earCup.fill(1,out.vertexStart,out.vertexStart+p.vertexCount)
+    for(let j=0;j<p.count;j++){
+      const local=source[p.start+j]-p.vertexStart
+      if(local<0||local>=p.vertexCount)throw Error('Shared vertex across Hummer parts: '+p.name)
+      index[out.start+j]=out.vertexStart+local
+    }
+  }
+  geo.setIndex(new T.BufferAttribute(index,1))
+  function copy(from,to,size){
+    for(let i=0;i<spans.length;i++){
+      const p=sections[i],start=p.vertexStart*size
+      to.set(from.subarray(start,start+p.vertexCount*size),spans[i].vertexStart*size)
+    }
+  }
+  for(const [key,attr] of Object.entries(geo.attributes)){
+    const values=new attr.array.constructor(vertices*attr.itemSize)
+    copy(attr.array,values,attr.itemSize)
+    geo.setAttribute(key,new T.BufferAttribute(values,attr.itemSize,attr.normalized))
+  }
+  geo.setAttribute('earCup',new T.BufferAttribute(earCup,1))
+  mesh.userData.parts=spans
+  // The procedural groom still writes to its original position attribute.
+  // Sync the packed positions only when the coat slider actually changes.
+  const packed=geo.attributes.position
+  const dyes=geo.attributes.color
+  const first=spans.find(p=>p.name==='scarf').vertexStart
+  const brick=dyes.array.slice(3*first)
+  let version=position.version,colour=0xc3332b
+  return {
+    scarf(on,hex=0xc3332b){
+      geo.setDrawRange(0,on?indices:withoutScarf)
+      if(!on||colour===hex)return
+      // Retain weave, seam and folds. Always re-dye from the original
+      // fabric, so cycling rewards never compounds a previous tint.
+      colour=hex
+      if(hex===0xc3332b)dyes.array.set(brick,first*3)
+      else{
+        const tone=new T.Color(hex)
+        for(let i=0;i<brick.length;i+=3){
+          const light=.24+1.34*brick[i]
+          const stitch=Math.max(0,brick[i+1]-.018)*1.92
+          dyes.setXYZ(first+i/3,tone.r*light+stitch,tone.g*light+stitch,tone.b*light+stitch)
+        }
+      }
+      dyes.addUpdateRange(3*first,brick.length)
+      dyes.needsUpdate=true
+    },
+    sync(){
+      if(version===position.version)return
+      copy(position.array,packed.array,3)
+      packed.needsUpdate=true
+      version=position.version
+    }
+  }
+}
+
 export async function makeHummer(){
   const [cat,loaded,ink]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat(),skinSource()])
   const details=cat.root.children[0]
-  const geo=details.geometry,original=geo.index.array
-  const accessory=[],cloth=[]
-  const partUV=new Float32Array(geo.attributes.position.count*3)
-  // Pin ear fibres to the cup in ear space, even as the ear swivels.
-  const position=geo.attributes.position
-  for(const section of details.userData.parts)if(section.name==='ear'){
-    for(let i=section.vertexStart;i<section.vertexStart+section.vertexCount;i++){
-      const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
-      partUV[3*i]=x
-      partUV[3*i+1]=y
-      partUV[3*i+2]=.25+z
-    }
-  }
-  geo.setAttribute('folio',new T.BufferAttribute(partUV,3))
+  const packed=packDetails(details)
   const coat=details.material.onBeforeCompile
   details.material.customProgramCacheKey=()=>'Hummer markings and ears'
   details.material.onBeforeCompile=shader=>{
     coat(shader)
     const input='centroid varying vec3 vMark;\n'
-    shader.vertexShader=input+'attribute vec3 folio;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMark=folio;')
+    // Ear vertices keep their local rest coordinates for both lengths.
+    shader.vertexShader=input+'attribute float earCup;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vMark=earCup*vec3(abs(position.x),position.y,.25+position.z);')
     shader.fragmentShader=input+shader.fragmentShader.replace('#include <alphamap_fragment>', `
       #include <alphamap_fragment>
       if(vMark.z>.001){
@@ -54,21 +122,13 @@ export async function makeHummer(){
         float front=smoothstep(.266,.3,vMark.z+cup.y*.22);
         float transmit=smoothstep(.085,.28,cup.y)*front;
         diffuseColor.rgb*=mix(.72+.42*coat,.73+.35*fibre,front);
-        diffuseColor.rgb*=vec3(1.05,.89,.9);
-        diffuseColor.rgb+=vec3(.107,.019,.02)*transmit;
+        diffuseColor.rgb*=vec3(1.011,.963,.926);
+        diffuseColor.rgb+=vec3(.059,.023,.014)*transmit;
         diffuseColor.rgb*=1.-.23*root;
       }`)
   }
   const sk=details.skeleton
-  const keep=['iris','lid','ear','mouth','jaw','nose','whiskers','tail','tailFur','pads','scarf']
-  for(const p of details.userData.parts){
-    const earHair=p.name==='faceFur' && sk.bones[geo.attributes.skinIndex.getX(p.vertexStart)].name.startsWith('Ear')
-    if(!earHair&&!keep.includes(p.name))continue
-    const out=p.name==='scarf'?cloth:accessory
-    for(let j=p.start;j<p.start+p.count;j++)out.push(original[j])
-  }
-  geo.setIndex(accessory.concat(cloth))
-  cat.scarf=visible=>geo.setDrawRange(0,accessory.length+(visible?cloth.length:0))
+  cat.scarf=packed.scarf
   let source
   loaded.scene.traverse(o=>{if(o.isSkinnedMesh)source=o})
   if(!source||source.skeleton.bones.length!==sk.bones.length)throw new Error('Hummer’s sculpt and movement rig differ. Rebuild the coat.')
@@ -82,6 +142,7 @@ export async function makeHummer(){
   const setFur=cat.setFur
   cat.setFur=value=>{
     setFur(value)
+    packed.sync()
     model.morphTargetInfluences[0]=1-value
   }
   cat.body=model
@@ -116,19 +177,31 @@ function peltMaterial(ink){
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 P=vGrowth;
-        float faceMask = step(.74,vType)*(1.-step(.95,vType));
-        float ax=abs(P.x);
-        float side=smoothstep(.063,.21,ax);
-        vec2 bodyFlow=vec2(P.y-.46*P.z+.49*ax,.2*P.z+.12*ax);
-        vec2 forehead=vec2(ax-.217*P.y+.13*P.z,.122*P.y+.107*P.z);
+        float faceMask = smoothstep(.724,.771,vType)*(1.-step(.95,vType));
+        float ax=sqrt(.00039+P.x*P.x);
+        // Rest-space growth directions react to the cheek bones, sternum and
+        // wrist. Cross-fade their intensities instead of their coordinates to
+        // prevent stretched reflections or mirrored stripes down the breast.
+        float bib=smoothstep(.37,.601,P.z)*smoothstep(.356,.711,P.y);
+        float swirl=.009*sin(34.*P.x+18.*P.y-11.*P.z)+.006*sin(21.*P.y+27.*P.z);
+        vec2 bodyFlow=vec2(P.y-.46*P.z+.49*ax+swirl,.2*P.z+.12*ax);
+        vec2 bibFlow=vec2(P.x+.22*tanh(7.4*P.x+.1)*(P.y-.8)+swirl+.005*cos(39.*P.y+52.*P.x),.173*P.y+.081*P.z);
+        vec2 forehead=vec2(P.x-.174*(P.y-1.15)*tanh(12.*P.x)+.052*P.z,.122*P.y+.107*P.z);
         vec2 cheek=vec2(P.y+.316*ax-.214*P.z,.18*ax-.096*P.z);
-        vec2 faceFlow=mix(forehead,cheek,smoothstep(.05,.159,ax-.34*(P.y-1.19)));
+        vec2 faceFlow=mix(forehead,cheek,smoothstep(.056,.158,ax-.34*(P.y-1.19)));
         vec2 flow=mix(bodyFlow,faceFlow*1.43,faceMask);
         flow.x+=.0019*sin(69.*P.z+59.*P.x+42.*P.y)+.0013*sin(94.*P.y);
         float fibres=texture2D(fibreMap,flow*1.91).r;
         float undercoat=texture2D(fibreMap,flow*.66).r;
         float tufts=texture2D(fibreMap,flow*.197).r;
-        float response=.727+.254*fibres+.174*undercoat+.109*tufts;
+        float response=.747+.247*fibres+.165*undercoat+.097*tufts;
+        float bibStrand=texture2D(fibreMap,bibFlow*2.28).r;
+        float bibLock=texture2D(fibreMap,bibFlow*.38).r;
+        response=mix(response,.827+.226*bibStrand+.115*bibLock,bib*(1.-faceMask));
+        if(vType>.95){
+          float bristle=texture2D(fibreMap,vec2(vPigmentUV.x*.028,vPigmentUV.y*.009)+vGrowth.xz*.15).r;
+          response*=.821+.358*bristle;
+        }
         if(vPigmentUV.z>.005){
           vec3 pigment=texture2D(pigments,vPigmentUV.xy).rgb;
           vec3 contrast=clamp((pigment*vec3(1.,1.06,1.09)-.019)*1.014,.007,1.);
@@ -141,7 +214,7 @@ function peltMaterial(ink){
         vec3 v=normalize(vViewPosition);
         float grazing=1.-abs(dot(v,normal));
         float silk=grazing*grazing*(.62+.38*grazing);
-        float scatter=.074+.145*step(.95,vType);
+        float scatter=.062+.105*step(.95,vType);
         vec3 sunlight=vec3(.93,.73,.51);
         #if NUM_DIR_LIGHTS > 0
           float back=max(0.,dot(-v,directionalLights[0].direction));

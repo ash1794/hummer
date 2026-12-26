@@ -1,0 +1,127 @@
+/* Keep the balance within the right controls. It grows towards the empty
+   margin, leaving the quest, compass and action buttons in place. */
+#scoreHud{
+  position:absolute;top:calc(100% + 7px);right:0;pointer-events:none;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:5px;justify-items:stretch;padding:5px 12px 5px 6px;
+  width:max-content;max-width:224px;border:1px solid var(--hud-line);
+  border-radius:22px;background:var(--hud-ink);box-shadow:var(--hud-shadow);
+  color:var(--hud-paper);font-size:13px;line-height:1.18;font-variant-numeric:tabular-nums
+}
+#scoreHud:is(.chaining,:has(.chain-hint:not([hidden])),:has(.coin-caption:not([hidden]))){
+  border-radius:17px;padding:7px 12px 9px;width:207px
+}
+.coin-row,.coin-wallet,.chain-sum,.chain-hint,.chain-trail{display:flex;align-items:center}
+.coin-row{gap:10px;justify-content:space-between}
+.whisker-coin{width:23px;height:24px;flex:none;filter:drop-shadow(0 1px 1px #0d1b1970)}
+.coin-wallet{gap:6px}
+.coin-wallet b{font-size:15px;line-height:1}
+.chain-sum,.coin-credit{
+  border-inline-start:1px solid #ffeac052;padding-inline-start:10px;
+  color:#f2e5c7;white-space:nowrap
+}
+.chain-sum{gap:5px;justify-content:flex-end}
+.chain-factor{
+  border-radius:7px;background:#f0c978;color:#22352d;padding:2px 5px;line-height:1.12;
+  box-shadow:inset 0 0 0 1px #ffe4a33b;font-size:13px
+}
+.chain-sum strong{font:400 21px/1 'Lilita One',sans-serif;color:#ffdf9a}
+.chain-equals{color:#ebd7ac;font-size:12px}
+.chain-clock{
+  height:3px;background:#f6dfb732;border-radius:8px;position:relative;overflow:hidden
+}
+.chain-clock i{
+  display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#e9a842,#ffdf8a);
+  border-radius:inherit
+}
+#scoreHud.running-out .chain-clock i{background:#ffab83}
+#scoreHud.holding .chain-clock i{background:#b1dfbc}
+#scoreHud.holding .chain-clock::after{
+  content:'';position:absolute;inset:0;background:repeating-linear-gradient(110deg,transparent 0 4px,#152e3466 4px 6px)
+}
+.chain-detail{display:grid;gap:3px;min-width:0}
+.chain-link,.coin-caption{font-size:13px;color:#ffdf98;overflow-wrap:anywhere}
+.chain-trail{
+  gap:5px;min-width:0;color:#f8efdf;font-size:12px;line-height:1.25;
+  flex-flow:row-reverse wrap;justify-content:flex-end;height:1.25em;overflow:hidden
+}
+.chain-trail span{flex:none;white-space:nowrap}
+.chain-trail span+span::after{content:'›';color:var(--hud-brass);margin-left:5px}
+.chain-hint{font-size:12px;color:#ffe1a3;font-weight:600;gap:7px}
+.chain-hint kbd{font-size:11px;line-height:1.22;padding:2px 5px}
+.coin-caption,.coin-credit{color:#ffe1a3}
+.coin-credit{white-space:normal;text-align:right}
+#scoreHud[data-award=miss] .coin-credit{color:#efe1c9}
+#scoreHud[data-award=unlock] .coin-caption{color:#c9edce}
+.coin-unlock small{display:block;color:var(--hud-paper);font:600 12px/1.15 'Nunito',sans-serif;margin-top:2px}
+#scoreHud.chaining.long-sum .coin-row{gap:4px}
+#scoreHud.chaining.long-sum .coin-wallet b{font-size:13px}
+#scoreHud.chaining.long-sum .chain-sum{gap:3px;padding-left:5px}
+#scoreHud.chaining.long-sum .chain-sum strong{font-size:17px}
+#scoreHud.large-values :is(.chain-base,.chain-equals){display:none}
+@media(min-width:821px) and (min-height:561px){
+  #scoreHud:not(.chaining):has(.chain-hint:not([hidden])){
+    grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;
+    width:max-content;max-width:243px;padding:6px 12px 6px 7px;border-radius:19px
+  }
+  #scoreHud:not(.chaining) .chain-hint{padding-left:10px;border-left:1px solid #ffeac052}
+}
+
+@media(max-width:820px),(max-height:560px){
+  #scoreHud{font-size:12px;max-width:174px;gap:4px}
+  #scoreHud:is(.chaining,:has(.chain-hint:not([hidden])),:has(.coin-caption:not([hidden]))){width:174px;padding:6px 9px 8px}
+  .whisker-coin{width:20px;height:21px}
+  .coin-row{gap:7px}
+  .coin-wallet{gap:4px}
+  .coin-wallet b{font-size:13px}
+  .chain-sum,.coin-credit{padding-left:7px}
+  .chain-sum{gap:4px}
+  .chain-sum strong{font-size:18px}
+  .chain-factor{font-size:12px;padding:2px 4px}
+  .chain-link,.coin-caption,.chain-trail,.chain-hint{font-size:12px}
+  .coin-unlock span{display:none}
+  #scoreHud.long-sum :is(.chain-base,.chain-equals){display:none}
+}
+@media(max-width:720px),(max-height:500px){
+  #scoreHud{max-width:134px;gap:4px;padding:4px 9px 4px 5px}
+  #scoreHud:is(.chaining,:has(.chain-hint:not([hidden])),:has(.coin-caption:not([hidden]))){width:134px;padding:5px 6px 7px;border-radius:14px}
+  .coin-row{gap:4px}
+  .coin-wallet{gap:3px}
+  .coin-wallet b{font-size:12px}
+  .whisker-coin{width:18px;height:19px}
+  .chain-sum,.coin-credit{padding-left:4px}
+  .chain-sum{gap:3px;font-size:11px}
+  .chain-sum strong{font-size:16px}
+  .chain-factor{padding:2px 3px;font-size:11px}
+  .chain-trail{font-size:11px;gap:3px}
+  .chain-trail span+span::after{margin-left:3px}
+  .chain-hint{font-size:11.5px;gap:4px}
+  .chain-hint kbd{padding:1px 4px;flex:none}
+  #scoreHud:not(.short-sum) :is(.chain-base,.chain-equals){display:none}
+  .coin-credit{font-size:11px}
+  .coin-unlock small{font-size:11.5px;margin-top:1px}
+  #scoreHud.chaining.long-sum .coin-wallet b{font-size:11px}
+  #scoreHud.chaining.long-sum .chain-sum strong{font-size:14px}
+  #scoreHud.chaining.long-sum .chain-sum{padding-left:4px}
+}
+@media(max-width:720px){
+  body[data-touch=true] #scoreHud:not(.chaining):has(.chain-hint:not([hidden])){
+    grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;
+    width:max-content;padding-block:5px
+  }
+  body[data-touch=true] #scoreHud:not(.chaining) .chain-hint{padding-left:6px;border-left:1px solid #ffeac052}
+  body:has(#notice:not([hidden]),#near:not([hidden])) #scoreHud{
+    width:max-content;min-width:0;gap:3px;padding:4px 6px;border-radius:14px
+  }
+  body:has(#notice:not([hidden]),#near:not([hidden])) #scoreHud :is(.chain-hint,.chain-detail,.coin-caption){display:none}
+  body:has(#notice:not([hidden]),#near:not([hidden])) #scoreHud[data-award] .coin-wallet b{display:none}
+}
+@media(max-height:500px) and (max-width:720px),(max-height:359px){
+  .chain-trail,.chain-hint{display:none}
+  #scoreHud:not(.chaining):not([data-award]):has(.chain-hint:not([hidden])){width:max-content}
+  #scoreHud.chaining:has(.chain-link[hidden]) .chain-detail{display:none}
+}
+@media(max-width:530px) and (max-height:500px){
+  body:has(#notice:not([hidden])) #scoreHud{display:none}
+  #scoreHud[data-award] .coin-wallet b{display:none}
+  .coin-caption{font-size:11px;line-height:1.06}
+}

@@ -1,5 +1,7 @@
 import {icon} from './icons.js'
 import {actions,cats,flutterSpots} from './layout.js'
+import {sharingOption} from './sharing.js'
+import {scarves} from './combos.js'
 
 const button=(command,label,art,style='paper-button')=>
   `<button class="${style}" data-command="${command}">${art?icon(art):''}${label}</button>`
@@ -12,39 +14,42 @@ const option=(name,label,description,checked)=>
    <input type="checkbox" role="switch" data-setting="${name}" ${checked?'checked':''}></label>`
 const close=button('close','<span class="sr-only">Close</span>','close','circle close-btn')
 
-export function moveButtons(keys=false){
+export function moveButtons(inGame=false){
   return Object.entries(actions).map(([id,{label,key}])=>
-    `<button data-action="${id}" title="${label} (${key})" aria-keyshortcuts="${key}">
-       ${icon(id)}<span>${label}</span>${keys?'<kbd>'+key+'</kbd>':''}</button>`).join('')
+    `<button data-action="${id}" ${inGame?'id="'+id+'"':'title="'+label+' ('+key+')"'}
+       aria-label="${label}" aria-pressed="false" aria-keyshortcuts="${key}">
+       ${icon(id)}<span>${label}</span><kbd>${key}</kbd></button>`).join('')
 }
 
 function controls(touch){
   const rows=touch?[
-    ['Walk or run','Push the stick to its edge to run.'],
-    ['Look around','Drag the scene. Pinch to zoom.'],
-    ['Jump','Hold the up arrow to hang. Release to climb.'],
-    ['Find a friend','Tap the marker to face your goal.'],
-    ['Cat moves','Tap the paw or gold prompt.'],
-    ['Take a photo','Tap the camera, then the shutter.']
+    ['Walk / run','Push the stick farther to run.'],
+    ['Look','Drag. Pinch to zoom.'],
+    ['Jump','Tap ↑. Hold to hang, release to climb.'],
+    ['Face goal','Tap the marker.'],
+    ['Rooms','Pick Rooms on the map. Tap Enter at the door.'],
+    ['Cat moves','Tap a move at the bottom.'],
+    ['Photo','Camera, then shutter.']
   ]:[
-    ['Move','<kbd>WASD</kbd> or arrow keys'],
+    ['Move','<kbd>WASD</kbd> or arrows'],
     ['Run / Jump','<kbd>Shift</kbd> / <kbd>Space</kbd>'],
-    ['On a ledge','Hold Space to hang. Release to climb or pull back to drop.'],
-    ['Look around','Drag or <kbd>U H J K</kbd>'],
+    ['Ledges','Hold Space to hang. Release to climb or pull back to drop.'],
+    ['Look','Drag or <kbd>U H J K</kbd>'],
     ['Zoom','Scroll or <kbd>−</kbd> <kbd>+</kbd>'],
-    ['Face marker','<kbd>X</kbd>'],
-    ['Map and journal','<kbd>M</kbd>'],
-    ['Meow / Cat moves','<kbd>E</kbd> / <kbd>Q</kbd>'],
-    ['Photo mode','<kbd>V</kbd>'],
-    ['Pause or back','<kbd>Esc</kbd>']
+    ['Face goal','<kbd>X</kbd>']
   ]
-  return `<div class="key-grid${touch?' finger-grid':''}">${rows.map(([a,b])=>'<div>'+a+'</div><div>'+b+'</div>').join('')}</div>`
+  const shortcuts=touch?[]:[['Map / journal','M'],['Room door','B'],['Move names','Q'],['Free roam','O'],['Photo mode','V'],['Pause / back','Esc']]
+  return `<div class="key-grid${touch?' finger-grid':''}">
+    ${rows.map(([a,b])=>'<div>'+a+'</div><div class="explain">'+b+'</div>').join('')}
+    ${shortcuts.map(([a,key])=>'<div>'+a+'</div><div><kbd>'+key+'</kbd></div>').join('')}
+  </div>`
 }
 
 function guide(touch){
+  const move=id=>`<span>${actions[id].label}<kbd>${actions[id].key}</kbd></span>`
   return title('How to play')+
-    `<p><strong>Gather five friends for a sunset catnap.</strong> Follow each marker and try the move on the gold button. Meet at the amphitheatre.</p>
-      <div class="guide-note">${icon('map')}<span>Use the map to find friends, butterflies and high perches.</span></div>
+    `<p><strong>Invite five friends to the amphitheatre.</strong> Try the gold move at each marker. Tap the compass for free roam.</p>
+      <div class="guide-note">${icon('scarf')}<span><strong>Try a combo.</strong> ${move('roll')}, then ${move('stretch')} when the bar fills. Finish with ${move('loaf')} or ${move('nap')}. Meowcoins unlock bandanas in Pause.</span></div>
       <div class="segments" role="group" aria-label="Control guide">
         <button data-guide="keys" aria-pressed="${!touch}">Keyboard</button>
         <button data-guide="touch" aria-pressed="${touch}">Touch</button>
@@ -58,37 +63,83 @@ export function switchGuide(panel,choice){
   panel.querySelector('#guide-rows').innerHTML=controls(choice.dataset.guide==='touch')
 }
 
-function settings({enabled,motion,touch,saved,inGame}){
+function settings({enabled,motion,touch,hints,saved,inGame}){
   return title('Settings')+
     `<div class="options">
       ${option('sound','Sound','Campus sounds and cat calls',enabled)}
+      ${sharingOption()}
       ${option('motion','Reduce motion','Soften camera moves and transitions',!motion)}
       ${option('touch','Touch controls','Show the stick and jump button',touch)}
+      ${option('hints','Move hints','Suggest new cat moves as you explore',hints)}
      </div>`+
     (saved&&!inGame?quiet('restart','Start a new game','replay'):'')+
     main('close','Done','check')
 }
 
-function pause(){
+// Update only the selection. Keyboard focus stays on the same swatch.
+export function updateBandanas(panel,purse){
+  for(const button of panel.querySelectorAll('[data-bandana]')){
+    button.setAttribute('aria-pressed',Number(button.dataset.bandana)===purse.worn)
+  }
+  const status=panel.querySelector('.scarf-status')
+  if(status)status.textContent=bandanaStatus(purse)
+}
+
+function bandanaStatus({coins,worn},roaming){
+  if(scarves[worn])return 'Select again to remove'
+  if(roaming&&coins<scarves[0].cost)return 'Earn coins in Adventure'
+  if(coins<scarves[0].cost)return scarves[0].cost-coins+' more for '+scarves[0].name
+  return 'Choose one to wear'
+}
+
+function bandanas({coins,worn},roaming){
+  const swatches=scarves.map(({name,cost,color},i)=>{
+    const locked=cost>coins
+    const label=name+' bandana'+(locked?' unlocks at '+cost+' Meowcoins':'')
+    return `<button data-command="bandana" data-bandana="${i}" aria-pressed="${worn===i}"
+      style="--cloth:#${color.toString(16).padStart(6,'0')}" aria-label="${label}" title="${label}" ${locked?'disabled':''}>
+      ${icon('scarf')}<span>${locked?icon('lock')+cost:name}</span>${icon('check')}</button>`
+  }).join('')
+  return `<div class="bandanas" role="group" aria-label="Bandanas">
+    <div class="scarf-heading"><b>Bandanas</b><span class="scarf-status" role="status">${bandanaStatus({coins,worn},roaming)}</span></div>
+    <div class="swatches">${swatches}</div></div>`
+}
+
+const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:3})
+function earnings({coins,best,longest,discoveries}){
+  const stat=(label,n,description=label)=>`<div title="${description} · ${n}"><span class="sr-only">${description} · ${n}</span>
+    <b aria-hidden="true">${n>=10000?compact.format(n):n}</b><small aria-hidden="true">${label}</small></div>`
+  return `<div class="earnings" role="group" aria-label="Your records">
+    ${stat('Meowcoins',coins)}
+    ${stat('Best chain',best,'Best chain in Meowcoins')}
+    ${stat('Most moves',longest,'Most moves in one chain')}
+    ${stat('Combos',discoveries.length,'Different combos found')}
+  </div>`
+}
+
+function pause({purse,roaming}){
   return title('Paused')+
     main('close','Resume','play')+
-    `<div class="stack">${button('journal','Field journal','book')}${button('how','How to play','controller')}${button('settings','Settings','settings')}${button('reset','Return to start point','pin')}</div>`+
+    (purse?earnings(purse)+bandanas(purse,roaming):'')+
+    `<div class="stack">${button('journal','Field journal','book')}${button('how','How to play','controller')}${button('settings','Settings','settings')}${button('reset','Reset position','pin')}</div>`+
     quiet('home','Back to title','home')
 }
 
-function finish(state){
+function finish(state,purse=state.purse){
   const stat=(art,label,score,total)=>
     `<div>${icon(art)}<b>${score}/${total}</b><small>${label}</small></div>`
-  return `<div class="center"><i class="sun-medal">${icon('sunset')}</i>
+  return `<div class="center"><div><i class="sun-medal">${icon('sunset')}</i>
     ${title('Sunset catnap','All five friends invited')}
-    <p>Six cats, one last patch of sun. There’s always room on the steps for Hummer.</p>
+    <p>Six cats, one last patch of sun. There’s always room on the steps for Hummer.</p></div>
+    <div>
     <div class="tally">
       ${stat('cat','Friends',state.friends.length,cats.length)}
       ${stat('butterfly','Butterflies',state.found.length,flutterSpots.length)}
       ${stat('flag','Perches',state.climbs.length,state.perches.length)}
     </div>
+    ${purse?earnings(purse):''}
     ${main('close','Keep exploring','paw')}
-    ${quiet('home','Back to title','home')}
+    ${quiet('home','Back to title','home')}</div>
   </div>`
 }
 
@@ -96,12 +147,10 @@ export function menu(name,options){
   const screens={
     how:()=>guide(options.touch),
     settings:()=>settings(options),
-    pause,
-    moves:()=>title('Cat moves','Pick a move')+
-      '<div class="move-grid">'+moveButtons(true)+'</div><p class="center">Move to wake up or stand up.</p>',
-    finish:()=>finish(options.state),
+    pause:()=>pause(options),
+    finish:()=>finish(options.state,options.purse),
     restart:()=>title('Start over?')+
-      '<p>A new game will replace your saved position, friends, butterflies and perches on this device.</p>'+
+      '<p>A new game clears your progress on this device, including friends, room visits, butterflies, perches, Meowcoins, combo records and bandanas.</p>'+
       main('new','Start over','replay')+quiet('close','Keep my game'),
     error:()=>title('Couldn’t load the scene')+
       '<p>Check your connection and try again. This adventure needs a browser with WebGL 2 and hardware acceleration.</p>'+

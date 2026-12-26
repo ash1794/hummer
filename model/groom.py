@@ -3,9 +3,11 @@ from skin import *
 rng=np.random.default_rng(92084)
 def fields(p,n,is_face):
     x,y,z=p.T
+    if is_face:y=y-.046
     ax=np.abs(x)
     sign=np.sign(x)
     twirl=.36*np.sin(58*y+28*z-17*x)+.17*np.cos(74*x-56*z+45*y)+.26*np.cos(96*z-36*x+24*y)
+    clump=.5*np.sin(75*x+35*y+8*z)+.29*np.cos(31*x+38*y-28*z)+.21*np.cos(126*y-26*x-49*z)
     if is_face:
         temples=smooth(.096,.189,ax)
         back=smooth(.85,.60,z)
@@ -20,7 +22,15 @@ def fields(p,n,is_face):
         neck=smooth(1.138,1.024,y)*smooth(.905,.745,z)
         length+=.071*neck
         lift+=.012*neck
-        d[:,1]-=.9*neck
+        # The short fur around the chin follows the masseter. A longer
+        # trailing fringe grows beneath the ears and at the jaw hinge.
+        fringe=smooth(.072,.14,ax)*smooth(1.196,1.097,y)*smooth(.905,.744,z)
+        beard=smooth(1.085,1.016,y)*smooth(.926,.796,z)
+        length+=.029*fringe+.024*beard
+        lift+=.003*cheek+.007*fringe+.004*beard
+        d[:,1]-=.91*neck+.39*fringe+.71*beard
+        d[:,0]+=sign*fringe*.48+.093*twirl
+        d[:,2]+=.18*fringe+.26*beard
     else:
         back=smooth(.31,-.55,z)
         bib=smooth(.43,.67,z)*smooth(.37,.76,y)
@@ -28,20 +38,26 @@ def fields(p,n,is_face):
         long=smooth(.27,.73,y)
         haunch=back*smooth(.4,.65,y)
         d=np.column_stack([(.17+.259*bib)*sign+.27*twirl,-1.05+long*.63-.74*bib-.32*haunch-.25*belly+.24*twirl,-.23-long*.75+.82*bib+.16*twirl])
-        length=.019+.033*long+.068*bib+.031*haunch+.045*belly
-        lift=.003+.009*long+.008*haunch+.006*belly+.015*bib
+        collar=smooth(.794,.964,y)*smooth(1.373,1.219,y)*smooth(-.04,.293,z)
+        length=.014+.049*long+.078*bib+.043*haunch+.055*belly+.043*collar
+        lift=.0019+.011*long+.013*haunch+.017*belly+.019*bib+.012*collar
+        d[:,0]+=(.274*clump+.053)*long+.133*sign*collar
+        d[:,1]-=.257*clump*long+.48*collar+.312*belly
+        d[:,2]-=.159*clump+.206*collar
+        d[:,0]*=1-.63*smooth(.15,0.,ax)
         toe=smooth(.16,.077,y)
         d[:,2]+=1.3*toe
         length*=1-.46*toe
     # Comb along the tangent, with irregular pennants at the chest and thigh.
     tangent=norm(d-n*(d*n).sum(1,keepdims=True))
-    return tangent,length*(1+.19*twirl),lift*(1+.28*twirl)
+    return tangent,length*(1+.13*twirl+.24*clump),lift*(1+.19*twirl+.18*clump)
 def sample(data,count,head=False):
     pos,nor,faces=data['p'],data['n'],data['f']
     a,b,c=pos[faces].transpose(1,0,2)
     area=np.linalg.norm(np.cross(b-a,c-a),axis=1).astype('f8')
-    if not head:
-        area*=1+4.5*smooth(.157,.068,a[:,1])
+    weight=smooth(.705,.781,data['s'][faces].mean(axis=1)[:,0])
+    if head:area*=weight*(1.+.98*smooth(1.185,1.1,a[:,1]))
+    else:area*=(1-weight)*(1+.54*smooth(.157,.067,a[:,1])+1.01*smooth(.22,.72,a[:,2])*smooth(.55,.95,a[:,1]))
     picks=rng.choice(len(area),size=count,p=area/area.sum())
     tri=faces[picks]
     u=np.sqrt(rng.random(count))
@@ -60,8 +76,8 @@ def sample(data,count,head=False):
     tip=p+direction*length[:,None]+n*lift[:,None]
     tip[:,1]=np.maximum(.001,tip[:,1])
     arc=n*(lift*.33)[:,None]+across*(length*rng.normal(0,.06,count))[:,None]
-    colors=blend(data['c'])*rng.uniform(.77,1.09,(count,1))
-    colors=colors**1.08
+    colors=blend(data['c'])*rng.uniform(.795,1.103,(count,1))
+    colors=colors**1.033
     dominant=tri[np.arange(count),bary.argmax(1)]
     return dict(start=start,tip=tip,arc=arc,n=n,across=across,colors=colors,
                 wet=blend(data['wet']),j=data['j'][dominant],w=data['w'][dominant],ao=blend(data['ao']),length=length)
@@ -107,16 +123,32 @@ def emit_curves(name,field,base_radius):
     bpy.context.collection.objects.link(obj)
     return obj
 def locks(field,head):
-    # Tapered swept triangles project the same colour and local direction
-    # field onto the browser silhouette. No animated surface texture is baked.
+    # The longer locks bend at an intermediate station. A tuft and its
+    # tip share skin weights so the clavicle never pulls them apart.
     a,b,n=field['start'],field['tip'],field['n']
     count=len(a)
-    width=(.00071 if head else .00109)*rng.uniform(.53,1.49,(count,1))*smooth(0,.018,field['length'])[:,None]
-    r=norm(field['across']+rng.normal(0,.56,(count,1))*n)*width
-    tipn=norm(n+.13*norm(b-a))
-    p=np.stack([a-r,a+r,b],axis=1).reshape(-1,3)
-    color=field['colors'][:,None,:]*np.array([.93,.96,1.126])[None,:,None]
-    data=dict(p=p,n=np.stack([n,n,tipn],axis=1).reshape(-1,3),c=color.reshape(-1,3),f=np.arange(count*3).reshape(-1,3),
-              s=np.tile([1.,1.,1.32],count).reshape(-1,1))
-    for k in ('wet','j','w','ao'):data[k]=np.repeat(field[k],3,axis=0)
+    width=(.00112 if head else .00203)*rng.uniform(.49,1.51,(count,1))*smooth(0,.024,field['length'])[:,None]
+    r=norm(field['across']+rng.normal(0,.48,(count,1))*n)*width
+    tipn=norm(n+.12*norm(b-a))
+    curved=(field['length']>(.037 if head else .073))&(rng.random(count)<(.39 if head else .63))
+    width[curved]*=1.17
+    r[curved]*=1.17
+    m=.53*a[curved]+.47*b[curved]+field['arc'][curved]*.71
+    midr=r[curved]*.64
+    tips=np.stack([a-r,a+r,b],axis=1).reshape(-1,3)
+    bends=np.stack([m-midr,m+midr],axis=1).reshape(-1,3)
+    p=np.vstack([tips,bends])
+    root=np.stack([n,n,tipn],axis=1).reshape(-1,3)
+    normal=np.vstack([root,np.repeat(norm(n[curved]+tipn[curved]),2,axis=0)])
+    color=field['colors'][:,None,:]*np.array([.94,.96,1.099])[None,:,None]
+    color=np.vstack([color.reshape(-1,3),np.repeat(field['colors'][curved],2,axis=0)])
+    tri=np.arange(count*3).reshape(-1,3)
+    l,r,t=tri[curved].T
+    i,j=(3*count+np.arange(len(l)*2)).reshape(-1,2).T
+    curved_tri=np.column_stack([l,r,i,r,j,i,i,j,t]).reshape(-1,3)
+    f=np.vstack([tri[~curved],curved_tri])
+    uv=np.vstack([np.tile([[0,0,0],[1,0,0],[.5,1,0]],(count,1)),np.tile([[.18,.47,0],[.82,.47,0]],(len(l),1))])
+    data=dict(p=p,n=normal,c=color,f=f,uvcoat=uv,s=(1.+.32*uv[:,1:2]))
+    for k in ('wet','j','w','ao'):
+        data[k]=np.vstack([np.repeat(field[k],3,axis=0),np.repeat(field[k][curved],2,axis=0)])
     return data

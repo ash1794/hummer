@@ -1,5 +1,10 @@
 import {facePoint,socketDepth as depth,opening,cornea,landmarks} from './skull.js'
 import * as T from 'three'
+import {sculptNose} from './nose.js'
+import {groomingAt,secondaryRig,washDuration,stretchAt,rollAngle} from './articulation.js'
+import {articulationAt} from './temperament.js'
+import {tailContact} from './tail-contact.js'
+import {rollSupport} from './grounding.js'
 
 const { sin, cos, PI, max, min, sqrt, exp, abs, atan2, hypot } = Math
 const tau = 2 * PI, V = T.Vector3
@@ -20,7 +25,15 @@ const coats = [
   [0x383442, 0x494455, 0x261f30, 0xfff8ea, 0x9ade88, 0xce7e8b],
   [0xffe2b9, 0xffefdd, 0xd59a63, 0xfffcf2, 0x69c7f4, 0xff94a2],
   [0x966341, 0xce925e, 0x452a29, 0xffdfa7, 0xa2d858, 0xff928b],
-  [0xe8cab0, 0xf9e7d1, 0x613e3c, 0xfff6e9, 0x7dc8ff, 0xd88698]
+  [0xe8cab0, 0xf9e7d1, 0x613e3c, 0xfff6e9, 0x7dc8ff, 0xd88698],
+  // Visiting cats have their own coats, distinct from both the five
+  // permanent residents and the white blaze seen by the local player.
+  [0x222128, 0x322e34, 0x17151a, 0x403e42, 0xffcb60, 0xb56f74],
+  [0xe2934e, 0xffb96d, 0xa2481e, 0xffdea4, 0xa5c36b, 0xfaa487],
+  [0x6a554f, 0x948076, 0x272229, 0xe5cfb9, 0x83bee6, 0xb27072],
+  [0xb9bcc1, 0xd3d0c5, 0x686673, 0xf9f1d9, 0xbeca77, 0xe58c85],
+  [0x9a5429, 0xb56939, 0x553225, 0xefd2a4, 0xd7ac61, 0xdf8c7d],
+  [0x56606b, 0x697780, 0x272936, 0x9a9eae, 0xc5dc70, 0xad7875]
 ]
 
 // Keep everything, including both sides of the fine hairs, in one draw.
@@ -44,10 +57,11 @@ function makeGrain() {
   return texture
 }
 const grain=makeGrain()
-function coatShader(shader, gaze) {
+function coatShader(shader, gaze, whiskerFloor) {
   shader.uniforms.felineGaze={value:gaze}
+  shader.uniforms.whiskerFloor={value:whiskerFloor}
   shader.uniforms.coatGrain={value:grain}
-  shader.vertexShader = 'attribute float surface; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
+  shader.vertexShader = 'attribute float surface; uniform vec3 whiskerFloor; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
     shader.vertexShader
       // At most two joints affect each vertex. Skip unused bone fetches.
       .replace('#include <skinbase_vertex>', `
@@ -58,6 +72,14 @@ function coatShader(shader, gaze) {
           mat4 boneMatW = mat4(0.);
         #endif`)
       .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position; vPigment = color.rgb;')
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        // Soft contact sweeps the whisker tips back along the floor.
+        if(abs(surface-1.16)<.001 || abs(surface-.94)<.001){
+          float d=.004-dot(whiskerFloor,vec3(transformed.xy,1.));
+          float bend=.5*(d+sqrt(d*d+.00025));
+          transformed.xy+=whiskerFloor.xy*bend;
+          transformed.z-=.78*bend;
+        }`)
   shader.fragmentShader = 'centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment; uniform sampler2D coatGrain; uniform vec4 felineGaze;\n' + shader.fragmentShader
     .replace('#include <color_fragment>', `
       // Centroid interpolation keeps narrow whiskers and eyelid triangles
@@ -65,6 +87,13 @@ function coatShader(shader, gaze) {
       float coatSurface=clamp(vSurface,-4.,1.4);
       diffuseColor.rgb*=clamp(vPigment,vec3(0.),vec3(1.));
       if(any(isnan(diffuseColor.rgb))) diffuseColor.rgb=vec3(.45);
+      if(coatSurface > .055 && coatSurface < .065){
+        vec2 tissue = vec2(vRest.x, vRest.y-.49*vRest.z);
+        float pores = texture2D(coatGrain,tissue*4.3).r;
+        float speckle = texture2D(coatGrain,tissue*1.83).r;
+        diffuseColor.rgb *= .855+.214*pores+.079*speckle;
+        diffuseColor.rgb *= 1.-.19*exp(-pow(abs(vRest.x)*339.,2.)) * (1.-smoothstep(-.14,-.109,vRest.y));
+      }
       if(coatSurface > .18 && coatSurface < .20){
         vec2 threads=vec2(vRest.x+.62*vRest.z, vRest.y-.39*vRest.z);
         float weave=texture2D(coatGrain,threads*vec2(5.,3.)).r;
@@ -92,6 +121,12 @@ function coatShader(shader, gaze) {
       float fur = max(0.,coatSurface);
       outgoingLight += fur * grazing * grazing * vec3(1.,.91,.81) *
                      (.056 + .16 * sqrt(max(vec3(0.),diffuseColor.rgb)));
+      if(coatSurface > .055 && coatSurface < .065){
+        vec3 ref = reflect(-eye,normal);
+        float highlight = max(0.,dot(ref,normalize(vec3(-.136,.65,1.))));
+        float glisten=texture2D(coatGrain,vRest.xy*3.58).r;
+        outgoingLight+=vec3(.107,.083,.06)*pow(highlight,15.)*glisten;
+      }
       if(coatSurface < -2.5){
         float side = coatSurface < -3.5 ? -1. : 1.;
         vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
@@ -106,16 +141,18 @@ function coatShader(shader, gaze) {
         field=mix(field,vec3(.314,.205,.072),.36*collarette);
         vec3 rim=vec3(.023,.017,.014);
         field=mix(field,rim,smoothstep(.706,.926,r));
-        field*=mix(vec3(.74,.79,.73),vec3(.065,.09,.117),dusk);
+        field*=mix(vec3(1.03,.981,.814),vec3(.202,.213,.258),dusk);
+        float luminous=(1.-smoothstep(.485,.84,r))*(.075+.078*strands);
+        field+=vec3(.82,.65,.182)*luminous*(1.-.67*dusk);
         float h=abs(st.y+.001)/mix(.027,.033,dusk);
         float width=abs(st.x)/max(.001,felineGaze.w);
-        float pupil=mix(width+.32*h+.68*h*h,sqrt(width*width+h*h),.19+.81*dusk);
+        float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
         float soft=max(.018,.72*fwidth(pupil));
         field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
-        field*=1.-.74*smoothstep(-.006,.025,st.y);
+        field*=1.-.69*smoothstep(.002,.028,st.y);
         vec3 reflected=reflect(-eye,normal);
         float ambient=smoothstep(-.08,.74,reflected.y);
-        field+=vec3(.036,.056,.068)*ambient*ambient*mix(.93,.31,dusk);
+        field+=vec3(.034,.05,.059)*ambient*ambient*mix(.86,.59,dusk);
         float offset=clamp(eye.x,-.73,.73)*.009;
         vec2 sparkle=(st-vec2(-.006+offset,.01))*vec2(476.,548.);
         vec2 pin=(st-vec2(.001+offset,.013))*810.;
@@ -143,7 +180,7 @@ function loft(rows, t) {
   return b.map((v, i) => v + .5*f*(c[i]-a[i]+f*(2*a[i]-5*v+4*c[i]-d[i]+f*(3*(v-c[i])+d[i]-a[i]))))
 }
 
-function sculpt(hero,gaze) {
+function sculpt(hero,gaze,whiskerFloor) {
   const positions = [], normals = [], colors = [], surfaces = [], indices = []
   const joints = [], weights = [], bones = []
   // Export labels, intentionally separate from BufferGeometry.groups so the
@@ -274,7 +311,7 @@ function sculpt(hero,gaze) {
     // arrays so retaining the live coat control does not retain a second mesh.
     for(const values of [positions,normals,colors,surfaces,indices,joints,weights]) values.length=0
     const coatMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-    coatMaterial.onBeforeCompile=shader=>coatShader(shader,gaze)
+    coatMaterial.onBeforeCompile=shader=>coatShader(shader,gaze,whiskerFloor)
     const mesh = new T.SkinnedMesh(geo,coatMaterial)
     mesh.userData.parts=parts
     mesh.name = hero ? 'Hummer' : 'Campus cat'
@@ -350,7 +387,9 @@ export function createCat(variant=0) {
   const hero = variant===0, root = new T.Group()
   root.name = 'Cat'
   const gaze=new T.Vector4(0,0,.007,.018)
-  const {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces} = sculpt(hero,gaze)
+  const whiskerFloor=new V(0,1,0)
+  const api=sculpt(hero,gaze,whiskerFloor)
+  const {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces} = api
   const [coat,side,stripe,cream,iris,pink] = coats[variant] || coats[0]
   const ink=0x231c20
   const torso=joint('Spine'), neck=joint('Ruff'), head=joint('Head'), jaw=joint('Jaw',head)
@@ -366,9 +405,9 @@ export function createCat(variant=0) {
   // and the rib cage drops into a longer, feathery white bib.
   const trunk=[
     [-.329,.008,.014,.016],[-.303,-.006,.144,.154],[-.231,-.005,.213,.244],
-    [-.126,-.005,.238,.292],[.003,.004,.239,.304],[.135,.015,.218,.280],
-    [.302,.015,.191,.256],[.481,-.003,.207,.272],[.637,-.026,.237,.304],
-    [.779,-.038,.238,.309],[.929,-.031,.237,.312],[1.041,-.015,.211,.286],
+    [-.126,-.005,.231,.292],[.003,.004,.233,.304],[.135,.015,.218,.280],
+    [.302,.015,.19,.252],[.481,-.003,.2,.271],[.637,-.026,.227,.294],
+    [.779,-.033,.228,.308],[.929,-.021,.225,.31],[1.041,-.008,.199,.277],
     [1.142,.013,.183,.228],[1.221,.036,.118,.141],[1.245,.055,.007,.012]
   ]
   torso.press=p=>new V(.827*p.x,p.y*.841+.025,p.z)
@@ -416,8 +455,8 @@ export function createCat(variant=0) {
   // An oval ends too soon behind the ear and reads as a detached ball.
   const ruff=[
     [-.282,.004,.012,.011],[-.242,.103,.1,.096],[-.194,.156,.159,.143],
-    [-.103,.201,.19,.19],[.014,.212,.205,.222],[.102,.206,.209,.21],
-    [.176,.173,.186,.183],[.236,.123,.119,.141],[.279,.041,.033,.038],[.281,.004,.008,.006]]
+    [-.103,.201,.19,.19],[.014,.195,.219,.19],[.102,.202,.217,.183],
+    [.176,.174,.196,.175],[.236,.147,.138,.132],[.279,.041,.033,.038],[.281,.004,.008,.006]]
   skin(neck,(a,t)=>{
     const [y,w,back,front]=loft(ruff,t),c=cos(a)
     return new V(w*sin(a),y,c*(c>0?front:back))
@@ -446,10 +485,10 @@ export function createCat(variant=0) {
     const brow = max(exp(-sq((bar-.054)/.015)),exp(-sq((bar-.116)/.012)),.7*exp(-sq((bar-.168)/.016)))
     const cheekStroke=exp(-sq((y-.046+.087*(sideAngle-.71))/.012))*smooth((sideAngle-.55)*11)
     const back=smooth(-f*3)*(.54+.19*cos(11*a+13*y+.49*sin(14*y+4*a))+.09*cos(7*a+23*y)+.07*sin(81*y+28*a))
-    tabby.lerp(color(stripe),clamp(.98*brow*smooth((y-.035)/.074)+.9*cheekStroke+.79*back+.31*crown))
+    tabby.lerp(color(stripe),clamp(.98*brow*smooth((y-.035)/.074)+.9*cheekStroke+.43*back+.197*crown))
     if (!hero) {
       marked=smooth((y+.073+min(.115,.46*x))/.075) * smooth((x-.025+max(0,y-.058))/.057)
-      if(variant===5) tabby.lerp(color(stripe),smooth((f-.237)*2)*smooth((.209-y)*7))
+      if(variant===5||variant===8) tabby.lerp(color(stripe),smooth((f-.237)*2)*smooth((.209-y)*7))
     }
     const c=tint(cream,tabby,marked)
     const eyeRadius=sqrt(sq((x-.113)/.068)+sq((y-.021)/.046))
@@ -512,7 +551,7 @@ export function createCat(variant=0) {
     ]
     function earPoint(a,r,d) {
       const [x0,y0]=loft(contour,a/tau)
-      const x=mix(.023,x0,r),y=mix(.093,y0,r)
+      const x=mix(.023,x0,r),y=mix(.093,y0,r)+.009*smooth((y0-.13)*8)*smooth((r-.1)*2)
       return new V(sign*x,y,d+.049-.186*y-.068*x-.052*smooth((.13-y)/.15))
     }
     let last
@@ -531,29 +570,29 @@ export function createCat(variant=0) {
       last=row
     }
     if(hero) {
-      line(ear,0x9c624e,[[.083*sign,.044,.033,.007],[.066*sign,.069,.034,.011],
+      line(ear,0x9c624e,[[.083*sign,.044,.025,.004],[.066*sign,.069,.026,.007],
         [.054*sign,.077,.034,.009],[.041*sign,.095,.021,.004],[.037*sign,.124,.02,.0009]],7,.31)
-      line(ear,0xf4c2a4,[[-.041*sign,.091,.066,.007],[-.021*sign,.071,.063,.014],
-        [.003*sign,.067,.058,.012],[.032*sign,.08,.046,.004]],7,.42)
+      line(ear,0xae7461,[[-.041*sign,.091,.042,.003],[-.021*sign,.071,.044,.007],
+        [.003*sign,.067,.04,.007],[.032*sign,.08,.036,.003]],7,.42)
     }
     part('faceFur')
-    if(hero) for(let k=0;k<498;k++) {
+    if(hero) for(let k=0;k<1054;k++) {
       const a=rand()*tau
-      const p=earPoint(a,.85+rand()*.08,.032),n=new V(.25*sign,.025,1).normalize()
+      const p=earPoint(a,.812+rand()*.109,.034),n=new V(.25*sign,.025,1).normalize()
       const q=p.clone()
-      const tuft=(.013+rand()*.083)*(1-.59*smooth((p.y-.215)*10))
+      const tuft=(.013+rand()*.095)*(1-.59*smooth((p.y-.215)*10))
       const rootDir=p.x*sign
-      q.x+=1.13*(.076*sign-p.x)*tuft*11
-      q.y+=.021+.03*rand()-.029*smooth((p.y-.16)*11)-.032*rootDir
+      q.x+=(.071*sign-p.x+.019*sign*sin(9*a+sign))*tuft*10.43
+      q.y+=.012+.044*rand()-.032*smooth((p.y-.147)*11)+.018*sin(13*a)+.011*cos(7*a+sign)-.05*rootDir
       q.z+=.011+.018*rand()
-      const hair=tint(0xebcc9b,cream,.63*rand())
-      ribbon(ear,p,n,q,n,tone(hair,.57+.41*rand()),.00031+.00061*rand(),ear,.004+rand()*.008)
+      const hair=tint(0xe7c79f,cream,.89*rand())
+      ribbon(ear,p,n,q,n,tone(hair,.61+.38*rand()),.00024+.00061*rand(),ear,.004+rand()*.008)
     }
     if(hero) for(let k=0;k<350;k++) {
       const a=tau*rand(), r=.22+.76*rand(), d=-.097+.09*r*r
       const p=earPoint(a,r,d),n=new V(.23*sign,.32,-.79).normalize()
       const q=p.clone().add(new V(sign*(.003+.012*rand()),.006+.012*rand(),-.009))
-      ribbon(ear,p,n,q,n,tone(tint(coat,stripe,.58),.681+.763*rand()),.00059+.00097*rand())
+      ribbon(ear,p,n,q,n,tone(tint(coat,stripe,.58),.681+.763*rand()),.00067+.00114*rand())
     }
 
     // The cornea sits in the socket, behind asymmetric upper and lower
@@ -581,14 +620,14 @@ export function createCat(variant=0) {
       previous=row
     }
     part('lid')
-    const lidBands=[1,1.054,1.112,1.159,1.256,1.402]
+    const lidBands=[1,1.041,1.075,1.133,1.282,1.478]
     previous=null
     for(let k=0;k<lidBands.length;k++) {
       const r=1+.744*(lidBands[k]-1)
       const row=ring(hero?68:24,a=>{
         const u=cos(a), top=sin(a)>0
         const x=sign*u*width*r,y=opening(u,top?1:-1)*r
-        const z=eyeSurface(x,y)+[.0039,.0048,.0046,.0031,.0003,-.0025][k]
+        const z=eyeSurface(x,y)+[.0032,.0041,.0045,.004,.0015,-.002][k]
         const base=tint(0x8d6243,0xf0d1aa,top?.17:.88)
         const colour=top?[ink,0x2a1b11,0x392317,0x58371b,base,side]:
           [0x321e15,0x482821,0x693626,0x945c3d,base,cream]
@@ -610,7 +649,7 @@ export function createCat(variant=0) {
     }
     const fold=[]
     for(let i=0;i<=16;i++) {
-      const u=i/8-1,x=sign*u*width,y=.006*(1-u*u)+.011*u-.003
+      const u=i/8-1,x=sign*u*width,y=.002*(1-u*u)+.010*u-.003
       fold.push([x,y,eyeSurface(x,y)+.004,.0009+.0033*(1-u*u)])
     }
     line(lid,ink,fold,5)
@@ -620,7 +659,7 @@ export function createCat(variant=0) {
     for(let j=0;j<count;j++) {
       const x=sign*(.052+.021*(j%4))+.01*noise(), y=-.115-.011*Math.floor(j/4)-.007*(j%4)+.003*noise()
       const z=depth(x,y)
-      if(hero) oval(head,0xa07351,x,y,z-.00025,.0023,.0021,.0013,5,3)
+      if(hero) oval(head,0xc7a37e,x,y,z-.00067,.0021,.0017,.00136,5,3)
       const arc=[]
       const level=1-2*j/(count-1), length=(hero?.213:.283)+rand()*.147
       const samples=hero?26:5, sweep=.018+.021*rand(), drag=.058+.057*rand()
@@ -628,7 +667,7 @@ export function createCat(variant=0) {
       for(let k=0;k<=samples;k++) {
         const f=k/samples
         arc.push([x+sign*f*length,y+f*(level*.077+.059)-f*f*(.087+.069*randArc+.014*level),
-          z+f*sweep*3-f*f*(sweep*3+drag),.00094*(1-.97*f)])
+          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*.75),.00107*(1-.954*f)])
       }
       line(head,0xfff6df,arc,4,1.16)
     }
@@ -643,34 +682,21 @@ export function createCat(variant=0) {
     }
     part('mouth')
     const mouth=[]
-    for (let k=0;k<=10;k++) {
-      const f=k/10, x=sign*.059*f, y=-.177-.009*sin(.815*f*PI)-.004*f
-      mouth.push([x,y,depth(x,y)+.00065,.00214*(1-.994*f)])
+    for (let k=0;k<=22;k++) {
+      const f=k/22, x=sign*.076*f, y=-.174-.008*sin(.888*f*PI)-.003*f
+      mouth.push([x,y,depth(x,y)+.00238,.00246*(1-.971*f)])
     }
-    line(head,0x956862,mouth,6)
+    line(head,0x9f7870,mouth,8)
   }
   part('mouth')
   const groove=[]
-  for (let i=0;i<5;i++) {
-    const y=-.139-.0095*i
-    groove.push([0,y,depth(0,y)+.0012,.00243*(1-.13*i)])
+  for (let i=0;i<=15;i++) {
+    const y=-.139-.036*i/15
+    groove.push([0,y,depth(0,y)+.00211,.00218*(1-.023*i)])
   }
-  line(head,0x995b52,groove)
+  line(head,0xa06567,groove,8)
   part('nose')
-  const nose=[
-    [-.149,.003,.009],[-.141,.011,.015],[-.125,.019,.017],[-.115,.036,.019],
-    [-.104,.043,.017],[-.097,.031,.012],[-.094,.002,.008]
-  ]
-  skin(head,(a,t)=>{
-    const [y,w,d]=loft(nose,t)
-    const lobe=.0024*exp(-sq((abs(sin(a))-.58)/.21))
-    return new V(sin(a)*w,y+lobe,.3505+cos(a)*d)
-  },(a,t)=>tint(0xb35262,0xffb4ad,t+.076*cos(5*a)),hero?44:10,hero?18:5,.06)
-  for(const sign of [-1,1]) {
-    line(head,0x67333c,[[.012*sign,-.134,.362,.0004],[.015*sign,-.123,.3632,.0026],
-      [.020*sign,-.119,.365,.0033],[.029*sign,-.116,.362,.0027],[.037*sign,-.111,.359,.0012],
-      [.04*sign,-.109,.356,.0003]],8)
-  }
+  sculptNose(head,vert,bridge,hero)
   part('jaw')
   // The two corners remain attached when the middle of the jaw drops.
   // A shaped tongue occupies only the floor of the mouth.
@@ -755,8 +781,8 @@ export function createCat(variant=0) {
     [1.78,0,.057,.058],[2,0,.054,.054],[2.42,0,.053,.050],[2.83,0,.056,.057],[3,0,.058,.056]
   ]
   const hindLeg=[
-    [0,.196,.013,.029],[0,.153,.085,.112],[0,.078,.122,.16],[0,0,.137,.183],
-    [.30,0,.142,.185],[.63,0,.133,.166],[.86,0,.122,.132],[1,0,.109,.107],
+    [0,.196,.013,.029],[0,.153,.085,.112],[0,.078,.12,.161],[0,0,.127,.169],
+    [.30,0,.13,.172],[.63,0,.124,.144],[.86,0,.112,.123],[1,0,.095,.098],
     [1.24,0,.098,.105],[1.54,0,.082,.086],[1.85,0,.066,.065],[2,0,.063,.064],
     [2.24,0,.055,.051],[2.61,0,.052,.047],[2.89,0,.055,.050],[3,0,.058,.057]
   ]
@@ -772,7 +798,7 @@ export function createCat(variant=0) {
     function legShade(id,a) {
       if(!hero) return tint(coat,cream,smooth((id-1.4)*1.67))
       const patch=front&&sign>0 ? smooth((id-1.43+.133*sin(3*a))*5)*smooth((2.75-id+.14*cos(2*a))*5) : 0
-      const line=.055+.76*exp(-sq((id-2.12-.05*cos(3*a))/.21))
+      const line=.055+.76*exp(-sq((id-1.95-.05*cos(3*a))/.21))
       const c=tint(cream,tint(0xa39a88,0x413c36,line),patch)
       return c.multiplyScalar(.89-.11*exp(-sq((id-.43)/.65))+.092*sin(a)*sign)
     }
@@ -814,10 +840,10 @@ export function createCat(variant=0) {
     if(hero) {
       part('pads')
       for(const direction of [-1.5,-.5,.5,1.5]) {
-        oval(paw,0x70474a,.032*direction,.011,.102-.015*abs(direction),.0149,.007,.022,8,5,0)
+        oval(paw,0x70474a,.032*direction,.016,.102-.015*abs(direction),.0149,.007,.022,8,5,0)
       }
-      oval(paw,0x6f484b,0,.011,.027,.037,.009,.035,10,6,0)
-      for(const d of [-1,1]) oval(paw,0x403030,.024*d,.011,.018,.022,.009,.025,8,4,0)
+      oval(paw,0x905951,0,.019,.027,.037,.009,.035,10,6,0)
+      for(const d of [-1,1]) oval(paw,0x734539,.024*d,.018,.018,.022,.009,.025,8,4,0)
     }
   }
 
@@ -825,6 +851,7 @@ export function createCat(variant=0) {
   // awn and guard hairs. Every strand spans independently weighted joints,
   // so it curves with the plume, including around the tight bend at the tip.
   const count=hero?28:16, length=hero?1.495:1.45
+  const collision=tailContact(length,count)
   const tail=Array.from({length:count+1},(_,i)=>joint('Tail '+i))
   const linkAt=s=>tail[0].index+clamp(s)*count
   const taper=s=>sqrt(max(.0001,1-sq(clamp((s-.914)/.086))))
@@ -837,7 +864,7 @@ export function createCat(variant=0) {
     const dark=tint(0x554539,0x282325,smooth((s-.28)/.52))
     const warm=tint(0xd8bc96,0x664937,smooth((h-.11)/.84))
     const silver=tint(0xf0e9df,0xaea8a3,h)
-    const q=s+.012*sin(4*a+9*s)+.007*cos(7*a-4*s)+.013*cos(a)
+    const q=s+.018*sin(4*a+9*s)+.008*cos(7*a-4*s)+.014*cos(a)+.007*sin(10*a+15*s)
     const bands=max(1-smooth((abs(q-.527)-.027)/.025),1-smooth((abs(q-.671)-.027)/.019),
       1-smooth((abs(q-.802)-.025)/.021))
     return warm.lerp(dark,smooth((q-.313)/.201)).lerp(silver,bands).lerp(color(0x211e20),smooth((s-.828)/.071))
@@ -864,9 +891,9 @@ export function createCat(variant=0) {
     const s=rand()*.993, a=rand()*tau
     const tuft=sin(24*a-19*s)+.59*cos(39*a+32*s)
     const guard=k%3===0
-    const dl=(.023+.036*rand()+.011*tuft+(guard?.022:0))*(1-.54*smooth((s-.864)*7))
+    const dl=(.027+.047*rand()+.015*tuft+(guard?.027:0))*(1-.54*smooth((s-.864)*7))
     const end=s+dl
-    const da=.061*noise()+.042*tuft-.05*sin(a)
+    const da=.049*noise()+.081*tuft-.083*sin(a)+.037*cos(6*a+13*s)
     const width=(guard?.0041:.0104)+rand()*(guard?.009:.017)
     const r=dryRadius(s)*.984
     const flare=(.018+.026*rand()+.005*tuft+(guard?.013:0))*(.69+.33*smooth(s*4.9))
@@ -895,7 +922,10 @@ export function createCat(variant=0) {
     const tip=tailVertex(1.024+(.02-1.92*r*r)*rand(),a+noise()*.22,r,c,m,a,s)
     tailFaces.push(j,k,tip)
   }
+  const details=secondaryRig(api,head,ears,hero)
+  const washPose={},stretchPose={}
   root.add(finish())
+  details.bind(root.children[0])
 
   // Desired tangent directions are sampled at equal arc length. A separate
   // spring drives each link and responds more slowly near the plume's end.
@@ -905,19 +935,24 @@ export function createCat(variant=0) {
   }
   const upright=path([[0,0,0],[.12,.012,-.229],[.38,.127,-.527],[.54,.424,-.68],[.613,.711,-.692],[.787,.848,-.66],[1.026,.796,-.54]])
   const lowPlume=path([[0,0,0],[.05,-.085,-.214],[.088,-.345,-.393],[.1,-.564,-.622],[.118,-.634,-.959],[.123,-.585,-1.202]])
+  const sweepAside=path([[0,0,0],[-.013,-.094,-.244],[-.044,-.337,-.384],[-.219,-.569,-.526],[-.534,-.643,-.658],[-.836,-.629,-.743]])
   const lazy=path([[0,0,0],[.211,-.053,-.232],[.424,-.279,-.471],[.704,-.475,-.655],[1.03,-.536,-.763],[1.238,-.417,-.835]])
   const tall=path([[0,0,0],[.213,.121,-.173],[.47,.502,-.197],[.573,.843,-.204],[.785,1.16,-.19],[1.034,1.223,-.052],[1.157,1.074,.012]])
   const balance=path([[0,0,0],[-.077,-.172,-.235],[-.053,-.473,-.451],[.095,-.781,-.566],[.304,-1.12,-.631],[.47,-1.24,-.575]])
   const trail=path([[0,0,0],[.006,-.119,-.323],[.048,-.276,-.69],[.106,-.269,-1.188],[.046,-.091,-1.58]])
   const curl=path([[0,0,0],[.24,-.138,-.171],[.486,-.176,-.057],[.538,-.17,.356],[.496,-.17,.743],[.309,-.166,1.078]])
-  const wrapped=path([[0,0,0],[.208,-.131,-.214],[.501,-.164,-.092],[.496,-.163,.246],[.431,-.176,.58],[.405,-.176,.81]])
+  const wrapped=path([[0,0,0],[.17,-.082,-.27],[.482,-.115,-.232],[.579,-.12,.097],[.492,-.12,.452],[.346,-.114,.661]])
   const rest=path([[0,0,0],[.287,-.125,-.163],[.525,-.159,.077],[.491,-.166,.449],[.512,-.163,.91],[.446,-.163,1.216]])
   const stretch=path([[0,0,0],[.07,-.048,-.232],[.16,-.33,-.548],[.37,-.528,-.88],[.48,-.61,-1.173],[.42,-.575,-1.42]])
   const velocity=upright.map(()=>new V()), tangents=upright.map(p=>p.clone())
   const axis=new V(), radial=new V(), other=new V(), goal=new V(), matrix=new T.Matrix4()
   const hip=new V(), chest=new V(), end=new V(), snout=new V()
   const mesh=root.children[0]
-  let fur=1
+  let fur=1,voiceSample=0,replyAge=10,washSign=1,washVariant=0
+  const groundRoll=rollSupport(mesh,ears)
+  let rolling=0,rollWeight=0,rollTime=0,recovery=null
+  function react(sample){voiceSample=sample;replyAge=0}
+  function washSide(sign,variant=0){washSign=sign;washVariant=variant}
   function coatLength(amount) {
     fur=hero?clamp(amount):1
     setFur(fur)
@@ -926,10 +961,25 @@ export function createCat(variant=0) {
   const feet=Array.from({length:4},()=>new V()), contact=new Float32Array(4)
   let tracking=0, gazeYaw=0, gazePitch=0, focus=0, lastMode, origin
   let stride=0, running=0, flying=0, seated=0, sleeping=0, loafing=0, purr=0, lastTurn=0, initialized=false
+  const footfalls=[],previousRoot=new V()
+  const plants=feet.map(()=>({held:false,phase:0,duty:0,offset:0,x:0,z:0,yaw:0,dx:0,dz:0,twist:0,first:0}))
+  const lumbar=mesh.skeleton.getBoneByName('Lumbar'),ribs=mesh.skeleton.getBoneByName('Ribcage')
+  const blades=['Scapula R','Scapula L'].map(name=>mesh.skeleton.getBoneByName(name))
+  let strideSpeed=0,previousHeading=0,steering=0,striding=false,lookAhead=0,atRest=false,pivot=0
+  let reachingBank=0
   function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0,pose=null) {
     const dt=min(.055,max(0,delta)), t=time+variant*2.318, u=actionTime
     const response=hz=>initialized?1-exp(-dt*hz):1
     const envelope=(name,duration,fadeIn,fadeOut)=>action===name?smooth(u/fadeIn)*smooth((duration-u)/fadeOut):0
+    const swimming=clamp(pose?.swim||0),stroke=t*12.9
+    const wading=!!pose?.swimPhase
+    const hauling=pose?.swimPhase==='climb'
+    const haul=hauling?clamp(pose.swimAge/.538):0
+    const nearBank=pose?.swimPhase==='paddle'&&pose.terrain?.water&&
+      !pose.terrain.water(root.position.x+.675*sin(root.rotation.y),root.position.z+.675*cos(root.rotation.y))
+    reachingBank=wading?mix(reachingBank,nearBank||hauling?1:0,response(15)):0
+    const purchase=smooth(haul/.181)*(1-smooth((haul-.341)/.317))
+    const heave=smooth((haul-.245)/.251)*(1-smooth((haul-.646)/.323))
     const event=pose?.jump, progress=clamp(event?.u||0), vy=event?.vy||0
     // The motor sends a landing envelope while clearing the lip, then a
     // second one for real impact. The first keeps the hind feet in the air.
@@ -939,7 +989,8 @@ export function createCat(variant=0) {
       transitionPose.set(airbornePose)
       lastMode=mode
     }
-    const airborneWeight=aerialPose(airbornePose,mode,progress,vy)
+    let airborneWeight=aerialPose(airbornePose,mode,progress,vy)
+    if(mode==='land'&&!origin)airborneWeight*=smooth(progress/.38)
     const grip=event?.grip
     const catchWeight=!grip?0:mode==='hang'||mode==='pull'?1:mode==='reach'?smooth(progress*1.36):
       mode==='slip'?1-smooth(progress/.41):0
@@ -960,32 +1011,106 @@ export function createCat(variant=0) {
     }else if(mode==='land'&&origin==='fall'&&progress<.325) {
       poseBetween(airbornePose,transitionPose,poses.land,progress/.325)
     }
-    const call=envelope('meow',1.05,.17,.47)
-    const wash=envelope('groom',3.4,.49,.51)
-    const wipe=wash*smooth((u-2.041)/.332)*smooth((2.978-u)/.415)
-    const reach=envelope('stretch',2.2,.592,.56)
-    const press=reach*(.5+.5*sin(6.86*u-3.13))
+    replyAge+=dt
+    const call=action==='meow'&&voiceSample>=0&&voiceSample!==9?articulationAt(voiceSample,u):0
+    const protest=voiceSample===9?articulationAt(9,replyAge):0
+    const refuse=voiceSample===-1?smooth(replyAge/.146)*smooth((1.03-replyAge)/.483):0
+    const wash=envelope('groom',pose?.fullWash?4*washDuration:washDuration,.46,.49)
+    const care=groomingAt(u,wash,washPose,washSign,washVariant)
+    const wipe=care.wipe,side=care.side
+    const waking=stretchAt(action==='stretch'?u:0,stretchPose)
+    const reach=waking.drop,press=waking.press
     const jump=envelope('pounce',.56,.10,.29)
     purr=mix(purr,action==='purr'?smooth(u/.24):0,response(18))
-    const roll=envelope('roll',2.4,.39,.39)
-    running=mix(running,clamp(speed),response(15))
+    if(action==='roll'){
+      rollTime=u
+      rolling=rollAngle(rollTime)
+      rollWeight=envelope('roll',5.4,.551,.728)
+      recovery=null
+    }else if(rollWeight>0){
+      // Unwind through the nearer shoulder, then extend the legs. Keep
+      // the same lateral offset and limb pose at the instant of release.
+      recovery??={from:rolling,to:rolling>PI?tau:0,weight:rollWeight,progress:0}
+      const r=recovery
+      const duration=(.18+.084*abs(r.to-r.from))*(mode?.69:1)
+      r.progress=clamp(r.progress+dt/duration)
+      rolling=mix(r.from,r.to,smooth(r.progress*1.33))
+      rollWeight=r.weight*(1-smooth((r.progress-.36)/.64))
+      if(r.progress>=1){rolling=rollWeight=rollTime=0;recovery=null}
+    }
+    const roll=rollWeight
+    // On a jump request, right the trunk before opening into the leap.
+    if(recovery)airborneWeight*=1-smooth(roll)
+    running=mix(running,wading?0:clamp(speed),response(15))
     flying=mix(flying,airborne?1:0,response(22))
     sleeping=mix(sleeping,action==='nap'?1:0,response(6))
-    seated=mix(seated,action==='sit'?1:wash,response(7))
-    loafing=mix(loafing,action==='loaf'?1:0,response(6))
+    seated=mix(seated,action==='sit'||(action==='groom'&&pose?.fullWash)?1:wash,response(7))
+    // Sphinx rest. Keep a reversible clock so he can stand back up halfway
+    // through a reach. The paws arrive separately before the sternum settles.
+    loafing=initialized?clamp(loafing+dt*(action==='loaf'?1/1.32:-1/.69)):Number(action==='loaf')
     lastTurn=mix(lastTurn,clamp(.5+turnRate*.5)*2-1,response(10))
     const idle=1-running, floor=1-flying
     const sit=seated*idle*floor*(1-roll), nap=sleeping*idle*floor*(1-roll)*(1-sit)
-    const loaf=loafing*idle*floor*(1-roll)*(1-sit)*(1-nap)
+    const restWeight=idle*floor*(1-roll)*(1-sit)*(1-nap)
+    const loaf=smooth((loafing-.073)/.895)*restWeight
+    const foldHip=smooth((loafing-.024)/.723)*restWeight
+    const foldChest=smooth((loafing-.182)/.786)*restWeight
+    const settling=sin(PI*smooth((loafing-.568)/.423))*restWeight
     const down=nap+roll+loaf, gait=1-sit-down
     const breath=sin(t*2.61)*.011*idle+purr*(sin(t*31)*.0026+.009*sin(t*3.8))
-    const lick=.5+.5*sin(u*tau*1.3)
-    const activity=smooth(running*4.2)*floor*gait*(1-airborneWeight), gallop=smooth((running-.48)/.4)
-    const cadence=1.42+2.23*running
-    stride=(stride+dt*cadence)%1
+    const lick=care.nod
+    // Measure the travel that survived collisions. In a stationary preview
+    // the caller's speed still drives a complete stride on the spot.
+    footfalls.length=0
+    const scale=max(.001,root.scale.x)
+    const prevX=previousRoot.x,prevZ=previousRoot.z,prevYaw=previousHeading
+    const travel=hypot(root.position.x-prevX,root.position.z-prevZ)
+    previousRoot.copy(root.position)
+    const movingRoot=dt>0 && travel>1e-6 && travel<max(.12,delta*14)
+    const yawChange=root.rotation.y-previousHeading
+    previousHeading=root.rotation.y
+    const yawSpeed=movingRoot?atan2(sin(yawChange),cos(yawChange))/delta:0
+    steering=mix(steering,limit(yawSpeed,11),response(31))
+    // Shorten a stride as soon as the turn starts. Lengthen it over the
+    // next step so a free paw doesn't shoot forward as steering settles.
+    pivot=max(smooth((abs(steering)-1.25)/4.3),pivot-6.8*dt)
+    const pace=movingRoot?travel/(scale*delta):9.25*clamp(speed)/scale
+    strideSpeed=mix(strideSpeed,min(26,pace),response(26))
+    const drive=clamp(strideSpeed*scale/9.25),trot=smooth((drive-.19)/.177),gallop=smooth((drive-.465)/.422)
+    const pouncing=action==='pounce'
+    const mobile=!wading&&!airborne&&!mode&&(!action||action==='meow')
+    const pushOff=atRest&&mobile&&movingRoot
+    atRest=mobile&&!movingRoot&&running<.005&&gait>.98&&dt>0
+    const activity=pouncing||wading?0:smooth(max(running*7.6,abs(steering)*.182))*floor*gait*(1-airborneWeight)
+    // The eyes and muzzle pick up the new line first. The shoulder girdle
+    // follows the neck while the pelvis is still finishing the old stride.
+    const bearing=hero&&mobile?gait*floor*(1-airborneWeight):0
+    const wanted=pose?.turnAim
+    let gazeLead=wanted==null?limit(.093*yawSpeed,.714):atan2(sin(wanted),cos(wanted))
+    if(abs(gazeLead)>PI-.06&&abs(yawSpeed)>.05)gazeLead=Math.sign(yawSpeed)*abs(gazeLead)
+    const sightLine=limit(gazeLead,.806)
+    lookAhead=mix(lookAhead,sightLine,response(abs(sightLine)<abs(lookAhead)?48:22))
+    const curve=bearing*limit(.069*steering+.581*lastTurn,1)
+    const crouch=abs(curve),bank=curve*(.088+.119*running)
+    // At a gallop the body travels several lengths per stride. Keep the
+    // reach anatomical and give that extra distance to the flight phase.
+    const stroll=1-smooth((drive-.111)/.073)
+    const cadence=max(1.193+5.085*min(.39,drive)+1.54*max(0,drive-.39)-.415*stroll,.778+3.46*pivot)
+    const stance=mix(mix(.645-.167*drive,.469-.307*(drive-.4),trot),.238,pivot)
+    const reachLimit=.461-.077*trot+.061*gallop-.047*pivot
+    const duty=min(stance,2*reachLimit*cadence/max(.01,strideSpeed))
+    // Place the hind foot close to the print vacated on its own side.
+    // Its phase depends on how far the body moves in one stride.
+    const register=min(.607,max(.24,1-1.218*cadence/max(.01,strideSpeed)))
+    const hindPhase=mix(mix(register,.485,gallop),.248,pivot)
+    const advance=dt*cadence
+    // Lift the inside forepaw first and turn about the inside hind foot.
+    // The first step must be independent of how long he was standing still.
+    if(pushOff)stride=gazeLead>.016?.804:.304
+    stride=(stride+advance)%1
     const beat=tau*stride
-    const bob=activity*mix(-cos(beat*2)*.022,sin(beat+.12)*.066,gallop)
-    const arch=gallop*activity*cos(beat-2.14)
+    const bob=activity*mix(-cos(beat*2-tau*duty)*(.012+.011*trot),.038*sin(beat*2)-.028*cos(beat-2.43),gallop)
+    const arch=gallop*activity*sin(beat+.18)
     // Contact points update first. The shoulders share a portion of the
     // height difference, and the legs absorb the remainder independently.
     for(let k=0;k<4;k++) {
@@ -995,18 +1120,38 @@ export function createCat(variant=0) {
     const frontHeight=(contact[0]+contact[1])*.5, hindHeight=(contact[2]+contact[3])*.5
     const grade=frontHeight-hindHeight
     const tilt=limit((contact[0]-contact[1]+contact[2]-contact[3])*.84,.244)
-    const lean=-lastTurn*running*.08+tilt
+    const lean=tilt-side*care.hold*.033-bank*.36
     // Ease down to one side, linger belly-up, then bring all four paws under.
-    const spin=action==='roll'?PI*(smooth((u-.32)/.69)+smooth((u-1.43)/.65)):0
-    const wiggle=sin(22*u)*roll
-    const theta=spin+.083*wiggle*smooth((u-.37)*3)*smooth((2.05-u)*3)
+    const theta=rolling
+    const follow=recovery?1-smooth(recovery.progress*2):action==='roll'?1:0
+    const lag=follow*(rollAngle(rollTime-.084)-(recovery?.from??theta))
+    const lead=follow*(rollAngle(rollTime+.109)-(recovery?.from??theta))
+    const wiggle=sin(9.91*rollTime)*roll
+    const arcLength=recovery?recovery.from*(1-smooth(recovery.progress)):theta
     const flank=abs(sin(theta)), bellyUp=.5*(1-cos(theta))
     mesh.rotation.z=theta
-    mesh.position.set(.322*sin(theta)+.17*sin(.5*spin),.629*bellyUp+.045*flank*flank,0)
-    hip.set(-lean*.28,.746+.041*gait-.034*loaf+breath*.45+bob+.102*reach+.039*press-.364*sit-.416*down-.097*jump,
+    // Water height is the root. Keep his nose and eyes clear, pitching the
+    // pelvis down until his front paws take the load again at the coping.
+    mesh.position.set(.322*sin(theta)-.168*arcLength*roll,swimming*(-.757+.028*sin(2*stroke-.33)),0)
+    hip.set(-lean*.28,.746+.041*gait-.034*loaf+breath*.45+bob+.093*waking.hips+.031*press-.058*waking.settle-.364*sit-.416*down-.097*jump,
       -.565+.079*sit+.034*down+.084*arch)
     chest.set(lean,.784+.045*gait-.035*loaf+breath+bob*(1-.66*gallop)-.39*reach-.034*press+.098*sit-.452*down-.137*jump,
       .391-.215*sit+.073*reach+.061*jump-.078*arch)
+    hip.y+=.45*(loaf-foldHip)-.052*foldHip
+    chest.y+=.487*(loaf-foldChest)+.004*foldChest-.011*settling
+    chest.z+=.021*foldChest
+    chest.x+=.029*(sin(tau*loafing)-.36*sin(2*tau*loafing))*restWeight
+    hip.x+=.039*lag-.03*roll+.054*roll*bellyUp
+    chest.x-=.056*lead+.049*flank
+    chest.y-=.064*waking.settle
+    if(swimming){
+      // Raise the chest first. The last kick brings the pelvis up and
+      // over the rim as the shoulders pass the planted forefeet.
+      hip.y+=.158*heave-swimming*(.063+.027*sin(stroke*2))
+      chest.y+=swimming*(.052+.029*sin(stroke*2)+.093*reachingBank)+.306*purchase+.038*heave
+      chest.z+=.057*purchase
+      chest.x+=.033*swimming*cos(stroke)
+    }
     hip.y+=hindHeight
     chest.y+=frontHeight
     if(airborneWeight>0) {
@@ -1024,14 +1169,20 @@ export function createCat(variant=0) {
           anchorZ-.925+.388*hold+swing),brace)
       }
     }
+    hip.x+=.087*curve
+    chest.x+=.162*curve+bank*.48
+    hip.y-=.054*crouch
+    chest.y-=.093*crouch
+    hip.z+=.014*curve*curve
+    chest.z-=.014*curve*curve
     torso.position.copy(hip)
-    torso.rotation.set(-atan2(chest.y-hip.y,chest.z-hip.z),atan2(chest.x-hip.x,chest.z-hip.z),lean,'YXZ')
+    torso.rotation.set(-atan2(chest.y-hip.y,chest.z-hip.z),atan2(chest.x-hip.x,chest.z-hip.z),lean-.64*bank+.41*lag,'YXZ')
     torso.scale.set(1+breath*.84+.057*down,1-.037*down+.05*arch-.037*sit,hip.distanceTo(chest)/.956)
     // The eyes acquire a target first. The head follows, and the nearer ear
     // swivels into the turn. Near targets also bring the pupils together.
     const look=idle*(1-down+.67*loaf)*(1-wash)*(1-reach)*(1-airborneWeight)
     const aim=pose?.aim
-    const wants=aim?(1-down+loaf)*(1-wash)*(1-reach)*(1-.53*airborneWeight):0
+    const wants=aim?(1-refuse)*(1-protest)*(1-down+loaf)*(1-wash)*(1-reach)*(1-.53*airborneWeight):0
     tracking=mix(tracking,wants,response(11))
     const glance=Math.tanh(10*(sin(t*2.35)+.59*sin(t*3.63)+.34*cos(t*.84)))
     const curiosity=.5+.5*sin(t*1.93+.72*sin(t*2.58))
@@ -1046,45 +1197,52 @@ export function createCat(variant=0) {
     gazeYaw=mix(gazeYaw,limit(targetYaw,.925),response(9.6))
     gazePitch=mix(gazePitch,limit(targetPitch,.568),response(10.8))
     focus=mix(focus,wants*(1-smooth((distance-.22)/3.2)),response(8))
-    const spontaneous=(.102*sin(t*1.22)+.074*sin(t*.686))*look-.16*lastTurn+.245*wash-.216*nap-.245*roll
-    const turn=mix(spontaneous+.041*purr*sin(t*3.94)-.159*wipe,gazeYaw*.914,tracking)
-    let pitch=.011-.063*look-.029*sin(t*1.95)*look+.086*running-.185*call+.32*wash+.17*lick*wash+
+    const spontaneous=(.102*sin(t*1.22)+.074*sin(t*.686))*look*(1-crouch)+mix(.283*lastTurn,lookAhead,bearing)+side*(.229*care.face+(.38-.675*care.shift)*care.chest+1.013*care.flank)-.216*nap-.245*roll-.49*refuse
+    const turn=mix(spontaneous+.041*purr*sin(t*3.94)+side*(-.355*care.duck+.136*care.forward)+.168*lead,gazeYaw*.914,tracking*(1-.84*crouch))
+    let pitch=.011-.063*look-.029*sin(t*1.95)*look+.086*running-.185*call+.356*care.face+.216*lick+.598*care.duck+.849*care.chest+.535*care.flank-
+      .115*protest+.091*refuse+
       .082*nap-.078*flying-.056*purr+.147*roll-.16*grade+.027*sniff
-    head.position.set(chest.x+turn*.131+.052*wash+.038*roll*sin(theta)**3,
-      1.18+.046*gait+breath+bob*.44+.101*sit-.817*down+.159*loaf-.053*bellyUp-.503*reach-.043*press
-      -.241*wash-.069*lick*wash-.027*wipe+.058*call-.137*jump-.112*running+frontHeight-.008*sniff,
-      chest.z+.278+.104*reach+.072*running-.062*arch+.097*down-.143*loaf-.104*sit+.072*jump+.129*wash+.012*sniff-.086*turn*turn)
+    head.position.set(chest.x+turn*.131+side*(.056*care.face+.01*care.curl+.042*care.flank-.012*care.shift*care.chest)+.038*roll*sin(theta)**3-.076*lead,
+      1.18+.046*gait+breath+bob*.44+.101*sit-.817*down+.159*loaf-.053*bellyUp-.367*reach-.14*waking.head-.043*press-.093*waking.settle
+      -.208*wash-.058*lick-(.032+.028*care.shift)*care.chest-.131*care.flank-.15*care.duck+.058*call-.137*jump-.112*running+frontHeight-.008*sniff,
+      chest.z+.278+.104*reach+.072*running-.062*arch+.097*down-.143*loaf-.104*sit+.072*jump+.135*care.face-(.087-.019*care.shift)*care.chest-.132*care.flank+.039*care.stroke-.056*care.curl+.012*sniff-.086*turn*turn)
     if(airborneWeight) {
       const k=airbornePose
       head.position.lerp(end.set(chest.x+.13*turn,chest.y+k[4]-k[2],
         chest.z+mix(k[5]-k[3],.196,suspension)),airborneWeight)
       pitch=mix(pitch,k[10]-.104*suspension,airborneWeight)
     }
-    pitch=mix(pitch,gazePitch*.86,tracking)
+    head.position.y+=.122*loaf-.043*settling
+    head.position.z+=.019*loaf+.035*settling
+    head.position.y+=swimming*(.085+.071*reachingBank)+.238*purchase+.049*heave
+    pitch=mix(pitch-.022*loaf+.074*settling,gazePitch*.86,tracking)-.096*swimming
     head.position.y-=pitch*.079*tracking
+    head.position.x+=.096*curve
+    head.position.y-=.103*crouch
     head.scale.set(.762,.783,.771)
-    head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call-.155*wash+.257*nap+
-      .096*purr+.112*wipe+lean+.29*roll+.124*tracking*sin(t*3.53),'YXZ')
+    head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call+.257*nap+side*(-.155*(care.face+care.flank+care.chest)+.524*care.duck-.14*care.forward)+
+      .096*purr+lean+.168*roll+.51*lead-.045*refuse+.124*tracking*sin(t*3.53),'YXZ')
     const blinkAim=limit(targetYaw-turn,.348)
-    const eyeX=mix(.0034*glance+.0014*sin(11*t),.046*blinkAim,tracking)
+    const eyeLead=mix(lastTurn,limit(2*(gazeLead-lookAhead),1),bearing)
+    const eyeX=mix(.0034*glance+.0014*sin(11*t)+.0071*eyeLead-.009*refuse,.046*blinkAim,tracking)
     const eyeY=mix(.0021*sin(2.927*t)+.00065*glance,-.035*limit(targetPitch-pitch,.314),tracking)
     gaze.x=mix(gaze.x,eyeX,response(36))
     gaze.y=mix(gaze.y,eyeY,response(36))
     gaze.z=.0038+.0034*focus
-    gaze.w=mix(gaze.w,.0112+.0022*curiosity+.001*tracking+.003*airborneWeight+.0165*clamp(pose?.shadow||0),response(4.7))
+    gaze.w=mix(gaze.w,.0101+.0015*curiosity+.001*tracking+.003*airborneWeight+.0133*clamp(pose?.shadow||0)+.008*protest,response(4.7))
     neck.position.copy(chest).lerp(head.position,.48)
     neck.position.z-=.032*(1-down)
-    neck.rotation.set(atan2(head.position.z-chest.z,head.position.y-chest.y),0,lean,'YXZ')
+    neck.rotation.set(atan2(head.position.z-chest.z,head.position.y-chest.y),.374*curve,lean,'YXZ')
     neck.scale.set(1,1.13-.14*down,1)
-    snout.set(0,-.176,.313).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
-    const mouth=call*(.681+.067*sin(u*15))+.787*wash*lick*(1-wipe)
-    jaw.position.set(0,-.175,.266+.052*smooth(mouth*3.1))
+    snout.set(.018*side,-.272,.404).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
+    const mouth=call*(.681+.067*sin(u*15))+.469*care.tongue+.978*protest
+    jaw.position.set(0,-.175,.266+.066*smooth(mouth*3.1))
     jaw.scale.set(.88,.015+mouth,.94)
     function blink(period,phase) {
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
     }
-    const closed=max(blink(4.783,1.95),blink(6.13,.36),nap,reach*.92,wash*lick*.9,wipe,purr*(.975-.026*cos(t*4.88)),.47*roll)
+    const closed=max(.975*(pose?.blink||0),blink(4.783,1.95),blink(6.13,.36),nap,waking.eyes,care.blink,.21*protest,.43*refuse,purr*(.975-.026*cos(t*4.88)),.47*roll)
     for(let k=0;k<2;k++) {
       const dir=k?1:-1, ear=ears[k], eye=eyes[k], lid=lids[k]
       const twitch=max(0,sin(t*1.427+dir*1.26))**24*sin(t*32)
@@ -1092,8 +1250,8 @@ export function createCat(variant=0) {
       const aperture=1-.073*(1-curiosity)*(1-tracking)+.017*tracking+.039*airborneWeight+
         dir*(.027*sin(t*2.47)+.029*turn)-.098*sniff
       ear.position.set(dir*landmarks.earRoot[0],landmarks.earRoot[1],landmarks.earRoot[2])
-      ear.rotation.set(-.16*running+.157*twitch-.17*(down-loaf)-(dir>0?.348*wipe:0)-.74*bellyUp-.267*airborneWeight+.105*tracking,dir*(.297+.244*twitch)+swivel,
-        -dir*(.181+.128*(down-loaf)+.18*bellyUp+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
+      ear.rotation.set(-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*bellyUp-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*(.297+.244*twitch)+swivel,
+        -dir*(.186+(dir<0?.052:.013)+.128*(down-loaf)+.18*bellyUp+.476*protest+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
       eye.position.set(dir*.113,.021,.212-.043*smooth((closed-.753)/.145))
       eye.rotation.set(0,0,0)
       eye.scale.set(1,max(.001,1-closed*1.1)*aperture,1-.38*closed)
@@ -1102,66 +1260,144 @@ export function createCat(variant=0) {
       lid.scale.setScalar(.001+smooth((closed-.476)/.277))
     }
     scarf.position.copy(chest).lerp(head.position,.401)
-    scarf.position.z-=.018-.036*reach
-    scarf.position.y+=.023*reach
-    scarf.scale.set(.94,.91-.133*down,.944-.06*down)
-    scarf.rotation.set(-.318*sit+.292*reach+.536*down-.298*loaf-.202*suspension,turn*.22,lean)
+    scarf.position.z-=.018-.036*reach+.071*wash+.023*care.duck
+    scarf.position.y+=.023*reach-.063*wash-.016*care.duck
+    scarf.scale.set(.97+.043*wash,.91-.133*down,.976-.06*down-.031*wash)
+    scarf.rotation.set(-.318*sit+.681*wash+.292*reach+.536*down-.298*loaf-.202*suspension,turn*.22,lean)
     for(let k=0;k<ties.length;k++) {
       ties[k].position.set(.19,.13,-.14)
       ties[k].rotation.set(-.176-.59*bellyUp-.274*flank-.32*down+.252*running+.142*sin(t*8-k)*running-.221*k+.049*sin(t*3.4-k),-.17-k*.57+.067*sin(t*2)+.218*lastTurn,.275-k*.46)
     }
 
-    // Linear contact while planted reduces foot sliding. The swing interval
-    // lifts the toes and reaches forwards. A four-beat walk becomes a trot,
-    // then a gallop with a leading paw, spinal compression and suspension.
-    const duty=mix(.604-.194*running,.306,gallop)
-    const extent=min(.478,5*running*duty/cadence)*activity
+    const extent=.5*strideSpeed*duty/cadence*activity
+    const heading=root.rotation.y,c=cos(heading),s=sin(heading)
+    // The motor carries the root from .321 short of the edge to .767
+    // beyond it. Subtract that travel from each stationary footfall.
+    const bankHeight=hauling?pose.terrain?.base(root.position.x+.51*s,root.position.z+.51*c):null
+    const deckY=((bankHeight??root.position.y)-root.position.y)/scale-mesh.position.y
+    const pullLength=1.088/scale,travelOnDeck=pullLength*(1-swimming)
+    striding=mobile&&(drive>=.11||striding&&running>.004)
+    const slowing=striding&&drive<.11&&running>speed*1.28+.004&&wanted==null&&abs(steering)<.82
+    const walking=mobile&&(slowing||movingRoot&&(activity>.03||gait>.98&&speed>running))
+    const traction=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
     for(const {front,sign,upper,knee,ankle,heel,paw,chain} of limbs) {
       const base=front?chest:hip, flip=front?1:-1
       const footIndex=(front?0:2)+(sign>0?0:1)
       const terrain=contact[footIndex]
-      const walk=(sign>0?0:.5)+(front?0:.303+.197*smooth(running*2.15))
-      const sprint=(sign>0?.093:0)+(front?0:.46)
-      const phase=(stride+mix(walk,sprint,gallop))%1
-      const swing=max(0,(phase-duty)/(1-duty))
-      const step=extent*(phase<duty?1-2*phase/duty:-cos(PI*swing))
-      const lift=activity*sq(sin(PI*swing))*(.076+.089*running+.089*gallop)
+      // Hind then fore on the same side, then nearly diagonal pairs.
+      // Draw the pairs together for a gallop without ever reversing a foot.
+      const pin=plants[footIndex]
+      const inside=max(0,sign*curve),outside=max(0,-sign*curve)
+      const legDuty=duty*(1-.14*inside)
+      const offset=(sign>0?0:.5)+(1-pivot)*sign*.193*gallop+(front?0:hindPhase)
+      if(!initialized||pushOff)pin.offset=offset
+      else if(!pin.held)pin.offset+=limit(offset-pin.offset,advance*.59*smooth((1-pin.phase)/.201))
+      const phase=(stride+pin.offset)%1
+      const landing=!pushOff&&pin.phase>phase+.5
       const x=sign*(front?.144:.149),z=base.z+(front?.014:-.011)
-      const knead=front?purr*max(0,sin(t*7.21+.147*cos(t*2.55))*sign):0
-      const groom=front&&sign===1?wash:0
-      const twitch=sin(t*17+sign*1.78+flip*.93)
-      const tuck=roll*(.152+(front?.035:.061)*twitch)
-      upper.set(base.x+x,base.y-(front?.035:.018)+.39*(terrain-(front?frontHeight:hindHeight)),z+.118*step)
-      let pz=z+step+(front?.057+.482*reach+.146*sit+.24*nap+.121*loaf+.292*jump:-.015+.29*sit+.182*(nap+loaf)-.142*jump)
-        +flying*flip*.336+groom*(.19+.043*lick)+knead*.043
-      let py=lift+.226*flying+.068*knead+groom*(.744+.048*lick)+jump*.083
-      let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?.021*reach:0))+groom*(-.061)-sign*.039*roll
-      pz+=tuck+.071*roll*sign+idle*gait*(1-reach)*(front?-.041+.034*sign:.052-.175*sign)
-      pz+=flip*.214*max(0,-arch)*sin(PI*swing)
-      if(reach) {
-        // The leading foot slides out first, the other follows before the
-        // weight shifts back over the hocks. His toes then flex in turn.
-        if(front) {
-          const lead=sign>0?.074:0
-          const extend=smooth((u-lead)/.431)*smooth((2.2-u-lead)/.56)
-          pz+=.482*(extend-reach)+sign*.024*press
-          py+=.038*sin(PI*extend)
-        }else pz-=.045*press
+      const home=front?.462:-.591,centre=curve*(front?.116:.061)
+      if(pushOff){
+        // The feet already under him remain in world space until their
+        // own toe-off. Preserve the other two origins through first swing.
+        const a=cos(prevYaw),b=sin(prevYaw)
+        const {x,z}=paw.position
+        pin.held=phase<legDuty
+        pin.duty=legDuty
+        pin.first=pin.held?0:1-phase+advance
+        pin.x=pin.held?prevX+scale*(a*x+b*z):x
+        pin.z=pin.held?prevZ+scale*(a*z-b*x):z
+        pin.yaw=prevYaw+paw.rotation.y
+        pin.dx=pin.dz=pin.twist=0
+      }else if(landing||!walking)pin.first=0
+      // A braking cat finishes the step already in the air. Extending its
+      // contact phase mid-swing would pull the foot back onto the ground.
+      if(landing||!walking||!initialized)pin.duty=legDuty
+      else if(pin.held)pin.duty=min(pin.duty,max(legDuty,phase-.033))
+      if(pin.held&&walking&&!slowing&&!landing&&phase<pin.duty){
+        const dx=(pin.x-root.position.x)/scale,dz=(pin.z-root.position.z)/scale
+        const across=sign*(c*dx-s*dz-centre),along=s*dx+c*dz-home
+        if(across<.042||across>.462||abs(along)>.623||abs(pin.yaw-heading)>.736)
+          pin.duty=max(.001,phase-.038)
       }
-      py=mix(py,.025*roll+.031*flank+(-.109+(front?.058:.086)*twitch)*bellyUp,roll)
+      const swing=max(0,(phase-pin.duty)/(1-pin.duty))
+      const arc=sin(PI*swing)
+      // Roll just past the arc's endpoint so the free foot is moving
+      // backwards again by the instant it takes weight.
+      const rollThrough=.266*(1-pin.duty)/max(.25,duty)*sin(tau*swing)*exp(-21*swing*(1-swing))
+      const sweep=phase<pin.duty?1-2*phase/pin.duty:-cos(PI*swing)-rollThrough
+      const step=extent*sweep*mix(min(1,pin.duty/duty),1-.14*inside,smooth(swing))
+      // Pick up the wrist before the hind foot reaches the old foreprint.
+      // The toes trail beneath the carpus, then uncurl for a level landing.
+      const upstroke=front?sin(PI*(swing+(.191-.106*gallop)*arc*(1-swing))):arc
+      const fold=front?activity*sq(upstroke)*(1-smooth((swing-.221)/.356)):0
+      const lift=activity*sq(upstroke)*(.112+.062*drive+.059*gallop)*(1+.143*cos(PI*swing))
+      const knead=front?purr*max(0,sin(t*7.21+.147*cos(t*2.55))*sign):0
+      const groom=front&&sign===side?care.hold:0
+      // A level pounce lands at .485 s. Open the forefeet first, then
+      // bring the hind pads down as the body reaches the floor.
+      const extension=pouncing?1-smooth((u-(front?.292:.321))/.164):1
+      const extended=front?(sign>0?waking.left:waking.right):0
+      const flexToe=front?(sign>0?waking.kneadL:waking.kneadR):0
+      const kick=roll*(front?0:sign>0?smooth((rollTime-1.93)/.252)*smooth((2.699-rollTime)/.39)
+          :smooth((rollTime-2.742)/.263)*smooth((3.578-rollTime)/.435))
+      const rub=roll*(front?sign<0?smooth((rollTime-.71)/.598)*smooth((1.98-rollTime)/.51):
+        smooth((rollTime-2.452)/.44)*smooth((3.96-rollTime)/.547):0)
+      const tuck=roll*(front?.103+sign*.078:.195-sign*.06)+.124*rub-.317*kick
+      upper.set(base.x+x,base.y-(front?.035:.018)+.39*(terrain-(front?frontHeight:hindHeight)),z+.118*step)
+      upper.z-=x*curve*(front?.345:-.312)
+      upper.y-=x*bank
+      let pz=z+step+(front?.057+.482*reach+.146*sit+.24*nap+.292*jump:-.015+.29*sit+.182*(nap+loaf)-.142*jump)
+        +flying*extension*flip*.336+groom*(.19+.043*lick)+knead*.043
+      let py=lift+(.226*flying+.083*jump)*extension+.068*knead+groom*(.744+.048*lick)
+      let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))+groom*(-.061)*sign-sign*.039*roll
+      const restZ=front?-.047+.038*sign:.028-.226*sign
+      pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-activity)*restZ
+      // Keep the arch in the back and draw the free paw beneath the body.
+      pz+=(front?.078:-.084)*arch-flip*.122*max(0,arch)*sq(arc)
+      if(front&&(extended||reach)){
+        // Reach first and settle the pads, then let the shoulder pass over
+        // the planted feet. A tiny alternate press fans the toes.
+        pz+=.482*(extended-reach)+.017*flexToe
+        pz=mix(pz,1.026+.033*sign+.012*flexToe,extended)
+        py+=.081*sin(PI*extended)+.018*flexToe
+      }
+      if(roll){
+        const gather=front?.174+.052*sign:.077-.029*sign
+        py=mix(py,gather+.021*flank-.162*kick+.087*rub-.025*bellyUp,roll)
+        px+=roll*(front?-.042*sign:.023*sign)-.059*rub+.061*sign*kick
+      }
+      const placePaw=front?smooth((loafing-(sign>0?.08:.298))/.422):0
+      const bracePaw=placePaw*restWeight
+      const reachArc=sin(PI*placePaw)*restWeight
+      if(bracePaw){
+        // Long parallel forearms. Leave a finger's width between his paws,
+        // with a slight offset to avoid mirror symmetry.
+        px=mix(px,sign*.132,bracePaw)
+        pz=mix(pz,.91+sign*.018,bracePaw)
+        py+=.087*reachArc
+      }
       py+=terrain
       paw.position.set(px,py,pz)
       if(groom) {
-        paw.position.lerp(end.set(snout.x+.036,snout.y-.124-.031*lick,snout.z+.028),groom)
+        // Lick along the inside of the wrist, then draw the same
+        // surface from pinna to cheek while the skull rolls beneath it.
+        const contactY=snout.y-.082-.094*(1-lick)+.033*care.stroke
+        paw.position.lerp(end.set(snout.x+side*(.049-.006*lick),contactY,snout.z-.015+.064*lick-.042*care.stroke),groom)
         if(wipe) {
-          end.set(.296,.072+.063*sin(7.15*u),.145).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
+          end.set(side*(.233-.074*care.forward),.08+.059*care.curl-.15*care.forward,.041+.25*care.forward)
+            .multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
+          end.x+=.067*side
+          end.y-=.056
+          end.z-=.018
           paw.position.lerp(end,wipe)
         }
+        px=paw.position.x
         pz=paw.position.z
         py=paw.position.y
       }
-      paw.rotation.set(.31*sin(tau*swing)*activity-.248*flying*flip-.83*groom-.44*wipe+.319*knead-.524*bellyUp+.119*wiggle+.08*loaf,
-        sign*(.078+.184*nap+.28*roll-.365*loaf),-.20*groom-.28*wipe+.16*roll*sign)
+      paw.rotation.set(.386*fold+(.303+.073*gallop)*sin(tau*swing)*arc*activity-.248*flying*extension*flip+.82*groom-1.75*wipe*groom+.319*knead-.59*bellyUp+.047*wiggle-.326*reachArc
+          -.842*sin(PI*extended)-.208*flexToe+(front?.484*roll+.239*rub:-.31*kick),
+        sign*(.078+.184*nap+.28*roll-.054*bracePaw-.408*groom-.46*wipe*groom),sign*(-.78*groom-.27*wipe*groom+.16*roll))
       if(airborneWeight) {
         const k=airbornePose
         const scramble=sin(t*14.1+sign*PI*.5)*suspension
@@ -1187,12 +1423,129 @@ export function createCat(variant=0) {
         py=paw.position.y
         pz=paw.position.z
       }
+      // The front feet lead into a bend, the hind feet step around the
+      // other way. Shorter, wider placements let him pivot on a tight turn.
+      if(walking) {
+        const ahead=steering*duty/(2*cadence)*activity
+        const swivel=curve*(front?.252:-.174)
+        px=centre+sign*max(.051,sign*(px+limit(ahead*(front?.79:-.387),.166)*sweep)+.042*pivot+.068*outside*arc)
+        pz+=.052*fold-x*(ahead*sweep+swivel)
+        if(!front)pz-=.092*activity*(1-gallop)*(1-pivot)
+        // Keep the outer reach under the chin as the head looks inwards.
+        if(front)pz-=max(0,step)*(.074+.181*crouch+.077*outside)
+        paw.rotation.y+=ahead*sweep+swivel
+        if(pin.first){
+          const open=smooth(1-(1-phase)/pin.first)
+          px=mix(pin.x,px,open)
+          pz=mix(pin.z,pz,open)
+        }
+      }
+      // Save each landing in world space. Undo the root's translation and
+      // yaw for as long as this foot supports the cat. The vertical solve
+      // above still follows the individual stair or slope under each pad.
+      const contactPhase=phase<pin.duty||slowing&&pin.held
+      if(walking&&(pin.held||contactPhase&&landing&&(!slowing||traction>.86))) {
+        if(!pin.held) {
+          pin.x=root.position.x+scale*(c*px+s*pz)
+          pin.z=root.position.z+scale*(c*pz-s*px)
+          pin.yaw=heading+paw.rotation.y
+          // A late frame can contain almost the entire landing. Preserve
+          // the previous toe location if it was already touching down.
+          const toe=feet[footIndex]
+          const near=smooth((pin.phase-.96)/.04)
+          if(near){
+            const a=cos(prevYaw),b=sin(prevYaw)
+            pin.x=mix(pin.x,prevX+scale*(a*toe.x+b*toe.z-.086*sin(pin.yaw)),near)
+            pin.z=mix(pin.z,prevZ+scale*(a*toe.z-b*toe.x-.086*cos(pin.yaw)),near)
+          }
+          if(traction>.56)footfalls.push(sign)
+        }
+        const dx=(pin.x-root.position.x)/scale,dz=(pin.z-root.position.z)/scale
+        const localX=c*dx-s*dz,localZ=s*dx+c*dz
+        // A hard reversal releases the old foothold before the leg crosses
+        // the other one. Carry the residual correction into toe-off.
+        const weight=slowing?activity:1
+        const settle=contactPhase?1:1-smooth(swing*12)
+        pin.dx=mix(pin.dx,(localX-px)*weight,settle)
+        pin.dz=mix(pin.dz,(localZ-pz)*weight,settle)
+        const twist=pin.yaw-heading-paw.rotation.y
+        pin.twist=atan2(sin(twist),cos(twist))*weight
+        pin.held=contactPhase
+      }else{
+        pin.held=false
+        if(!walking||swing>.46)pin.dx=pin.dz=pin.twist=0
+      }
+      if(walking) {
+        const release=pin.held?1:1-smooth(swing/.46)
+        px=centre+sign*max(.034,sign*(px+release*pin.dx-centre))
+        pz=home+limit(pz+release*pin.dz-home,.637)
+        paw.rotation.y=limit(paw.rotation.y+release*pin.twist,.749)
+        // Set the free feet down first. The feet bearing weight can then
+        // lift for their last short steps into the resting stance.
+        if(slowing){
+          if(pin.held){
+            py=terrain+.26*activity*(1-activity)
+            paw.rotation.x=0
+          }else{
+            const settle=1-traction
+            px=mix(px,x,settle)
+            py=mix(py,terrain,settle)+.152*settle*traction
+            pz=mix(pz,home+restZ,settle)
+            paw.rotation.x*=traction
+          }
+        }
+        paw.position.set(px,py,pz)
+      }
+      if(wading){
+        const paddle=stroke+(front?0:2.65)+(sign<0?PI:0)
+        const sweep=cos(paddle),recovery=-sin(paddle)
+        const y=front?.389+.178*recovery:.248+.123*recovery
+        const zTarget=front?.492+.176*sweep:-.717+.237*sweep
+        px=mix(px,sign*(.166+.034*(1-recovery)),swimming)
+        py=mix(py,y,swimming)
+        pz=mix(pz,zTarget,swimming)
+        paw.rotation.x=mix(paw.rotation.x,.413-.375*recovery,swimming)
+        paw.rotation.y*=1-swimming
+        if(front&&reachingBank){
+          // Fold the wrists on the final stroke before reaching up.
+          py=mix(py,.792+.041*sign,reachingBank)
+          pz=mix(pz,.462,reachingBank)
+          paw.rotation.x*=1-.82*reachingBank
+        }
+        if(hauling){
+          // Lift each pad on the water side before carrying it over the
+          // coping. The front pair take two short steps, the rear one.
+          const u=haul-(sign>0?0:front?.038:.045)
+          const lift=smooth((u-(front?0:.245))/(front?.076:.154))
+          const reach=smooth((u-(front?.073:.392))/(front?.086:.174))
+          const settle=smooth((u-(front?.138:.519))/(front?.063:.073))
+          const step=smooth((u-(front?.339:.657))/(front?.218:.247))
+          const follow=front?smooth((u-.679)/.217):0
+          const rim=front?.997+.017*sign:1.091+.031*sign
+          const finish=pullLength+home+restZ
+          const target=mix(mix(rim,front?2.193+.047*sign:finish,step),finish,follow)
+          px=mix(px,sign*mix(.196,front?.144:.149,front?follow:step),lift)
+          py=mix(py,deckY+.086*(1-settle)+.133*sin(PI*step)+.098*sin(PI*follow),lift)
+          pz=mix(mix(pz,front?.466:-.805,lift),target-travelOnDeck,reach)
+          paw.rotation.x=mix(paw.rotation.x,.166*sin(tau*step)+.149*sin(tau*follow),lift)
+          paw.rotation.y=mix(paw.rotation.y,sign*.078,lift)
+        }
+        paw.position.set(px,py,pz)
+      }
+      pin.phase=phase
       feet[footIndex].set(0,0,.086).applyQuaternion(paw.quaternion).add(paw.position)
       heel.set(0,.058,.007).applyQuaternion(paw.quaternion).add(paw.position)
       const back=front?.006:.058
       ankle.set(mix(px,base.x+x,.156),
-        py+(front?.165:.251)-.068*nap-.043*sit-.187*groom+.034*lift-.076*reach,
-        pz-back+.013*step-.038*nap-.056*sit-.127*groom-.082*lift)
+        py+(front?.165:.257)-.068*nap-.043*sit-.013*groom-.213*wipe*groom+.034*lift-.076*reach,
+        pz-back+.013*step-(front?0:.054)*gait*(1-activity)-.038*nap-.056*sit-.104*groom+.048*wipe*groom-.082*lift)
+      if(front&&activity){
+        const glide=Math.tanh((pz-home)*2.37)*activity
+        upper.z+=.122*glide
+        upper.y+=.024*fold-.035*glide*glide
+        ankle.z+=.101*fold
+        ankle.y+=.027*fold
+      }
       if(airborneWeight) {
         const high=front?smooth((py-upper.y+.304)/.457):0
         ankle.lerp(end.set(px,py+mix(front?.127:.203,-.158,high),
@@ -1201,18 +1554,22 @@ export function createCat(variant=0) {
       const start=upper, stop=ankle
       const dy=start.y-stop.y,dz=stop.z-start.z
       const span=max(.001,hypot(dy,dz))
-      const flex=sqrt(max(.001,sq(front?.315:.29)-.25*span*span))
-      const bend=(front?-.373:.96)*flex
+      const slack=sq(front?.315:.29)-.25*span*span
+      const flex=sqrt(max(.001,slack))
+      // Give the load-bearing elbow some suspension even at maximum
+      // extension. Rounding the transition also avoids a locked joint.
+      const bend=front?mix(-.373*flex,-.452*sqrt(.009+.5*(slack+sqrt(sq(slack)+.00032)))-.015*fold,activity):.91*flex
       knee.set(mix(start.x,stop.x,.44)+sign*(.014+.062*nap+.045*roll),
-        max(.104-.18*roll-.73*airborneWeight,mix(start.y,stop.y,.48)+bend*dz/span-.084*groom),
-        mix(start.z,stop.z,.48)+bend*dy/span-.055*groom)
+        max(.104-.18*roll-.73*airborneWeight,mix(start.y,stop.y,.48)+bend*dz/span-.119*groom),
+        mix(start.z,stop.z,.48)+bend*dy/span-.002*groom)
       if(groom) {
-        knee.x+=.083*groom
-        ankle.x+=.028*groom
+        knee.x+=sign*.031*groom
+        ankle.x+=sign*.007*groom
       }
-      if(front && loaf){
-        knee.lerp(end.set(x*1.65,.106,z-.12),loaf)
-        ankle.lerp(end.set(px,.083,pz-.068),loaf)
+      if(front && bracePaw){
+        const settle=bracePaw*(.22+.78*foldChest)
+        knee.lerp(end.set(sign*.169,.078,z-.053),settle)
+        ankle.lerp(end.set(px+sign*.009,.055,pz-.127),settle)
       }
       if(front && suspension) {
         knee.lerp(end.set(upper.x+sign*.038,mix(upper.y,ankle.y,.39)-.135,
@@ -1224,8 +1581,10 @@ export function createCat(variant=0) {
         ankle.lerp(end.set(x,.082,z+.038),sit+nap+loaf)
       }
       if(roll>0) {
-        knee.lerp(end.set(x*1.012,.144-.068*bellyUp,z+(front?-.106:.211)),roll)
-        ankle.lerp(end.set(px,py+.083,pz-(front?.119:.175)),roll)
+        // Keep the hind knee outboard of the hock as his side takes
+        // weight. Leave room for the wrist between the elbow and chin.
+        knee.lerp(end.set(x*(front?1.01:1.36),front?.167:.245,z+(front?-.045:.164)),roll)
+        ankle.lerp(end.set(px,py+(front?.028:.081),pz-(front?.059:.09)),roll)
       }
       // A rounded polyline through four anatomical anchors avoids the sharp
       // pinch that linear interpolation creates over flexed knees and hocks.
@@ -1243,36 +1602,74 @@ export function createCat(variant=0) {
         chain[i].rotation.set(atan2(dz,dy)*blend,0,atan2(-dx,hypot(dy,dz))*blend)
       }
     }
+    care.flatten=.56*protest+.142*flank+.325*swimming
+    details.pose(hip,chest,neck,torso,limbs,care,turn,arch,sit,down,activity,airborneWeight,call,t)
+    // The GLB blends the rump, waist and ribs along the back. Bow the
+    // centreline away from the inside shoulder and turn each section onto
+    // its own tangent. The tail leaves the pelvis on the trailing tangent.
+    if(curve){
+      torso.rotateY(-.378*curve)
+      lumbar.position.x-=.066*curve
+      lumbar.rotateY(-.124*curve)
+      ribs.position.x-=.072*curve
+      ribs.rotateY(.181*curve)
+      for(let i=0;i<2;i++){
+        blades[i].position.z+=(i?-.036:.036)*curve
+        blades[i].rotateY(.254*curve)
+      }
+    }
+    // The thorax rests on the floor. Compress the loose belly fur between
+    // ribs and hocks while keeping the spine long and the paws independent.
+    lumbar.position.y-=.046*loaf
+    if(roll)mesh.position.y=groundRoll(theta,roll)*(1-airborneWeight*flying)
+    whiskerFloor.set(sin(theta),cos(theta),mesh.position.y)
     const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
-    const yaw=-lastTurn*.94
-    const trailAmount=max(smooth(running*1.59),jump,flying,roll,airborneWeight)
+    const yaw=lastTurn*.69+.212*curve
+    const trailYaw=bearing*limit(yawSpeed,11)*dt
+    const studioRest=clamp(pose?.profileTail||0),aside=clamp(pose?.restAside||0)
+    const trailAmount=max(smooth(running*1.59),.91*crouch,jump,flying,roll,airborneWeight)
     const perky=clamp(.24*curiosity+.51*tracking+.43*call+.52*purr)
     const lounge=(.17+.83*max(0,cos(t*.431-1.49))**4)*(1-tracking)*(1-purr)
     const tipFlick=max(0,cos(t*2.813-.69))**12
-    const stretchLift=reach*smooth((u-.43)*2.1)*smooth((2.066-u)*2.5)
+    const stretchLift=reach*(.34+.66*press)
     const flyingLift=airborneWeight*limit(-vy*.077,.61)
     const inFlight=airborneWeight&&mode!=='gather'&&mode!=='land'
     tail[0].position.set(0,.066,-.223*torso.scale.z).applyQuaternion(torso.quaternion).add(hip)
+    const avoid=!wading&&collision.begin(pose?.terrain,root,mesh)
     radial.copy(up)
     for (let i=0;i<=count;i++) {
       if (i<count) {
         const s=(i+.5)/count
         const target=goal.copy(upright[i]).lerp(tall[i],perky).lerp(lazy[i],lounge)
-          .lerp(lowPlume[i],clamp(pose?.profileTail||0)).lerp(trail[i],trailAmount).lerp(balance[i],suspension)
+          .lerp(lowPlume[i],studioRest).lerp(sweepAside[i],aside).lerp(trail[i],trailAmount).lerp(balance[i],suspension)
           .lerp(curl[i],sit).lerp(rest[i],nap).lerp(wrapped[i],loaf).lerp(stretch[i],reach)
         const swish=(.29*purr+.172*tracking+.17*reach+.52*suspension)*sin(4.47*t-4.18*s)
         target.x+=swish+.56*tipFlick*s**4*sin(t*16-6*s)
-        target.y+=.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
+          +(protest*1.56+refuse*.97)*sin(11.63*replyAge-3.02*s)*s**1.4
+        target.y+=protest*(.74-.32*s)+.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
         target.z+=purr*.17*sin(t*2.7-4*s)+.22*tracking*s**4*cos(t*6.1)
-        target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)
+        target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)+.341*curve*(1-s)
           +(nap+sit+loaf)*.24*sin(t*3.31-5*s)*s**5+roll*.23*sin(t*11-5*s)
         target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.077*flying)
         target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
-        target.lerp(lowPlume[i],clamp(pose?.profileTail||0)*.85*gait*(1-trailAmount))
+        target.lerp(lowPlume[i],studioRest*(1-aside)*.85*gait*(1-trailAmount)).lerp(sweepAside[i],aside*.85*gait*(1-trailAmount))
         target.normalize()
+        const radius=hero?mix(wetRadius(s),(.122+.062*smooth(s*4))*taper(s-.037),fur):dryRadius(s)
+        if(swimming){
+          target.lerp(end.set(.135*sin(2.89*t-5*s),.044-.162*s,-1).normalize(),swimming)
+        }
+        if(avoid)collision.prepare(tail[i].position,target,radius,.82*sit+.98*nap+.91*loaf)
         const link=tangents[i],vel=velocity[i]
         if(!initialized) link.copy(target)
         else {
+          // Retain more of the old world heading towards the lighter tip.
+          // The base follows the pelvis and the existing spring brings the
+          // rest of the plume around after the hind feet catch up.
+          if(trailYaw){
+            const angle=-trailYaw*(.21+.52*s)
+            link.applyAxisAngle(up,angle)
+            vel.applyAxisAngle(up,angle)
+          }
           const freq=34-22*s
           for(let step=0;step<steps;step++) {
             vel.addScaledVector(axis.subVectors(target,link),freq*freq*springDt)
@@ -1282,10 +1679,10 @@ export function createCat(variant=0) {
         }
         const start=tail[i].position,tip=tail[i+1].position
         tip.copy(start).addScaledVector(link,length/count)
-        const radius=hero?mix(wetRadius(s),.183*taper(s-.052),fur):dryRadius(s)
         const floorDelta=radius-(start.x*sin(theta)+start.y*cos(theta)+mesh.position.y)
         const vertical=link.x*sin(theta)+link.y*cos(theta)
-        if(!inFlight && floorDelta>vertical*length/count) {
+        if(avoid)collision.fit(start,axis.copy(link),tip,radius)
+        else if(!wading && !inFlight && floorDelta>vertical*length/count) {
           // Preserve link length on contact, even while the body rolls.
           const rise=min(1,floorDelta*count/length)
           const slide=sqrt(max(0,1-rise*rise)/max(1e-6,1-vertical*vertical))
@@ -1305,5 +1702,5 @@ export function createCat(variant=0) {
     initialized=true
   }
   update(0,0)
-  return {root,update,setFur:coatLength,feet}
+  return {root,update,setFur:coatLength,feet,react,washSide,steps:footfalls}
 }

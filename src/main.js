@@ -1,11 +1,14 @@
 import './style.css'
 import './play.css'
 import {icon,drawIcons} from './icons.js'
-import {actions,randomSeed} from './layout.js'
-import {readProgress} from './progress.js'
+import {actions,cats,randomSeed} from './layout.js'
+import {distance,readProgress} from './progress.js'
+import {metres} from './scale.js'
+import {scoreHud} from './score-hud.js'
 import {showJournal} from './journal.js'
 import {createAudio} from './audio.js'
-import {menu,moveButtons,switchGuide} from './menus.js'
+import {setupSharing} from './sharing.js'
+import {menu,moveButtons,switchGuide,updateBandanas} from './menus.js'
 import {createControls} from './controls.js'
 import {createHud} from './hud.js'
 
@@ -14,8 +17,15 @@ const body=document.body,canvas=$('#world'),panel=$('#panel'),shade=$('#shade')
 const loader=$('#loading'),toast=$('#notice'),coat=$('#coat'),scarf=$('#scarf')
 const angles=[...document.querySelectorAll('#angles button')]
 const keys=new Map(Object.entries(actions).map(([name,{key}])=>['Key'+key,name]))
+const quietMoves=['sit','groom','stretch','loaf']
+const hinted=new Set()
 const audio=createAudio()
+$('#actions').innerHTML=moveButtons(true)
+$('#moods').innerHTML=moveButtons()
+const moves=[...document.querySelectorAll('#actions button')]
+const moods=[...document.querySelectorAll('#moods button')]
 const hud=createHud()
+const score=scoreHud($('#hud'))
 const rng=randomSeed()
 drawIcons()
 for(let i=0;i<24;i++){
@@ -23,12 +33,10 @@ for(let i=0;i<24;i++){
   glint.style.cssText='--r:'+(1.5+rng()*4)+'px;--duration:'+(6+rng()*11)+'s;--delay:'+(-rng()*9)+'s;--x:'+(rng()*100-8)+'%;--y:'+(rng()*110)+'%'
   $('.pollen').append(glint)
 }
-$('#moods').innerHTML=moveButtons()
-const moods=[...document.querySelectorAll('#moods button')]
-
 let game,mode='home',dialog='',returnTo,stack=[],lastStart
+const sharing=setupSharing(allowed=>game?.share?.(allowed))
 let loading=false,ending=false,capturing=false,paused=false,sunset=false
-let near=null,action='',toastTimer
+let near=null,action='',toastTimer,invited=-1,pendingHint,lastArea
 const active=()=>!dialog&&!loading&&!ending&&mode!=='home'?game:null
 const controls=createControls({canvas,pad:$('#pad'),leap:$('#leap'),active,playing:()=>mode==='game'})
 const pressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
@@ -42,17 +50,23 @@ try{
   const record=JSON.parse(localStorage.getItem(preference))
   if(record&&typeof record==='object')prefs=record
 }catch{}
+const tried=new Set(Array.isArray(prefs.tried)?prefs.tried.filter(name=>Object.hasOwn(actions,name)):[])
 const touch=()=>prefs.touch??touchMedia.matches
 const motion=()=>prefs.motion??!motionMedia.matches
 const enabled=()=>prefs.sound!==false
+function savePreferences(){
+  try{localStorage.setItem(preference,JSON.stringify(prefs))}catch{}
+}
 function setPreference(key,value){
   prefs[key]=value
-  try{localStorage.setItem(preference,JSON.stringify(prefs))}catch{}
+  savePreferences()
   applyPreferences()
 }
 function applyPreferences(){
   body.dataset.motion=motion()?'on':'off'
   body.dataset.touch=String(touch())
+  pressed($('#acts'),!!prefs.names)
+  $('#actions').classList.toggle('named',!!prefs.names)
   audio.setEnabled(enabled())
   game?.motion(motion())
   const speaker=$('#audio')
@@ -121,18 +135,44 @@ function setEnding(next){
 function setAction(next){
   if(next===action)return
   action=next
-  if(mode==='studio'){
-    for(const button of moods)pressed(button,button.dataset.action===action)
+  if(mode==='studio'||mode==='game'){
+    for(const button of mode==='studio'?moods:moves)pressed(button,button.dataset.action===action)
   }
+}
+// The five invitations introduce social moves. Briefly light up one other
+// move at a quiet stop. In free roam, let the player's surroundings lead.
+function suggestMove({state,area,place},free){
+  const count=state.friends.length
+  if(invited>=0&&count>invited)pendingHint=quietMoves[count-1]
+  invited=count
+  const unseen=name=>!tried.has(name)&&!hinted.has(name)
+  if(free&&lastArea&&area!==lastArea)pendingHint=quietMoves.find(unseen)
+  lastArea=area
+  if(prefs.hints===false||near||action||place||!toast.hidden||controls.moving())return
+  if(free){
+    const friend=cats.find((cat,i)=>!state.friends.includes(i)&&metres(distance(state.player,cat))<2)
+    if(friend)pendingHint=friend.action
+  }
+  if(pendingHint&&unseen(pendingHint)){
+    hinted.add(pendingHint)
+    hud.reveal(pendingHint,true)
+  }
+  pendingHint=null
 }
 function draw(frame){
   if(loading||dialog)return
   setAction(frame.action||'')
   if(mode!=='game')return
   setEnding(!!frame.ending)
-  if(ending)return
+  if(ending){score.reset();return}
+  const free=game.roaming()
   near=frame.near
-  hud.update(frame)
+  if(near?.optional){
+    if(prefs.hints===false||tried.has(near.action))near=null
+  }else if(free||frame.place?.inside)near=null
+  hud.update(frame,free,near)
+  if(frame.result)score.update(prefs.hints===false?{...frame.result,hint:''}:frame.result)
+  suggestMove(frame,free)
 }
 function win(state){
   setEnding(false)
@@ -159,8 +199,11 @@ function changeMode(next){
   canvas.setAttribute('aria-label',next==='studio'?'Hummer in the portrait room':next==='photo'?'Photo view':'Hummer’s 3D adventure')
   if(next==='home')updateHome()
   hud.reset()
+  score.reset()
+  invited=-1
+  lastArea=pendingHint=null
   near=null
-  action=''
+  action=null
   setEnding(false)
   focus(next==='home'?$('#play'):canvas)
 }
@@ -178,7 +221,7 @@ async function begin(next,fresh=false){
   try{
     if(!game){
       const {createGame}=await import('./game.js')
-      game=await createGame({canvas,audio,notify,win,draw})
+      game=await createGame({canvas,audio,notify,win,draw,sharing})
     }
     game.motion(motion())
     if(next==='studio'){
@@ -187,9 +230,14 @@ async function begin(next,fresh=false){
       selectView('full')
       coat.value=100
       updateCoat()
-      for(const button of moods)pressed(button,false)
     }else{
       await game.start(fresh)
+      if(fresh){
+        hinted.clear()
+        tried.clear()
+        delete prefs.tried
+        savePreferences()
+      }
       sunset=false
     }
     loading=false
@@ -217,7 +265,7 @@ onClick('#play',()=>begin('game'))
 onClick('#meet',()=>begin('studio'))
 onClick('#leave-studio',home)
 
-// One modal surface handles the map, move picker and pause screens. Keep
+// One modal surface handles the map and pause screens. Keep
 // the simulation stopped between nested screens and restore focus on exit.
 function openPanel(name,options={}){
   if(loading||ending)return
@@ -242,10 +290,8 @@ function openPanel(name,options={}){
     },back)
     if(options.butterflies)panel.querySelector('[data-show=butterfly]').click()
   }else{
-    panel.innerHTML=menu(name,{enabled:enabled(),motion:motion(),touch:touch(),saved:!!readProgress(),inGame:mode==='game',...options})
-    if(name==='moves'){
-      for(const button of panel.querySelectorAll('[data-action]'))pressed(button,button.dataset.action===action)
-    }
+    panel.innerHTML=menu(name,{enabled:enabled(),motion:motion(),touch:touch(),hints:prefs.hints!==false,
+      saved:!!readProgress(),purse:game?.purse,roaming:game?.roaming(),inGame:mode==='game',...options})
   }
   shade.hidden=false
   panel.scrollTop=0
@@ -273,20 +319,46 @@ function back(){
   returnTo=origin
 }
 function act(name){
-  if(dialog==='moves')dismiss(false)
-  active()?.act(name)
-  if(mode==='game')focus(canvas)
+  if(!active()?.act(name)||mode!=='game')return
+  // Stop for a stationary move or invitation even with a thumb still
+  // on the stick. A plain meow or pounce can happen on the run.
+  if(near?.action===name||(name!=='meow'&&name!=='pounce'))controls.clear()
+  if(!tried.has(name)){
+    tried.add(name)
+    prefs.tried=[...tried]
+    savePreferences()
+  }
+  hud.reveal(name)
+  if(!document.activeElement?.matches('#actions button:focus-visible'))focus(canvas)
+}
+function toggleRoam(){
+  if(!active())return
+  game.roam(!game.roaming())
+  near=null
+  pendingHint=null
+  hud.reveal()
+  notify('')
+  focus(canvas)
+}
+function useDoor(){
+  if(!active()||$('#door').hidden)return
+  controls.clear()
+  notify('')
+  game.door()
+  focus(canvas)
 }
 onClick('#shade',event=>{if(event.target===shade)back()})
 onClick('#panel',event=>{
   const button=event.target.closest('button')
   if(!button)return
-  const {command,action,guide}=button.dataset
+  const {command,guide}=button.dataset
   if(guide)return switchGuide(panel,button)
-  if(action)return act(action)
   if(!command)return
   if(command==='close')back()
   else if(command==='home')home()
+  else if(command==='bandana'){
+    if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
+  }
   else if(command==='new')begin('game',true)
   else if(command==='retry')begin(lastStart.next,lastStart.fresh)
   else if(command==='reset'){
@@ -300,10 +372,12 @@ panel.addEventListener('change',event=>{
   if(setting)setPreference(setting,setting==='motion'?!event.target.checked:event.target.checked)
 })
 for(const [selector,name] of [['#how','how'],['#settings','settings'],['#pause','pause'],['#quest','journal'],
-  ['#mapBtn','journal'],['#moves','how'],['#acts','moves']])onClick(selector,()=>openPanel(name))
+  ['#mapBtn','journal'],['#moves','how']])onClick(selector,()=>openPanel(name))
 onClick('#butterflies',()=>openPanel('journal',{butterflies:true}))
 onClick('#tracker',()=>{active()?.face();focus(canvas)})
-onClick('#meow',()=>act('meow'))
+onClick('#acts',()=>setPreference('names',!prefs.names))
+onClick('#roam',toggleRoam)
+onClick('#door',useDoor)
 onClick('#near',()=>{if(near)act(near.action)})
 
 function selectView(name){
@@ -328,7 +402,7 @@ onClick('#scarf',()=>{
   pressed(scarf,on)
   game.scarf(on)
 })
-for(const button of moods)button.addEventListener('click',()=>act(button.dataset.action))
+for(const button of [...moods,...moves])button.addEventListener('click',()=>act(button.dataset.action))
 
 function photo(on){
   controls.clear()
@@ -381,19 +455,16 @@ window.addEventListener('keydown',event=>{
   if(dialog){
     if(code==='Tab')return trap(event)
     if(event.repeat)return
-    if(code==='Escape'||(dialog==='journal'&&code==='KeyM')||(dialog==='moves'&&code==='KeyQ')){
+    if(code==='Escape'||(dialog==='journal'&&code==='KeyM')){
       event.preventDefault()
       back()
-    }else if(dialog==='moves'&&action){
-      event.preventDefault()
-      act(action)
     }
     return
   }
   if(mode==='home')return
   if(event.target===coat&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(code))return
   if(code==='Space'&&event.target.closest('button,input')&&event.target.matches(':focus-visible'))return
-  if(controls.key(code)){
+  if(controls.key(code,event.repeat)){
     if(code.startsWith('Shift'))return // Preserve reverse tab navigation.
     event.preventDefault()
     if(mode==='game'&&event.target!==canvas)focus(canvas)
@@ -418,7 +489,9 @@ window.addEventListener('keydown',event=>{
   }else if(action)act(action)
   else if(mode==='game'){
     if(code==='Space')game.jump(true)
-    else if(code==='KeyQ')openPanel('moves')
+    else if(code==='KeyQ')$('#acts').click()
+    else if(code==='KeyO')toggleRoam()
+    else if(code==='KeyB')useDoor()
     else if(code==='KeyM')openPanel('journal')
     else if(code==='KeyV')photo(true)
     else if(code==='KeyX')game.face()

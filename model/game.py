@@ -92,17 +92,15 @@ def glb(path,mesh,title):
         file.write(buf)
     print(title,len(c),'vertices',len(mesh['f']),'triangles,',path.stat().st_size,'bytes')
 def main():
-    body=dict(np.load(work/'body.npz'))
-    head=dict(np.load(work/'head.npz'))
-    body['s'][:]=.68
+    body=dict(np.load(work/'coat.npz'))
     # Separate guides from fur geometry. This preserves the outline without
     # the memory cost of evaluating hundreds of thousands of curves on a phone.
-    body_coat=locks(sample(body,10560,False),False)
-    face_coat=locks(sample(head,5750,True),True)
-    mesh=join_meshes([body,head,body_coat,face_coat])
+    body_coat=locks(sample(body,15120,False),False)
+    face_coat=locks(sample(body,8910,True),True)
+    mesh=join_meshes([body,body_coat,face_coat])
     glb(base/'hummer-coat.glb',mesh,'Hummer coat')
     # Standalone DCC handoff. Add the dynamic details in their rest pose.
-    detail=original(['lid','whiskers','mouth','nose','jaw','scarf','pads','tail','tailFur'])
+    detail=original(['lid','whiskers','mouth','tongue','nose','jaw','scarf','pads','tail','tailFur'])
     iris=eyes()
     n=len(iris['p'])
     iris.update(wet=iris['p'],w=np.tile([1.,0.,0.,0.],(n,1)),s=np.zeros((n,1)),j=np.column_stack([iris['j'],np.zeros((n,3))]))

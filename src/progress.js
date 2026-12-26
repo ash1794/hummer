@@ -1,5 +1,7 @@
 import {cats,centre,flutterSpots,limit,spawn} from './layout.js'
-
+import {destinations} from './doors.js'
+import {wallet} from './combos.js'
+import {PLAN} from './scale.js'
 const key='hummer.campus.v1'
 const journalVersion=1
 const finite=Number.isFinite
@@ -15,6 +17,7 @@ export function objective(state){
 }
 export function validTarget(state,mark){
   if(!mark||!Number.isInteger(mark.index))return false
+  if(mark.type==='room')return Boolean(destinations[mark.index])
   if(mark.type==='stage')return mark.index===0
   if(!Object.hasOwn(ends,mark.type))return false
   const list=mark.type==='perch'?state.perches:mark.type==='cat'?cats:butterflies
@@ -22,6 +25,7 @@ export function validTarget(state,mark){
 }
 export function resolve(state,mark=state.target){
   if(!mark)return null
+  if(mark.type==='room')return destinations[mark.index]
   if(mark.type==='stage')return centre
   return (mark.type==='cat'?cats:mark.type==='butterfly'?butterflies:state.perches)[mark.index]
 }
@@ -31,8 +35,8 @@ export function advance(state){
 }
 export function restore(perches,data=null){
   const source=data?.version===journalVersion?data:{}
-  const state={friends:indexes(source.friends,cats.length),found:indexes(source.found,butterflies.length),
-    climbs:indexes(source.climbs,perches.length),perches,finished:false,player:{...spawn},target:null}
+  const state={purse:wallet(source.purse),friends:indexes(source.friends,cats.length),found:indexes(source.found,butterflies.length),
+    climbs:indexes(source.climbs,perches.length),visits:indexes(source.visits,destinations.length),perches,finished:false,player:{...spawn},target:null}
   state.finished=state.friends.length===cats.length&&source.finished===true
   if(validTarget(state,source.target))state.target={type:source.target.type,index:source.target.index}
   else state.target=objective(state)
@@ -46,12 +50,18 @@ export function restore(perches,data=null){
 export function readProgress(){
   try{
     const record=JSON.parse(localStorage.getItem(key))
-    return record?.version===journalVersion?record:null
+    if(record?.version!==journalVersion)return null
+    if(!record.physical&&record.player){
+      record.player.x*=PLAN
+      record.player.z*=PLAN
+      record.physical=true
+    }
+    return record
   }catch{return null}
 }
-export function saveProgress({friends,found,climbs,finished,target,player}){
+export function saveProgress({purse,friends,found,climbs,visits,finished,target,player}){
   try{
-    localStorage.setItem(key,JSON.stringify({version:journalVersion,friends,found,climbs,finished,target,player}))
+    localStorage.setItem(key,JSON.stringify({version:journalVersion,physical:true,purse,friends,found,climbs,visits,finished,target,player}))
     return true
   }catch{return false}
 }
