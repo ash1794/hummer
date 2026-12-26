@@ -268,6 +268,16 @@ function peltMaterial(ink,contactPlane){
           float inkWeight=clamp(vPigmentUV.z,0.,1.)*.776;
           diffuseColor.rgb=mix(diffuseColor.rgb,contrast,inkWeight);
         }
+        // Ear roots and temples have different growth directions. Blend
+        // the grain samples to avoid stretching fibres across that turn.
+        if(P.y>1.111 && P.z>.358 && P.z<.835){
+          float temple=smoothstep(1.111,1.185,P.y)*smoothstep(.358,.482,P.z)*(1.-smoothstep(.769,.835,P.z));
+          vec2 crest=vec2(P.x+.018*sin(14.*P.z+4.)*sin(9.*P.x)+.003*cos(34.*P.y+18.*P.z),.137*P.z);
+          vec2 swept=vec2(P.y-.418*P.z+.095*ax+.006*cos(28.*P.z+19.*ax),.136*P.z);
+          float side=smoothstep(.057,.144,ax-.32*(P.y-1.198));
+          float strand=mix(texture2D(fibreMap,crest*3.1).r,texture2D(fibreMap,swept*3.4).r,side);
+          response*=1.+temple*(1.-smoothstep(.36,.76,diffuseColor.r))*(1.09*(strand-.5)+.24*(undercoat-.5));
+        }
         // Broken tabby bars follow the dark dorsal patch in rest space.
         // Leave white locks and the crown behind the ears untouched.
         if(P.z<.277 && P.z>-.535 && P.y>.576 && P.y<1.18){

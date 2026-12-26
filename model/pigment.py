@@ -106,6 +106,46 @@ def saddle(p,old,coords=None):
     out=old.copy()
     out[area]+=(dye-old[area])*strength[:,None]
     return out
+def temple(point,old,uv=None):
+    """Continue the eye stripe into the warm ear roots. All markings are
+    defined in the head's bind frame, including the lock pigment."""
+    region=(point[:,1]>1.105)&(point[:,2]>.336)&(point[:,2]<.881)
+    x,y,z=local(point[region]).T
+    ax=np.abs(x)
+    side=smooth(.135,.182,ax)
+    # The frontal UV fades out near the temple. Preserve the eyes and blaze.
+    amount=np.maximum(side*smooth(.225,.181,z),smooth(.092,-.021,z))
+    amount*=smooth(-.124,-.052,y)*smooth(-.416,-.272,z)
+    # The lower rim hooks back from the outer corner of the eye.
+    sweep=smooth(.193,.067,z)
+    rim=.039-.075*sweep+.041*smooth(.108,-.014,z)+.003*np.sin(39*x+57*z)
+    mantle=smooth(rim-.030,rim-.002,y)*smooth(-.066,.033,z)*side
+    edge=.027+side*(.094*np.exp(-((z+.045)/.082)**2)-.007)
+    edge+=.012*np.sin(32*x+5*z)+.007*np.sin(51*z+46*x)
+    cap=smooth(edge-.017,edge+.026,y)
+    # Softer sandy roots around the ear give way to dark broken crown bars.
+    ripple=.016*np.sin(24*z+9*y)+.005*np.cos(61*z+8*x)
+    grain=np.cos(118*y-63*z+27*x)*np.sin(99*x+23*y-71*z)
+    bars=.5+.5*np.cos(89*(ax+ripple)+.88*np.sin(20*z+28*ax))
+    golden=.5+.25*np.sin(147*(y-rim)+1.34*np.sin(49*z+31*x))+.25*grain
+    sand=np.array([.172,.088,.038])+golden[:,None]*np.array([.308,.247,.157])
+    brown=np.array([.037,.024,.016])+bars[:,None]*np.array([.196,.133,.079])
+    crown=smooth(.039,.182,y)*smooth(.112,-.069,z)
+    tabby=sand+(brown-sand)*crown[:,None]
+    stroke=np.exp(-((y-rim)/(.009+.007*sweep+.0015*np.cos(83*z+5*x)))**2)
+    stroke*=smooth(-.021,.047,z)*smooth(.226,.186,z)*side
+    tabby+=(np.array([.048,.024,.015])-tabby)*stroke[:,None]
+    # A narrow straw-coloured streak catches light above the lower rim.
+    straw=np.exp(-((y-rim-.024-.005*np.sin(27*z))/.008)**2)
+    tabby+=np.array([.078,.056,.03])*(straw*side*smooth(-.036,.057,z))[:,None]
+    white=np.array([.866,.825,.758])*(.975+.025*grain[:,None])
+    dye=white+(tabby-white)*np.maximum(mantle,cap)[:,None]
+    if uv is not None:
+        # Preserve the boundary of the existing UV islands when baking.
+        uv[region,2]*=1.-.96*amount*smooth(.04,.164,uv[region,2])
+    out=old.copy()
+    out[region]+=(dye-old[region])*amount[:,None]
+    return out
 def paint(data,region):
     point=data['p']
     coords=facial(local(point)) if region=='head' else ear(point) if region=='ear' else body(point)
@@ -121,6 +161,8 @@ def paint(data,region):
     old=data['c']
     power=coords[:,2:3]
     data['c']=clip(old*(1-power)+ink*power)
-    if region=='whole':data['c']=saddle(point,data['c'],coords)
+    if region=='whole':
+        data['c']=saddle(point,data['c'],coords)
+        data['c']=temple(point,data['c'],coords)
     data['uvcoat']=coords
     return data
