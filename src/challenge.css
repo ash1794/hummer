@@ -1,0 +1,68 @@
+/* Only a valid invitation adds a fourth title action. */
+#beat{grid-column:1/-1;min-height:56px;text-align:left}
+#beat small{display:block;font-size:.72em;font-weight:530;margin-bottom:.15em}
+#beat .icon:last-child{margin-left:auto}
+#beat+#play{background:#0c2732df;border-color:#fff4da7a;box-shadow:none;color:#fff9e6}
+#beat+#play:hover{background:#183b47}
+#home:has(#beat) .title-group{gap:3dvh}
+@media(max-aspect-ratio:1/1) and (height > 470px), (max-height:565px){
+  #home .title-group nav:has(#beat){width:min(92vw,390px);grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  #home .title-group nav:has(#beat) button{padding-inline:8px;justify-content:center;gap:6px}
+  #home .title-group nav:has(#beat) .menu-button{font-size:clamp(14px,3.8vw,18px)}
+  #home .title-group nav:has(#beat) #play{grid-column:auto;width:100%}
+  #home .title-group nav #beat{grid-column:auto;font-size:clamp(15px,4.1vw,19px);min-height:49px}
+  #beat .icon:last-child,#beat+#play i:last-child{display:none}
+}
+@media(max-height:565px) and (orientation:landscape){
+  #home:has(#beat) .title-group{gap:1.3dvh;width:min(42vw,48dvh)}
+  #home:has(#beat) .title-group nav:has(#beat){width:min(69vw,270px);gap:5px}
+  #home:has(#beat) .title-group nav button{gap:4px;padding-inline:5px}
+  #home:has(#beat) .title-group nav .menu-button{font-size:13px}
+  #home:has(#beat) #beat{min-height:42px;font-size:14px}
+  #home:has(#beat) #play{font-size:16px}
+  #home:has(#beat):has(#sharingAsk:not([hidden])) .title-group{width:min(38vw,40dvh);top:56%}
+}
+#lineTarget{display:none}
+body[data-line] #hud :is(.quest,#here,#view,#roam,#moves,#acts,.chain-hint){display:none}
+body[data-line] #lineTarget{
+  display:block;position:absolute;top:var(--top);left:var(--edge);border-radius:14px;
+  background:var(--hud-ink);box-shadow:var(--hud-shadow);color:var(--hud-paper);
+  font-size:clamp(16px,1.6vw,23px);padding:8px 15px;border:1px solid var(--hud-line)
+}
+#lineTarget b{color:var(--hud-brass)}
+#lineTarget small{display:block;font-weight:500;font-size:14px;margin-top:2px}
+body[data-line] #scoreHud{top:0}
+body[data-line] #scoreHud:not(.chaining),body[data-line] .coin-wallet{display:none}
+body[data-line] .chain-sum{padding-left:0;border-left:none;flex:1;justify-content:center;font-size:14px}
+body[data-line] .chain-sum strong{font-size:22px}
+body[data-line] #actions{justify-self:center}
+@media(max-height:500px),(max-width:420px){
+  body[data-line] #lineTarget{font-size:16px;padding:6px 10px}
+  #lineTarget small{font-size:12px}
+  body[data-line] #hud #near{top:calc(var(--top) + 63px);left:var(--edge);bottom:auto;translate:none;max-width:49vw}
+}
+@media(max-width:530px) and (min-height:501px){
+  body[data-line][data-touch=true] #hud #near{
+    top:auto;bottom:calc(var(--bottom) + 74px);translate:-50% 0;left:calc(50% + 25px);
+    width:calc(100vw - 244px);min-width:110px;max-width:182px;height:58px;
+    padding:5px 6px;gap:5px;font-size:16px
+  }
+  body[data-line][data-touch=true] #hud:has(.named) #near{bottom:calc(var(--bottom) + 110px)}
+}
+#panel:is(.linePause,.lineResult){width:min(94vw,440px);text-align:center;padding:clamp(16px,4vh,32px) 20px 12px}
+#panel:is(.linePause,.lineResult) h2{padding:0}
+.line-score{display:flex;gap:.45em;align-items:baseline;justify-content:center;font-size:17px}
+.line-score strong{font-size:32px;color:#953b23}
+.line-score b{font-size:21px}
+.line-choices{display:flex;gap:9px;margin:18px 0 12px}
+#panel .line-choices button{font-size:16px;min-height:47px;padding:6px;flex:1;margin:0;gap:6px;max-width:none}
+.line-choices+small{display:block;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.line-links{display:flex;justify-content:center;gap:22px}
+#panel .line-links button{font-size:14px;margin:0}
+@media(max-height:450px){
+  #panel:is(.linePause,.lineResult){padding:14px 16px 6px}
+  #panel:is(.linePause,.lineResult) h2{font-size:29px;margin-bottom:0}
+  #panel:is(.linePause,.lineResult) p{margin:.35em 0}
+  .line-choices{margin:10px 0 7px}
+  #panel .line-choices button{min-height:39px}
+}

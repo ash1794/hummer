@@ -26,10 +26,10 @@ export function createAdventure(world,audio,notify,win) {
   const position=new Vector3(),grounded=new Vector3(),routeStart=new Vector3()
   const focus=new Vector3(),probe=new Vector3(),eye=new Vector3(),landmark=new Vector3()
   let state,checkpoint,near,aim,target,route=[],endingTime=-1
-  let dirty=false,saveAge=0,interest=null
+  let dirty=false,saveAge=0,interest=null,temporary=false
 
   function save() {
-    if(!state)return false
+    if(!state||temporary)return false
     const written=saveProgress({...state,player:checkpoint})
     dirty=!written
     saveAge=0
@@ -176,9 +176,11 @@ export function createAdventure(world,audio,notify,win) {
     return save()
   }
 
-  function reset(fresh=false) {
-    if(fresh)confirmNewGame()
-    state=restore(perches,fresh?null:readProgress())
+  function reset(fresh=false,practice=false) {
+    // Guard the write itself, including autosaves, pause, pagehide and exit.
+    temporary=practice
+    if(fresh&&!temporary)confirmNewGame()
+    state=restore(perches,fresh||temporary?null:readProgress())
     // Discard old placements inside towers if the campus layout changed.
     if(terrain.floor(state.player.x,state.player.z)>=5)state.player={...spawn}
     checkpoint={...state.player}
@@ -338,7 +340,7 @@ export function createAdventure(world,audio,notify,win) {
       if(endingTime<0) {
         attention(friend,wing,t,moving,airborne)
         if((!roam||state.target?.type==='room') && target && grounded.distanceToSquared(routeStart)>.52)navigate()
-        if(dirty && !airborne && saveAge>=4)save()
+        if(!temporary && dirty && !airborne && saveAge>=4)save()
       }
     }
     friends.update(t,dt,position,action,actionTime,endingTime)

@@ -3,6 +3,8 @@ import './cover.css'
 import './play.css'
 import {shareCue} from './share-cue.js'
 import {showCard} from './scorecard.js'
+import {attempt,invite,showAttempt} from './challenge.js'
+import './challenge.css'
 import {icon,drawIcons} from './icons.js'
 import {actions,cats,randomSeed} from './layout.js'
 import {damagedSlot,distance,readProgress,sessionOnly} from './progress.js'
@@ -36,7 +38,7 @@ for(let i=0;i<24;i++){
   glint.style.cssText='--r:'+(1.5+rng()*4)+'px;--duration:'+(6+rng()*11)+'s;--delay:'+(-rng()*9)+'s;--x:'+(rng()*100-8)+'%;--y:'+(rng()*110)+'%'
   $('.pollen').append(glint)
 }
-let game,mode='home',dialog='',returnTo,stack=[],lastStart
+let game,mode='home',dialog='',returnTo,stack=[],lastStart,challenge
 const sharing=setupSharing(allowed=>game?.share?.(allowed))
 let loading=false,ending=false,capturing=false,paused=false,sunset=false
 let near=null,action='',toastTimer,invited=-1,pendingHint,lastArea
@@ -174,6 +176,14 @@ function draw(frame){
   if(loading||dialog)return
   setAction(frame.action||'')
   if(mode!=='game')return
+  if(challenge){
+    const result=frame.result
+    if(!result.active&&result.amount>0)return openPanel('lineResult',{result})
+    near=challenge.prompt(result)
+    hud.update(frame,true,near,null,false)
+    score.update({...result,hint:''})
+    return
+  }
   if(!warned&&sessionOnly()&&!frame.ending){warned=true;notify(storageNotice)}
   setEnding(!!frame.ending)
   if(ending){score.reset();return}
@@ -217,7 +227,9 @@ function lockBackground(){
 function changeMode(next){
   controls.clear()
   mode=body.dataset.mode=next
-  cueScreen(next)
+  if(next!=='game')challenge=null
+  body.toggleAttribute('data-line',!!challenge)
+  cueScreen(challenge?'line':next)
   audio.setScene(mode)
   $('#hud').hidden=next!=='game'
   $('#studio').hidden=next!=='studio'
@@ -234,12 +246,12 @@ function changeMode(next){
   focus(next==='home'?$('#play'):canvas)
 }
 
-async function begin(next,fresh=false){
+async function begin(next,fresh=false,target=0){
   if(loading)return
   if(dialog)dismiss(false)
   controls.clear()
   loading=true
-  lastStart={next,fresh}
+  lastStart={next,fresh,target}
   notify('')
   loader.querySelector('span').textContent=next==='studio'?'Brushing Hummer…':'Waking Hummer…'
   loader.hidden=false
@@ -257,7 +269,8 @@ async function begin(next,fresh=false){
       coat.value=100
       updateCoat()
     }else{
-      await game.start(fresh)
+      challenge=target?attempt(target):null
+      await game.start(fresh,!!challenge)
       if(fresh){
         hinted.clear()
         tried.clear()
@@ -287,6 +300,8 @@ function home(){
   game?.home()
   changeMode('home')
 }
+invite($('#play'),target=>begin('game',false,target))
+$('#hud').insertAdjacentHTML('afterbegin','<div id="lineTarget">Beat <b></b> pts<small></small></div>')
 onClick('#play',()=>begin('game'))
 onClick('#meet',()=>begin('studio'))
 onClick('#leave-studio',home)
@@ -295,6 +310,7 @@ onClick('#leave-studio',home)
 // the simulation stopped between nested screens and restore focus on exit.
 function openPanel(name,options={}){
   if(loading||ending)return
+  if(challenge&&name!=='lineResult')name='linePause'
   notify('')
   controls.clear()
   if(!dialog)returnTo=document.activeElement
@@ -309,7 +325,8 @@ function openPanel(name,options={}){
   lockBackground()
   panel.className='panel '+name
   panel.replaceChildren()
-  if(name==='journal'){
+  if(challenge)showAttempt(panel,challenge.target,options.result,game.purse.bestLine)
+  else if(name==='journal'){
     showJournal(panel,game.snapshot(),target=>{
       dismiss(false)
       game.track(target)
@@ -336,7 +353,7 @@ function openPanel(name,options={}){
 function dismiss(restore=true){
   stack=[]
   dialog=''
-  cueScreen(mode)
+  cueScreen(challenge?'line':mode)
   shade.hidden=true
   panel.replaceChildren()
   lockBackground()
@@ -348,6 +365,7 @@ function dismiss(restore=true){
   if(restore)focus(returnTo?.isConnected&&returnTo!==body?returnTo:mode==='home'?$('#play'):canvas)
 }
 function back(){
+  if(dialog==='lineResult')return home()
   const previous=stack.pop()
   if(!previous)return dismiss()
   dialog=''
@@ -356,11 +374,12 @@ function back(){
   returnTo=origin
 }
 function act(name){
+  if(challenge&&action===name&&near?.action===name)return
   if(!active()?.act(name)||mode!=='game')return
   // Stop for a stationary move or invitation even with a thumb still
   // on the stick. A plain meow or pounce can happen on the run.
   if(near?.action===name||(name!=='meow'&&name!=='pounce'))controls.clear()
-  if(!tried.has(name)){
+  if(!challenge&&!tried.has(name)){
     tried.add(name)
     prefs.tried=[...tried]
     savePreferences()
@@ -397,7 +416,7 @@ onClick('#panel',event=>{
     if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
   }
   else if(command==='new')begin('game',true)
-  else if(command==='retry')begin(lastStart.next,lastStart.fresh)
+  else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target)
   else if(command==='reset'){
     dismiss(false)
     game.resetPosition()
@@ -546,6 +565,7 @@ window.addEventListener('keydown',event=>{
     else return
   }else if(action)act(action)
   else if(mode==='game'){
+    if(challenge&&code!=='Space')return
     if(code==='Space')game.jump(true)
     else if(code==='KeyQ')$('#acts').click()
     else if(code==='KeyO')toggleRoam()

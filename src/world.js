@@ -7,6 +7,7 @@ import {createPerches} from './perches.js'
 import {createTrees} from './trees.js'
 import {createGarden} from './garden.js'
 import {createLife} from './life.js'
+import {lawnSpot} from './lawn.js'
 import {pavedGround,paving} from './paving.js'
 import {skyLight,petals} from './atmosphere.js'
 import {createGround,navigatorFor} from './physics.js'
@@ -324,5 +325,5 @@ export function createWorld(low){
     climbs.update(t,camera,player)
     life.update(t,dt,player,action,age);drift(t,player)
   }
-  return {scene,terrain,lights,route,update,perches:climbs.perches,listeners:life.listeners}
+  return {scene,terrain,lights,route,update,lawnSpot,perches:climbs.perches,listeners:life.listeners}
 }

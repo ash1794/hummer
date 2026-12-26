@@ -286,7 +286,7 @@ async function check(touch){
     assert.ok(await q('#hud').evaluate(node=>node.inert))
     await untouched(true)
 
-    const caption=(await q('.challenge').innerText())+' '+canonical
+    const caption=(await q('.challenge').innerText())+' '+canonical+'#beat=108'
     assert.ok(caption.includes('3 of 5')&&caption.includes('108-point'))
     assert.doesNotMatch(caption,/private-|127\.0\.0\.1|localhost/)
     const from=requests.length

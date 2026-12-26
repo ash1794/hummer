@@ -1,6 +1,7 @@
 import {icon} from './icons.js'
 import {cats,flutterSpots} from './layout.js'
 import {lineName} from './combos.js'
+import {challengeLink} from './challenge.js'
 import './scorecard.css'
 
 // The export uses only illustrated game art, game counters and a canonical
@@ -16,8 +17,8 @@ function summary(state){
     perches===state.perches.length?'Above it all.':
     best>=100?'A cat with a plan.':friends>0?'Making friends.':'Out on the lawns.'
   const subject=complete?'I got all six cats together for a sunset nap.':
-    friends?'I found '+friends+' of '+cats.length+' friends for Hummer.':'I’m exploring campus as Hummer.'
-  const score=best>0?' Can you beat my '+number.format(best)+'-point line?':' Can you find all five friends?'
+    friends?'I found '+friends+' of '+cats.length+' friends.':'I’m exploring as Hummer.'
+  const score=best>0?' Beat my '+number.format(best)+'-point line!':' Can you find all five friends?'
   const caption=subject+score
   const stats=[
     [number.format(coins),'Meowcoins'],[number.format(best),'Best chain'],[number.format(longest),'Most moves'],
@@ -119,7 +120,7 @@ async function render(canvas,record,url,story){
 }
 
 export function showCard(host,state){
-  const url=new URL(document.querySelector('link[rel=canonical]').href)
+  const url=challengeLink(state.purse.best)
   const record=summary(state)
   host.innerHTML=`
     <div class="card-art"><canvas role="img"></canvas></div>

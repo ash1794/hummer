@@ -151,8 +151,10 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   let carriedAction=false,carriedJump=false
   let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
   let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
-  try{free=localStorage.getItem('hummer.roam')==='on'}catch{}
+  let practice=false,preferredRoam=false
+  try{preferredRoam=localStorage.getItem('hummer.roam')==='on'}catch{}
   function roam(on){
+    if(practice)return false
     if(on&&!free)run?.finish()
     // Keep the pose and momentum, but resume Adventure with no move in
     // progress. Both the compass and journal tracking come through here.
@@ -160,7 +162,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       carriedAction=!!action&&!automatic
       carriedJump=true
     }
-    free=!!on
+    preferredRoam=free=!!on
     try{localStorage.setItem('hummer.roam',free?'on':'off')}catch{}
     return free
   }
@@ -256,7 +258,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     entryTime=time
   }
   function door(){
-    if(mode!=='game'||paused||finishing||photo||move.state.jumping||move.state.gripping)return false
+    if(practice||mode!=='game'||paused||finishing||photo||move.state.jumping||move.state.gripping)return false
     if(entry){
       const {x,z,angle}=entry.outside
       entry=null
@@ -295,7 +297,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     voice=temperament()
     resize()
   }
-  async function start(fresh=false){
+  async function start(fresh=false,soloLine=false){
     if(!campus){
       const [{createWorld},{createAdventure},{doorways}]=await Promise.all([import('./world.js'),import('./adventure.js'),import('./rooms/index.js')])
       campus=createWorld(low)
@@ -306,18 +308,21 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     restore()
     entry=null
     stage(campus)
-    const resume=!fresh&&!!readProgress()
-    const {player,purse}=quest.reset(fresh)
+    practice=soloLine
+    free=preferredRoam&&!practice
+    const resume=!practice&&!fresh&&!!readProgress()
+    const {player,purse}=quest.reset(fresh,practice)
     cat.scarf(purse.worn>=0,scarves[purse.worn]?.color)
     run=combos(purse,quest.save,(kind,amount)=>{
       if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
       if(kind==='move')audio.effect('coin',0,.58)
     })
-    if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
+    if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)
+    else if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
     else place(spawn.x,spawn.z,154*PI/180,true)
     active=rig
     mode='game'
-    peers.play(true)
+    peers.play(!practice)
     present()
   }
   async function studio(){
@@ -389,7 +394,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     pose.relaxedSit=automatic&&action==='sit'
     pose.fullWash=automatic&&action==='groom'
     const deliberate=automatic||carriedAction?'':action
-    if(!entry)quest.update(time,dt,p,deliberate,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free,m.holding)
+    if(!entry)quest.update(time,dt,p,deliberate,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free||practice,m.holding)
     const ending=quest.endingTime>=0
     if(ending&&!finishing){
       run.finish()
@@ -470,7 +475,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
     if(doorHold>.24&&door())return tick(0)
     draw({state:quest.state,near:entry?world.nearby(p):quest.near,
-      marker:entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
+      marker:practice||entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
         (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt,rig.resting),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
     return {stage:world,params}

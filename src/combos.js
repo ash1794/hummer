@@ -109,7 +109,7 @@ function evaluate(move,f,previous){
 
 export function combos(purse,save,play){
   const frame={coins:purse.coins,best:purse.best,active:false,remaining:0,holding:false,
-    total:0,base:0,multiplier:1,count:0,labels:[],link:'',hint:'',kind:'',event:0,amount:0,hidden:false,
+    total:0,base:0,multiplier:1,count:0,move:'',labels:[],link:'',hint:'',kind:'',event:0,amount:0,hidden:false,
     newBest:false,unlock:'',closer:'',blink:0}
   const cooled=new Map(),seen=new Set(),line=[]
   let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint='',startCoins=0,blinkAt=-99
@@ -169,6 +169,7 @@ export function combos(purse,save,play){
     frame.multiplier=Math.min(5,frame.count)
     frame.total=frame.multiplier*frame.base
     if(line.length<8)line.push(id==='climb'?'climb':caption)
+    frame.move=move
     frame.labels.push(item.label)
     if(frame.labels.length>3)frame.labels.shift()
     frame.newBest=false
