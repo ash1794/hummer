@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ActorGroup} from './actors.js'
 import {createLawn} from './lawn.js'
 import {student,studentCount} from './students.js'
 import {createTeaBreak} from './dhaba.js'
@@ -448,7 +449,7 @@ function walk(parent,listeners,ids,x0,z0,x1,z1,start,pace,chatFor=0) {
 }
 
 export function createLife(scene,terrain) {
-  const root = new T.Group()
+  const root = new ActorGroup()
   root.name = 'Campus life'
   scene.add(root)
   const makeBird = parakeet()

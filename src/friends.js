@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ActorGroup} from './actors.js'
 import {panInView} from './audio.js'
 import {CAT_SCALE,PLAN} from './scale.js'
 import {createCat} from './cat.js'
@@ -170,7 +171,7 @@ function turn(f,goal,dt,rate) {
 }
 
 export function createFriends(world,audio,camera) {
-  const group=new T.Group()
+  const group=new ActorGroup()
   group.name='Sunset catnap'
   world.scene.add(group)
   const shadow=catShadows(group,world.terrain)
