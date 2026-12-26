@@ -7,6 +7,7 @@ body[data-mode=game] :where(.tools .circle,#hud .circle,#hud .small-button,#hud 
   background:var(--hud-ink);color:var(--hud-paper);border-color:var(--hud-line);box-shadow:var(--hud-shadow)
 }
 #hud,#studio,#photo{pointer-events:none;touch-action:none}
+#hud{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
 #hud button,#studio :is(button,input,label),#photo button{pointer-events:auto}
 body.overlay :is(#hud,.tools),body.ending :is(#hud,.tools){visibility:hidden}
 .quest{left:var(--edge);top:var(--top);max-width:calc(100vw - 2 * var(--edge) - 168px)}
@@ -165,7 +166,7 @@ body[data-mode=photo] #notice{bottom:calc(var(--bottom) + 94px)}
 #pad.sprint div{background:var(--hud-brass);color:var(--dark);border-color:#fff2c8}
 #pad.sprint{border-color:var(--hud-brass)}
 #leap{
-  position:absolute;right:calc(var(--edge) + 5px);bottom:calc(var(--bottom) + 60px);
+  position:absolute;right:calc(max(var(--edge),env(safe-area-inset-right)) + 5px);bottom:calc(var(--bottom) + 60px);
   width:clamp(63px,10vmin,87px);font-size:23px;background:var(--hud-brass);color:var(--dark);border:2px solid #173333;
   box-shadow:inset 0 0 0 2px #ffe6b0,var(--hud-shadow)
 }
@@ -354,9 +355,16 @@ body[data-touch=true] #pad{
   left:max(calc(env(safe-area-inset-left) + 17px),calc(var(--grip) - .5 * var(--size)));
 }
 @media(max-height:500px) and (min-width:531px){
-  body[data-touch=true] #pad{--grip:clamp(92px,14vw,119px);bottom:calc(var(--bottom) + 22px)}
+  /* Allow for a thumb landing off-centre before a full left drag.
+     Reserve 92px inside the safe edge, even after rotating the phone. */
+  body[data-touch=true] #pad{
+    --grip:max(calc(env(safe-area-inset-left) + 92px),min(14vw,119px));
+    bottom:calc(var(--bottom) + 22px)
+  }
   body[data-touch=true] .bottom-bar{
-    left:calc(50% + 30px);width:min(520px,calc(100vw - 2 * var(--edge) - 227px))
+    --end:max(var(--edge),env(safe-area-inset-right));
+    left:calc(50% + 30px + .5 * (var(--edge) - var(--end)));
+    width:min(520px,calc(100vw - var(--edge) - var(--end) - 227px))
   }
 }
 @media(min-width:671px) and (min-height:501px) and (max-width:1210px){

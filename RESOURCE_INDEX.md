@@ -10,6 +10,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Fur hair, guard strands, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `model/validate.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
 | Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |
+| Landscape cutout, notches, rotation, focus, HUD overlap | `src/play.css` · `src/hud.js#createHud` | `tests/reach-browser.mjs` |
 | Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
 | Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
 | Meow, hiss, purr, refusal, idle, wash, stretch, sit | `src/actions.js#actions` · `src/temperament.js#callReply` | `tests/actions-browser.mjs` |

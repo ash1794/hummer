@@ -22,7 +22,7 @@ export const promises={
     'Reject a one-sided stick, first-step speed jump, obstructed hang, marker across the face or an unusable small viewport.',
     'Use two thumbs on a real phone. Walk left, turn near a wall, climb, rotate the screen and resume. Look for jolts and unreadable prompts.',
     'touch-left touch-pace camera-benches camera-reading camera-rest camera-steering camera-swimming walking-turn',
-    'touch-pace camera-rest-scenes tracker-clearance required-catch','player-ui narrow-controls player'),
+    'touch-pace camera-rest-scenes tracker-clearance required-catch','player-ui narrow-controls reach-browser player'),
   campus:area('Familiar places invite feline detours',
     'src/rooms/ src/architecture src/atmosphere src/doors src/dhaba src/garden src/grounding src/journal src/layout src/lawn src/life src/paving src/perches src/physics src/props src/scale src/students src/trails src/trees src/world src/campus-props src/campus/',
     'Block a broken route, invisible obstacle, decorative perch without a landing, or ledge that cannot be left.',

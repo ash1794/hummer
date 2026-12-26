@@ -47,7 +47,9 @@ const controls=createControls({canvas,pad:$('#pad'),leap:$('#leap'),active,playi
 const cueScreen=shareCue($('#idleCard'),panel,()=>!controls.moving()&&!ending&&!loading)
 const pressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
 const onClick=(selector,callback)=>$(selector).addEventListener('click',callback)
-const focus=node=>node?.focus({preventScroll:true})
+// Let a scrollable dialog reveal the target on Tab wrap or when a
+// nested panel closes. Returning to the canvas keeps the viewport still.
+const focus=node=>node?.focus({preventScroll:!panel.contains(node)})
 const touchMedia=matchMedia('(pointer: coarse)')
 const motionMedia=matchMedia('(prefers-reduced-motion: reduce)')
 const preference='hummer.controls.v1'

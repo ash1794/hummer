@@ -103,7 +103,11 @@ export function createHud(){
     const crowded=bottom<top&&!prompt.hidden
     bottom=Math.max(top,bottom)
     half=Math.max(43,tracker.offsetWidth/2)
-    left=half+bounds.left+2
+    // The cutout can switch sides in landscape. Reserve the arrow tip
+    // as well as the label at both ends of the bearing line.
+    const inset=getComputedStyle(hud)
+    const safe=Math.max(parseFloat(inset.paddingLeft),parseFloat(inset.paddingRight))
+    left=half+Math.max(bounds.left+2,safe+16)
     right=width-left
     // In a tight landscape layout the only gap can be beside a control.
     edge=tracker.offsetWidth/2+11
