@@ -79,6 +79,7 @@
     "src/temperament.js",
     "src/trails.js",
     "src/trees.js",
+    "src/wardrobe.js",
     "src/world.js"
   ],
   "assets": {

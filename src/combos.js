@@ -1,16 +1,12 @@
 import {actions,actionHint} from './actions.js'
 import {clamp} from './layout.js'
 import {metres} from './scale.js'
+import {scarves,restoreCloth} from './wardrobe.js'
+export {scarves}
 
 const values={meow:2,purr:3,sit:2,roll:4,groom:5,stretch:5,nap:2,loaf:2}
 const windowSeconds=6
 const money=n=>Number.isSafeInteger(n)?clamp(n,0,999999999):0
-export const scarves=[
-  {name:'Brick',cost:30,color:0xc3332b},
-  {name:'Jamun',cost:140,color:0x634678},
-  {name:'Peacock',cost:360,color:0x17747a},
-  {name:'Marigold',cost:720,color:0xd68b2e}
-]
 // Save a short replay caption as action IDs. Never trust saved display text.
 const landingNames={landing:'Jump',climb:'Ledge catch'}
 const validMove=id=>typeof id==='string'&&(Object.hasOwn(actions,id)||Object.hasOwn(landingNames,id))
@@ -20,10 +16,9 @@ export function lineName(line){
 }
 export function wallet(data={}){
   const coins=money(data?.coins)
-  const worn=Number.isInteger(data?.worn)&&scarves[data.worn]?.cost<=coins?data.worn:-1
   const best=money(data?.best)
   const bestLine=best&&Array.isArray(data?.bestLine)?data.bestLine.slice(0,8).filter(validMove):[]
-  return {coins,worn,best,bestLine,longest:money(data?.longest),
+  return {coins,...restoreCloth(data,coins),best,bestLine,longest:money(data?.longest),
     discoveries:[...new Set((Array.isArray(data?.discoveries)?data.discoveries:[]).filter(name=>links.has(name)))]}
 }
 

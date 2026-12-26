@@ -1,12 +1,13 @@
 import * as T from 'three'
 import {CAT_SCALE} from './scale.js'
-import {combos,scoreContext,scarves} from './combos.js'
+import {combos,scoreContext,scarves,wallet} from './combos.js'
+import {dress,outfit,starter,selectCloth} from './wardrobe.js'
 import {callReply,temperament} from './temperament.js'
 import {makeHummer,prepareHummer} from './hummer.js'
 import {actions,advanceIdle,interrupted,requestAction,washPasses} from './actions.js'
 import {visitors} from './visitors.js'
 import {clamp,centre,getArea,spawn,toward} from './layout.js'
-import {readProgress,resolve} from './progress.js'
+import {readProgress,saveProgress,resolve} from './progress.js'
 import {motor} from './physics.js'
 import {perchDuration,perchSite} from './perch-rest.js'
 import {fieldRoll} from './field-roll.js'
@@ -237,9 +238,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   function cycleBandana(index){
     if(mode!=='game'||!Number.isInteger(index))return false
     const {purse}=quest.state
-    if(!scarves[index]||purse.coins<scarves[index].cost)return false
-    purse.worn=purse.worn===index?-1:index
-    cat.scarf(purse.worn>=0,scarves[purse.worn]?.color)
+    if(practice||!scarves[index]||!selectCloth(purse,purse.worn===index?null:scarves[index]))return false
+    dress(cat,purse)
     quest.save()
     if(paused)paint()
     return true
@@ -248,7 +248,6 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     wet=coatStep=0
     cat.contactPlane.value.set(0,0,0,1)
     cat.setFur(1)
-    cat.scarf(false)
     input();setAction()
     paused=photo=finishing=sunset=false
     dusk=age=time=manualGrooms=0
@@ -257,7 +256,24 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     voice=temperament()
     resize()
   }
-  async function start(fresh=false,soloLine=false){
+  // A fitting can precede a first adventure. Keep it outside the journal
+  // until the player starts one. Never mint coins in practice or the studio.
+  let fitting,previousCloth
+  function savedFit(first){
+    const slot=readProgress()
+    return wallet(slot?.purse??(!slot&&first?{style:starter.id}:null))
+  }
+  function toggleCloth(on){
+    if(mode!=='studio')return
+    const slot=readProgress()
+    const current=slot?wallet(slot.purse):fitting
+    if(!on)previousCloth=outfit(current)
+    if(!selectCloth(current,on?previousCloth??starter:null))return
+    fitting=current
+    if(slot)saveProgress({...slot,purse:current})
+    return dress(cat,current)
+  }
+  async function start(fresh=false,soloLine=false,first=false){
     if(!campus){
       const [{createWorld},{createAdventure},{doorways}]=await campusFiles()
       campus=createWorld(low)
@@ -272,7 +288,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     free=preferredRoam&&!practice
     const resume=!practice&&!fresh&&!!readProgress()
     const {player,purse}=quest.reset(fresh,practice)
-    cat.scarf(purse.worn>=0,scarves[purse.worn]?.color)
+    if(!practice&&!fresh&&!resume&&first)selectCloth(purse,starter)
+    dress(cat,practice?savedFit(first):purse)
     run=combos(purse,quest.save,(kind,amount)=>{
       if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
       if(kind==='move')audio.effect('coin',0,.58)
@@ -285,15 +302,18 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     peers.play(!practice)
     present()
   }
-  async function studio(){
+  async function studio(first=false){
     peers.play(false)
     if(mode==='game'){run.finish();quest.save()}
     if(!room)room=(await studioFiles()).createStudio(low)
     restore()
+    fitting=savedFit(first)
+    previousCloth=dress(cat,fitting)
     room.enter(cat)
     active=room
     mode='studio'
     present()
+    return previousCloth
   }
   function home(){
     peers.play(false)
@@ -525,7 +545,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     resetPosition:()=>{if(entry){entry=null;stage(campus)}place(spawn.x,spawn.z,spawn.angle)},
     motion:enabled=>allowMotion=!!enabled,
     drag:(dx,dy)=>{if(!finishing)active?.drag(dx,dy)},
-    zoom:n=>{if(!finishing)active?.zoom(n)},fur:cat.setFur,scarf:cat.scarf}
+    zoom:n=>{if(!finishing)active?.zoom(n)},fur:cat.setFur,scarf:cat.scarf,toggleCloth}
   // Only the developer server can advance the actual world for repeatable
   // frame captures, checkpoint traversal and input latency tests.
   if(import.meta.env.DEV)window.__hummer={game,cat,camera,renderer,peers,

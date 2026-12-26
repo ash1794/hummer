@@ -27,6 +27,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Interiors, room, entrance, door | `src/doors.js#destinations` · `src/rooms/kit.js#makeRoom` | `tests/player-journal.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
 | Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
+| Bandana disappears, outfit, studio, Meet Hummer | `src/wardrobe.js#dress` · `src/game.js#toggleCloth` | `tests/wardrobe-browser.mjs` |
 | Save, progress, resume, migration, storage | `src/progress.js#readProgress` · `src/progress.js#saveProgress` | `tests/storage-browser.mjs` |
 | Sharing, card, portrait, invite link, challenge | `src/scorecard.js#showCard` · `src/challenge.js#readChallenge` | `tests/scorecard.mjs` |
 | Shared walk, consent, multiplayer, offline fallback | `server/README.md#Client contract` · `src/visitors.js#visitors` | `tests/visitors-browser.mjs` |

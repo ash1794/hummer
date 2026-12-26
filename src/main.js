@@ -266,15 +266,16 @@ async function begin(next,fresh=false,target=0){
     }
     game.motion(motion())
     if(next==='studio'){
-      await game.studio()
-      pressed(scarf,false)
+      const item=await game.studio(prefs.starter===true)
+      pressed(scarf,!!item)
       selectView('full')
       coat.value=100
       updateCoat()
     }else{
       challenge=target?attempt(target):null
-      await game.start(fresh,!!challenge)
+      await game.start(fresh,!!challenge,prefs.starter===true)
       if(fresh){
+        delete prefs.starter
         hinted.clear()
         tried.clear()
         delete prefs.tried
@@ -473,8 +474,13 @@ for(const button of document.querySelectorAll('[data-fullness]')){
 for(const node of angles)node.addEventListener('click',()=>selectView(node.dataset.angle))
 onClick('#scarf',()=>{
   const on=scarf.getAttribute('aria-pressed')!=='true'
-  pressed(scarf,on)
-  game.scarf(on)
+  const item=game.toggleCloth(on)
+  pressed(scarf,!!item)
+  if(!readProgress()){
+    prefs.starter=!!item
+    savePreferences()
+  }
+  notify(item?item.name+' bandana · Wearing it on campus':'Bandana off')
 })
 for(const button of [...moods,...moves])button.addEventListener('click',()=>act(button.dataset.action))
 

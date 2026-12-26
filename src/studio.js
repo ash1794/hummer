@@ -82,7 +82,6 @@ export function createStudio(low=false){
     cat.root.position.set(0,0,0)
     cat.root.rotation.set(0,0,0)
     cat.root.scale.setScalar(1)
-    cat.scarf(false)
     rig=landmarks(cat)
     view('full')
     yaw=targetYaw=angles.full[0]
