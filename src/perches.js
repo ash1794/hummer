@@ -219,7 +219,6 @@ function terrace(batch,plan,index,rng,low) {
   if(index===2||index===5)medallion(batch,x,z,w,d,height,index===5)
 }
 
-
 function medallion({face},x,z,w,d,h,small) {
   const n=small?0:1,m=1-n
   const y=h*(small?.56:.59), size=small?.69:.91
@@ -254,7 +253,10 @@ function medallion({face},x,z,w,d,h,small) {
     face(0xf5bd71,[end,two,mid])
     face(brass,[mid,two,start])
     face(0xffc77c,[point(center-.017,.845,.047),point(center-.017,.924,.047),point(center+.017,.924,.047),point(center+.017,.845,.047)])
-    face(brass,[point(center,.21,.074),point(center+tau/petals,.21,.074),point(0,0,.125)])
+  }
+  const boss=point(0,0,.125)
+  for(let i=0;i<48;i++){
+    face(brass,[point(i*tau/48,.21,.074),point((i+1)*tau/48,.21,.074),boss])
   }
 }
 
@@ -350,8 +352,21 @@ function vines(batch,plan,index,rng,low) {
         const r=j/steps
         const along=shift+sin(r*5.91+sway)*.18-.13*sign*r
         const pos=anchor.clone().addScaledVector(tangent,along)
-        pos.y=fromTop?h+.012-r*reach:.028+r*reach
+        pos.y=fromTop?h+.012-r*reach:-.019+r*reach
         pos.addScaledVector(normal,.036*cos(3.83*r+sway)+.035)
+        // Hanging stems root in the coping, with a pair of leaves over
+        // the lip. Rising stems start just below the turf.
+        if(j===0&&fromTop){
+          const root=pos.clone().addScaledVector(normal,-.18).addScaledVector(tangent,-sign*.054)
+          root.y=h-.031
+          const hook=pos.clone().addScaledVector(normal,-.085).addScaledVector(tangent,-sign*.035)
+          hook.y=h+.032
+          path.push(root,hook)
+          const axis=tangent.clone().multiplyScalar(-sign).addScaledVector(normal,-.31).normalize()
+          leaf(batch,hook,axis,up,greens[side],.21,-.012,.4)
+          const second=axis.clone().multiplyScalar(-.39).addScaledVector(normal,-.87).normalize()
+          leaf(batch,hook,second,up,greens[side+1],.144,-.014,.32)
+        }
         path.push(pos)
         if(j===0)continue
         const tilt=(j%2?1:-1)
@@ -398,7 +413,6 @@ function scatter(batch,plan,index,rng,low) {
     flowers(batch,start,normal,rng,true)
   }
 }
-
 
 function pawprints(batch,plan,index) {
   const [x,z,,,h]=plan
@@ -515,4 +529,3 @@ export function createPerches(scene,terrain,low=false){
   }
   return {perches,update}
 }
-

@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict'
+import {Group,Scene,Vector3} from 'three'
+import {createAdventure} from '../src/adventure.js'
+import {blocks,cats,centre,spawn} from '../src/layout.js'
+import {createPerches} from '../src/perches.js'
+import {createGround,motor,navigatorFor} from '../src/physics.js'
+import {butterflies,distance,readProgress,saveProgress} from '../src/progress.js'
+import {placeProps} from '../src/props.js'
+
+const scene=new Scene(),terrain=createGround()
+for(const [kind,x,z,w,d,h,turn] of blocks) {
+  if(kind==='academic')for(const side of [-1,1])terrain.solid(x+side*(w+7)/4,z,(w-7)/2,d,h)
+  else terrain.solid(x,z,turn%2?d:w,turn%2?w:d,h)
+}
+placeProps(scene,terrain.solid)
+const {perches}=createPerches(scene,terrain,true)
+const world={scene,terrain,route:navigatorFor(terrain),perches,low:true}
+const audio=[],messages=[],wins=[]
+const quest=createAdventure(world,{effect:name=>audio.push(name)},s=>messages.push(s),s=>wins.push(s))
+const at=p=>new Vector3(p.x,p.y??terrain.floor(p.x,p.z),p.z)
+const marker=(type,index=0)=>({type,index})
+let t=0
+function tick(p,action='',age=0,{air=false,moving=false,angle=0,dt=1/60}={}) {
+  t+=dt
+  quest.update(t,dt,at(p),action,age,moving,air,angle)
+}
+
+// Use a disposable save slot even if Node has a persistent Web Storage file.
+const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+let record=null
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:()=>record,setItem:(_,value)=>{record=value},removeItem:()=>{record=null}
+}})
+assert.equal(quest.reset(true),quest.state)
+assert.deepEqual(quest.state.target,marker('cat'))
+assert.equal(quest.target.distanceTo(at(cats[0])),0)
+assert.equal(distance(quest.snapshot().route.at(-1),cats[0]),0)
+assert.equal(quest.endingTime,-1)
+for(const invalid of [null,{},marker('wing'),marker('cat',5),marker('perch',-.5)])assert.equal(quest.track(invalid),false)
+tick(spawn)
+assert.equal(quest.near,null)
+assert.equal(distance(quest.aim,butterflies[0]),0)
+tick(spawn,'',0,{angle:Math.PI})
+assert.equal(quest.aim,null)
+const copy=quest.snapshot()
+copy.friends.push(4);copy.route[0].x=0;copy.player.x=0;copy.target.type='stage'
+assert.deepEqual(quest.state.friends,[])
+assert.equal(quest.state.target.type,'cat')
+assert.equal(quest.state.player.x,spawn.x)
+assert.equal(quest.snapshot().route[0].x,spawn.x)
+
+// The journal follows the player in flight. Saves retain the last safe footing.
+const checkpoint={x:-10,z:48,angle:.64}
+tick(checkpoint,'',0,{angle:checkpoint.angle,dt:4})
+assert.deepEqual(readProgress().player,checkpoint)
+tick({...butterflies[0],y:3},'',0,{air:true})
+assert.equal(quest.snapshot().player.z,51)
+assert.equal(quest.save(),true)
+assert.deepEqual(readProgress().player,checkpoint)
+assert.deepEqual(quest.state.found,[])
+assert.equal(quest.track(marker('butterfly',1)),true)
+tick(butterflies[0]);tick(butterflies[0])
+assert.deepEqual(quest.state.found,[0])
+assert.deepEqual(quest.state.target,marker('butterfly',1))
+assert.equal(quest.track(marker('butterfly')),false)
+assert.deepEqual(quest.reset().target,marker('butterfly',1))
+tick(butterflies[0])
+tick(butterflies[1])
+assert.deepEqual(quest.state.target,marker('cat'))
+assert.equal(audio.filter(s=>s==='butterfly').length,2)
+
+// The high lookout needs two approach steps, then a real catch and pull-up.
+quest.track(marker('perch',2))
+assert.deepEqual(quest.snapshot().route.slice(-3),perches.slice(0,3).map(({x,z})=>({x,z})))
+tick({...perches[2],y:0})
+tick(perches[2],'',0,{air:true})
+assert.deepEqual(quest.state.climbs,[])
+tick(perches[0])
+assert.deepEqual(quest.snapshot().route,perches.slice(0,3).map(({x,z})=>({x,z})))
+const root=new Group()
+root.scale.setScalar(.71)
+const move=motor(root,terrain)
+move.reset(perches[1].x,perches[1].z+.35,0)
+move.jump()
+const events=[]
+for(let i=0;i<120;i++) {
+  const frame=move.frame(1/60,0,i<50?1:0)
+  events.push(...frame.events)
+  tick(root.position,'',0,{air:frame.jumping})
+  if(frame.jumping)assert.deepEqual(quest.state.climbs,[0,1])
+}
+assert.deepEqual(events,['takeoff','catch','climb','land'])
+assert.deepEqual(quest.state.climbs,[0,1,2])
+assert.equal(quest.track(marker('perch',2)),false)
+assert.equal(readProgress().player.z,root.position.z)
+assert.equal(quest.reset().player.z,root.position.z)
+const descent=quest.snapshot().route
+assert.equal(distance(descent.at(-1),cats[0]),0)
+assert.ok(descent.every((p,i)=>!i||distance(descent[i-1],p)<5))
+
+// An early visit to the stage redirects to the first missing invitation.
+quest.track(marker('stage'))
+tick(centre,'nap',2)
+assert.equal(quest.endingTime,-1)
+assert.deepEqual(quest.state.target,marker('cat'))
+for(const [i,cat] of cats.entries()) {
+  const p=at({...cat,z:cat.z-2})
+  const age=[.55,1.12,0,1.35,1.06][i]
+  assert.deepEqual(quest.state.target,marker('cat',i))
+  tick(p)
+  assert.deepEqual(quest.near,{action:cat.action,text:cat.ask})
+  assert.equal(distance(quest.aim,cat),0)
+  tick(p,'groom',2)
+  tick(p,cat.action,age?age-.04:.36)
+  assert.equal(quest.state.friends.length,i)
+  if(cat.action==='pounce') {
+    move.reset(p.x,p.z,0)
+    assert.ok(move.pounce())
+    const frame=move.frame(1/60,0,0)
+    assert.equal(frame.jumping,true)
+    tick(root.position,cat.action,1/60,{air:frame.jumping})
+  } else tick(p,cat.action,age)
+  assert.equal(quest.near,null)
+  assert.equal(messages.at(-1),cat.reply)
+  tick(p,cat.action,age+.05)
+  assert.equal(quest.state.friends.length,i+1)
+  assert.equal(quest.track(marker('cat',i)),false)
+  assert.deepEqual(readProgress().friends,quest.state.friends)
+  if(i===1)assert.deepEqual(quest.reset().friends,[0,1])
+}
+assert.equal(audio.filter(s=>s==='heart').length,5)
+assert.deepEqual(quest.state.target,marker('stage'))
+tick({...centre,z:4},'nap',1)
+tick(centre,'nap',1,{air:true})
+assert.equal(quest.endingTime,-1)
+tick(centre)
+assert.equal(quest.near.action,'nap')
+tick(centre,'nap')
+assert.equal(quest.endingTime,0)
+assert.equal(quest.near,null)
+assert.equal(quest.target,null)
+assert.equal(quest.track(marker('perch')),false)
+for(let i=1;i<360;i++)tick(centre,'nap',i/60)
+assert.equal(wins.length,0)
+tick(centre,'nap',6)
+assert.equal(quest.endingTime,-1)
+assert.equal(quest.state.finished,true)
+assert.equal(quest.target,null)
+assert.deepEqual(wins,[quest.state])
+assert.equal(readProgress().finished,true)
+assert.equal(quest.reset().finished,true)
+tick(centre,'nap',8)
+assert.equal(quest.endingTime,-1)
+assert.equal(quest.track(marker('stage')),false)
+assert.equal(wins.length,1)
+
+// Optional discoveries stay available after the credits.
+for(const [i,p] of butterflies.entries()) {
+  if(quest.state.found.includes(i))continue
+  assert.equal(quest.track(marker('butterfly',i)),true)
+  tick(p)
+  assert.equal(quest.target,null)
+}
+assert.equal(quest.state.found.length,30)
+assert.equal(audio.filter(s=>s==='butterfly').length,30)
+assert.equal(messages.at(-1),'All 30 butterflies found!')
+for(const p of perches)tick(p)
+assert.equal(quest.state.climbs.length,6)
+assert.equal(audio.filter(s=>s==='confirm').length,6)
+assert.deepEqual(quest.snapshot().route,[])
+assert.equal(readProgress().finished,true)
+
+saveProgress({...quest.state,player:{x:-3,z:-51,angle:1}})
+assert.deepEqual(quest.reset().player,spawn)
+quest.reset(true)
+assert.deepEqual(readProgress().friends,[])
+assert.deepEqual(quest.state.climbs,[])
+assert.deepEqual(quest.state.found,[])
+assert.equal(quest.state.finished,false)
+tick(butterflies[0])
+assert.deepEqual(quest.state.found,[0])
+Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('Storage blocked')}})
+quest.reset(true)
+tick(cats[0],'meow',.8)
+assert.deepEqual(quest.state.friends,[0])
+assert.equal(quest.save(),false)
+if(storage)Object.defineProperty(globalThis,'localStorage',storage)
+else delete globalThis.localStorage
+console.log('Invitations, attention, routes, saves, climbing, finale and all collectibles verified')

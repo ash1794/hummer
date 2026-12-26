@@ -1205,4 +1205,3 @@ export function backdrop(scene) {
   distantGrove(scene,trees,rng)
   return group
 }
-

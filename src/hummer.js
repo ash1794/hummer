@@ -4,7 +4,16 @@ import {createCat} from './cat.js'
 import {randomSeed} from './layout.js'
 
 const coatURL=new URL('../model/hummer-coat.glb',import.meta.url).href
-let pending
+const pigmentURL=new URL('../model/markings.png',import.meta.url).href
+let pending,pigmentPromise
+function skinSource(){
+  pigmentPromise??=new T.TextureLoader().loadAsync(pigmentURL).then(tex=>{
+    tex.colorSpace=T.SRGBColorSpace
+    tex.anisotropy=4
+    return tex
+  }).catch(e=>{pigmentPromise=null;throw e})
+  return pigmentPromise
+}
 export function preloadCoat(){
   pending??=new GLTFLoader().loadAsync(coatURL).catch(e=>{pending=null;throw e})
   return pending
@@ -13,10 +22,43 @@ export function preloadCoat(){
 // The GLB contains the fused, rest-space torso and head. Eyes, whiskers,
 // ear cups, feet, flowing cloth and the sprung tail articulate separately.
 export async function makeHummer(){
-  const [cat,loaded]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat()])
+  const [cat,loaded,ink]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat(),skinSource()])
   const details=cat.root.children[0]
   const geo=details.geometry,original=geo.index.array
   const accessory=[],cloth=[]
+  const partUV=new Float32Array(geo.attributes.position.count*3)
+  // Pin ear fibres to the cup in ear space, even as the ear swivels.
+  const position=geo.attributes.position
+  for(const section of details.userData.parts)if(section.name==='ear'){
+    for(let i=section.vertexStart;i<section.vertexStart+section.vertexCount;i++){
+      const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
+      partUV[3*i]=x
+      partUV[3*i+1]=y
+      partUV[3*i+2]=.25+z
+    }
+  }
+  geo.setAttribute('folio',new T.BufferAttribute(partUV,3))
+  const coat=details.material.onBeforeCompile
+  details.material.customProgramCacheKey=()=>'Hummer markings and ears'
+  details.material.onBeforeCompile=shader=>{
+    coat(shader)
+    const input='centroid varying vec3 vMark;\n'
+    shader.vertexShader=input+'attribute vec3 folio;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMark=folio;')
+    shader.fragmentShader=input+shader.fragmentShader.replace('#include <alphamap_fragment>', `
+      #include <alphamap_fragment>
+      if(vMark.z>.001){
+        vec2 cup=vMark.xy;
+        float root=1.-smoothstep(-.01,.16,cup.y);
+        float fibre=texture2D(coatGrain,vec2(cup.y-.35*cup.x+.07*vMark.z,cup.x*.138)*3.49).r;
+        float coat=texture2D(coatGrain,vec2(cup.x-.37*cup.y,cup.y*.187)*2.21).r;
+        float front=smoothstep(.266,.3,vMark.z+cup.y*.22);
+        float transmit=smoothstep(.085,.28,cup.y)*front;
+        diffuseColor.rgb*=mix(.72+.42*coat,.73+.35*fibre,front);
+        diffuseColor.rgb*=vec3(1.05,.89,.9);
+        diffuseColor.rgb+=vec3(.107,.019,.02)*transmit;
+        diffuseColor.rgb*=1.-.23*root;
+      }`)
+  }
   const sk=details.skeleton
   const keep=['iris','lid','ear','mouth','jaw','nose','whiskers','tail','tailFur','pads','scarf']
   for(const p of details.userData.parts){
@@ -30,7 +72,7 @@ export async function makeHummer(){
   let source
   loaded.scene.traverse(o=>{if(o.isSkinnedMesh)source=o})
   if(!source||source.skeleton.bones.length!==sk.bones.length)throw new Error('Hummer’s sculpt and movement rig differ. Rebuild the coat.')
-  const model=new T.SkinnedMesh(source.geometry,peltMaterial())
+  const model=new T.SkinnedMesh(source.geometry,peltMaterial(ink))
   model.name='Hummer • Blender groom'
   model.castShadow=true
   model.receiveShadow=true
@@ -48,7 +90,7 @@ export async function makeHummer(){
   return cat
 }
 
-function peltMaterial(){
+function peltMaterial(ink){
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const seed=randomSeed(803)
   const arr=Uint8Array.from({length:256**2},()=>Math.floor(seed()*256))
@@ -58,14 +100,16 @@ function peltMaterial(){
   tex.generateMipmaps=true;tex.needsUpdate=true
   mat.onBeforeCompile=shader=>{
     shader.uniforms.fibreMap={value:tex}
-    const varying='centroid varying vec3 vGrowth; centroid varying float vType;\n'
-    shader.vertexShader=varying+'attribute float _surface;\n'+shader.vertexShader
+    shader.uniforms.pigments={value:ink}
+    const varying='centroid varying vec3 vGrowth; centroid varying float vType; centroid varying vec3 vPigmentUV;\n'
+    shader.vertexShader=varying+'attribute float _surface; attribute vec3 _pigment;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vGrowth=position;
+        vPigmentUV=_pigment;
         vType=clamp(_surface,0.,1.4);
       `)
-    shader.fragmentShader='uniform sampler2D fibreMap;\n'+varying+shader.fragmentShader
+    shader.fragmentShader='uniform sampler2D fibreMap, pigments;\n'+varying+shader.fragmentShader
       .replace('#include <normal_fragment_begin>',`
         #include <normal_fragment_begin>
         normal*=faceDirection;`)
@@ -84,7 +128,13 @@ function peltMaterial(){
         float fibres=texture2D(fibreMap,flow*1.91).r;
         float undercoat=texture2D(fibreMap,flow*.66).r;
         float tufts=texture2D(fibreMap,flow*.197).r;
-        float response=.804+.204*fibres+.117*undercoat+.068*tufts;
+        float response=.727+.254*fibres+.174*undercoat+.109*tufts;
+        if(vPigmentUV.z>.005){
+          vec3 pigment=texture2D(pigments,vPigmentUV.xy).rgb;
+          vec3 contrast=clamp((pigment*vec3(1.,1.06,1.09)-.019)*1.014,.007,1.);
+          float inkWeight=clamp(vPigmentUV.z,0.,1.)*.776;
+          diffuseColor.rgb=mix(diffuseColor.rgb,contrast,inkWeight);
+        }
         diffuseColor.rgb*=response;
       `)
       .replace('#include <opaque_fragment>',`
@@ -98,7 +148,8 @@ function peltMaterial(){
           sunlight+=vec3(1.,.65,.33)*2.3*back*back;
         #endif
         outgoingLight+=silk*sunlight*scatter*(.37+sqrt(clamp(diffuseColor.rgb,0.,1.)));
-        outgoingLight+=vec3(.038,.043,.065)*diffuseColor.rgb;
+        outgoingLight+=vec3(.063,.047,.04)*diffuseColor.rgb;
+        outgoingLight=mix(outgoingLight, diffuseColor.rgb*vec3(.92,.874,.83),.155);
         if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=vec3(.24,.21,.19);
         outgoingLight=clamp(outgoingLight,vec3(0.),vec3(1.46));
         #include <opaque_fragment>

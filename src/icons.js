@@ -29,6 +29,20 @@ const symbols={
  download:'<path d="M12 3v13m-6-6 6 6 6-6M3 17v4h18v-4"/>',
  replay:'<path d="M5 6a9 9 0 1 1-1 11m1-15v5h5"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+ settings:'<path d="M3 7h12m4 0h2M3 17h3m5 0h10"/><circle cx="16.5" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/>',
+ axes:'<path stroke-width=".66" d="m11.1 2.2.9-.9.9.9M2.2 11l-.9 1 .9 1m19.6-2 .9 1-.9 1m-10.7 8.8.9.9.9-.9"/>',
+ home:'<path d="M2 11 12 3l10 8m-17-2v11h5v-7h4v7h5V9"/>',
+ flag:'<path d="M5 21V3c6-3 8 4 15 1l-3 5 3 5c-7 3-9-4-15-1"/>',
+ sunset:'<path d="M7 15a5 5 0 0 1 10 0M2 15h20M5 19h14M12 3v3M4 7l2 2m14-2-2 2"/>',
+ scarf:'<path fill="currentColor" stroke-width=".65" d="M2 5q9 4 18 0c1 6-4 13-10 16-4-4-7-10-8-16Z"/><path d="m18 7 4-4-1 4 2 3-5-1"/><path stroke="#fff5da" stroke-width="1.1" d="M4.3 8.4q2.3 6.4 6 10 4.5-3.1 6.7-7.7"/>',
+ purr:'<path d="M12 19 5 12C0 6 8 2 12 8c4-6 12-2 7 4Z"/><path stroke-width="1.5" d="M1 14q.7 2.5 3 4m-3 0 1 2m21-6q-.7 2.5-3 4m3 0-1 2"/>',
+ nap:'<path d="M13 3A9 9 0 1 0 21 15C10 19 8 8 13 3Z"/><path stroke-width="1.5" d="M16 4h5l-5 6h5"/>',
+ pounce:'<path d="M4 16Q2 20 6 21t4-3c0-3-5-5-3-9s6-6 10-5M14 1l4 3-3 4"/><path d="M14 13h4m-2-2v4m5 2h.1M2 10h.1"/>',
+ roll:'<path d="M6 7a8 8 0 0 1 14 6m-17-3a8 8 0 0 0 14 7M1 14l2-5 4 3m9-1 4 3 3-5"/><path d="M10 11h.01M14 11h.01M11 14q1 1 2 0"/>',
+ groom:'<path d="M4 10q1.6 0 2-2 0-5 2.5-5t2 5L12 5q2-3 3 0v4q1-5 3-4 2 1 0 6l2-1q3 0 1 4-4 9-14 7-5-1-3-11Z"/><path stroke-width="1.5" d="M9 18q-2-4 3-5 5 0 4 4ZM9 10h.01m3 0h.01m4 1h.01"/>',
+ stretch:'<path d="M2 8q3-6 5 1c2 7 6 8 9 6l1-4 2 2h3l-1 4q0 1-4 1H9m2-2-5-4-2 6h2"/>',
+ loaf:'<path d="M3 18c-4-6 3-10 8-10l1-4 3 3 3-1 3-2v7q4 6-2 7ZM13 11h.01M18 11h.01m-3 3h.8M3 16q3-1 6 0"/>',
+ sit:'<path d="M12 20H7q-2-5 1-9L6 7V3l4 2h4l4-2v4l-2 4q4 5 1 9h-5v-5m5 5c3 0 5-3 4-6M10 8h.01M14 8h.01"/>',
  wake:'<path d="m3 11 7-1-6 10 8-1m0-14 8-1-7 10 8-1"/>'
 }
 export const icon=name=>'<svg viewBox="0 0 24 24" class="icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(symbols[name]||symbols.paw)+'</svg>'

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d2c31">
 <meta name="description" content="Be Hummer, a little cat with a very big tail. Explore Ashoka University, chase butterflies and gather five friends for a sunset catnap. A free, independent 3D browser game.">
 <meta property="og:title" content="Hummer on Campus">
@@ -59,62 +59,78 @@
       <nav aria-label="Game options">
         <button id="play" class="gold main-play"><i data-icon="play"></i><span>Play</span></button>
         <button id="meet" class="menu-button"><i data-icon="cat"></i>Meet Hummer</button>
-        <button id="how" class="menu-button"><i data-icon="controller"></i>How to play</button>
+        <button id="how" class="menu-button" aria-haspopup="dialog"><i data-icon="controller"></i>How to play</button>
       </nav>
     </div>
-    <div class="home-foot"><button id="credit" class="link-button"><i data-icon="info"></i>Credits</button>
+    <div class="home-foot"><button id="settings" class="link-button" aria-haspopup="dialog"><i data-icon="settings"></i>Settings</button>
       <span class="location"><i data-icon="pin"></i>Ashoka University<span class="locrest">, Sonipat</span></span>
     </div>
   </section>
   <div class="tools">
     <button id="audio" class="circle" aria-label="Mute audio" title="Mute audio" data-icon="sound"></button>
     <button id="expand" class="circle" aria-label="Full screen" title="Full screen" data-icon="expand"></button>
-    <button id="pause" class="circle in-game" aria-label="Pause" title="Pause (Esc)" data-icon="pause"></button>
+    <button id="pause" aria-haspopup="dialog" aria-keyshortcuts="Escape" class="circle in-game" aria-label="Pause" title="Pause (Esc)" data-icon="pause"></button>
   </div>
-  <section id="hud" hidden>
-    <div class="quest group"><button class="quest-main" id="quest" title="Open field journal (M)">
-      <span class="badge" data-icon="cat"></span>
-      <span class="quest-copy"><span class="small-label" id="objective">SUNSET CATNAP</span><span id="task">Find Chai</span></span>
-      <b id="score">0/5</b>
+  <section id="hud" aria-label="Campus controls" hidden>
+    <div class="quest">
+      <button class="quest-main" id="quest" title="Open field journal (M)" aria-haspopup="dialog">
+        <span class="badge" data-icon="cat"></span>
+        <span class="quest-copy"><span class="small-label" id="objective">Sunset catnap</span><span id="task">Find Chai</span></span>
+        <b id="score">0/5</b>
+      </button>
+      <div class="quest-row">
+        <button id="mapBtn" aria-keyshortcuts="M" class="small-button" aria-haspopup="dialog" title="Open field journal (M)"><i data-icon="map"></i>Map <kbd>M</kbd></button>
+        <button class="small-button" id="butterflies" aria-haspopup="dialog" title="Butterflies found"><i data-icon="butterfly"></i><b>0/30</b></button>
+      </div>
+    </div>
+    <div class="here" id="here"><i data-icon="pin"></i><span></span></div>
+    <button id="tracker" aria-keyshortcuts="X" type="button" hidden>
+      <span class="tracker-body"><i data-icon="paw"></i><span></span><b></b></span>
+      <span class="pointer"></span>
     </button>
-    <span class="row"><button id="mapBtn" class="small-button"><i data-icon="map"></i>Map <kbd>M</kbd></button>
-    <span class="small-button" id="butterflies" title="Butterflies found"><i data-icon="butterfly"></i><b>0/30</b></span></span></div>
-    <div class="here" id="here"></div>
-    <button id="tracker" type="button" aria-label="Face the next friend"><span class="tracker-body"><i data-icon="paw"></i><span></span></span><b></b></button>
-    <div id="message" role="status" aria-live="polite"></div>
     <button id="near" class="gold" hidden></button>
     <div class="bottom-bar">
-      <div id="moves"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <span class="drag">Drag to look</span></div>
+      <button id="moves" title="How to play" aria-haspopup="dialog"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <span>Drag to look</span></button>
       <div class="play-buttons">
-        <button id="view" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
-        <button id="meow" class="small-button"><i data-icon="meow"></i>Meow <kbd>E</kbd></button>
-        <button id="acts" class="small-button"><i data-icon="paw"></i>Cat moves <kbd>Q</kbd></button>
+        <button id="view" aria-keyshortcuts="V" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
+        <button id="meow" aria-keyshortcuts="E" class="small-button"><i data-icon="meow"></i><span>Meow</span> <kbd>E</kbd></button>
+        <button id="acts" aria-keyshortcuts="Q" class="small-button" aria-haspopup="dialog"><i data-icon="paw"></i><span>Cat moves</span> <kbd>Q</kbd></button>
       </div>
     </div>
-    <div id="pad" aria-label="Drag to move"><div></div></div>
+    <div id="pad" aria-hidden="true"><span class="directions" data-icon="axes"></span><div data-icon="paw"></div></div>
     <button id="leap" class="circle" aria-label="Jump" data-icon="jump"></button>
-    <div id="radial" class="panel" hidden></div>
   </section>
-  <section id="studio" hidden>
-    <button id="leave-studio" class="small-button back"><i data-icon="back"></i>Back</button>
-    <div class="studio-title"><h2>Hummer</h2><span>5 years old · Half Persian</span></div>
+  <section id="studio" aria-label="Meet Hummer" hidden>
+    <button id="leave-studio" class="small-button back" aria-label="Back to title"><i data-icon="back"></i><span>Back</span></button>
+    <div class="studio-title"><h2>Hummer</h2><span>5 years old · Half-Persian</span></div>
     <div class="studio-controls">
-      <div class="range-row">
-        <label for="coat">Smoothed</label><input type="range" id="coat" min="0" max="100" value="100" aria-label="Coat fullness"><label for="coat">Fluffy</label>
+      <div class="style-row">
+        <div class="segments" id="angles" role="group" aria-label="Camera view">
+          <button data-angle="full" aria-pressed="true" title="Full body (1)">Full body</button>
+          <button data-angle="profile" aria-pressed="false" title="Profile (2)">Profile</button>
+          <button data-angle="portrait" aria-pressed="false" title="Portrait (3)">Portrait</button>
+        </div>
+        <div class="range-row">
+          <button data-fullness="0" title="Smooth the coat">Sleek</button><input type="range" id="coat" min="0" max="100" value="100" aria-label="Coat fullness"><button data-fullness="100" title="Full coat">Fluffy</button>
+        </div>
+        <button id="scarf" aria-pressed="false"><i data-icon="scarf"></i>Bandana</button>
       </div>
-      <div id="moods"></div>
-      <small><i data-icon="orbit"></i>Drag to orbit <i data-icon="zoom"></i>Scroll or pinch to zoom</small>
+      <div id="moods" role="group" aria-label="Cat moves"></div>
+    </div>
+    <small class="studio-help"><i data-icon="orbit"></i>Drag to orbit <i data-icon="zoom"></i><span class="desktop">Scroll to zoom</span><span class="touch">Pinch to zoom</span></small>
+  </section>
+  <section id="photo" aria-label="Photo mode" hidden>
+    <button class="small-button back" id="back-photo" aria-label="Back to game"><i data-icon="back"></i><span>Back</span></button>
+    <div class="photo-dock">
+      <button class="small-button" id="selfie" aria-keyshortcuts="1" title="Face Hummer (1)"><i data-icon="cat"></i>Portrait</button>
+      <button class="circle" id="capture" aria-keyshortcuts="Space" title="Save picture (Space)" aria-label="Save picture" data-icon="camera"></button>
+      <button class="small-button" id="light" aria-keyshortcuts="2" aria-pressed="false" title="Change the light (2)"><i data-icon="sun"></i><span>Sunset</span></button>
     </div>
   </section>
-  <section id="photo" hidden>
-    <button class="small-button back" id="back-photo"><i data-icon="back"></i>Back</button>
-    <div class="photo-dock"><button class="small-button" id="selfie" title="Face Hummer"><i data-icon="cat"></i>Portrait</button>
-    <button class="circle" id="capture" title="Save picture" aria-label="Save picture" data-icon="camera"></button>
-    <button class="small-button" id="light"><i data-icon="sun"></i><span>Sunset</span></button></div>
-  </section>
-  <div id="shade" hidden><div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-name"></div></div>
-  <div id="loading" hidden><i data-icon="paw"></i><span>Waking Hummer…</span></div>
+  <div id="shade" hidden><div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-name" tabindex="-1"></div></div>
+  <div id="loading" hidden role="status"><i data-icon="paw"></i><span>Waking Hummer…</span></div>
   <div id="notice" role="status" hidden></div>
+  <span class="sr-only" id="announcement" role="status"></span>
   <noscript>Hummer needs JavaScript and WebGL 2 to explore the campus.</noscript>
 </main>
 <script type="module" src="/src/main.js"></script>

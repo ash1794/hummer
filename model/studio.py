@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from groom import *
 from irises import eyes
+from pigment import paint
 parser=argparse.ArgumentParser()
 parser.add_argument('--views',default='threequarter,head')
 parser.add_argument('--samples',type=int,default=16)
@@ -119,9 +120,10 @@ for name,kind in [('ear','ear'),('iris','eye'),('lid',''),('whiskers',''),('mout
     data=eyes() if name=="iris" else original(name)
     if name=='scarf': data['c']*=np.array([.73,.74,.74])
     if name=='ear':
+        paint(data,'ear')
         y=data['p'][:,1]
         depth=data['p'][:,2]
-        data['c']*=1-.58*smooth(.743,.625,depth)[:,None]
+        data['c']*=1-.58*smooth(.683,.595,depth)[:,None]
     if name=='whiskers':
         data['c']*=.82
     surface(name.title(),data,material('Hummer • '+name,kind))

@@ -1,0 +1,484 @@
+#panel.journal {
+  width:min(96vw,1060px,calc(147dvh - 55px));
+  height:min(760px,calc(100dvh - 54px));
+  max-width:calc(100vw - 26px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height:calc(100dvh - 39px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  padding:0;
+  overflow:hidden;
+  color:var(--ink);
+  background-color:var(--paper);
+  border-radius:28px;
+  --j-space:clamp(15px,3.5dvh,30px);
+  --j-edge:clamp(8px,1.9dvh,17px);
+  --j-rule:#a269412f;
+  --j-title:'Lilita One',sans-serif;
+  --j-small:clamp(12px,1.88dvh,15px);
+}
+.journal .j-sheet {
+  display:grid;
+  height:100%;
+  grid-template-columns:48% minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr) auto;
+  grid-template-areas:"atlas head" "atlas tabs" "atlas list" "atlas footer";
+  gap:0 var(--j-space);
+  padding:var(--j-edge) var(--j-space) var(--j-edge) var(--j-edge);
+  background:linear-gradient(90deg,#fbcf8760 0%,transparent 5% 46%,#bc814518 47%,#97643b3b 47.5%,#ffe3a840 48%,transparent 51%);
+}
+.journal .j-head {
+  grid-area:head;
+  display:flex;
+  gap:.55em;
+  align-items:center;
+  margin:clamp(3px,.75dvh,8px) 0 clamp(10px,2.1dvh,20px);
+}
+#panel.journal #panel-name {
+  font:400 clamp(29px,5.7dvh,49px)/1 var(--j-title);
+  letter-spacing:-.025em;
+  white-space:nowrap;
+  margin:0;
+  transform:rotate(-1.5deg);
+  text-shadow:0 .065em #edc478;
+}
+.journal .j-head .j-stem {width:20%;max-width:98px;transform:rotate(-5deg)}
+.journal .j-close {
+  flex:none;
+  margin-left:auto;
+  width:clamp(36px,5dvh,43px);
+  aspect-ratio:1;
+  border-radius:50%;
+  border:1.7px solid #bb8e5e60;
+  background:#f1d7a3;
+  box-shadow:inset 0 1px #fff4cf,0 2px #c595667a;
+}
+.journal .j-close:hover {background:#edc38a}
+.journal .j-close svg {stroke-width:3}
+.journal .j-view {display:none}
+
+.journal .j-tabs {
+  grid-area:tabs;
+  display:grid;
+  grid-template-columns:1fr 1.16fr 1fr;
+  gap:clamp(5px,1.2dvh,10px);
+  margin:0 0 clamp(8px,1.6dvh,14px);
+}
+.journal .j-tabs button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(4px,1dvh,10px);
+  background:#fffae180;
+  box-shadow:0 2px 0 #9e754f35;
+  border:1.6px solid #bc8d5d78;
+  border-radius:16px;
+  padding:clamp(4px,.94dvh,9px) 0;
+  text-align:left;
+}
+.journal .j-tabs button:hover {background:#ffdf95;transform:translateY(-1px)}
+.journal .j-tabs button[aria-pressed=true] {
+  border:2px solid var(--ink);
+  box-shadow:inset 0 0 0 2px #ffe89e,0 2.5px 0 var(--ink);
+  background:linear-gradient(#ffdc69,#ffb638);
+  color:var(--dark);
+}
+.journal .j-label {font-size:clamp(12px,1.85dvh,15px);display:block}
+.journal .j-tabs b {font:400 clamp(21px,3.4dvh,29px)/1.08 var(--j-title);letter-spacing:.015em}
+.journal .j-tabs b span {font-size:.79em}
+.journal .j-tab-icon {width:25%;max-width:43px;display:grid;place-items:center;transform:rotate(-9deg)}
+.journal .j-tab-icon svg {width:100%;height:auto}
+.journal .j-tab-icon .icon {width:85%;color:#923b26}
+.journal .j-tab-icon .j-flag {transform:rotate(11deg)}
+.journal .j-list {
+  grid-area:list;
+  display:grid;
+  align-content:stretch;
+  min-width:0;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#b28956 transparent;
+  touch-action:pan-y;
+  overscroll-behavior:contain;
+  padding-inline:1px;
+  isolation:isolate;
+}
+.journal .j-sheet[data-category=cat] .j-list {grid-template-rows:repeat(5,minmax(57px,1fr))}
+.journal .j-sheet[data-category=perch] .j-list {grid-template-rows:repeat(6,minmax(54px,1fr))}
+.journal .j-sheet[data-category=butterfly] .j-list {grid-auto-rows:clamp(57px,8.7dvh,78px)}
+.journal .j-row {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:clamp(6px,1.8dvh,18px);
+  width:100%;
+  justify-content:flex-start;
+  border-top:1.6px dashed var(--j-rule);
+  padding:0 clamp(3px,1dvh,12px);
+  text-align:left;
+  transition:none;
+  line-height:1.15;
+  touch-action:pan-y;
+  min-width:0;
+}
+.journal button.j-row:is(:hover,:active) {transform:none}
+.journal .j-row::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:5% 0;
+  border-radius:14px 21px 15px 19px;
+  background:transparent;
+  transition:background-color .14s;
+}
+.journal .j-row.j-current::before {
+  background:linear-gradient(100deg,#ffcc4540,#ffd45364 50%,#ffcf3822);
+  clip-path:polygon(0 12%,78% 2%,99% 3%,97.5% 14%,100% 12%,99.3% 30%,100% 89%,93% 95%,98% 95%,7% 97%,0 100%,1% 80%,0 75%,1% 66%);
+}
+.journal button.j-row:is(:hover,:focus-visible,.j-lit)::before {background-color:#ffd06778}
+#panel.journal .j-row:focus-visible {outline:2px solid #bd4427;outline-offset:-2px;border-radius:12px}
+.journal .j-stamp {
+  flex:none;
+  display:grid;
+  place-items:center;
+  position:relative;
+  width:clamp(48px,9.7dvh,79px);
+  aspect-ratio:1;
+}
+.journal .j-stamp svg {
+  display:block;
+  position:relative;
+  width:100%;
+  filter:drop-shadow(0 2px 0 #743e2936);
+  transition:transform .25s var(--ease);
+  transform:rotate(-5deg);
+}
+.journal .j-row:nth-child(even) .j-stamp svg {transform:rotate(5deg)}
+.journal button.j-row:is(:hover,.j-lit) .j-stamp svg {transform:rotate(-12deg) scale(1.08)}
+.journal .j-info {min-width:0;display:grid;gap:clamp(1px,.32dvh,4px);text-align:left}
+.journal .j-info strong {
+  display:block;
+  font:400 clamp(19px,3.38dvh,29px)/1.06 var(--j-title);
+  overflow-wrap:anywhere;
+}
+.journal .j-info small {font:800 var(--j-small)/1.2 'Nunito',sans-serif;color:#78503a}
+.journal .j-distance {
+  margin-left:auto;
+  flex:none;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.42em;
+  color:#744632;
+  font-size:var(--j-small);
+  white-space:nowrap;
+}
+.journal .j-distance .icon {width:1.4em;height:1.4em;stroke-width:2.8}
+.journal .j-current .j-distance,.journal .j-done .j-distance {
+  font-size:clamp(11.5px,1.77dvh,14px);
+  border-radius:22px;
+  padding:.44em .81em;
+  color:#ffedc1;
+  background:var(--ink);
+  gap:.28em;
+}
+.journal .j-current .j-distance .icon {color:#ffca4d}
+.journal .j-done .j-distance {
+  background:#dae1a7a1;
+  color:#245642;
+  border:1.5px solid #55835183;
+}
+.journal .j-done .j-distance .icon {stroke-width:3}
+.journal :is(.j-butterfly,.j-perch).j-row .j-stamp {width:clamp(32px,6.05dvh,51px)}
+.journal :is(.j-butterfly,.j-perch).j-row .j-info strong {font-size:clamp(16px,2.75dvh,23px)}
+.journal .j-perch .j-stamp b {
+  position:absolute;
+  bottom:0;
+  right:-8%;
+  font:400 clamp(12px,1.86dvh,17px)/1 var(--j-title);
+  color:var(--paper);
+  border-radius:50%;
+  background:var(--ink);
+  width:1.43em;
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+}
+.journal .j-footer {
+  grid-area:footer;
+  border-top:1.5px dashed var(--j-rule);
+  padding:clamp(6px,1.42dvh,15px) 0 clamp(3px,.8dvh,8px);
+}
+.journal .j-goal,.journal .j-link {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  width:100%;
+  gap:clamp(7px,1.65dvh,14px);
+}
+.journal .j-goal>svg {width:clamp(39px,7dvh,57px);margin-inline:1%;flex:none}
+.journal .j-footer .j-info strong {font-size:clamp(18px,2.92dvh,24px)}
+.journal .j-goal .j-info strong {color:#9f3d25}
+.journal .j-link {
+  border:2px solid var(--ink);
+  box-shadow:inset 0 0 0 2px #ffe39a,0 2px var(--ink);
+  background:linear-gradient(#ffdc67,#ffb842);
+  border-radius:18px;
+  padding:clamp(4px,.96dvh,8px) clamp(11px,1.9dvh,19px);
+}
+.journal .j-link:hover {transform:translateY(-1px);filter:brightness(1.04)}
+.journal .j-link .j-stamp {width:clamp(34px,5.6dvh,52px)}
+.journal .j-link>.icon {margin-left:auto;stroke-width:3}
+.journal .j-link small {color:#643928}
+.journal .j-goal+.j-link {display:none}
+
+/* The atlas stays in world coordinates. Only its frame crops the painted tree line. */
+.journal .j-atlas {
+  grid-area:atlas;
+  position:relative;
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:clamp(6px,1.42dvh,13px);
+  min-width:0;
+}
+.journal .j-map {
+  container-type:size;
+  overflow:hidden;
+  position:relative;
+  display:grid;
+  place-items:center;
+  border:2px solid #37563f;
+  border-radius:17px 13px 15px 14px;
+  background:#98b75f;
+  box-shadow:0 2px 0 #c9a05c85;
+}
+.journal .j-map::after,.journal .j-paper {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:9;
+  pointer-events:none;
+}
+.journal .j-map::after {box-shadow:inset 0 0 0 2px #fff7bb93,inset 0 0 20px #254a302d;border-radius:inherit}
+.journal .j-paper {background-image:url(/paper.png);opacity:.75;mix-blend-mode:multiply}
+.journal .j-plot {
+  width:min(100cqw,69.6cqh);
+  aspect-ratio:174/250;
+  position:relative;
+  flex:none;
+  font-size:min(3.85cqw,2.7cqh);
+}
+.journal .j-campus,.journal .j-lines {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:visible;
+  pointer-events:none;
+}
+.journal .j-marker,.journal .j-player {
+  position:absolute;
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  display:grid;
+  place-items:center;
+}
+.journal .j-marker:has(.j-current) {z-index:2}
+.journal .j-marker:has(.j-lit,.j-map-button:focus-visible) {z-index:4}
+.journal .j-player {
+  width:9%;
+  z-index:5;
+  pointer-events:none;
+}
+.journal .j-player .j-location {width:100%;transform:translateY(-6.8%) rotate(var(--facing));transform-origin:50% 56.8%;filter:drop-shadow(0 1.5px 1px #07272b88)}
+.journal .j-map-button {
+  display:grid;
+  place-items:center;
+  width:100%;
+  height:100%;
+  position:relative;
+  border-radius:50%;
+  color:var(--ink);
+  filter:drop-shadow(0 1.5px 1px #522f1b6b);
+}
+.journal .j-map-button svg {width:100%;display:block}
+.journal .j-map-button.j-cat svg {width:116%;overflow:visible}
+.journal .j-map-button.j-cat {transform:rotate(-4deg)}
+.journal .j-map-button.j-stage {background:#fff2c8;border:.13em solid #a0432a}
+.journal .j-map-button.j-stage svg {width:90%}
+.journal .j-map-button.j-butterfly {transform:rotate(-11deg);filter:drop-shadow(1px 1.5px 0 #fff4ca) drop-shadow(-1px -.6px 0 #fff4ca)}
+.journal .j-map-button.j-perch {
+  border-radius:50% 50% 46% 20%;
+  border:.15em solid #9a3c26;
+  background:#ffce46;
+  box-shadow:0 0 0 .13em #fff3cf;
+}
+.journal .j-post {font:400 1.32em/1 var(--j-title)}
+.journal .j-map-button.j-current {
+  background:#ffcb3c;
+  box-shadow:0 0 0 .16em #bf4025,0 0 0 .31em #fff4c6;
+}
+.journal .j-map-button.j-current::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  border:.17em solid #ffe060;
+  border-radius:50%;
+  inset:-.32em;
+  animation:j-beacon 2.6s ease-out infinite;
+}
+.journal .j-map-button.j-done {filter:saturate(.6) drop-shadow(0 1px 1px #1437115c)}
+.journal .j-tick {
+  position:absolute;
+  bottom:-6%;
+  right:-8%;
+  display:grid;
+  place-items:center;
+  width:56%;
+  aspect-ratio:1;
+  background:#246445;
+  border:.106em solid #fff1c9;
+  border-radius:50%;
+  color:#fff6df;
+}
+.journal .j-map-button.j-butterfly.j-done .j-tick {inset:7%;width:86%}
+.journal .j-map-button .j-tick svg {width:84%;height:84%;stroke-width:4}
+.journal button.j-map-button:is(.j-lit,:focus-visible,:hover) {
+  transform:scale(1.2) rotate(-5deg);
+  background:#ffe278;
+  box-shadow:0 0 0 .15em #eee1bd,0 0 0 .28em var(--ink);
+}
+.journal .j-legend {
+  display:flex;
+  align-items:center;
+  gap:.24em;
+  font-size:var(--j-small);
+  line-height:1;
+  padding-inline:.3em;
+}
+.journal .j-legend .j-location {width:1.92em;transform:rotate(28deg);filter:drop-shadow(0 1px 1px #976428a0)}
+.journal .j-route-key,.journal .j-area {display:flex;align-items:center;gap:.38em}
+.journal .j-route-key {margin-left:3%}
+.journal .j-route-key i {width:2.2em;border-top:.21em dashed #c85431;transform:rotate(-8deg)}
+.journal .j-area {min-width:0;margin-left:auto;color:#793e2a;gap:.23em}
+.journal .j-area span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.journal .j-trail {animation:j-dots 2s linear infinite}
+@keyframes j-dots { to{stroke-dashoffset:-10.6} }
+@keyframes j-beacon {0%{opacity:1;transform:scale(.94)}80%,100%{opacity:0;transform:scale(1.58)}}
+@media(prefers-reduced-motion:reduce) {
+  .journal .j-trail,.journal .j-map-button.j-current::after {animation:none}
+}
+
+@media(max-height:615px), (max-width:800px) {
+  #panel.journal {
+    width:min(96vw,calc(169dvh - 32px));
+    height:calc(100dvh - 35px);
+    border-radius:21px;
+    --j-space:clamp(10px,2.2dvh,17px);
+    --j-edge:clamp(6px,1.6dvh,12px);
+    --j-small:12px;
+  }
+  .journal .j-sheet {
+    grid-template-columns:min(44%,71dvh) minmax(0,1fr);
+    background:linear-gradient(90deg,#edc28936,transparent 48%);
+  }
+  #panel.journal #panel-name {font-size:clamp(25px,5.7dvh,34px)}
+  .journal .j-head {margin:0 0 7px}
+  .journal .j-head .j-stem {width:17%}
+  .journal .j-tabs {gap:5px;margin-bottom:6px}
+  .journal .j-tabs button {gap:4px;border-radius:12px}
+  .journal .j-label {font-size:12px}
+  .journal .j-tab-icon {width:22%}
+  .journal .j-atlas {gap:5px}
+  .journal .j-row {gap:7px}
+  .journal .j-footer {padding:5px 0 2px}
+  .journal .j-current .j-distance,.journal .j-done .j-distance {padding:.36em .56em}
+  .journal .j-goal {gap:6px}
+  .journal .j-goal>svg {width:36px}
+  .journal .j-stamp {width:clamp(38px,9dvh,54px)}
+}
+@media (max-height:510px) {
+  #panel.journal {width:min(96vw,calc(203dvh - 12px));--j-space:12px;--j-small:11.8px}
+  .journal .j-sheet {grid-template-columns:min(41%,72dvh) minmax(0,1fr)}
+  .journal .j-tabs button {padding:3px 1px;gap:5px;min-height:36px}
+  .journal .j-tabs button>span:last-child {display:flex;gap:4px;align-items:center}
+  .journal .j-tabs b {font-size:17px}
+  .journal .j-label {font-size:11px}
+  .journal .j-tab-icon {width:18%}
+  .journal .j-head {margin:0 0 4px}
+  .journal .j-head .j-stem {width:14%}
+  .journal .j-stamp {width:36px}
+  .journal .j-sheet[data-category=cat] .j-list,.journal .j-sheet[data-category=perch] .j-list {grid-template-rows:none;grid-auto-rows:minmax(39px,1fr)}
+  .journal .j-sheet[data-category=butterfly] .j-list {grid-auto-rows:44px}
+  .journal .j-row .j-info strong {font-size:16px}
+  .journal .j-row .j-info {gap:0}
+  .journal .j-footer .j-info strong {font-size:16px}
+  .journal .j-footer .j-info small {font-size:11.5px}
+  .journal .j-link {padding:3px 12px}
+  .journal .j-legend {font-size:11px}
+  .journal .j-route-key {margin-left:1%}
+  .journal .j-route-key i {width:1.35em}
+}
+@media (min-width:521px) and (max-width:689px) and (max-height:510px) {
+  .journal .j-tabs button {gap:2px}
+  .journal .j-tab-icon,.journal .j-head .j-stem {display:none}
+  .journal .j-current .j-distance,.journal .j-done .j-distance {font-size:10px}
+  .journal .j-list .j-distance .icon {width:1.1em;height:1.1em}
+  .journal .j-route-key {display:none}
+}
+@media (max-width:520px), (max-width:700px) and (min-height:511px) {
+  #panel.journal {
+    width:min(96vw,482px);
+    height:min(96dvh,890px);
+    --j-space:clamp(9px,3.8vw,19px);
+    --j-small:clamp(12px,3.6vw,15px);
+  }
+  .journal .j-sheet {
+    background:linear-gradient(170deg,#fffce526,transparent 56%);
+    padding:var(--j-edge) var(--j-space) max(9px,var(--j-edge));
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"head" "tabs" "atlas" "footer";
+    gap:0;
+  }
+  .journal .j-sheet.j-list-open {grid-template-areas:"head" "tabs" "list" "footer"}
+  .journal .j-sheet:not(.j-list-open) .j-list,.journal .j-list-open .j-atlas {display:none}
+  .journal .j-view {
+    display:flex;
+    margin-left:auto;
+    border-radius:99px;
+    border:1.6px solid #b68a55;
+    font-size:13px;
+    gap:.33em;
+    min-height:34px;
+    padding:0 .85em;
+    background:#fff6d6;
+  }
+  .journal .j-close {margin-left:0}
+  .journal .j-head {gap:.42em;margin-bottom:clamp(7px,1.4dvh,14px)}
+  #panel.journal #panel-name {font-size:clamp(25px,7.65vw,34px)}
+  .journal .j-head .j-stem {width:11%}
+  .journal .j-tabs {margin-bottom:clamp(9px,1.5dvh,15px)}
+  .journal .j-tabs button {padding:5px 0;gap:5px}
+  .journal .j-tabs .j-label {font-size:clamp(11px,3.17vw,14px)}
+  .journal .j-tabs b {font-size:clamp(20px,5.55vw,24px)}
+  .journal .j-tab-icon {width:24%}
+  .journal .j-row {gap:clamp(7px,2.45vw,14px);padding:0 clamp(1px,1.7vw,9px)}
+  .journal .j-info strong {font-size:clamp(19px,5.95vw,26px)}
+  .journal .j-stamp {width:clamp(43px,min(15vw,9dvh),74px)}
+  .journal .j-footer {border:0;padding:clamp(5px,1.1dvh,12px) 0 2px}
+  .journal .j-footer .j-info strong {font-size:clamp(16px,5.24vw,22px)}
+  .journal .j-link {border-radius:15px;gap:12px}
+  .journal .j-link .j-stamp {width:clamp(34px,6dvh,48px)}
+  .journal .j-sheet:not(.j-list-open) .j-footer .j-goal:has(+.j-link) {display:none}
+  .journal .j-sheet:not(.j-list-open) .j-goal+.j-link {display:flex}
+  .journal .j-sheet.j-list-open .j-footer {border-top:1.6px dashed var(--j-rule)}
+}
+@media (max-width:358px) {
+  .journal .j-head .j-stem {display:none}
+  .journal .j-view {padding:0 .61em}
+  .journal .j-current .j-distance,.journal .j-done .j-distance {font-size:10.5px;padding:.36em .48em}
+  .journal .j-sheet .j-row .j-info strong {font-size:17px}
+  .journal .j-legend {font-size:11.5px}
+}
+
+@media (min-width:701px) and (max-aspect-ratio:6/5) {
+  #panel.journal {height:min(76vw,760px)}
+  .journal .j-sheet {grid-template-columns:47% minmax(0,1fr)}
+}

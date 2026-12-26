@@ -150,6 +150,12 @@ def transfer(orig,pos,nor,tri):
     j,w=compress_weights(mat)
     wet=pos+relax(blend(PRESSED-P),l,7,.76)
     colors=relax(blend(C),l,1,.38)
+    x,y,z=pos.T
+    patch=np.exp(-np.abs((z-.18+x*.29)/.106)**3-np.abs((x-.012)/.142)**3)*smooth(.855,.997,y)
+    fore=np.exp(-((y-.28)/.082)**4-((z-.454)/.114)**2)*smooth(.137,.174,x)
+    tabby=patch[:,None]*np.array([.083,.048,.03])
+    colors=colors*(1-patch[:,None]) + tabby
+    colors*=1-.54*fore[:,None]
     return dict(p=pos,n=nor,f=tri,wet=wet,c=colors,j=j,w=w,s=blend(S))
 def original(name):
     ids,tri=subset(faces(name))
@@ -164,7 +170,7 @@ def sculpt_head():
     bridge=np.exp(-(ax/.027)**2-((y-1.136)/.053)**2)*smooth(.82,.903,z)
     cheek=np.exp(-((ax-.154)/.067)**2-((y-1.115)/.08)**2)*smooth(.62,.74,z)
     p[:,0]*=1+.034*cheek+.022*pad
-    p[:,2]+=.004*pad-.002*bridge
+    p[:,2]+=.0015*pad-.0015*bridge
     obj=make_mesh('Hummer • cheek planes and skull',p,data['f'])
     fill(obj)
     bpy.context.view_layer.objects.active=obj
@@ -194,6 +200,7 @@ def sculpt_head():
     c*=1-side[:,None]*np.array([.24,.31,.38])
     c*=1-.16*np.exp(-((z-.834)/.041)**2-((ax-.073)/.071)**2-((y-1.197)/.023)**2)[:,None]
     c*=tint[:,None]
+    # The blaze is white, down to the tip of a softly pink nose.
     count=len(pos)
     return obj,dict(p=pos,n=nor,f=tri,wet=pos.copy(),c=c,j=np.tile([2,0,0,0],(count,1)),w=np.tile([1.,0.,0.,0.],(count,1)),s=np.full((count,1),.81))
 def bake(data,near=.09):
@@ -223,9 +230,13 @@ def save_colors(obj,c):
     me.polygons.foreach_set('use_smooth',np.ones(len(me.polygons),dtype=bool))
     me.update()
 def generate():
+    import sys
+    sys.path.insert(0,str(base))
+    from pigment import paint
     for name,fn in [('body',continuous_body),('head',sculpt_head)]:
         obj,data=fn()
         bake(data)
+        paint(data,name)
         save_colors(obj,data['c'])
         np.savez(work/(name+'.npz'),**data)
     print('Sculpt complete')

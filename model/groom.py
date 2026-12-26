@@ -14,11 +14,11 @@ def fields(p,n,is_face):
         eye=np.exp(-((ax-.094)/.059)**4-((y-1.204)/.043)**4)*smooth(.72,.809,z)
         nose=smooth(.817,.918,z)*smooth(.095,.054,ax)*smooth(1.168,1.13,y)
         d=np.column_stack([sign*(.55-.35*brow+.12*twirl),-.36+1.14*brow-.54*back+.24*twirl,-.72+twirl*.21])
-        length=(.012+.028*temples+.039*cheek+.012*back+.012*brow)*(1-.96*eye)*(1-.94*nose)
-        lift=.0015+.008*temples+.014*cheek+.007*brow
+        length=(.009+.023*temples+.046*cheek+.012*back+.009*brow)*(1-.96*eye)*(1-.94*nose)
+        lift=.0011+.005*temples+.007*cheek+.005*brow
         lift*=1-.96*np.maximum(eye,nose)
         neck=smooth(1.138,1.024,y)*smooth(.905,.745,z)
-        length+=.069*neck
+        length+=.071*neck
         lift+=.012*neck
         d[:,1]-=.9*neck
     else:
@@ -27,9 +27,9 @@ def fields(p,n,is_face):
         belly=smooth(.17,-.914,n[:,1])*smooth(.4,.54,y)
         long=smooth(.27,.73,y)
         haunch=back*smooth(.4,.65,y)
-        d=np.column_stack([.17*sign+.21*twirl,-1.05+long*.63-.74*bib-.32*haunch-.25*belly+.24*twirl,-.23-long*.75+.82*bib+.16*twirl])
-        length=.024+.042*long+.040*bib+.036*haunch+.044*belly
-        lift=.004+.014*long+.006*haunch+.012*belly+.009*bib
+        d=np.column_stack([(.17+.259*bib)*sign+.27*twirl,-1.05+long*.63-.74*bib-.32*haunch-.25*belly+.24*twirl,-.23-long*.75+.82*bib+.16*twirl])
+        length=.019+.033*long+.068*bib+.031*haunch+.045*belly
+        lift=.003+.009*long+.008*haunch+.006*belly+.015*bib
         toe=smooth(.16,.077,y)
         d[:,2]+=1.3*toe
         length*=1-.46*toe
@@ -61,12 +61,7 @@ def sample(data,count,head=False):
     tip[:,1]=np.maximum(.001,tip[:,1])
     arc=n*(lift*.33)[:,None]+across*(length*rng.normal(0,.06,count))[:,None]
     colors=blend(data['c'])*rng.uniform(.77,1.09,(count,1))
-    colors=colors**1.17
-    # Give the kerchief an undisturbed fall across the upper chest.
-    if not head:
-        mask=smooth(.44,.63,p[:,2])*smooth(.58,.73,p[:,1])*smooth(1.012,.884,p[:,1])
-        tip-=.85*(tip-start)*mask[:,None]
-        arc*=1-.85*mask[:,None]
+    colors=colors**1.08
     dominant=tri[np.arange(count),bary.argmax(1)]
     return dict(start=start,tip=tip,arc=arc,n=n,across=across,colors=colors,
                 wet=blend(data['wet']),j=data['j'][dominant],w=data['w'][dominant],ao=blend(data['ao']),length=length)
@@ -116,7 +111,7 @@ def locks(field,head):
     # field onto the browser silhouette. No animated surface texture is baked.
     a,b,n=field['start'],field['tip'],field['n']
     count=len(a)
-    width=(.00105 if head else .00206)*rng.uniform(.53,1.49,(count,1))*smooth(0,.018,field['length'])[:,None]
+    width=(.00071 if head else .00109)*rng.uniform(.53,1.49,(count,1))*smooth(0,.018,field['length'])[:,None]
     r=norm(field['across']+rng.normal(0,.56,(count,1))*n)*width
     tipn=norm(n+.13*norm(b-a))
     p=np.stack([a-r,a+r,b],axis=1).reshape(-1,3)

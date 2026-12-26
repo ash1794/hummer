@@ -9,6 +9,7 @@ import struct,sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from groom import *
 from irises import eyes
+from pigment import paint
 
 def join_meshes(layers):
     end=0
@@ -17,7 +18,8 @@ def join_meshes(layers):
         faces.append(d['f'].astype('u4')+end)
         end+=len(d['p'])
         if 'ao' not in d:d['ao']=np.ones((len(d['p']),1))
-    data={key:np.vstack([d[key] for d in layers]) for key in ('p','n','c','j','w','s','wet','ao')}
+        if 'uvcoat' not in d:d['uvcoat']=np.zeros((len(d['p']),3))
+    data={key:np.vstack([d[key] for d in layers]) for key in ('p','n','c','j','w','s','wet','ao','uvcoat')}
     data['f']=np.vstack(faces)
     return data
 
@@ -56,7 +58,8 @@ def glb(path,mesh,title):
       'COLOR_0':put(color,'VEC4','u1',True),
       'JOINTS_0':put(joints,'VEC4','u1'),
       'WEIGHTS_0':put(q,'VEC4','u1',True),
-      '_SURFACE':put(mesh['s'],'SCALAR')}
+      '_SURFACE':put(mesh['s'],'SCALAR'),
+      '_PIGMENT':put(mesh['uvcoat'],'VEC3')}
     pressed=put(mesh['wet']-mesh['p'],'VEC3',extremes=True)
     indices=put(mesh['f'].ravel(),'SCALAR','u2' if len(c)<65535 else 'u4',target=34963)
     bones=rig['bones']
@@ -99,9 +102,9 @@ def main():
     mesh=join_meshes([body,head,body_coat,face_coat])
     glb(base/'hummer-coat.glb',mesh,'Hummer coat')
     # Standalone DCC handoff. Add the dynamic details in their rest pose.
-    detail=original(['ear','lid','whiskers','mouth','nose','jaw','scarf','pads','tail','tailFur'])
+    detail=original(['lid','whiskers','mouth','nose','jaw','scarf','pads','tail','tailFur'])
     iris=eyes()
     n=len(iris['p'])
     iris.update(wet=iris['p'],w=np.tile([1.,0.,0.,0.],(n,1)),s=np.zeros((n,1)),j=np.column_stack([iris['j'],np.zeros((n,3))]))
-    glb(work/'Hummer.glb',join_meshes([mesh,detail,iris]),'Hummer')
+    glb(work/'Hummer.glb',join_meshes([mesh,paint(original('ear'),'ear'),detail,iris]),'Hummer')
 if __name__=='__main__': main()

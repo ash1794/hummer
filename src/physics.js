@@ -66,6 +66,7 @@ export function motor(root,terrain){
   const mix=(a,b,t)=>a+(b-a)*t
   let vx,vz,vy,touch,coyote,buffer,stopped,phase,age,grab,launch,flight,impact,cancel
   const events=[]
+  let held=false
   const state={events}
   function transition(next){
     phase=next;age=0
@@ -79,11 +80,15 @@ export function motor(root,terrain){
     p.set(x,terrain.floor(x,z),z)
     root.rotation.y=angle
     vx=vz=vy=buffer=stopped=age=flight=impact=cancel=0
-    grab=null;phase='';touch=true;coyote=.105;launch=p.y
+    grab=null;held=false;phase='';touch=true;coyote=.105;launch=p.y
     events.length=0
     Object.assign(state,{speed:0,jumping:false,turn:0,floor:p.y,land:0,idle:0,jump:null})
   }
-  function jump(){if(phase!=='hang'&&phase!=='pull')buffer=.16}
+  function jump(holding=false){
+    held=holding
+    if(phase!=='hang'&&phase!=='pull'&&!grab)buffer=.16
+  }
+  function releaseJump(){held=false}
   function pounce(){
     if(!touch||phase==='gather')return false
     const a=root.rotation.y
@@ -141,7 +146,7 @@ export function motor(root,terrain){
     }else if(phase==='hang'){
       p.y=g.hangY+.045*(1-ease(min(1,age/.125)))
       if(mx*x+mz*z<-.44)transition('slip')
-      else if(age>=.166)transition('pull')
+      else if(!held&&age>=.248)transition('pull')
     }else if(phase==='pull'){
       const u=clamp(age/.328,0,1),rise=ease(u)
       const d=scale*mix(.908,.634,rise)
@@ -170,7 +175,7 @@ export function motor(root,terrain){
   function pose(){
     if(!phase||phase==='pounce')return null
     let grip=null
-    const duration={gather:.083,rise:.407,reach:.106,hang:.166,pull:.328,slip:.19,fall:.37,land:.215,crest:.174}
+    const duration={gather:.083,rise:.407,reach:.106,hang:.248,pull:.328,slip:.19,fall:.37,land:.215,crest:.174}
     if(grab&&phase!=='crest'&&phase!=='slip'&&(phase!=='reach'||grab.success)){
       const a=root.rotation.y,dx=grab.gx-p.x,dz=grab.gz-p.z
       grip={x:(dx*cos(a)-dz*sin(a))/scale,y:(grab.top-p.y)/scale,z:(dx*sin(a)+dz*cos(a))/scale}
@@ -241,10 +246,11 @@ export function motor(root,terrain){
     state.idle=stopped
     state.jump=pose()
     state.gripping=Boolean(grab)
+    state.holding=phase==='hang'&&held
     return state
   }
   reset(p.x,p.z,root.rotation.y)
-  return {state,frame,jump,pounce,reset}
+  return {state,frame,jump,releaseJump,pounce,reset}
 }
 
 // A coarse walkable graph yields breadcrumbs that also lead around blind corners.
@@ -276,10 +282,15 @@ export function navigatorFor(terrain){
     const path=[]
     let cell=index(p.x,p.z)
     if(dist[cell]===99999){
+      // A perch is above the walking grid. Search from its original cell
+      // throughout, without wrapping between the east and west boundaries.
+      const origin=cell,column=origin%w
       let near=Infinity
       for(let a=-6;a<=6;a++)for(let b=-6;b<=6;b++){
-        const j=cell+a+w*b,cost=a*a+b*b+dist[j]*.9
-        if(cost<near&&dist[j]<99999){near=cost;cell=j}
+        const j=origin+a+w*b
+        if(column+a<0||column+a>=w||j<0||j>=n||dist[j]===99999)continue
+        const cost=a*a+b*b+dist[j]*.9
+        if(cost<near){near=cost;cell=j}
       }
     }
     for(let j=0;j<n&&dist[cell]<99999&&dist[cell]>0;j++){

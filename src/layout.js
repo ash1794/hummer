@@ -43,11 +43,12 @@ export const actions={
   roll:{key:'R',label:'Roll',duration:2.4},
   groom:{key:'G',label:'Groom',duration:3.4},
   stretch:{key:'T',label:'Stretch',duration:2.2},
-  sit:{key:'C',label:'Sit',duration:Infinity}
+  sit:{key:'C',label:'Sit',duration:Infinity},
+  loaf:{key:'L',label:'Loaf',duration:Infinity}
 }
 export const flutterSpots = [
   [-10,51],[-18,61],[-29,59],[-43,55],[-48,40],[-44,20],[-46,9],[-44,-12],[-29,-20],[-18,-28],[-9,-33],[4,-32],[27,-30],[32,-15],[35,1],[36,19],[31,31],[29,54],[6,57],[2,42],[-13,29],[-8,19],
-  [-41,-76],[-55,-93],[24,-70],[12,84],[59,101],[41,-69],[-54,68],[-30,42]
+  [-41,-76],[-55,-93],[24,-70],[-7,86],[59,101],[41,-69],[-54,68],[-30,42]
 ]
 export const landmarks=[[-10,0,'Amphitheatre'],[-46,1,'Sunken Field'],[-52,33,'Dhaba'],[-36,38,'Basketball Court'],[-9,55,'Mess Lawns'],[-47,-86,'Football Field'],[28,-92,'Swimming Pool'],[70,103,'Gate 1'],[69,-112,'Gate 2'],[0,-19,'Library Lawns'],[-10,31,'The Crossroads'],[-12,77,'Atrium'],[13,18,'Academic Block 2'],[13,-14,'Academic Block 3'],[-6,-39,'HDFC Library'],[-4,-79,'Sports Complex'],[-42,77,'Admin Block'],[-37,-33,'Faculty Housing'],[-37,-48,'Faculty Housing'],[43,69,'Dining Hall'],...[42,11,-21,-54,-91].map((z,i)=>[40,z,'Residence Hall '+(i+1)])]
 export function getArea(x,z) {
