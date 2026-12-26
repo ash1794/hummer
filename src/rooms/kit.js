@@ -110,7 +110,7 @@ function shadowMap(){
 export function makeRoom(name,low,style,build){
   const scene=new T.Scene(),group=new T.Group(),terrain=createGround(true)
   const random=randomSeed(28017+name.length)
-  const spots=[],guests=[],batches=new Map()
+  const spots=[],guests=[],books=[],batches=new Map()
   scene.name=name
   group.name=name+' · fittings'
   scene.add(group)
@@ -170,7 +170,7 @@ export function makeRoom(name,low,style,build){
   const {solid}=terrain
   let frameShot
   function shot(select){frameShot=interactionView(select)}
-  const r={box,rod,ball,shadow,sign,actor,spot,solid,random,group,low,shot}
+  const r={box,rod,ball,shadow,sign,actor,spot,solid,random,group,low,shot,books}
   wall(style.floor,0,-.085,0,26.25,.17,28.25)
   wall(style.ceiling,0,6.805,0,26.3,.21,28.3)
   for(const s of [-1,1]){
@@ -238,5 +238,5 @@ export function makeRoom(name,low,style,build){
     get z(){return guest.mesh.position.z},
     get attention(){return guest.attention}
   }))
-  return {scene,terrain,lights,nearby,spotAt,update,name,spots,low,indoors:true,listeners,frameShot}
+  return {scene,terrain,lights,nearby,spotAt,update,name,spots,low,indoors:true,listeners,frameShot,books}
 }

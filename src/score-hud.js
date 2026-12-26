@@ -41,7 +41,7 @@ export function scoreHud(host){
       <div class="chain-link"></div>
       <div class="chain-trail"><span></span><span></span><span></span></div>
     </div>
-    <p class="coin-caption" aria-hidden="true" hidden><span></span><span class="coin-unlock" hidden><span> bandana</span> unlocked<small>Wear in Pause</small></span></p>
+    <p class="coin-caption" aria-hidden="true" hidden><span class="coin-closer" hidden></span><span class="coin-note"></span><span class="coin-unlock" hidden><span> bandana</span> unlocked<small>Wear in Pause</small></span></p>
     <p class="chain-hint" aria-hidden="true" hidden><kbd></kbd><span></span></p>
     <span class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>`
   const anchor=host.querySelector('.explore')||host
@@ -144,12 +144,15 @@ export function scoreHud(host){
         const verb=kind==='miss'?' kept':' banked'
         const note=unlock?unlock+' unlocked':newBest?'New best chain':kind==='bank'?combo:''
         text(credit,'+'+number(amount)+verb)
-        text(caption.firstElementChild,unlock?unlock.replace(/ bandana$/,''):note)
+        const closer=frame.closer||''
+        text(caption.firstElementChild,closer)
+        shown(caption.firstElementChild,!!closer)
+        text(caption.querySelector('.coin-note'),unlock?unlock.replace(/ bandana$/,''):note)
         shown(caption.lastElementChild,!!unlock)
         shown(credit,true)
-        shown(caption,!!note)
+        shown(caption,!!note||!!closer)
         shown(hint,false)
-        text(live,amount+' coins'+verb+'. '+note+(unlock?'. Wear it in the Pause menu.':''))
+        text(live,(closer?closer+'. ':'')+amount+' coins'+verb+'. '+note+(unlock?'. Wear it in the Pause menu.':''))
         pulse($('.whisker-coin'))
       }
     }

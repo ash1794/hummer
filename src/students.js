@@ -533,7 +533,7 @@ function clothes(g,p,id,shoulder){
   }
 }
 
-function limbs(g,p,id){
+function limbs(g,p,id,reading){
   const {near,shape,tube,block,oval,panel}=g
   const [skin,shirt,trim,pants,,sole,,look]=cast[id]
   const kurta=look==='kurta',hood=look==='hoodie',bike=look==='cycle'
@@ -618,6 +618,22 @@ function limbs(g,p,id){
     const hold=bike||look==='books'&&s<0||id===1&&s>0
     shape(hand,skin,[[-.155,.022,.051,.007,skin,-.009*s],[-.128,.032,.071,.005],
       [-.077,.037,.07,.006],[-.011,.039,.05,0],[.024,.035,.043,0]],9,.78)
+    if(reading){
+      // The desk supports the pads. Open the curl and lay the four
+      // fingers on a common plane, retaining their staggered lengths.
+      for(let j=0;j<4;j++){
+        const z=(j-1.55)*.032,reach=[.216,.239,.254,.245][j]
+        const pad=.06823-.12*reach
+        tube(hand,skin,[[0,-.116,z,.017],[-.007*s,-.159,z*1.04,.016],
+          [-.024*s,.043-reach,z*1.09,.014],[-pad*s,.019-reach,z*1.11,.013],
+          [-pad*s,-reach,z*1.13,.012],[-pad*s,-reach-.007,z*1.14,.008],
+          [-pad*s,-reach-.01,z*1.14,0]],.016)
+      }
+      tube(hand,skin,[[-.009*s,-.044,.03,.033],[-.029*s,-.079,.061,.024],
+        [-.046*s,-.12,.081,.018],[-.0504*s,-.146,.084,.014],
+        [-.05*s,-.154,.084,.009],[-.05*s,-.159,.084,0]],.023)
+      continue
+    }
     if(near){
       for(let j=0;j<4;j++){
         const reach=[.085,.115,.128,.119][j]
@@ -686,7 +702,7 @@ function bicycle(g,p) {
 // Visitors and walkers with the same outfit have the same bind pose.
 // Only the bones and their motion belong to an individual student.
 const outfits=[]
-function model(id,shoulder,hip){
+function model(id,shoulder,hip,reading=false){
   const bike=id===3
   const {joints,part,bone}=skeleton(shoulder,hip)
   if(bike){
@@ -699,13 +715,13 @@ function model(id,shoulder,hip){
     portrait(g,part,id)
     hairstyle(g,part,id)
     clothes(g,part,id,shoulder)
-    limbs(g,part,id)
+    limbs(g,part,id,reading)
     if(bike)bicycle(g,part)
     return g.finish()
   }
   // Swapping only the geometry avoids an extra skeleton, draw or animation
   // for the distant silhouette. Hysteresis keeps the threshold quiet.
-  const {near,far}=outfits[id]??={near:build(true),far:build(false)}
+  const {near,far}=outfits[reading?cast.length+id:id]??={near:build(true),far:build(false)}
   const mesh=new T.SkinnedMesh(far,fabric)
   for(const b of joints)if(!b.parent)mesh.add(b)
   mesh.name='Student '+(id+1)
@@ -883,7 +899,7 @@ export function indoorGuest(parent,x,z,yaw,variant,pose,y){
   const id=variant===3?7:variant%cast.length
   const shoulder=[.238,.283,.25,.277,.249,.277,.287,.236][id]
   const hip=id===0||id===7?.125:.119
-  const {mesh,part:p,near,far}=model(id,shoulder,hip)
+  const {mesh,part:p,near,far}=model(id,shoulder,hip,pose==='read')
   const seated=pose!=='stand'
   const scale=cast[id][8]
   const phase=(x*3.3+z*1.5+id)%tau

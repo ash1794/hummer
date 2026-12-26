@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {paint,batch} from './kit.js'
 
 // The two reading floors share these materials. In the game they occupy one
 // room, with a continuous aisle from the door to the far reading tables.
@@ -333,16 +334,74 @@ function circularTop(solid,x,z,r,h) {
   }
 }
 
-function openBook({box},x,y,z,a) {
-  const c=cos(a),s=sin(a)
-  box(0x8c4043,x,y+.02,z,.77,.045,.512,a)
-  for(const side of [-1,1]){
-    const u=x+.18*c*side,v=z-.18*s*side
-    box(paper,u,y+.082,v,.36,.076,.477,a,0,side*.18)
-    for(let j=-1;j<2;j++)
-      box(0xb0906b,u+s*j*.087,y+.122,v+c*j*.087,.25,.007,.015,a,0,side*.18)
+// One illustrated spread shared by the five books. Broken strokes suggest
+// type at cat scale, with a curled-up campus cat sketched in the margin.
+function openBooks(room){
+  const map=paint(768,512,g=>{
+    const wash=g.createLinearGradient(0,0,768,0)
+    for(const [u,c] of [[0,'#fff6da'],[.42,'#fffaf0'],[.5,'#caa27e'],[.58,'#fffaf0'],[1,'#fff6da']])wash.addColorStop(u,c)
+    g.fillStyle=wash
+    g.fillRect(0,0,768,512)
+    for(const x of [48,435]){
+      g.fillStyle='#21646a'
+      g.fillRect(x,44,96,7)
+      g.fillStyle='#b97a51'
+      g.fillRect(x,60,284,2)
+      g.fillRect(x+134,465,16,4)
+      for(let j=0;j<21;j++){
+        if(x===48&&j<10)continue
+        const y=94+j*17
+        if(x!==48&&(j===5||j===14)){
+          g.fillStyle='#f9cc6e'
+          g.fillRect(x+(j===5?6:58),y-5,181,14)
+        }
+        g.fillStyle='#594c49'
+        const end=x+(j%7===6?179:282)
+        for(let u=x;u<end-10;){
+          const w=Math.min(end-u,11+(j*19+u*13)%38)
+          g.fillRect(u,y,w,4)
+          u+=w+7
+        }
+      }
+    }
+    g.strokeStyle='#433d49'
+    g.lineWidth=5
+    g.lineJoin=g.lineCap='round'
+    function stroke(d,fill){
+      const path=new Path2D(d)
+      if(fill){g.fillStyle=fill;g.fill(path)}
+      g.stroke(path)
+    }
+    stroke('M105 189 C97 76 264 81 285 164 Q303 227 205 228 Q110 228 105 189Z','#cf8560')
+    stroke('M216 147 L226 112 L247 139 L269 142 L298 122 L294 167 Q306 211 243 210 Q194 202 216 147Z','#fff1c8')
+    stroke('M229 173 q9 8 17 1 M266 176 q8 9 15 1 M250 184 l8 1 -5 4Z')
+    stroke('M165 134 C97 128 90 232 217 208 C249 201 248 228 215 232 C63 261 65 129 130 114','#e8ac79')
+    stroke('M146 201 l-6 20 M167 207 l-4 17 M190 211 l-1 15')
+    // A woven ribbon with a split end lies in the gutter.
+    stroke('M370 2 L397 2 L405 346 L389 330 L375 347Z','#c43936')
+    g.fillStyle='#ffb057'
+    g.fillRect(378,12,3,304)
+    g.fillRect(395,12,3,304)
+  })
+  const pages=new T.BoxGeometry(.732,1,.48,16)
+  const {position,normal,uv}=pages.attributes
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i))
+    position.setY(i,position.getY(i)>0?.042-.009*Math.exp(-x*36):.012)
+    if(normal.getY(i)!==1)uv.setXY(i,.01,.01)
   }
-  box(0xe95239,x+s*.17,y+.09,z+c*.17,.037,.013,.336,a)
+  pages.computeVertexNormals()
+  const put=batch(room.group,'Library · open books',pages,new T.MeshLambertMaterial({map}),true)
+  function openBook(x,y,z,yaw){
+    room.books.push({x,y,z,yaw})
+    const across=Math.abs(sin(yaw))>.5
+    room.solid(x,z,across?.48:.732,across?.732:.48,y+.042)
+    room.box(0x81323b,x,y+.006,z,.77,.012,.512,yaw)
+    room.shadow(x,z,across?.76:1.06,across?1.06:.76,.35,y-.01)
+    put(0xffffff,x,y,z,1,1,1,yaw)
+  }
+  openBook.finish=put.finish
+  return openBook
 }
 
 // Reuse one rounded shell for the high stools, lounge cushions and desk
@@ -429,8 +488,104 @@ function plant({ball,rod,solid,shadow},x,z) {
   shadow(x,z,1.88,1.8)
 }
 
+// The fingers are smaller than one texel of the room shadow. Move a soft
+// contact print with each wrist and keep it flush with the table.
+function handShadows(group){
+  const map=paint(128,128,g=>{
+    function shade(x,y,w,d,alpha){
+      g.save()
+      g.translate(x,y)
+      g.scale(w,d)
+      const grad=g.createRadialGradient(0,0,0,0,0,1)
+      grad.addColorStop(0,'rgba(48,20,18,'+alpha+')')
+      grad.addColorStop(1,'rgba(48,20,18,0)')
+      g.fillStyle=grad
+      g.fillRect(-1,-1,2,2)
+      g.restore()
+    }
+    shade(64,58,53,56,.49)
+    shade(64,88,35,26,.38)
+    for(const x of [46,58,70,82])shade(x,x===46||x===82?90:96,11,12,.6)
+  })
+  const planes=new T.InstancedMesh(new T.PlaneGeometry(.4,.4).rotateX(-PI/2),
+    new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}),6)
+  planes.name='Library · hands on desks'
+  planes.frustumCulled=false
+  group.add(planes)
+  const m=new T.Matrix4()
+  let index=0
+  return (mesh,s,desk)=>{
+    const i=index++,yaw=mesh.rotation.y,a=yaw-s*.16
+    const sinY=sin(yaw),cosY=cos(yaw),offset=.14*mesh.scale.x
+    let last=NaN
+    return (u,v)=>{
+      const offsetX=mesh.visible?u:0
+      if(Math.abs(last-offsetX)<.00001)return
+      last=offsetX
+      m.makeRotationY(a).scale(mesh.scale).setPosition(mesh.position.x+u*cosY+v*sinY+sin(a)*offset,
+        mesh.visible?desk+.0008:-1,mesh.position.z+v*cosY-u*sinY+cos(a)*offset)
+      planes.setMatrixAt(i,m)
+      planes.instanceMatrix.needsUpdate=true
+    }
+  }
+}
+
+// Keep the two palms on the desktop while the student breathes and turns.
+// Work in the reader's frame so the same reach fits the three desk heights.
+function readingAt(contact,mesh,desk,reach,bias){
+  const bone=name=>mesh.skeleton.getBoneByName(name)
+  const body=bone('body'),head=bone('head'),eyes=bone('eyes')
+  const scale=mesh.scale.x,level=(desk-mesh.position.y)/scale
+  const facing=new T.Vector3(0,0,1).applyQuaternion(mesh.quaternion)
+  const spread=new T.Vector3(),line=new T.Vector3(),upper=new T.Vector3(),lower=new T.Vector3()
+  const down=new T.Vector3(0,-1,0),shoulder=new T.Quaternion(),forearm=new T.Quaternion()
+  const arms=[-1,1].map(s=>{
+    const arm=bone('arm'+s),elbow=bone('elbow'+s),hand=bone('hand'+s)
+    const a=-elbow.position.y,b=-hand.position.y
+    const palm=new T.Quaternion().setFromEuler(new T.Euler(-1.45,-s*.16,0,'YZX'))
+    palm.multiply(new T.Quaternion().setFromAxisAngle(T.Object3D.DEFAULT_UP,-s*PI/2))
+    const shadow=contact(mesh,s,desk)
+    return {s,arm,elbow,hand,a,b,shadow,palm,forward:down.clone().applyQuaternion(palm)}
+  })
+  let space=0
+  return (dt,player,action,age)=>{
+    const dx=player.x-mesh.position.x-facing.x, dz=player.z-mesh.position.z-facing.z
+    const close=player.y>desk-.12&&player.y<desk+.56
+    const invite=close?1-T.MathUtils.smoothstep(dx*dx+dz*dz,.38,1.56):0
+    space+=(invite-space)*(1-Math.exp(-dt*(invite>space?6:2.8)))
+    // Make room first. A cat settling in earns a slow blink.
+    head.rotation.z-=space*.083
+    if(action==='nap'||action==='loaf'){
+      const blink=1-T.MathUtils.smoothstep(Math.abs(age-1.36),.08,.51)
+      eyes.scale.y*=1-.94*space*blink
+    }
+    for(const {s,arm,elbow,hand,a,b,shadow,palm,forward} of arms){
+      line.copy(arm.position).applyQuaternion(body.quaternion).add(body.position).negate()
+      const u=s*(.525+.093*space),v=reach-.038*space+.013*s
+      shadow(u,v)
+      line.x+=u/scale
+      line.y+=level+.08
+      line.z+=v/scale
+      // Two-link reach. Bias the elbows out so cuffs clear the edge.
+      const d=line.length(),run=(d*d+a*a-b*b)/(2*d)
+      line.divideScalar(d)
+      spread.set(s,bias,0).addScaledVector(line,-spread.dot(line)).normalize()
+      upper.copy(line).multiplyScalar(run).addScaledVector(spread,sqrt(Math.max(0,a*a-run*run)))
+      lower.copy(line).multiplyScalar(d).sub(upper).normalize()
+      upper.normalize()
+      forearm.setFromUnitVectors(forward,lower).multiply(palm)
+      shoulder.setFromUnitVectors(lower,upper).multiply(forearm)
+      arm.quaternion.copy(body.quaternion).invert().multiply(shoulder)
+      elbow.quaternion.copy(shoulder).invert().multiply(forearm)
+      hand.quaternion.copy(forearm).invert().multiply(palm)
+    }
+  }
+}
+
 function studySpaces(room) {
+  const readers=[],contact=handShadows(room.group)
   const {pad,finish}=upholstery(room)
+  const openBook=openBooks(room)
   const r={...room,pad}
   const {box,rod,solid,shadow,actor,spot}=r
   const x=5.31,z=3.22
@@ -452,17 +607,17 @@ function studySpaces(room) {
     const X=x+3.235*sin(angle), Z=z+3.235*cos(angle)
     seat(r,X,Z,angle+PI,i%3===0?indigo:0xc1cbd9,true)
   }
-  openBook(r,x,1.313,z+2.243,0)
-  openBook(r,x-2.18,1.313,z-.58,PI/2)
-  actor(x,6.465,PI,0,'sit',.18)
+  openBook(x,1.312,z+2.243,0)
+  openBook(x-2.18,1.312,z-.58,PI/2)
+  readers.push(readingAt(contact,actor(x,6.465,PI,0,'read',.18),1.312,.619,-.41))
   // A shared table in the blue window bay, and a low padded window ledge.
   box(0xe9bb82,11.3,1.159,-6.95,1.526,.125,8.25)
   box(paper,11.287,1.245,-6.95,1.562,.081,8.27)
   for(const zz of [-10.78,-6.97,-3.1])box(metal,10.72,.564,zz,.105,1.093,.128)
   solid(11.29,-6.95,1.56,8.25,1.286)
   for(const zz of [-9.79,-7.95,-5.98,-3.9])seat(r,10.018,zz,PI/2,blue)
-  actor(10.01,-5.98,PI/2,4)
-  openBook(r,11.04,1.288,-5.98,-PI/2)
+  readers.push(readingAt(contact,actor(10.01,-5.98,PI/2,4,'read'),1.2855,.646,-.06))
+  openBook(11.04,1.2855,-5.98,-PI/2)
   for(let j=0;j<3;j++) {
     box(jackets[5-j],11.2,1.341+j*.116,-9.56,.555,.114,.752,.12*j)
     box(paper,11.16,1.337+j*.116,-9.56,.511,.076,.738,.12*j)
@@ -487,8 +642,8 @@ function studySpaces(room) {
     const a=j*PI/2
     seat(r,tx+2.089*sin(a),tz+2.089*cos(a),a+PI,j%2?indigo:blue)
   }
-  openBook(r,tx,1.263,tz-1.123,PI)
-  actor(tx,tz-2.09,0,5)
+  openBook(tx,1.26,tz-1.123,PI)
+  readers.push(readingAt(contact,actor(tx,tz-2.09,0,5,'read'),1.26,.724,-.427))
   // A forgotten pencil case and a student's water bottle.
   box(0xffab43,tx+.721,1.337,tz+.844,.606,.151,.249,.28)
   box(0x7e3c37,tx+.721,1.419,tz+.844,.528,.021,.022,.28)
@@ -502,7 +657,7 @@ function studySpaces(room) {
   rod(cream,-6.166,.537,-11.67,.052,.92)
   rod(cream,-6.166,.985,-11.67,.55,.091)
   solid(-6.166,-11.67,.926,.926,1.027)
-  openBook(r,-6.164,1.031,-11.69,0)
+  openBook(-6.164,1.0305,-11.69,0)
   // Green carpet and sofas at the entrance.
   for (const x of [-9.57,-7.92,-6.26])lounge(r,x,9.296,0x5d8e6d)
   pad(0x679071,-10.89,.356,10.961,1.16,.69,1.16)
@@ -510,7 +665,9 @@ function studySpaces(room) {
   shadow(-10.89,10.961,1.82,1.72)
   spot(-7.93,10.817,'loaf','Rest by the reading sofas')
   for(const [x,z] of [[-11.695,8.45],[10.66,10.85],[8.94,-12.13],[-11.82,-12.28]])plant(r,x,z)
+  openBook.finish()
   finish()
+  return readers
 }
 
 function wallPanels(r) {
@@ -663,8 +820,11 @@ export function buildLibrary(r) {
   carpet(r)
   const shade=windows(r)
   stacks(r)
-  studySpaces(r)
+  const readers=studySpaces(r)
   wallPanels(r)
   ceiling(r)
-  if(shade)return (t,dt,player,dusk)=>{shade.value=dusk}
+  return (t,dt,player,dusk,action,age)=>{
+    if(shade)shade.value=dusk
+    for(const reader of readers)reader(dt,player,action,age)
+  }
 }

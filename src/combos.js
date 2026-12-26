@@ -41,7 +41,7 @@ const spots={
 }
 const links=new Set(['Fast friends','Office hours','Study break','Standing ovation',
   'Sun salutation','Front-row seat','Room with a view','Clean sweep','Soft landing','Encore',
-  'Final answer','Bedtime ritual','Duet','Take a bow','Golden hour','Lunch break'])
+  'Final answer','Bedtime ritual','Duet','Take a bow','Golden hour','Lunch break','Chai for three'])
 function cue(name,label=actions[name]?.label){
   return actions[name].key+' · '+label
 }
@@ -55,6 +55,9 @@ function evaluate(move,f,previous){
   const bench=f.bench,stage=f.room==='auditorium',quiet=f.room==='library'||f.room==='commons'
   const desk=f.room==='lecture'
   if(f.invite&&f.invite.action===move)return reward('invite','Hello '+f.invite.name,10,'',cue('purr'))
+  if(f.book&&(move==='loaf'||move==='nap')){
+    return reward('bookmark','Living bookmark',7,sameSpace&&prev==='landing'?'Study break':'')
+  }
   if(f.spot?.action===move){
     const name=spots[f.room]?.[move]
     if(name){
@@ -66,11 +69,18 @@ function evaluate(move,f,previous){
   }
   if(move==='meow'&&f.visitor!=null)return reward('visitor','Cat hello',8,f.reply?'Duet':'',cue('purr','Purr together'))
   if(move==='purr'&&f.visitor!=null)return reward('visit','Side by side',7,previous?.id==='visitor'&&sameListener?'Fast friends':'',cue('loaf','Rest to finish'))
-  if(move==='meow'&&f.heard!=null)return reward('greet','Student hello',8,'',cue('sit','Sit for a slow blink'))
+  if(move==='meow'&&f.heard!=null){
+    if(f.teaTable)return reward('greet','A little wave',8,'',cue('sit','Sit for chai'))
+    if(quiet)return reward('greet','A reader looks up',8,'',cue('sit','Sit quietly'))
+    return reward('greet','Student hello',8,'',cue('sit','Sit for a slow blink'))
+  }
   if(move==='purr'&&f.heard!=null){
     return reward('trust','Heard a purr',7,sameListener&&['meow','sit'].includes(prev)?'Fast friends':'',cue('loaf','Rest to finish'))
   }
-  if(move==='sit'&&prev==='meow'&&sameListener)return reward('blink','Slow blink',8,'Office hours',cue('purr','Purr while they listen'))
+  if(move==='sit'&&prev==='meow'&&sameListener&&f.visitor==null){
+    const link=f.teaTable?'Chai for three':quiet?'Study break':'Office hours'
+    return reward('blink','Slow blink',8,link,cue('purr','Purr while they listen'))
+  }
   if(move==='sit'&&bench)return reward('bench-sit','Bench watch',6,previous?.id==='bench'&&sameSpace?'Front-row seat':'',cue('stretch'))
   if(move==='meow'&&stage)return reward('stage','Centre stage',6,'',cue('roll'))
   if(move==='meow'&&f.area==='Atrium')return reward('echo','Atrium echo',7,'',cue('roll'))
@@ -98,7 +108,7 @@ function evaluate(move,f,previous){
 export function combos(purse,save,play){
   const frame={coins:purse.coins,best:purse.best,active:false,remaining:0,holding:false,
     total:0,base:0,multiplier:1,count:0,labels:[],link:'',hint:'',kind:'',event:0,amount:0,hidden:false,
-    newBest:false,unlock:'',blink:0}
+    newBest:false,unlock:'',closer:'',blink:0}
   const cooled=new Map(),seen=new Set(),line=[]
   let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint='',startCoins=0,blinkAt=-99
   function emit(kind,amount){
@@ -170,8 +180,12 @@ export function combos(purse,save,play){
     seconds=windowSeconds
     previous={id,move,site:f.site,listener:f.heard}
     if(id==='blink')blinkAt=time
+    // Some discoveries bank in the same frame as the move. Carry their
+    // names onto the receipt so the player can actually see what they did.
+    const settle=move==='nap'||move==='loaf'
+    frame.closer=settle&&(id==='bookmark'||id.startsWith('spot:'))?item.label:''
     emit('move',points)
-    if(move==='nap'||move==='loaf')finish()
+    if(settle)finish()
     return true
   }
 
@@ -189,7 +203,7 @@ export function combos(purse,save,play){
     frame.blink=0
     if((receipt-=dt)<=0&&frame.kind){
       frame.kind=''
-      if(!frame.active){frame.link='';frame.labels=[]}
+      if(!frame.active){frame.link=frame.closer='';frame.labels=[]}
     }
     const events=m.events
     if(events.includes('miss')||m.swimPhase==='splash')finish(true)
@@ -252,6 +266,15 @@ export function scoreContext(world,p,area,room,ground,peer=null){
   const f={site:room||area,room,area,grass:ground==='grass'&&!room,hint:'',heard:null,bench:null,perch:null}
   const terrain=world.terrain
   f.elevated=p.y-terrain.base(p.x,p.z)>.54
+  // Use the book placements from the room builder. A nap on the chair
+  // or under the desk should never count as lying on an open page.
+  if(room==='library'&&f.elevated&&world.books){
+    for(const {x,y,z,yaw} of world.books){
+      if(Math.abs(p.y-y)>.09)continue
+      const dx=p.x-x,dz=p.z-z,c=Math.cos(yaw),s=Math.sin(yaw)
+      if(Math.abs(dx*c-dz*s)<.46&&Math.abs(dx*s+dz*c)<.34){f.book=true;break}
+    }
+  }
   if(!room)for(const b of terrain.near(p.x,p.z)){
     if(b.part==='seat'&&Math.abs(p.y-b.h)<.04&&p.x>b.left&&p.x<b.right&&p.z>b.front&&p.z<b.back){
       f.bench='seat'+b.x+','+b.z
@@ -269,14 +292,20 @@ export function scoreContext(world,p,area,room,ground,peer=null){
     const from={x:p.x,y:p.y+.48,z:p.z},to={x:person.x,y:person.y+2.11,z:person.z}
     if(terrain.sight(from,to,.015,.01)<.98)continue
     if(d<nearest){nearest=d;near=true}
-    if(d<noticed&&person.attention>.32){f.heard=person.id;noticed=d}
+    if(d<noticed&&person.attention>.32){
+      f.heard=person.id
+      f.teaTable=!!person.teaTable
+      noticed=d
+    }
   }
   if(peer&&metres(peer.d)<2.4){
+    f.teaTable=false
     f.heard=f.visitor='visitor'+peer.slot
     f.reply=peer.move==='meow'
   }
   f.spot=world.spotAt?.(p)??world.nearby?.(p)
-  if(f.spot)f.hint=cue(f.spot.action)
+  if(f.book)f.hint=cue('nap','Keep their place')
+  else if(f.spot)f.hint=cue(f.spot.action)
   else if(f.visitor)f.hint=cue('meow','Greet another cat')
   else if(near)f.hint=cue('meow','Meow hello')
   else if(f.bench)f.hint=cue('stretch','Stretch on the bench')

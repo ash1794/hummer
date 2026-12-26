@@ -282,6 +282,47 @@ test('Only a visible, nearby, attentive student hears the call',()=>{
   assert.equal(context().hint,'')
 })
 
+test('Only a response at the tea table earns Chai for three',()=>{
+  const s=session(),p={x:0,y:0,z:0}
+  const guest={id:'dhaba-friend',teaTable:true,x:1,y:0,z:1,attention:1}
+  const world={terrain:createGround(true),listeners:[guest],perches:[]}
+  const context=peer=>scoreContext(world,p,'Dhaba',null,'path',peer)
+  assert.equal(s.act('meow',context()).labels[0],'A little wave')
+  assert.match(s.frame.hint,/Sit for chai/)
+  assert.equal(s.act('sit',context()).link,'Chai for three')
+  s.finish()
+  assert.equal(s.purse.coins,42)
+  assert.deepEqual(wallet(s.writes.at(-1)).discoveries,['Chai for three'])
+  for(const other of [{...context(),heard:'passerby'},{...context(),site:'Mess'},context({d:.7,slot:1})]){
+    const change=session()
+    change.act('meow',context())
+    assert.notEqual(change.act('sit',other).link,'Chai for three')
+  }
+  const peer=session(),cat=context({d:.5,slot:1})
+  assert.equal(peer.act('meow',cat).labels[0],'Cat hello')
+  assert.equal(peer.act('sit',cat).link,'')
+  guest.teaTable=false
+  assert.equal(session().act('meow',context()).labels[0],'Student hello')
+})
+
+test('The reader and book rewards follow a particular reader and an actual page',()=>{
+  const world={terrain:createGround(true),books:[{x:2,y:1.26,z:-1,yaw:Math.PI/2}],perches:[]}
+  const at=(x,y,z,place='library')=>scoreContext(world,{x,y,z},'HDFC Library',place,'desk')
+  const r=session(),reader={...at(1,0,0),heard:1}
+  assert.equal(r.act('meow',reader).labels[0],'A reader looks up')
+  assert.match(r.frame.hint,/Sit quietly/)
+  assert.equal(r.act('sit',reader).link,'Study break')
+  for(const pose of ['nap','loaf']){
+    const s=session(),page=at(2.1,1.302,-.58)
+    assert.match(page.hint,/Keep their place/)
+    assert.equal(s.act(pose,page).labels[0],'Living bookmark')
+    assert.equal(s.purse.coins,7)
+    for(const elsewhere of [at(2,0,-1),at(2,1.38,-1),at(2.4,1.3,-1),at(2,1.3,-1,'lecture')]){
+      assert.notEqual(session().act(pose,elsewhere).labels[0],'Living bookmark')
+    }
+  }
+})
+
 test('Student hello, slow blink, purr and Sphinx form a four-move conversation',()=>{
   const s=session(),student={heard:0}
   s.act('meow',student)

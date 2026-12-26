@@ -41,7 +41,7 @@ function atTable(parent,people,side){
   const hands=[-1,1].map(s=>reach(body,part('arm'+s),part('elbow'+s),part('hand'+s)))
   const feet=[-1,1].map(s=>part('shoe'+s))
   const wrist=new Vector3(),lip=new Vector3(),rotation=new Quaternion(),twist=new Quaternion()
-  const listener={id:tea?'dhaba-tea':'dhaba-friend',x:u,y:ground,z:v,attention:0}
+  const listener={id:tea?'dhaba-tea':'dhaba-friend',teaTable:true,x:u,y:ground,z:v,attention:0}
   people.push(listener)
   const tableY=(top-ground)/scale
   let watch=0,ack=0,attention=0,turn=0,near=false,last=0

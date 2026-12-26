@@ -532,11 +532,54 @@ function festoon({pole,disk,collision}) {
   }
 }
 
+// Atlas the chalkboard with the shop name. The two faces sit at different
+// depths under the awning, and still share a single draw call per stall.
+function chalkboard(c,tea){
+  c.save()
+  c.translate(0,236)
+  c.fillStyle='#183c39'
+  c.fillRect(0,0,410,276)
+  c.strokeStyle='#9aaf87'
+  c.lineWidth=2
+  c.strokeRect(9,9,392,258)
+  c.translate(205,138)
+  c.rotate(-.017)
+  function line(path,tone='#ffcc6b',width=3){
+    c.strokeStyle=tone
+    c.lineJoin=c.lineCap='round'
+    c.lineWidth=width
+    c.stroke(new Path2D(path))
+  }
+  function letter(word,x,y,size,tone='#fff8d8',width=348){
+    c.font='italic 650 '+size+'px Newsreader, Georgia, serif'
+    c.fillStyle=tone
+    c.fillText(word,x,y,width)
+  }
+  if(tea){
+    letter('Chai',-33,-66,54,'#ffcf72')
+    // Steam curls over a little earthen cup.
+    line('M40 -86Q63 -81 84 -86L75 -59Q64 -54 51 -59ZM38 -90Q59 -94 86 -90')
+    line('M58 -102Q62 -107 57 -113M70 -101Q75 -110 69 -116','#fff8d8')
+    letter('Honey chilli potatoes',0,13,39)
+    letter('Jalebi',-29,92,54,'#ffdf8d')
+    line('M56 78C41 36 128 50 90 91S24 60 75 57S98 103 67 82S88 57 79 75','#ffae50',5)
+  }else{
+    letter('Masala dosa',0,-58,51,'#ffcf72')
+    line('M-77 14L-28 -18L93 1L53 28ZM-76 14Q-67 -9 -28 -18M55 28Q54 8 93 1Q109 21 55 28')
+    line('M-93 21Q-78 41 27 36Q123 35 113 13','#fff8d8')
+    letter('Sambar rice',0,99,46)
+  }
+  for(const s of [-1,1]){
+    c.scale(s,1)
+    line('M137 -80L167 -81M132 -89L157 -99M132 -72L156 -61','#c0cf98')
+  }
+  c.restore()
+}
 function sign(label,title,z,paint) {
   if (typeof document==='undefined') return
   const canvas=document.createElement('canvas')
   canvas.width=1024
-  canvas.height=224
+  canvas.height=512
   const c=canvas.getContext('2d')
   c.fillStyle='#'+paint.toString(16).padStart(6,'0')
   c.fillRect(0,0,1024,224)
@@ -564,10 +607,26 @@ function sign(label,title,z,paint) {
   c.fillText(title,515,177,584)
   c.fillStyle='#fff3c4'
   c.fillText(title,511,169,584)
+  chalkboard(c,title==='Dhaba')
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  const mesh=new T.Mesh(new T.PlaneGeometry(5.5,1.2),new T.MeshBasicMaterial({map}))
+  const geometry=new T.BufferGeometry()
+  const vertices=[],uv=[],indices=[]
+  function face(x,y,depth,w,h,pixelWidth,start,end){
+    const i=vertices.length/3
+    for(const v of [-1,1])for(const u of [-1,1]){
+      vertices.push(x+u*w/2,y+v*h/2,depth)
+      uv.push((u<0?1:pixelWidth-1)/1024,1-(v>0?start+1:end-1)/512)
+    }
+    indices.push(i,i+1,i+2,i+2,i+1,i+3)
+  }
+  face(0,0,0,5.5,1.2,1024,0,224)
+  face(1.02,-1.36,-.625,1.54,1.05,410,236,512)
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geometry.setIndex(indices)
+  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({map}))
   mesh.rotation.y=PI/2
   mesh.name=title
   label(mesh,-3.08,3.17,z)
@@ -618,10 +677,6 @@ function stall(p,z,title,paint,trim) {
   }
   box(cane,-3.83,1.81,z-1.02,.11,1.18,1.66)
   box(0x174444,-3.75,1.81,z-1.02,.07,1.05,1.54)
-  for(let j=0;j<5;j++) {
-    box(j===0?amber:ivory,-3.702,2.15-.175*j,z-.77,.033,.052,.84-.08*(j%3))
-    box(ivory,-3.702,2.15-.175*j,z-1.55,.033,.052,.21)
-  }
   for(let i=0;i<3;i++) {
     const v=z-3.56+i*.45
     disk(steel,-3.29,1.29,v,.19,.16,8)

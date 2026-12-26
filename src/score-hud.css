@@ -50,6 +50,7 @@
 .chain-hint kbd{font-size:11px;line-height:1.22;padding:2px 5px}
 .coin-caption,.coin-credit{color:#ffe1a3}
 .coin-credit{white-space:normal;text-align:right}
+.coin-closer{display:block}
 #scoreHud[data-award=miss] .coin-credit{color:#efe1c9}
 #scoreHud[data-award=unlock] .coin-caption{color:#c9edce}
 .coin-unlock small{display:block;color:var(--hud-paper);font:600 12px/1.15 'Atkinson',sans-serif;margin-top:2px}

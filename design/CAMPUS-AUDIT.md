@@ -4,7 +4,7 @@
 
 You can recognise the walk from the Atrium past Mess Lawns, with the courts on your left, AC 02 on your right and the library ahead. The revised game uses the real distance between the east gates to set its scale. It straightens the campus boundary and invents some shortcuts. The amphitheatre changes both position and shape. The separate North Campus falls outside the playable area. Use the game for exploring a familiar setting. For a real visit, use the [university’s campus map](https://www.ashoka.edu.in/wp-content/uploads/2026/09/Parents-Handbook.pdf#page=32).
 
-[Compare the original and revised layouts interactively](../checks/cartography/campus-comparison.html). Select a place to see the direction and size of its displacement. The diagram is self-contained and uses only the measured positions and an approximate outline.
+The table below records the displacement of the compared centres. An optional local diagram in `checks/cartography/campus-comparison.html` visualises these measurements against an approximate outline.
 
 ## What changed
 
@@ -32,7 +32,7 @@ The basketball lines enclose 28 by 15 metres, volleyball 18 by 9, and the footba
 
 ## Walking route checks
 
-The [outdoor walking map](../checks/cartography/campus-walkability.png) shows the in-game obstacles and four tested passages. The university sources establish the buildings’ relative positions. Both shortcuts below are game design decisions. Their locations and widths have not been verified on site.
+An optional local diagram in `checks/cartography/campus-walkability.png` shows the in-game obstacles and four tested passages. The university sources establish the buildings’ relative positions. Both shortcuts below are game design decisions. Their locations and widths have not been verified on site.
 
 | Crossing in plan coordinates | What blocked the route | Change and result |
 |---|---|---|
@@ -92,6 +92,19 @@ These are particular accounts from different years. They describe how a place fe
 - [Saadia Peerzada’s interviews about friendship](https://www.the-edict.in/post/over-dhaba-chai-and-laundry-friendship-at-ashoka) connect belonging to repeated encounters, shared projects and ordinary errands. [Srijana Siri’s account of Thursday nights](https://www.the-edict.in/post/thursday-nights-an-alter-ego) follows lawn games and snack runs into a reminder of the night work that keeps the mess and AC 02 running.
 - [Interviews with founding professors in 2020](https://www.the-edict.in/post/the-founding-professors-of-ashoka-university-part-ii) recall a half-built campus and informal encounters with students at the gym. Some faculty missed that intimacy as enrolment grew. Others valued the greater range of voices in class.
 - The [university’s campus activity guide](https://www.ashoka.edu.in/10-things-to-do-once-you-are-on-campus/) associates a cat named Toofan with the Dhaba. The game’s actions and character writing are fictional.
+
+### Details in the game
+
+A photograph can establish the outline of a building. For a familiar place, the harder test is whether a visitor remembers what they used to do there.
+
+| Place | Reference | What the player can do |
+| --- | --- | --- |
+| Dhaba | A [student account of friendship](https://www.the-edict.in/post/over-dhaba-chai-and-laundry-friendship-at-ashoka) and the [campus guide to gathering places](https://www.ashoka.edu.in/10-best-spots-on-ashoka-campus-to-relax-and-unwind/) | Take the empty stool at a table with two fictional students, tea and jalebi. Meow and see who looks up. |
+| The cat by the Dhaba | [The university’s activity guide](https://www.ashoka.edu.in/10-things-to-do-once-you-are-on-campus/) and a [student bucket list](https://www.ashoka.edu.in/the-only-ashoka-bucket-list-you-will-need-this-year/) | Purr beside a grey tabby. Toofan blinks and comes closer. The journal plays with the habit of calling more than one campus cat by that name. |
+| Sunken Field | [A graduate remembers rolling down the slope](https://www.ashoka.edu.in/graduatestories-like-a-box-of-chocolates/) | Stop on a grassy bank and roll across it. Gravity carries Hummer a short way. He stays put on level ground and when reduced motion is enabled. |
+| Amphitheatre | [One graduating class’s farewell](https://www.ashoka.edu.in/a-series-of-heartfelt-goodbyes/) | Lie down with five friends. After the light settles the group can stay there. Open the scorecard only if you want it. |
+
+These are interpretations. The two students, their gestures, the cat invitations and the last nap belong to the game. No alumni have been interviewed for this check. For a future playtest, let an alum choose the first destination without directions. Record the first place they recognise, the first memory they volunteer, and anything they say feels off. Recognition from a text label alone is weaker evidence than an unprompted memory.
 
 ## Next corrections, in order of impact
 

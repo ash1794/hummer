@@ -1,30 +1,61 @@
 # Hummer on Campus
 
-Explore an interpretation of Ashoka University, Sonipat, as Hummer, a five-year-old half-Persian with a very large tail.
+A little cat with a very big tail has plans for sunset. Hummer wants to nap with five friends at the amphitheatre. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
-An independent game in development. The university has no role in its production.
+An independent, unofficial fan game by [Ashwin Krish](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. This repository contains a private, playable build.
 
-## Run locally
+## Play locally
 
-Use a current Node.js release and a WebGL 2 browser.
+Use a current Node.js release, npm and a browser with WebGL 2. The committed model and groom are ready to play.
 
 ```sh
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1
 ```
 
-Run `npm run build` and `npm run preview` to check the production version. Deploy only the contents of `dist/`.
+Open the address Vite prints. Choose **Play** to meet Chai, **Meet Hummer** for a closer look, or **Continue** to return to a saved walk. Progress belongs to this browser and origin. When storage fails the game can still continue for the session.
 
-## Work in progress
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Walk or run | WASD or arrows, hold Shift to run | Push the stick further to run |
+| Look or face the goal | Drag the view or press X | Drag the view or tap the marker |
+| Reach a ledge | Hold Space to hang, release to climb | Hold ↑, then release |
+| Invite a friend | Use the move in gold | Tap the nearby invitation |
+| Explore | M for the journal, O for free roam | Map or compass |
+| Take a picture | V, then Space | Camera, then shutter |
 
-The current checkpoint captures the title screen, the campus model, character rig and preparation for a Blender pass. The game loop and interactions are under development.
+The journal tracks friends, six perches and thirty butterflies. Link moves in the right places to earn Meowcoins and unlock bandanas. For a quieter walk, try free roam, go inside one of the six rooms or leave Hummer in the sun to wash. After sunset you can save a group photograph, review your best line or keep exploring.
+
+The Dhaba has one spare stool. Try a meow and a sit there. In the library, see if anyone minds when you fall asleep on an open book.
+
+The default game is single player. It does not require a sign-in, a relay or an external asset host. Scorecards are made locally and the player chooses whether to save or share one. [Shared walks](server/README.md) are a separate opt-in development experiment.
+
+## Check a build
+
+```sh
+npm run build
+npm run preview -- --host 127.0.0.1 --port 5275 --strictPort
+```
+
+In a second terminal, with Chrome installed, run the checks against the same build.
+
+```sh
+node tests/release.mjs dist --url http://127.0.0.1:5275/
+node tests/player.mjs http://127.0.0.1:5275/ touch desktop
+node tests/sunset.mjs http://127.0.0.1:5275/
+node tests/player-butterflies.mjs http://127.0.0.1:5275/
+node tests/narrow-controls.mjs http://127.0.0.1:5275/
+```
+
+Only `dist/` contains the candidate website. Browser emulation covers input and layout. Hardware performance needs a handset. See the [handover](HANDOVER.md), [project history](ARCHAEOLOGY.md), [campus audit](design/CAMPUS-AUDIT.md) and [review protocol](design/REVIEW.md).
 
 ## Credits and provenance
 
-- Original models, animation, movement, layout, shaders and interface built for this project. No code or content from the reference games was imported.
-- Hummer's proportions and markings come from private owner-provided photographs. The photographs are excluded from the repository and website.
-- The campus is compressed for play. Its layout and architectural details were informed by the [official campus diagram](https://www.ashoka.edu.in/wp-content/uploads/2025/05/Convocation-Campus-Map.pdf), [virtual tour](https://iviewd.com/ashokauniversity/), [Perkins Eastman](https://perkinseastman.com/projects/ashoka-university/), [Ashoka campus stories](https://www.ashoka.edu.in/10-things-to-do-once-you-are-on-campus/), [Architectural Digest India](https://www.architecturaldigest.in/story/at-ashoka-university-a-sculptural-bamboo-structure-weaves-through-the-trees/) and [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer). No imagery, map tiles or source models from these references ship with the game.
-- Original title illustration generated with OpenAI image generation. Music, ambience and cat recordings generated with Sound for this game.
-- Three.js is distributed under the MIT License. Lilita One and Nunito are distributed under the SIL Open Font License. [Third-party notices](public/licenses.txt) accompany the release.
+- [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park) inspired the idea of seeing a familiar place at animal height. [rea](https://github.com/morluto/rea) was also an early reference. The game was built independently. No code, levels, models, graphics, audio or other assets were imported from either project.
+- Hummer is a five-year-old half-Persian. His owner's photographs, videos and illustrated character study informed his proportions, markings and motion. The model, rig, shaders, animation, UI and world were made for this game. Only numerical observations from the private footage are used in the motion fits.
+- The gate spacing sets the scale of a stylised South Campus. We consulted the [official campus diagram](https://www.ashoka.edu.in/wp-content/uploads/2025/05/Convocation-Campus-Map.pdf), [virtual tour](https://iviewd.com/ashokauniversity/), [Perkins Eastman](https://perkinseastman.com/projects/ashoka-university/), [Ashoka campus stories](https://www.ashoka.edu.in/10-things-to-do-once-you-are-on-campus/), [Architectural Digest India](https://www.architecturaldigest.in/story/at-ashoka-university-a-sculptural-bamboo-structure-weaves-through-the-trees/) and [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer). No imagery, map tiles or source models from these references ship with the game.
+- [Campus traditions](https://www.ashoka.edu.in/the-only-ashoka-bucket-list-you-will-need-this-year/) and [student accounts of friendship](https://www.the-edict.in/post/over-dhaba-chai-and-laundry-friendship-at-ashoka) informed the small encounters. The characters, conversations implied by the animation and cat antics are fictional.
+- The illustration on the title screen was generated with OpenAI image generation. The postcard is an in-engine capture. The original music, ambience and vocal samples were made with Sound.
+- Three.js and bundled build helpers use permissive licences. Newsreader and Atkinson Hyperlegible Next are packaged locally under the SIL Open Font License. See [third-party notices](public/licenses.txt).
 
 This project is not offered under an open-source license.

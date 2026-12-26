@@ -14,6 +14,14 @@ Ash brought two creative starting points, [Cubbon Park by Pracosm](https://praco
 | `a759d5f` | Skinned Blender body, sound and ledge catches | The animation rig and the controller began sharing contact events. |
 | `f7ccd14` | Playable Sunset Catnap, journal, perches, portrait viewer | The five invitations and ending became a continuous, saved game. |
 | `f5c870e` | Measured layout, six rooms, camera and turn work, combos, groom and a private shared-walk prototype | Recovery point before splitting the single-player build. It also captures the gameplay surrounding the reported library alley. |
+| `56833c8` | Split shared walks out of the default build | The private relay remains testable while the solo game can start offline after loading. |
+| `5ae15d1` | Meet Chai on the lawn, face the camera, learn moves, make a library catch and keep a scorecard | The first encounter introduces Hummer. The library visit shows the jump, grip, climb and retry in ordinary play. |
+| `e0c5d77` | Reproduce the shaded bench, match the face and strand lighting, settle toes and gate the sharing prompt | A shaded coat had lit ears and whiskers. The contact layer painted over toes. |
+| `28bc086` | Continue even when storage rejects a save | Keeping the previous record and explaining temporary progress were both necessary. |
+| `97264bf` | Toofan chooses whether to take the last few steps | The grey Dhaba cat responds to a purr. |
+| `a1a71cf` | Follow a sit and side wash, let the camera settle, place two students at the Dhaba | The motion draws on the owner’s footage. The spare seat gives Hummer a way into an ordinary conversation. |
+| `805211e` | Follow the asymmetric foreleg marking and loose coat | Keep the narrow ribcage and adult proportions visible through the fur. |
+| `2e5e620` | Roll on the grassy slope and stay for sunset | Let the group rest as long as the player likes. The photo and records are optional. This checkpoint exposed a hidden marker after the library nap. |
 
 Use `git log --follow -- src/cat.js` for the rig and `git show --stat <commit>` for related changes. Most early work landed together. A later measurement in a document may describe a different stage than an older screenshot.
 
@@ -46,6 +54,15 @@ The most reliable identity cues are a lean adult under a loose white coat, a dar
 | 7 · corridor | A short turning stride seen from above | The end of the turn leaves frame. |
 
 Compare the profile, front, back and head against the owner’s turnaround, plus a matching photograph. Use blinded variants and held-out frames where available. An embedding similarity score can reward a matching background or pose. Record it separately from facial landmarks, contact error, gameplay readability and the owner’s opinion. Do not label a projected curve as 3D motion capture.
+
+## How motion was checked
+
+Two small curve fits are reproducible with Python 3 and NumPy. Run `python3 model/fit-sit.py` and `python3 model/fit-side-wash.py` without arguments. The data are annotations in working-image coordinates. Use `--write` only to intentionally regenerate a curve table and inspect its diff.
+
+- **Sit.** Of 64 annotated frames, 51 set the curves and 13 were withheld. Mean absolute tip error on visible withheld samples in the 264 × 248 crop was 3.76 px horizontally and 1.70 px vertically. Peak residual was 17.13 px. The plume starts to lift before the hips drop, then turns back toward the paws. The active sit skips the opening wait.
+- **Side wash.** Most channels have 192 training and 48 held-out samples. Tongue and lid visibility reduce those counts. The shoulder brace, side pulls and moment of recovery are timed separately. The longer sequence follows the seated washes during idle.
+- Both checks interpolate within the same clips. They say little about an unseen movement, joint depth or the quality of a new camera angle. Use `tests/sit.mjs`, `tests/side-wash.mjs` and `tests/side-wash-rig.mjs` to check how the browser rig responds to interruptions.
+- In a blind look at the portrait passes, the preferred version kept an adult eye shape and avoided a dark band around the whole foreleg. An image metric favoured a version with an inaccurate cuff. Its score was useful for spotting changes, while the actual marking and eye silhouette decided the revision.
 
 ## Rebuilding and boundaries
 
