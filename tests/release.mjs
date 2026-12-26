@@ -38,7 +38,7 @@ const publicNames=files(join(root,'public'),false)
 const publicFiles=[
   'garden.mp3','golden-hour.mp3','mew0.mp3','mew1.mp3','purr.mp3',
   ...publicNames.filter(name=>/^mew[2-9]\.mp3$/.test(name)),
-  'hummer.svg','hummer.webp','paper.png','postcard.jpg','licenses.txt'
+  'hummer.svg','hummer.webp','tea.webp','paper.png','postcard.jpg','licenses.txt'
 ]
 const coat='model/hummer-coat.glb', atlas='model/coat-atlas.webp'
 const origins=new Set([
@@ -106,6 +106,7 @@ function checkCode(name,text,names){
     })
     const maker='<a class="maker" href="https://ash1794.me/" target="_blank" rel="noopener noreferrer"'
     assert(safe.includes(maker),'Missing author link or new-tab protection')
+    assert(safe.includes('Game by <b>Ashwin</b><small>ash1794</small>'),'Missing two-line author credit')
     safe=safe.replace(maker,'<a class="maker"')
     for(const key of ['description','og:description','og:image'])assert(values.has(key),'Missing '+key)
     assert.equal(values.get('og:title'),'Hummer on Campus')

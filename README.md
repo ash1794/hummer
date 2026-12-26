@@ -2,7 +2,7 @@
 
 A little cat with a very big tail has plans for sunset. Hummer wants to nap with five friends at the amphitheatre. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
-An independent, unofficial fan game by [Ashwin Krish](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. This repository contains a private, playable build.
+An independent, unofficial fan game by [Ashwin](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. This repository contains a private, playable build.
 
 ## Play locally
 
@@ -55,7 +55,7 @@ Only `dist/` contains the candidate website. Browser emulation covers input and 
 - Hummer is a five-year-old half-Persian. His owner's photographs, videos and illustrated character study informed his proportions, markings and motion. The model, rig, shaders, animation, UI and world were made for this game. Only numerical observations from the private footage are used in the motion fits.
 - The gate spacing sets the scale of a stylised South Campus. We consulted the [official campus diagram](https://www.ashoka.edu.in/wp-content/uploads/2025/05/Convocation-Campus-Map.pdf), [virtual tour](https://iviewd.com/ashokauniversity/), [Perkins Eastman](https://perkinseastman.com/projects/ashoka-university/), [Ashoka campus stories](https://www.ashoka.edu.in/10-things-to-do-once-you-are-on-campus/), [Architectural Digest India](https://www.architecturaldigest.in/story/at-ashoka-university-a-sculptural-bamboo-structure-weaves-through-the-trees/) and [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer). No imagery, map tiles or source models from these references ship with the game.
 - [Campus traditions](https://www.ashoka.edu.in/the-only-ashoka-bucket-list-you-will-need-this-year/) and [student accounts of friendship](https://www.the-edict.in/post/over-dhaba-chai-and-laundry-friendship-at-ashoka) informed the small encounters. The characters, conversations implied by the animation and cat antics are fictional.
-- The illustration on the title screen was generated with OpenAI image generation. The postcard is an in-engine capture. The original music, ambience and vocal samples were made with Sound.
+- The title and the postcard use two original OpenAI-generated illustrations. The scorecard adds local progress to the second illustration in your browser. The original music, ambience and vocal samples were made with Sound.
 - Three.js and bundled build helpers use permissive licences. Newsreader and Atkinson Hyperlegible Next are packaged locally under the SIL Open Font License. See [third-party notices](public/licenses.txt).
 
 This project is not offered under an open-source license.

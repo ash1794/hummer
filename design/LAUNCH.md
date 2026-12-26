@@ -6,7 +6,7 @@ This is a draft for Ash to review. Keep the game and repository private until As
 
 Hummer is a small, five-year-old cat with a very big tail. He wants five campus cats to join him for a sunset nap. Pull up a stool at the Dhaba, roll down the bank at Sunken Field and find the cat who sleeps through library hours. Or wander off halfway through. Hummer would.
 
-An independent, unofficial fan game by [Ashwin Krish](https://ash1794.me/), set on an imagined day at Ashoka University in Sonipat. Inspired by [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park). The places are condensed and the encounters are fictional.
+An independent, unofficial fan game by [Ashwin](https://ash1794.me/), set on an imagined day at Ashoka University in Sonipat. Inspired by [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park). The places are condensed and the encounters are fictional.
 
 ## Edited prompt history
 

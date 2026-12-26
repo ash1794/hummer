@@ -36,7 +36,7 @@ function image(url){
 
 async function render(canvas,record,url,story){
   const [art,paper]=await Promise.all([
-    image('/hummer.webp'),image('/paper.png').catch(()=>null),
+    image('/tea.webp'),image('/paper.png').catch(()=>null),
     document.fonts.load('575 96px Newsreader'),document.fonts.load('italic 500 78px Newsreader'),
     document.fonts.load('670 42px Atkinson')
   ])
@@ -55,7 +55,7 @@ async function render(canvas,record,url,story){
   ctx.beginPath()
   ctx.moveTo(0,0);ctx.lineTo(W,0);ctx.lineTo(W,top-12)
   ctx.quadraticCurveTo(W*.39,top+32,0,top);ctx.closePath();ctx.clip()
-  ctx.drawImage(art,(W-artW)*(story?.79:.7),0,artW,artH)
+  ctx.drawImage(art,(W-artW)*(story?.565:.5),0,artW,artH)
   const dark=ctx.createLinearGradient(0,0,story?625:640,0)
   dark.addColorStop(0,'rgba(6,29,40,.90)')
   dark.addColorStop(.55,'rgba(6,29,40,.45)')
@@ -110,7 +110,8 @@ async function render(canvas,record,url,story){
   text(line,245,lineY,'540 34px Atkinson',ink,'left',765)
   rule(65,lineY+53,1015,lineY+53)
   text(url.host,64,lineY+121,'690 37px Atkinson',ink)
-  text('A game by Ashwin Krish',1016,lineY+121,'480 33px Atkinson',ink,'right')
+  text('Game by Ashwin',1016,lineY+104,'580 32px Atkinson',ink,'right')
+  text('ash1794',1016,lineY+144,'560 31px Atkinson',rust,'right')
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
     if(blob)resolve(new File([blob],'hummer-'+(story?'story':'post')+'.png',{type:'image/png'}))
     else reject(new Error('No image data'))
