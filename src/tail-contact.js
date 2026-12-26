@@ -3,7 +3,7 @@
 // All vectors are reused, including on 120 Hz displays.
 import {Vector3} from 'three'
 
-const {min,max,sqrt,cos,sin}=Math
+const {min,max,sqrt}=Math
 const clamp=x=>max(0,min(1,x))
 
 export function tailContact(length,count){
@@ -20,12 +20,11 @@ export function tailContact(length,count){
     overhang=0
     scale=root.scale.x
     step=scale*length/count
-    const yaw=root.rotation.y,c=cos(yaw),s=sin(yaw)
-    const tilt=mesh.rotation.z,a=cos(tilt),b=sin(tilt)
-    facing.set(s,0,c)
-    right.set(c*a,b,-s*a)
-    up.set(-c*b,a,s*b)
-    offset.set(p.x+scale*mesh.position.x*c,p.y+scale*mesh.position.y,p.z-scale*mesh.position.x*s)
+    // A rolled body can also be pitched by a sloping lawn.
+    facing.set(0,0,1).applyQuaternion(mesh.quaternion).applyQuaternion(root.quaternion)
+    right.set(1,0,0).applyQuaternion(mesh.quaternion).applyQuaternion(root.quaternion)
+    up.set(0,1,0).applyQuaternion(mesh.quaternion).applyQuaternion(root.quaternion)
+    offset.copy(mesh.position).multiplyScalar(scale).applyQuaternion(root.quaternion).add(p)
     obstacles.length=0
     const reach=scale*(length+1.24)
     for(const item of terrain.near?.(p.x,p.z)??[]){

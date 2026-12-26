@@ -10,24 +10,24 @@ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 // The short reply plays before departure. A delayed call leaves room for
 // Hummer's own voice, and a roll always gets to finish right side up.
 const habits=[
-  {scale:.72,facing:PI,pace:3.78,seat:[-2.63,1.42],sleep:1.65,
+  {scale:.72,facing:PI,pace:3.78,seat:[1.072,0.883],angle:3.492,sleep:1.65,
     rest:[['sit',6.4],['',1.8]],
     idle:[['sit',5.2],['',2.3],['groom',7.25],['',2]],
     hello:[['',.25],['meow',1.05]],reply:[['',.72],['meow',1.05]]},
-  {scale:.76,facing:1.68,pace:3.45,seat:[1.39,2.77],sleep:.76,
+  {scale:.76,facing:1.68,pace:3.45,seat:[-1.659,-0.292],angle:1.867,sleep:.76,
     rest:[['sit',4.1],['purr',3.4]],
     idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],['stretch',8.8],['',1.4]],
     hello:[['sit',.75],['purr',2.4]],approach:true,
     reply:[['',1.93],['purr',1.21],['meow',1.05]]},
-  {scale:.68,facing:-.32,pace:4.32,seat:[-1.33,2.64],sleep:1.84,
+  {scale:.68,facing:-.32,pace:4.32,seat:[0.551,2.524],angle:3.182,sprawl:true,sleep:1.84,
     rest:[['sit',5],['stretch',8.8],['',.9]],
     idle:[['',3.25],['stretch',8.8],['',2.1],['pounce',.56],['',2.2],['sit',3.25]],
     hello:[['',.38],['pounce',.56]],reply:[['pounce',.56],['meow',1.05]]},
-  {scale:.735,facing:-.19,pace:3.56,seat:[.04,3.29],sleep:.38,
+  {scale:.735,facing:-.19,pace:3.56,seat:[-0.755,2.344],angle:2.117,sleep:.38,
     rest:[['sit',3.65],['nap',7.85]],
     idle:[['nap',11.6],['',.8],['groom',7.25],['sit',2.8]],
     hello:[['sit',2.2]],reply:[['',.42],['meow',1.05]]},
-  {scale:.712,facing:-1.7,pace:3.85,seat:[2.69,1.38],sleep:1.27,
+  {scale:.712,facing:-1.7,pace:3.85,seat:[-2.314,1.249],angle:1.670,sprawl:true,sleep:1.27,
     rest:[['sit',5.7],['groom',7.25]],
     idle:[['groom',7.25],['',2.7],['roll',5.4],['',2.4],['sit',4.6]],
     hello:[['',.87],['roll',5.4]],reply:[['roll',5.4],['meow',1.05]]}
@@ -180,7 +180,7 @@ export function createFriends(world,audio) {
     rig.root.scale.setScalar(scale)
     group.add(rig.root)
     return {index,home,rig,scale,destination,personality:habits[index],p:rig.root.position,
-      seatAngle:atan2(-seat[0],-seat[1]-2.5),aim:new T.Vector3(),
+      seatAngle:habits[index].angle,aim:new T.Vector3(),
       pose:{aim:null,feet:new Float32Array(4)},queue:[]}
   })
   let previousAction='',previousAge=0
@@ -341,8 +341,11 @@ export function createFriends(world,audio) {
           f.seen=true;f.attention=3;f.wait=17
         }
       }
+      if(stage&&!ending)f.pose.blink=0
       if(ending) {
-        f.action=endingTime>=profile.sleep?'nap':'sit'
+        const sleeping=endingTime>=profile.sleep
+        f.action=sleeping?(profile.sprawl?'loaf':'nap'):'sit'
+        if(profile.sprawl)f.pose.blink=clamp((endingTime-profile.sleep-.76)*1.7,0,1)
         f.age=max(0,endingTime-profile.sleep)
         f.limit=3.2
       } else if(f.phase!=='trot'&&f.phase!=='descend') {

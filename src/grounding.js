@@ -50,8 +50,10 @@ function bind(coat){
 export function rollSupport(mesh,ears){
   const p=new Vector3()
   let samples
-  return (theta,weight)=>{
+  return (theta,weight,slope)=>{
     const s=Math.sin(theta),c=Math.cos(theta)
+    const dx=slope?.x||0,dz=slope?.z||0
+    const nx=s+c*dx,ny=c-s*dx,bias=dx*mesh.position.x
     if(!samples){
       const coat=mesh.children.find(o=>o.isSkinnedMesh&&o.geometry.attributes._surface)
       samples=coat?bind(coat):[]
@@ -61,7 +63,7 @@ export function rollSupport(mesh,ears){
       let height=0
       for(const {bone,offset,weight:w} of sample){
         p.copy(offset).multiply(bone.scale).applyQuaternion(bone.quaternion).add(bone.position)
-        height+=w*(s*p.x+c*p.y)
+        height+=w*(nx*p.x+ny*p.y+dz*p.z+bias)
       }
       floor=Math.min(floor,height)
     }
@@ -74,7 +76,7 @@ export function rollSupport(mesh,ears){
       p.set(dir*.124,.289,.02)
       for(let b=ear.children[0];b!==mesh;b=b.parent)
         p.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position)
-      const pressure=Math.min(1,Math.max(0,(.014-lift-s*p.x-c*p.y)/.116))
+      const pressure=Math.min(1,Math.max(0,(.014-lift-nx*p.x-ny*p.y-dz*p.z-bias)/.116))
       ear.rotation.x-=1.03*pressure
       ear.rotation.y+=dir*.25*pressure
       ear.rotation.z+=dir*.56*pressure

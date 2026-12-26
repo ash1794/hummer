@@ -71,11 +71,12 @@ export function skyLight(scene,low=false,studio=false){
   const sky=new T.Mesh(new T.SphereGeometry(310,32,16),material)
   sky.renderOrder=1300;sky.frustumCulled=false;scene.add(sky)
   const day=new T.Color(studio?0xffd4a7:0xe9d9c2),evening=new T.Color(0xe2aa96),baseKey=new T.Color(0xffe0bd),nightKey=new T.Color(0xff975c)
-  const normalSky=new T.Color(0xbcdcff),lateSky=new T.Color(0x9baff1)
+  const normalSky=new T.Color(0xbcdcff),lateSky=new T.Color(0xb1b5e4)
+  const cool=new T.Color(0xb2d4ff),warm=new T.Color(0xffcca3)
   function update(t,camera,target,dusk=0){
     const unit=size*2/key.shadow.mapSize.x
     key.target.position.set(Math.round(target.x/unit)*unit,0,Math.round(target.z/unit)*unit)
-    sunPos.set(-.60-.12*dusk,.47-.21*dusk,.78).normalize()
+    sunPos.set(-.60-.12*dusk,.47-.303*dusk,.78).normalize()
     skySun.copy(sunPos)
     key.position.copy(key.target.position).addScaledVector(sunPos,94)
     if(studio)key.position.set(-36,38,42)
@@ -85,7 +86,13 @@ export function skyLight(scene,low=false,studio=false){
     key.color.copy(baseKey).lerp(nightKey,dusk)
     key.intensity=(studio?2.32:3.42)-dusk*.32
     if(studio)key.color.set(0xffefdd)
-    ambient.intensity=(studio?1.65:1.32)-.37*dusk
+    // A low sun leaves open shade from above and warm light reflected
+    // by the stone and brick. Reuse the fill so the draw count stays flat.
+    if(!studio){
+      rim.color.copy(cool).lerp(warm,dusk)
+      rim.intensity=.23+.37*dusk
+    }
+    ambient.intensity=(studio?1.65:1.32)-.226*dusk
     ambient.color.copy(normalSky).lerp(lateSky,dusk)
   }
   return {update,key,ambient,rim,sun:sunPos}

@@ -18,13 +18,13 @@ function setup({fps=60,aspect=16/9,configure=()=>{},start=0,front=false,listener
   if(front)root.rotation.y+=PI
   const dt=1/fps
   let tick=0
-  function step(action='',x=0,z=0,motion=true,greeting=false){
+  function step(action='',x=0,z=0,motion=true,greeting=false,ending=-1){
     prev.copy(camera.position)
     previous.copy(camera.quaternion)
     const last=rig.view,heading=rig.steer(x,z,dt)
     const state=motorState.frame(dt,z*sin(heading)-x*cos(heading),z*cos(heading)+x*sin(heading))
     Object.assign(state,{motion,moving:hypot(x,z)>.055,action,greeting})
-    rig.frame(++tick*dt,dt,cat,state)
+    rig.frame(++tick*dt,dt,cat,state,ending)
     point.copy(p)
     point.y+=.28
     assert.equal(ground.sight(point,camera.position,.082,.072),1,'camera obstruction at tick '+tick)
@@ -36,6 +36,27 @@ function setup({fps=60,aspect=16/9,configure=()=>{},start=0,front=false,listener
   return {rig,root,camera,step,run,p}
 }
 
+// The camera should leave the group photo without snapping or making
+// Hummer sit through an automatic second orbit. Input works immediately.
+for(const fps of [24,60,144])for(const aspect of profiles)for(const go of [0,1]){
+  const {rig,root,camera,step}=setup({fps,aspect,start:2.274})
+  root.scale.setScalar(.37)
+  for(let i=0;i<3;i++)step('nap',0,0,true,false,6)
+  const start=camera.position.clone(),before=root.position.clone(),view=rig.view
+  const info=step(go?'':'nap',0,go)
+  assert(info.rotation<.8&&info.speed<2.2,'Group photo exit jumped '+JSON.stringify(info))
+  let maxTurn=info.rotation
+  for(let i=1;i<fps;i++){
+    const result=step(go?'':'nap',0,go)
+    maxTurn=max(maxTurn,result.rotation)
+    assert(Number.isFinite(result.speed))
+  }
+  assert(maxTurn*fps<200,'Group exit rotated too fast')
+  assert(!rig.resting)
+  assert(camera.position.distanceTo(start)>.1,'Failed to resume normal play')
+  if(go)assert(root.position.distanceTo(before)>.8,'Ending blocked movement')
+  else assert(abs(wrap(view-rig.view))<.01)
+}
 for(const fps of [24,60,144])for(const aspect of profiles){
   const stats={fps,aspect:+aspect.toFixed(2),trials:0,entry:0,exit:0,total:0,drift:0,speed:0}
   for(const start of [0,2.87,-3.13])for(const x of [-1,0,1])for(const z of [-1,0,1]){

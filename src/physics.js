@@ -1,5 +1,5 @@
 import {amphitheatreHeight} from './props.js'
-import {blocks,centre,clamp,limit,readingLedge,surfaces,wrap,toward} from './layout.js'
+import {blocks,centre,clamp,fieldRadius,limit,readingLedge,surfaces,wrap,toward} from './layout.js'
 import {PLAN,CAT_SCALE,fromMetres,bodyRadius} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
 const gravity=fromMetres(9.81),jumpHeight=fromMetres(1.14)
@@ -50,7 +50,7 @@ export function createGround(indoor=false){
       return s===pool&&!water(x,z)?pool.deck:s.y
     // Smoothly descend the cricket slope at the edge of Sunken Field.
     if(abs(x-cricket.x)>=cricket.w/2||abs(z-cricket.z)>=cricket.d/2)return 0
-    const r=hypot((x-cricket.x)*2/cricket.w,(z-cricket.z)*2/cricket.d)
+    const r=fieldRadius(x,z)
     const u=clamp((1-r)*5,0,1)
     return u>0 ? cricket.y*u*u*(3-2*u) : 0
   }

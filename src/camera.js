@@ -31,14 +31,14 @@ export function createCamera(world,camera){
   let rig,tipRoot,tailTip,markers=[]
   let basis=0,inputAngle=0,stick=false,inputAge=0,manualTime=0
   let approach=null,catchYaw=0,dropYaw=null,swimYaw=null,readingYaw=null,tracking=false,fall=0,preview=0
-  let rest=null,chosenView=false
+  let rest=null,chosenView=false,resume=null
 
   function reset(p,angle=0,showIntro=false){
     basis=yawAtReset=angle
     inputAge=manualTime=fall=preview=0
     stick=tracking=false
     approach=dropYaw=swimYaw=readingYaw=null
-    rest=null
+    rest=resume=null
     chosenView=false
     yaw=targetYaw=showIntro?opening+6*rad*(1-smoothstep(camera.aspect,.6,1.21)):angle
     aside=yawSpeed=pitchSpeed=sideSpeed=focusDistance=lensBoost=liftTilt=liftSpeed=0;view=yaw
@@ -231,17 +231,18 @@ export function createCamera(world,camera){
   }
   function finale(p,time,motion){
     ending=true
-    // Leave room for the five friends in the rear arc on tall screens.
+    // Keep tree silhouettes and the last light in the frame. Compose
+    // for the entire group, backing up as the screen gets narrower.
     const aspect=camera.aspect
-    const settle=motion?smoothstep(time,0,5.4):1
+    const settle=motion?smoothstep(time,.31,5.39):1
     const narrow=1-smoothstep(aspect,.57,1.3)
-    const fov=43+14*narrow
-    const d=body*max(6.17,(5.37-.89*narrow)/(tan(fov*.5*rad)*aspect)-1.37)
-    const h=3.155*body+max(0,d-6.17*body)*.334
-    // Angle past the front cat to keep Footnote visible. As the cats
-    // settle, replace the horizon with the inlaid sun on the stage.
-    eye.set(p.x+.316*d,p.y+h*(1+.95*settle),p.z-d+.38*body*settle)
-    aim.set(p.x,p.y+body*(1.465-.62*settle),p.z+1.733*body)
+    const fov=37+12*narrow+3*(1-settle)
+    const d=body*max(6.76,(3.99-.56*narrow)/(tan(fov*.5*rad)*aspect)+.36)
+    const rise=max(0,d-6.76*body)
+    const h=body*lerp(3.44,1.53,settle)+rise*(.26+.034*narrow)
+    const angle=lerp(.207,.425+.162*narrow,settle)
+    aim.set(p.x-.62*body,p.y+body*lerp(1.01,.77,settle),p.z+1.13*body)
+    eye.set(aim.x+sin(angle)*d,p.y+h,aim.z-cos(angle)*d)
     view=yaw=atan2(aim.x-eye.x,aim.z-eye.z)
     return lens(fov,eye.distanceTo(aim),1.91)
   }
@@ -559,7 +560,14 @@ export function createCamera(world,camera){
     const motion=state.motion!==false
     if(!initialized)reset(p)
     if(endingTime>=0)return finale(p,endingTime,motion)
-    if(ending)reset(p,0)
+    if(ending){
+      // Leave the group at the same bearing. Ease back to the usual
+      // distance, without delaying the first step or a manual orbit.
+      const shot=motion?{eye:eye.clone(),aim:aim.clone(),fov:camera.fov,time:0}:null
+      reset(p,view)
+      resume=shot
+      chosenView=true
+    }
     const step=clamp(dt||0,0,.08)
     const ease=rate=>first?1:1-exp(-rate*step)
     const speed=clamp(state.speed||0,0,1)
@@ -871,6 +879,16 @@ export function createCamera(world,camera){
     const focus=probe.copy(torso).lerp(head,.46+.54*max(hello,closeMix)).sub(eye).dot(direction)
     focusDistance=lerp(focusDistance,focus,ease(14))
     first=false
+    if(resume){
+      resume.time+=step
+      const u=motion?smoothstep(resume.time,0,.82):1
+      if(u>=1)resume=null
+      else{
+        eye.lerp(resume.eye,1-u)
+        aim.lerp(resume.aim,1-u)
+        return lens(lerp(resume.fov,fov,u),lerp(eye.distanceTo(aim),focusDistance,u),aperture)
+      }
+    }
     return lens(fov,focusDistance,aperture)
   }
   return {reset,drag,zoom,face,steer,setPhoto,portrait,frame,

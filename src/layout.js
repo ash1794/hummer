@@ -118,7 +118,14 @@ export const landmarks=[
   [-47,-21,'Faculty Housing 2'],[-49,-43,'Faculty Housing 1'],[32,61,'Dining Hall'],
   ...hallZ.map((z,i)=>[i===4?39:40,z,'Residence Hall '+(i+1)])
 ].map(([x,z,name])=>[x*PLAN,z*PLAN,name])
+// Distance from the centre as a fraction of the elliptical rim. The bank
+// is part of the field even where a building is closer than its centre.
+export function fieldRadius(x,z){
+  const field=surfaces.cricket
+  return Math.hypot((x-field.x)*2/field.w,(z-field.z)*2/field.d)
+}
 export function getArea(x,z) {
+  if(fieldRadius(x,z)<=1)return 'Sunken Field'
   let nearest=Infinity, name=''
   for(const [xx,zz,label] of landmarks) {
     const d=(x-xx)**2+(z-zz)**2

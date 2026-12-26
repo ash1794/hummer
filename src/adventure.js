@@ -325,7 +325,7 @@ export function createAdventure(world,audio,notify,win) {
 
   function update(t,dt,player,action='',actionTime=0,moving=false,airborne=false,playerAngle,roam=false,holding=false) {
     remember(player,playerAngle,airborne)
-    if(endingTime>=0)endingTime+=dt
+    if(endingTime>=0)endingTime=Math.min(finaleLength,endingTime+dt)
     else {
       saveAge+=dt
       if(interest && (interest.age+=dt)>1.32)interest=null
@@ -343,15 +343,22 @@ export function createAdventure(world,audio,notify,win) {
     }
     friends.update(t,dt,position,action,actionTime,endingTime)
     trails.update(t,dt,position,state.found,roam&&state.target?.type!=='room'?[]:route)
-    if(endingTime>=finaleLength-1e-7) {
-      endingTime=-1
+    // The invitation is complete even if the player closes this tab.
+    // Leave the family in the last shot until they choose to move on.
+    if(!state.finished && endingTime>=finaleLength-1e-7) {
+      endingTime=finaleLength
       state.finished=true
       destination()
       save()
       win(state)
     }
   }
-  return {reset,update,snapshot,track,visit,save,bearing,
+  function leaveSunset(){
+    if(endingTime<0||!state.finished)return false
+    endingTime=-1
+    return true
+  }
+  return {reset,update,snapshot,track,visit,save,bearing,leaveSunset,
     get state(){return state},get near(){return near},get aim(){return aim},
     get waypoint(){return bearing(false)},
     get walkDistance(){

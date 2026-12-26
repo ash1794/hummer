@@ -8,6 +8,7 @@ import {visitors} from './visitors.js'
 import {actions,clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
 import {readProgress,resolve} from './progress.js'
 import {motor} from './physics.js'
+import {fieldRoll} from './field-roll.js'
 import {createCamera} from './camera.js'
 import {contactShadow} from './atmosphere.js'
 import {lens} from './lens.js'
@@ -55,7 +56,7 @@ function contactRig(cat,world){
     }
     return feet
   }
-  function place(floor,swim=0){
+  function place(floor,swim=0,bank){
     cat.contactPlane.value=swim>.075?-100:floor
     if(swim>.075){
       body.visible=false
@@ -65,11 +66,15 @@ function contactRig(cat,world){
     const root=cat.root
     const drop=max(0,p.y-floor)
     body.visible=drop<3.75
-    body.rotation.y=root.rotation.y
+    body.rotation.set(0,root.rotation.y,0)
     root.updateMatrix();detail.updateMatrix()
     spine.updateMatrix()
     bodyCenter.set(0,0,.478).applyMatrix4(spine.matrix).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
     body.position.set(bodyCenter.x,floor+lift,bodyCenter.z)
+    if(bank){
+      body.position.y=terrain.base(bodyCenter.x,bodyCenter.z)+lift
+      body.quaternion.premultiply(bank.shadow)
+    }
     const settled=clamp((.79-(bodyCenter.y-p.y)/playerScale)/.45,0,1)
     body.material.opacity=(.54+.19*settled)/(1+drop*3.45)
     body.scale.setScalar(1+drop*.28)
@@ -80,7 +85,8 @@ function contactRig(cat,world){
       toe.visible=point.y-y<.37
       toe.material.opacity=clamp(.79-3.62*abs(y-point.y),0,.79)
       toe.position.set(point.x,y+lift,point.z)
-      toe.rotation.y=root.rotation.y
+      toe.rotation.set(0,root.rotation.y,0)
+      if(bank)toe.quaternion.premultiply(bank.shadow)
     }
   }
   return {sample,place}
@@ -141,6 +147,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   let mode='home',action='',age=0,time=0,paused=false,photo=false,allowMotion=true
   let right=0,forward=0,sprint=false,dusk=0,sunset=false,clock=0,animation=0
   let wet=0,coatStep=0
+  let bank=null
   let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
   let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
   try{free=localStorage.getItem('hummer.roam')==='on'}catch{}
@@ -168,6 +175,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   }
   function setAction(next='',self=false){
     automatic=self
+    bank=null
     if(next==='groom'){
       if(self)groomSide*=-1
       cat.washSide?.(self?groomSide:1,self?0:manualGrooms++%4)
@@ -197,6 +205,9 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       if(reply===9)return true
     }
     setAction(next)
+    if(next==='roll'&&mode==='game'&&!entry&&!photo&&allowMotion&&!quest.near&&
+       !move.state.jump&&move.state.speed<.01&&underFoot(p,move.state.floor)==='grass')
+      bank=fieldRoll(cat.root,world.terrain)
     if(mode==='game'&&!free&&!photo)run.start(next,!entry&&quest.near?.action===next?quest.near:null)
     return true
   }
@@ -347,6 +358,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     for(const event of m.events)audio.effect(m.swimPhase==='splash'&&event==='land'?'splash':event)
     if(m.swimPhase&&action)setAction()
     if((moving||m.jumping)&&action&&action!=='pounce'&&action!=='meow')setAction()
+    if(bank&&!m.jump)bank.advance(age,m)
+    pose.bank=bank
     // Only a deliberate move can win a friend. Idle behaviour runs in
     // the same rig and can be interrupted at any point with movement.
     if(!photo&&!finishing&&!moving&&!m.jumping&&!m.swimPhase&&allowMotion){
@@ -367,7 +380,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(ending&&!finishing){
       run.finish()
       input()
-      move.reset(centre.x,centre.z,PI)
+      move.reset(centre.x,centre.z,2.274)
       if(action!=='nap')setAction('nap')
     }
     finishing=ending
@@ -416,7 +429,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       pose.aim=aim.set(.32-clamp((time-.99)*1.5,0,1)*1.16,1.38,3.54)
     }
     cat.update(time,dt,m.speed,m.jumping,action,age,m.turn,pose)
-    contact.place(m.floor,pose.swim)
+    contact.place(m.floor,pose.swim,bank)
     m.action=action;m.moving=moving;m.motion=allowMotion
     m.campus=!entry
     m.greeting=!!quest.near?.name&&['meow','purr'].includes(action)
@@ -488,6 +501,12 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   addEventListener('pagehide',()=>{if(mode==='game')quest.save()})
   document.addEventListener('visibilitychange',()=>{clock=performance.now()})
   const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,track,door,roam,roaming:()=>free,
+    leaveSunset(){
+      if(!finishing||!quest.leaveSunset())return false
+      finishing=false
+      input()
+      return true
+    },
     share(on){
       peers.share(on)
       if(mode==='game'){

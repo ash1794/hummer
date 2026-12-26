@@ -956,7 +956,7 @@ export function createCat(variant=0) {
   const mesh=root.children[0]
   let fur=1,voiceSample=0,replyAge=10,washSign=1,washVariant=0
   const groundRoll=rollSupport(mesh,ears)
-  let rolling=0,rollWeight=0,rollTime=0,recovery=null
+  let rolling=0,rollWeight=0,rollTime=0,recovery=null,bankRoll=null
   function react(sample){voiceSample=sample;replyAge=0}
   function washSide(sign,variant=0){washSign=sign;washVariant=variant}
   function coatLength(amount) {
@@ -1041,6 +1041,7 @@ export function createCat(variant=0) {
     const jump=envelope('pounce',.56,.10,.29)
     purr=mix(purr,action==='purr'?smooth(u/.24):0,response(18))
     if(action==='roll'){
+      bankRoll=pose?.bank
       rollTime=u
       rolling=rollAngle(rollTime)
       rollWeight=envelope('roll',5.4,.551,.728)
@@ -1057,6 +1058,7 @@ export function createCat(variant=0) {
       if(r.progress>=1){rolling=rollWeight=rollTime=0;recovery=null}
     }
     const roll=rollWeight
+    if(!roll)bankRoll=null
     // On a jump request, right the trunk before opening into the leap.
     if(recovery)airborneWeight*=1-smooth(roll)
     if(recline)airborneWeight*=1-recline
@@ -1168,7 +1170,7 @@ export function createCat(variant=0) {
     const wiggle=sin(9.91*rollTime)*roll
     const arcLength=recovery?recovery.from*(1-smooth(recovery.progress)):theta
     const flank=abs(sin(theta)), bellyUp=.5*(1-cos(theta))
-    mesh.rotation.z=theta
+    mesh.rotation.set(0,0,theta)
     // Water height is the root. Keep his nose and eyes clear, pitching the
     // pelvis down until his front paws take the load again at the coping.
     mesh.position.set(.322*sin(theta)-.168*arcLength*roll,swimming*(-.757+.028*sin(2*stroke-.33)),0)
@@ -1176,6 +1178,12 @@ export function createCat(variant=0) {
       -.565+.079*sit+.034*down+.084*arch)
     chest.set(lean,.784+.045*gait-.035*loaf+breath+bob*(1-.66*gallop)-.39*reach-.034*press+.098*sit-.452*down-.137*jump,
       .391-.215*sit+.073*reach+.061*jump-.078*arch)
+    // Residents have a shorter coat. Lower the ribs and pelvis onto
+    // the pads instead of suspending the belly above the stone.
+    if(!hero){
+      hip.y-=.063*(nap+loaf)
+      chest.y-=.076*nap+.044*loaf
+    }
     chest.y-=.123*weightShift*idle*floor
     chest.z+=.041*weightShift*idle
     hip.y+=.45*(loaf-foldHip)-.052*foldHip
@@ -1256,6 +1264,7 @@ export function createCat(variant=0) {
       pitch=mix(pitch,k[10]-.104*suspension,airborneWeight)
     }
     head.position.y+=.122*loaf-.043*settling
+    if(!hero)head.position.y-=.065*nap+.047*loaf
     head.position.z+=.019*loaf+.035*settling
     head.position.y+=swimming*(.085+.071*reachingBank)+.238*purchase+.049*heave
     pitch=mix(pitch-.022*loaf+.074*settling,gazePitch*.86,tracking)-.096*swimming
@@ -1706,8 +1715,12 @@ export function createCat(variant=0) {
     // ribs and hocks while keeping the spine long and the paws independent.
     lumbar.position.y-=mix(.046*loaf,.086,recline)
     if(recline)ribs.rotateZ(-hipTurn*.38)
-    if(roll)mesh.position.y=groundRoll(theta,roll)*(1-airborneWeight*flying)
+    if(roll)mesh.position.y=groundRoll(theta,roll,bankRoll?.align(roll,heading))*(1-airborneWeight*flying)
     whiskerFloor.set(sin(theta),cos(theta),mesh.position.y)
+    if(roll&&bankRoll){
+      mesh.position.applyQuaternion(bankRoll.incline)
+      mesh.quaternion.premultiply(bankRoll.incline)
+    }
     const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
     const yaw=lastTurn*.69+.212*curve
     const trailYaw=bearing*limit(yawSpeed,11)*dt

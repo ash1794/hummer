@@ -134,6 +134,10 @@ function setEnding(next){
   controls.clear()
   ending=next
   if(next)cueScreen('ending')
+  else{
+    $('#reunion').hidden=true
+    cueScreen(mode)
+  }
   body.classList.toggle('ending',next)
   if(next)notify('')
 }
@@ -182,11 +186,24 @@ function draw(frame){
   if(frame.result)score.update(prefs.hints===false?{...frame.result,hint:''}:frame.result)
   suggestMove(frame,free)
 }
-function win(state){
-  setEnding(false)
-  notify('')
-  openPanel('finish',{state})
+function win(){
+  setEnding(true)
+  const note=$('#reunion-warning')
+  note.hidden=!sessionOnly()
+  note.textContent=note.hidden?'':storageNotice
+  $('#reunion').hidden=false
+  $('#announcement').textContent='Sunset catnap complete. All five friends are here.'
+  focus(canvas)
 }
+function leaveSunset(showRun){
+  if(!ending||!game.leaveSunset())return
+  setEnding(false)
+  focus(canvas)
+  if(showRun)openPanel('finish')
+}
+onClick('#your-run',()=>leaveSunset(true))
+onClick('#explore-again',()=>leaveSunset(false))
+onClick('#save-sunset',()=>capture(true))
 
 function updateHome(){
   $('#play span').textContent=readProgress()?'Continue':'Play'
@@ -194,7 +211,7 @@ function updateHome(){
 updateHome()
 function lockBackground(){
   const inert=loading||!!dialog
-  for(const element of document.querySelectorAll('#home,.tools,#hud,#photo,#studio,#world'))element.inert=inert
+  for(const element of document.querySelectorAll('#home,.tools,#hud,#photo,#studio,#world,#reunion'))element.inert=inert
   body.classList.toggle('overlay',!!dialog)
 }
 function changeMode(next){
@@ -445,10 +462,11 @@ function photo(on){
   pressed($('#light'),sunset)
   notify('')
 }
-async function capture(){
-  if(capturing||mode!=='photo')return
+async function capture(group=false){
+  if(capturing||(group?$('#reunion').hidden:mode!=='photo'))return
+  const button=$(group?'#save-sunset':'#capture')
   capturing=true
-  $('#capture').setAttribute('aria-busy','true')
+  button.setAttribute('aria-busy','true')
   try{
     await game.capture()
     notify('Photo saved')
@@ -457,12 +475,12 @@ async function capture(){
     notify('Couldn’t save the photo. Try again.')
   }finally{
     capturing=false
-    $('#capture').removeAttribute('aria-busy')
+    button.removeAttribute('aria-busy')
   }
 }
 onClick('#view',()=>photo(true))
 onClick('#back-photo',()=>photo(false))
-onClick('#capture',capture)
+onClick('#capture',()=>capture())
 onClick('#selfie',()=>{
   game.portrait()
   pressed($('#selfie'),$('#selfie').getAttribute('aria-pressed')!=='true')
@@ -482,8 +500,15 @@ function trap(event){
   }
 }
 window.addEventListener('keydown',event=>{
-  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||ending||loading)return
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||loading)return
   const {code}=event
+  if(ending){
+    if(code==='Escape'&&!event.repeat&&!$('#reunion').hidden){
+      event.preventDefault()
+      leaveSunset(false)
+    }
+    return
+  }
   const action=keys.get(code)
   if(dialog){
     if(code==='Tab')return trap(event)
