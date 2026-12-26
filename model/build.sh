@@ -32,6 +32,7 @@ if "$studio"; then
 fi
 node model/validate.mjs --staged
 node tests/identity.mjs --staged
+node tests/face-registration.mjs --staged
 if "$install"; then
   cp model/build/hummer-coat.glb model/build/coat-atlas.webp model/
   echo "Installed the validated coat and atlas in model/"

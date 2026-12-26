@@ -10,15 +10,25 @@ function sculpt(p){
   // Add forehead in front of the inner corners. Keep the nose leather
   // and the outside edges of the eyelids fixed. An almost planar stop
   // made the eyes the first point of contact in a true side view.
-  const nasal=bell(u,.055)*bell(y-.055,.082)*smooth(-.094,-.014,y)*smooth(.120,.199,z)
-  p.z+=.071*nasal
+  const nasal=bell(u,.055)*bell(y-.038,.088)*smooth(-.094,-.014,y)*smooth(.120,.199,z)
+  p.z+=.064*nasal
+  // Fill the nose bed behind the leather. Leave both nostril
+  // openings clear while supporting the bridge and the outer wings.
+  const ridge=bell(y+.087,.025)*bell(u,.029)
+  const wing=bell(y+.115,.015)*bell(u-.034,.018)
+  p.z+=(.007*ridge+.0084*wing)*smooth(.25,.31,z)
   // Shallow diagonal hollow below each eye. Restore the break between
   // canine pads and chin, and a return on the underside of the jaw.
   const jaw=bell(z-.118,.102)*smooth(-.098,-.210,y)*smooth(.222,.117,u)
   const lip=bell(y+.180,.010)*smooth(.226,.302,z)*smooth(.149,.054,u)
-  const orbit=bell(y+.037-.25*(u-.12),.041)*bell(u-.126,.055)*smooth(.086,.168,z)
+  const orbit=bell(y+.054-.25*(u-.12),.034)*bell(u-.126,.055)*smooth(.086,.168,z)
   p.y+=.076*jaw+.022*bell(z-.202,.071)*smooth(-.161,-.236,y)
-  p.z-=.013*lip+.014*orbit+.018*jaw
+  // Roll the lower lip into a small pad under the chin. Keep the
+  // philtrum, mouth seam and throat at the original attachment points.
+  const chin=bell(z-.232,.124)*smooth(.108,.196,z)*smooth(-.173,-.23,y)*smooth(.148,.06,u)
+  p.y-=.012*chin
+  p.z+=.0016*chin
+  p.z-=(.0093-.004*bell(u,.022))*lip+.012*orbit+.018*jaw
   p.z-=.021*smooth(.212,.306,z)*smooth(-.190,-.226,y)
   p.z+=.024*bell(z-.067,.049)*bell(y+.249,.063)
   p.z+=.009*bell(z-.266,.085)*bell(y+.088,.053)*bell(u-.108,.044)

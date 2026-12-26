@@ -10,7 +10,7 @@ export const promises={
     'model/ src/cat src/hummer src/skull src/nose src/coat src/studio src/lens src/atmosphere src/feline/',
     'Stop a mismatched bind, missing ink, oversized head, tucked hock or short plume before replacing the asset.',
     'Match the front, both profiles and pressed coat to the private references. Check eyes, lips, nose depth, ruff direction and ears in light and shade.',
-    'authoring-bind identity hummer-motion sit actors','lighting','coat-cache'),
+    'authoring-bind identity face-registration hummer-motion sit actors','lighting','coat-cache'),
   motion:area('Let the paws carry the turn and the tail finish it',
     'src/game src/runtime/ src/feline/ src/cat src/physics src/grounding src/plume src/tail src/actions src/temperament src/articulation src/sit src/perch-rest src/side-wash src/social-wash src/field-roll src/butterfly-play src/audio src/actors',
     'Reject foot slip, pivot turns, identical tail timing, floating paws, skipped contacts or a reward from an idle action.',

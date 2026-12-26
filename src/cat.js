@@ -154,7 +154,15 @@ function coatShader(shader, gaze, whiskerFloor) {
         field+=vec3(.63,.61,.284)*luminous*(1.-.67*dusk);
         float h=abs(st.y+.001)/mix(.027,.033,dusk);
         float width=abs(st.x)/max(.001,felineGaze.w*(.924+.071*strands));
-        float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
+        #ifdef HUMMER_EYES
+          // The daylight opening has a curved border even above and
+          // below centre. At dusk it widens to a round pupil.
+          h*=mix(.92,.97,dusk);
+          width*=mix(.90,.965,dusk);
+          float pupil=mix(width+.13*h+.87*h*h,length(vec2(width,h)),.72+.28*dusk);
+        #else
+          float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
+        #endif
         float soft=max(.018,.72*fwidth(pupil));
         field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
         field*=1.-.53*smoothstep(.004,.030,st.y);
@@ -319,6 +327,7 @@ function sculpt(hero,gaze,whiskerFloor) {
     // arrays so retaining the live coat control does not retain a second mesh.
     for(const values of [positions,normals,colors,surfaces,indices,joints,weights]) values.length=0
     const coatMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+    if(hero)coatMaterial.defines={...coatMaterial.defines,HUMMER_EYES:1}
     coatMaterial.onBeforeCompile=shader=>coatShader(shader,gaze,whiskerFloor)
     const mesh = new T.SkinnedMesh(geo,coatMaterial)
     mesh.userData.parts=parts
@@ -624,16 +633,19 @@ export function createCat(variant=0) {
     const eye=joint('Eye',head), lid=joint('Lid',head)
     eyes.push(eye)
     lids.push(lid)
-    const width=landmarks.eyeHalfWidth, halfX=landmarks.leftEye[0], level=landmarks.leftEye[1]
+    const width=landmarks.eyeHalfWidth*(hero?1.035:1), halfX=landmarks.leftEye[0], level=landmarks.leftEye[1]
     const steps=hero?52:12, rows=hero?24:6
     const height=u=>max(0,1-u*u)**.615
+    // Expand the visible eye and its two lid edges together. Keep the
+    // corneal depth and the centres of the pupils anchored in the sockets.
+    const aperture=(u,v)=>opening(u,v)*(hero?1.03:1)
     function eyeSurface(x,y) { return depth(sign*halfX+x,level+y)-.212 }
     let previous
     for(let i=0;i<=rows;i++) {
       const v=i*2/rows-1
       const row=[]
       for(let j=0;j<=steps;j++) {
-        const u=j*2/steps-1,x=sign*width*u,y=opening(u,v)
+        const u=j*2/steps-1,x=sign*width*u,y=aperture(u,v)
         const z=cornea(u,v)-.212
         const normal=new V(sign*(.32+.78*u),.086+.79*v*height(u),1).normalize()
         const pigment=tone(iris,.90-.22*v)
@@ -646,11 +658,14 @@ export function createCat(variant=0) {
     const lidBands=[1,1.041,1.075,1.133,1.282,1.478]
     previous=null
     for(let k=0;k<lidBands.length;k++) {
-      const r=1+.744*(lidBands[k]-1)
       const row=ring(hero?68:24,a=>{
         const u=cos(a), top=sin(a)>0
-        const x=sign*u*width*r,y=opening(u,top?1:-1)*r
-        const z=eyeSurface(x,y)+[.0032,.0041,.0045,.004,.0015,-.002][k]
+        const lower=hero?smooth(-sin(a)):0
+        const r=1+(.744-.104*lower)*(lidBands[k]-1)
+        const x=sign*u*width*r,y=aperture(u,top?1:-1)*r
+        // The outer band returns into the cheek below the lower lid.
+        const sink=hero?smooth((k-4+2*lower)/(1+2*lower))*(.005+.004*abs(u)+.007*lower):0
+        const z=eyeSurface(x,y)+[.0032,.0041,.0045,.004,.0015,-.002][k]-sink
         const base=tint(0x8d6243,0xf0d1aa,top?.17:.88)
         const colour=top?[ink,0x2a1b11,0x392317,0x58371b,base,side]:
           [0x321e15,0x482821,0x693626,0x945c3d,base,cream]
@@ -685,12 +700,14 @@ export function createCat(variant=0) {
       if(hero) oval(head,0xc7a37e,x,y,z-.00067,.0021,.0017,.00136,5,3)
       const arc=[]
       const level=1-2*j/(count-1), length=(hero?.213:.283)+rand()*.147
-      const samples=hero?26:5, sweep=.018+.021*rand(), drag=.058+.057*rand()
+      // Keep the first bend beside the pad, clear of the nose in profile.
+      const samples=hero?26:5, sweep=hero?.001+.007*rand():.018+.021*rand()
+      const drag=.058+.057*rand()
       const randArc=rand()
       for(let k=0;k<=samples;k++) {
         const f=k/samples
         arc.push([x+sign*f*length,y+f*(level*.077+.059)-f*f*(.087+.069*randArc+.014*level),
-          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),.00118*(1-.954*f)])
+          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),(hero?.00086:.00118)*(1-.954*f)])
       }
       line(head,0xfff6df,arc,4,1.16)
     }
@@ -707,7 +724,8 @@ export function createCat(variant=0) {
     const mouth=[]
     for (let k=0;k<=22;k++) {
       const f=k/22, x=sign*(hero?.066:.076)*f, y=-.174-.008*sin(.888*f*PI)-.003*f
-      mouth.push([x,y,depth(x,y)+(hero?-.002-.008*f:.00238),(hero?.0018:.00246)*(1-.971*f)])
+      const seam=hero?-.002-.008*f-.0017*exp(-sq((f-.18)/.152)):.00238
+      mouth.push([x,y,depth(x,y)+seam,(hero?.0018:.00246)*(1-.971*f)])
     }
     line(head,hero?0xad837b:0x9f7870,mouth,8)
   }
@@ -715,7 +733,7 @@ export function createCat(variant=0) {
   const groove=[]
   for (let i=0;i<=15;i++) {
     const y=-.139-.036*i/15
-    groove.push([0,y,depth(0,y)+.00211-(hero?.0065*smooth((i-8)/7):0),(hero?.00153:.00218)*(1-.023*i)])
+    groove.push([0,y,depth(0,y)+.00211-(hero?.0047*smooth((i-8)/7):0),(hero?.00153:.00218)*(1-.023*i)])
   }
   line(head,hero?0xbd8681:0xa06567,groove,8)
   part('nose')
