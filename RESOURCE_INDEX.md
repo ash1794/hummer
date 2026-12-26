@@ -22,6 +22,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Camera shake, hang, orbit, obstruction, follow | `src/camera.js#createCamera` · `src/game.js#trackedMarker` | `tests/camera-rest-scenes.mjs` |
 | Lighting, directional fur, shadow, exposure | `src/coat-light.js#exposeSun` · `src/lens.js#lens` | `tests/lighting.mjs` |
 | Campus nostalgia, scale, landmarks, routes, alleys | `design/CAMPUS-AUDIT.md#What people remember` · `src/physics.js#navigatorFor` | `tests/campus-routes.mjs` |
+| Collision swarm, replay seeds, double banking, escapes | `tests/swarm/README.md` · `tests/swarm/session.mjs#simulator` | `tests/swarm/run.mjs` |
 | Bench clipping, shelf, perch, collision | `src/campus-props.js#bench` · `src/physics.js#createGround` | `tests/campus-props.mjs` |
 | Interiors, room, entrance, door | `src/doors.js#destinations` · `src/rooms/kit.js#makeRoom` | `tests/player-journal.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |

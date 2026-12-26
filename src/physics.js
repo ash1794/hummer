@@ -60,8 +60,8 @@ export function createGround(indoor=false){
   function water(x,z,margin=0){
     return !indoor&&abs(x-pool.x)<waterX+margin&&abs(z-pool.z)<waterZ+margin
   }
-  function glide(p,dx,dz,r=.36,step=.27,heading,scale=CAT_SCALE,avoidWater=true){
-    const y=p.y+step
+  function glide(p,dx,dz,r=.36,step=.27,heading,scale=CAT_SCALE,avoidWater=true,dt=1/120){
+    const y=p.y+step,ox=p.x,oz=p.z,recovery=TROT*dt
     // The outdoor auditorium is part of the height field. Walk along
     // the edge of a high tier until a jump clears its vertical face.
     const nearSeats=!indoor&&abs(p.x-centre.x)<14*PLAN&&abs(p.z-centre.z)<13*PLAN
@@ -80,6 +80,7 @@ export function createGround(indoor=false){
     // A cat can slip through a gap shoulders first. Only extend the
     // waist radius along the body axis, with a little more room in front
     // for the nose. A jump tucks the head in to reach a lip with the paws.
+    const ax=p.x,az=p.z
     if(local&&heading!==undefined){
       const fx=sin(heading),fz=cos(heading)
       const front=max(0,scale*(step>.1?1.11:.97)-r),rear=max(0,scale*.94-r)
@@ -99,10 +100,13 @@ export function createGround(indoor=false){
         // Resolve the shallowest face to avoid sliding down a long wall.
         const penetration=min(left,right,near,far)
         if(penetration<=0)continue
-        if(penetration===left)p.x-=left
-        else if(penetration===right)p.x+=right
-        else if(penetration===near)p.z-=near
-        else p.z+=far
+        // Descending past a lip can introduce a full shoulder overlap in
+        // one step. Keep the waist clear immediately, then regain the extra
+        // nose or rail clearance at a trot instead of snapping sideways.
+        if(penetration===left)p.x=max(p.x-left,min(b.left-gap,ox-recovery))
+        else if(penetration===right)p.x=min(p.x+right,max(b.right+gap,ox+recovery))
+        else if(penetration===near)p.z=max(p.z-near,min(b.front-gap,oz-recovery))
+        else p.z=min(p.z+far,max(b.back+gap,oz+recovery))
       }
     }
     // Follow the rim at a walk, including a glancing approach at full
@@ -110,8 +114,34 @@ export function createGround(indoor=false){
     const pad=max(r,scale*.95)
     if(avoidWater&&water(p.x,p.z,pad)){
       const x=p.x-pool.x,z=p.z-pool.z
-      if(waterX-abs(x)<waterZ-abs(z))p.x=pool.x+Math.sign(x)*(waterX+pad)
-      else p.z=pool.z+Math.sign(z)*(waterZ+pad)
+      // A landing on a protruding handrail is above the water. Allow
+      // that support, then ease back to the safe rim on dismount. A walk
+      // from dry land still stops at the rim in the very first step.
+      if(p.y<=pool.deck+.01||floor(p.x,p.z,y,r+.001)<=pool.deck+.01){
+        if(waterX-abs(x)<waterZ-abs(z)){
+          const s=Math.sign(x)
+          p.x=pool.x+s*min(waterX+pad,(ox-pool.x)*s+recovery)
+        }else{
+          const s=Math.sign(z)
+          p.z=pool.z+s*min(waterZ+pad,(oz-pool.z)*s+recovery)
+        }
+      }
+    }
+    // Turning between a café chair and its table can leave less room than
+    // the extended body needs. A shoulder or rim correction may not push
+    // the waist through another solid. Keep the free axis where possible.
+    if(local&&(p.x!==ax||p.z!==az)){
+      const clear=(x,z)=>{
+        for(const b of local)if((b.h>y||b.occupied)&&x>b.left-r+1e-8&&x<b.right+r-1e-8&&
+          z>b.front-r+1e-8&&z<b.back+r-1e-8)return false
+        return true
+      }
+      if(!clear(p.x,p.z)){
+        if(clear(ax,p.z))p.x=ax
+        else if(clear(p.x,az))p.z=az
+        else if(clear(ax,az)){p.x=ax;p.z=az}
+        else if(clear(ox,oz)){p.x=ox;p.z=oz}
+      }
     }
   }
   function sight(start,end,margin=.15,extra=.15){
@@ -609,7 +639,7 @@ export function motor(root,terrain){
       if(reading)guideJump(sub,dt)
       else if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed,analog)
       const ox=p.x,oz=p.z
-      terrain.glide(p,sub*vx+pivotX,sub*vz+pivotZ,radius,height(),root.rotation.y,scale,touch||!launched)
+      terrain.glide(p,sub*vx+pivotX,sub*vz+pivotZ,radius,height(),root.rotation.y,scale,touch||!launched,sub)
       traveled+=hypot(p.x-ox,p.z-oz)
       const floor=terrain.floor(p.x,p.z,min(ceiling,p.y+height()),radius+.001)
       state.floor=floor

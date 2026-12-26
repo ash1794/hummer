@@ -111,6 +111,9 @@ async function run(){
     if(!['proof','mutate','model'].includes(command)){
       await group([job('coat','model/validate.mjs'),job('proof-tools','production/character.test.mjs'),
         ...suite('unit',common)],jobs)
+      if(focus.some(x=>['motion','control','campus','evening'].includes(x)))
+        await runOne(job('campus-swarm','tests/swarm/run.mjs',
+          [...(full?['--count','10000']:['--smoke']),'--out',join(logDir,'swarm')],{},300))
     }
     if(full||index||['mutate','verify'].includes(command))
       await runOne(job('counterexamples','production/mutations.mjs'))

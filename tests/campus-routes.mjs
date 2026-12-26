@@ -4,6 +4,7 @@
 import {existsSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright'
+import {lines} from './swarm/crossings.mjs'
 
 const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined})
 try{
@@ -18,7 +19,7 @@ try{
     return route.fulfill({path:fileURLToPath(new URL('..'+path,import.meta.url)),contentType:'text/javascript'})
   })
   await page.goto('http://campus.test/')
-  const report=await page.evaluate(async({grid,full})=>{
+  const report=await page.evaluate(async({grid,full,lines})=>{
     const {Group,Matrix4,Vector3}=await import('three')
     const {createWorld}=await import('/src/world.js')
     const {motor,TROT,SPRINT}=await import('/src/physics.js')
@@ -32,48 +33,6 @@ try{
     const m=motor(root,terrain),p=root.position
     const fail=(name,why)=>{throw Error(name+' '+why+' at plan ('+
       (p.x/PLAN).toFixed(3)+', '+(p.z/PLAN).toFixed(3)+')')}
-    // Endpoints are plan coordinates. Test the edges of both new gaps and
-    // the much smaller clearances between courtyard walls and landscaping.
-    const lines=[
-      ['Library alley',-28,-40.6,-3,-40.6],
-      ['Library north edge',-23.8,-41.68,-8,-41.68],
-      ['Library south edge',-23.8,-39.84,-8,-39.84],
-      ['AC 04 approach',-10,-18,-10,-40.6],
-      ['Library east lane',19,-71,19,-40.2],
-      ['Library west lane',-25,-71,-25,-39],
-      ['Faculty housing',-69,-39,-25,-39],
-      ['Football south lane',-69,-58.5,-25,-58.5],
-      ['AC 02 passage',5,38.5,31,38.5],
-      ['AC 02 north edge',7,37.6,26,37.6],
-      ['AC 02 south edge',7,39.4,26,39.4],
-      ['AC 02 east wing',37.5,17,37.5,35],
-      ['AC 02 west walk',5,-4,5,59.5],
-      ['AC 03 approach',12,-37,12,-4],
-      ['RH 1',25.5,46,41,46],
-      ['RH 2',25.5,11,41,11],
-      ['RH 3',31,-25,41,-25],
-      ['RH 4',31,-56,41,-56],
-      ['RH 5',37.5,-117,37.5,-71],
-      ['RH 3 lamp',34.222,-20,34.222,-16],
-      ['RH 4 lamp',34.222,-69,34.222,-64],
-      ['RH 3 tree',35,-30.6,41,-30.6],
-      ['RH 4 tree',35,-61.57,41,-61.57],
-      ['Pool west',19,-117,19,-71],
-      ['AC 01 to Commons',36.25,76,36.25,103],
-      ['Atrium',-7,76,-7,103],
-      ['Mess north',-69,59.5,68,59.5],
-      ['Mess south',-69,76,68,76],
-      ['East road',68,102,68,-112],
-      ['West road',-69,-117,-69,103],
-      ['South road',-69,103,68,103],
-      ['North road',-69,-117,68,-117],
-      ['Dhaba serving lane',-61,21,-61,56],
-      ['Dhaba tables',-61,45.5,-46,45.5],
-      ['Dosai tables',-61,31.6,-46,31.6],
-      ['Amphitheatre aisle',-10,-18,-10,17],
-      ['Under the net',-19.18,28,-19.18,43],
-      ['Cricket slope',-46,-18,-46,17]
-    ]
     let walks=0
     function cross(name,a,b,sprint){
       const x=b.x-a.x,z=b.z-a.z,len=hypot(x,z),dx=x/len,dz=z/len
@@ -195,7 +154,7 @@ try{
       connected=end
     }
     return {walks,targets:targets.length,benches:approaches.length,connected}
-  },{grid:process.argv.includes('--grid'),full:process.argv.includes('--full')})
+  },{lines,grid:process.argv.includes('--grid'),full:process.argv.includes('--full')})
   console.log(report.benches+' bench landings, '+report.walks+' crossings and '+report.targets+' guided routes passed.'+
     (report.connected?' All '+report.connected+' open samples connect to spawn.':''))
 }finally{await browser.close()}
