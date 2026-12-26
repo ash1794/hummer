@@ -218,6 +218,17 @@ function peltMaterial(ink,contactPlane){
           float inkWeight=clamp(vPigmentUV.z,0.,1.)*.776;
           diffuseColor.rgb=mix(diffuseColor.rgb,contrast,inkWeight);
         }
+        // Hummer's left foreleg is striped above a clean white sock.
+        // Anchor the darker guard hairs to the unskinned leg so the
+        // colour travels with that paw through the face wash.
+        if(P.x>.06 && P.y<.452 && P.z>.274){
+          float edge=P.y+.019*sin(38.*P.z)+.051*(tufts-.5)+.031*(fibres-.5);
+          float sock=smoothstep(.158,.22,edge)*(1.-smoothstep(.332,.43,edge));
+          sock*=smoothstep(.092,.182,P.x+.012*(fibres-.5));
+          sock*=1.-smoothstep(.023,.081,abs(P.z-.463-.31*(P.y-.289)));
+          float bars=.5+.5*sin(139.*edge-33.*P.z+2.2*undercoat);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.153,.101,.072)*(.54+.87*bars),sock*.81);
+        }
         diffuseColor.rgb*=response;
       `)
       .replace('#include <opaque_fragment>',`

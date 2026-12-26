@@ -118,9 +118,9 @@ export function opening(u,v){
   const f=max(0,1-u*u)
   // A tear duct drops toward the bridge. The higher outside corner
   // and a flatter upper lid remain distinct as the eyelids narrow.
-  const centre=.0166*u-.0023-.014*sq(min(0,u))
-  const upper=(.026-.012*u)*f**.638
-  const lower=(.034+.010*u)*f**.60
+  const centre=.0166*u-.0023-.014*sq(min(0,u))+.0022*u**5
+  const upper=(.026-.011*u)*f**.60
+  const lower=(.034+.009*u)*f**.559
   return centre+v*(v>0?upper:lower)
 }
 export function cornea(u,v){

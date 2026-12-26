@@ -1679,6 +1679,15 @@ export function createCat(variant=0) {
     }
     care.flatten=.56*protest+.142*flank+.325*swimming
     details.pose(hip,chest,neck,torso,limbs,care,turn,arch,sit,down,activity,airborneWeight,call,t)
+    // The chest fur hangs below the spine in stance and lies flat
+    // in water. Keep the wet outline, width and paw geometry unchanged.
+    if(hero){
+      const drape=fur*clamp(gait)*(1-recline)*(1-airborneWeight)*(1-reach)*(1-swimming)
+      ribs.position.y-=.017*drape
+      lumbar.position.y-=.012*drape
+      ribs.scale.y*=1+.063*drape
+      lumbar.scale.y*=1+.039*drape
+    }
     // The GLB blends the rump, waist and ribs along the back. Bow the
     // centreline away from the inside shoulder and turn each section onto
     // its own tangent. The tail leaves the pelvis on the trailing tangent.
