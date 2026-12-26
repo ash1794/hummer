@@ -1,0 +1,121 @@
+// Paired fixed-camera checks in Chrome. The movable flag is a shadow
+// caster in the test scene only. It never enters a game bundle.
+import assert from 'node:assert/strict'
+import {existsSync,mkdirSync} from 'node:fs'
+import {chromium} from 'playwright'
+import sharp from 'sharp'
+import {PLAN} from '../src/scale.js'
+import {readingLedge} from '../src/layout.js'
+const base=process.env.URL||process.argv[2]||'http://127.0.0.1:5283/'
+const dir='checks/light'
+mkdirSync(dir,{recursive:true})
+const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
+  args:process.platform==='darwin'?['--use-angle=metal']:[]})
+const errors=[]
+try{
+for(const touch of [false,true]){
+  const width=touch?390:750,height=touch?844:975
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:touch,hasTouch:touch})
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,780))})
+  await page.routeWebSocket('**/*',()=>{})
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'__hummer',{configurable:true,set(h){
+      h.manual()
+      Object.defineProperty(window,'__hummer',{value:h})
+    }})
+  })
+  await page.goto(base)
+  await page.click('#play')
+  await page.waitForFunction(()=>window.__hummer?.mode==='game')
+  const initial=await page.evaluate(plan=>{
+    const h=window.__hummer,{cat,world,camera}=h
+    h.teleport(-16.89*plan,58.37*plan,2.33)
+    cat.root.rotation.y+=Math.PI
+    h.game.drag(0,-68)
+    h.game.zoom(1.43)
+    h.simulate(.36);h.game.act('loaf');h.simulate(2.37)
+    h.render()
+    const features=cat.root.children[0]
+    const contacts=world.scene.children.filter(o=>/^Hummer .*contact/.test(o.name))
+    const head=cat.headPoint(cat.root.position.clone()).project(camera)
+    const foot=cat.root.position.clone().project(camera)
+    window.inspection={features,contacts}
+    return {receive:[features,cat.body].map(o=>o.receiveShadow),
+      actors:world.scene.getObjectByName('Sunset catnap').children.filter(o=>o.isGroup).map(o=>o.children[0].receiveShadow),
+      contacts:contacts.map(o=>o.position.y),pose:h.action,
+      cx:(head.x+1)*innerWidth/2,top:(1-head.y)*innerHeight/2,bottom:(1-foot.y)*innerHeight/2}
+  },PLAN)
+  assert.equal(initial.pose,'loaf')
+  assert.deepEqual(initial.receive,[true,true])
+  assert.deepEqual(initial.actors,Array(5).fill(true))
+  assert.equal(initial.contacts.length,5)
+  assert(initial.contacts.every(h=>h>0&&h<.0015))
+  const frame=async label=>{
+    await page.evaluate(()=>window.__hummer.render())
+    const target=dir+'/'+(touch?'phone':'desktop')+'-'+label+'.png'
+    await page.screenshot({path:target})
+    return sharp(target).removeAlpha().raw().toBuffer()
+  }
+  const lawn=await frame('bench')
+  await page.evaluate(()=>{
+    const {world,cat}=__hummer
+    const {scene,lights}=world
+    const {contacts}=inspection
+    scene.traverse(o=>{if(o.isMesh||o.isLine||o.isPoints)o.castShadow=false})
+    const flag=contacts[0].clone()
+    flag.material=flag.material.clone()
+    Object.assign(flag.material,{transparent:false,opacity:1,colorWrite:false,depthWrite:false,side:2,map:null})
+    flag.position.copy(cat.root.position).addScaledVector(lights.sun,6)
+    flag.scale.setScalar(40)
+    flag.castShadow=true
+    flag.frustumCulled=false
+    scene.add(flag)
+    inspection.flag=flag
+  })
+  const shade=await frame('shade')
+  // Change just one receiver at a time. No resimulation, auto-exposure
+  // or random movements between the four renders.
+  await page.evaluate(()=>inspection.features.receiveShadow=false)
+  const litFace=await frame('face-no-shadow')
+  await page.evaluate(()=>{inspection.features.receiveShadow=true;__hummer.cat.body.receiveShadow=false})
+  const litGroom=await frame('coat-no-shadow')
+  await page.evaluate(()=>{__hummer.cat.body.receiveShadow=true;inspection.flag.visible=false})
+  const sun=await frame('sun')
+  const {cx,top,bottom}=initial
+  const size=Math.max(34,bottom-top)
+  function lighter(a,b,lo,hi){
+    let changed=0,total=0
+    for(let y=Math.round(top+size*lo);y<Math.min(height,top+size*hi);y++)
+      for(let x=Math.max(0,Math.round(cx-size*.7));x<Math.min(width,cx+size*.7);x++){
+        const i=(y*width+x)*3
+        const delta=(a[i]-b[i])*.22+(a[i+1]-b[i+1])*.71+(a[i+2]-b[i+2])*.07
+        if(delta>8)changed++
+        total++
+      }
+    return +(changed/total).toFixed(4)
+  }
+  const changes={features:lighter(litFace,shade,-.8,.25),coat:lighter(litGroom,shade,.1,1),
+    whole:lighter(sun,shade,-.8,1),actualShade:lighter(sun,lawn,-.8,1)}
+  console.log(touch?'touch':'desktop',changes)
+  assert(changes.features>.006,'Ear and face details ignored the shadow caster')
+  assert(changes.coat>.02,'Groom ignored the shadow caster')
+  assert(changes.whole>.17&&changes.actualShade>.035,'Missing key or natural shade')
+  const supports=await page.evaluate(([plan,ledge])=>{
+    const h=window.__hummer
+    const out=[]
+    for(const [x,z] of [[-15*plan,56*plan],[ledge.x,ledge.z],[0,0]]){
+      h.teleport(x,z,Math.PI/2);h.simulate(.45)
+      const p=h.cat.root.position,ground=h.world.terrain.floor(p.x,p.z,p.y+.04)
+      const coords=inspection.contacts.filter(o=>o.visible&&o.material.opacity>.22).map(o=>o.position)
+      out.push({ground,count:coords.length,
+        gap:Math.max(...coords.map(v=>Math.abs(v.y-h.world.terrain.floor(v.x,v.z,v.y+.015,.014))))})
+    }
+    return out
+  },[PLAN,readingLedge])
+  assert(supports[0].ground>.7&&supports[0].ground<.8&&supports[1].ground===readingLedge.h)
+  assert(supports.every(s=>s.count>=3&&s.gap<.0015),JSON.stringify(supports))
+  assert.deepEqual(errors,[])
+  await page.close()
+}
+}finally{await browser.close()}

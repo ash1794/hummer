@@ -19,7 +19,7 @@ const palettes=[
   ['#a8bbce','#667995','#394657','#fff8e8','#ffbd45'],
   ['#454254','#302d3d','#282434','#fff9ed','#99db89'],
   ['#ffe7b2','#f6bf72','#d88840','#fffdf4','#6fc9e8'],
-  ['#d38d51','#ae5d31','#5c372a','#ffdfa2','#b6d85f'],
+  ['#797f84','#565962','#1e1f24','#cbc7b8','#c1da76'],
   ['#f4d7b7','#b97f61','#674240','#fff9ec','#81ddf3']
 ]
 function portrait(v) {
@@ -33,7 +33,7 @@ function portrait(v) {
     <path d="M16 25L19 21L21 25L24 23L20 29Z" fill="#ffd8b9"/>
     <path d="M10 40Q15 35 23 38L15 42L21 45Q14 45 9 49" fill="${stripe}"/>
     <path d="M32 20Q39 22 40 34Q35 33 32 20" fill="${stripe}"/>
-    ${v===4?'<path d="M25 24Q32 26 34 33Q27 32 25 24" fill="#70422c"/>':''}
+    ${v===4?'<path d="M25 24Q32 26 34 33Q27 32 25 24" fill="#28272c"/>':''}
     ${pointed?'<path d="M47 42Q36 28 23 34Q12 40 20 55L33 63L48 60Z" fill="#674240"/>':''}
     <path d="M15 59Q27 60 36 53Q45 50 48 ${v===2?27:40}V76Q27 75 15 59" fill="${cream}"/>
     ${sleepy || (pointed && s<0)

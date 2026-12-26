@@ -17,7 +17,8 @@ const habits=[
   {scale:.76,facing:1.68,pace:3.45,seat:[1.39,2.77],sleep:.76,
     rest:[['sit',4.1],['purr',3.4]],
     idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],['stretch',8.8],['',1.4]],
-    hello:[['sit',.75],['purr',2.4]],reply:[['purr',1.13],['meow',1.05]]},
+    hello:[['sit',.75],['purr',2.4]],approach:true,
+    reply:[['',1.93],['purr',1.21],['meow',1.05]]},
   {scale:.68,facing:-.32,pace:4.32,seat:[-1.33,2.64],sleep:1.84,
     rest:[['sit',5],['stretch',8.8],['',.9]],
     idle:[['',3.25],['stretch',8.8],['',2.1],['pounce',.56],['',2.2],['sit',3.25]],
@@ -132,7 +133,7 @@ export function catShadows(scene,terrain) {
   const m=new T.Matrix4()
   function stamp(x,y,z,width,length,s,c,slopeX=0,slopeZ=0) {
     m.set(c*width,0,s*length,x,
-      (slopeX*c-slopeZ*s)*width,1,(slopeX*s+slopeZ*c)*length,y+.012,
+      (slopeX*c-slopeZ*s)*width,1,(slopeX*s+slopeZ*c)*length,y+.00075,
       -s*width,0,c*length,z,0,0,0,1)
     mesh.setMatrixAt(mesh.count++,m)
   }
@@ -153,7 +154,7 @@ export function catShadows(scene,terrain) {
       f.pose.feet[i]=(floor-h)/size
       const y=p.y+(pad.y*cos(tilt)+pad.x*sin(tilt)+body.position.y)*size
       const weight=size*clamp(1-(y-floor)*6.2,0,1)
-      if(weight>.05)stamp(x,floor+.002,z,.187*weight,.257*weight,s,c,slopeX,slopeZ)
+      if(weight>.05)stamp(x,floor,z,.22*weight,.274*weight,s,c,slopeX,slopeZ)
     }
   }
   return {mesh,paint}
@@ -190,6 +191,7 @@ export function createFriends(world,audio) {
     f.rig.root.rotation.y=atStage?f.seatAngle:f.personality.facing
     f.rig.root.visible=true
     f.pose.aim=null
+    f.pose.blink=0
     f.pose.feet.fill(0)
     f.queue.length=0
     Object.assign(f,{phase:atStage?'stage':'home',path:null,step:0,speed:0,idle:0,
@@ -228,6 +230,30 @@ export function createFriends(world,audio) {
     f.phase='reply'
     f.step=0
     react(f,f.personality.reply)
+  }
+  // Toofan decides to close the last few steps after Hummer purrs.
+  // Credit the invitation immediately. He can stop short at a table,
+  // or let a player who has already left the Dhaba get on their way.
+  function approach(f,player,range,dt){
+    const age=f.age
+    f.pose.blink=.89*Math.sin(PI*clamp((age-.055)/.44,0,1))**2
+    const gap=range-2.43*f.scale
+    const heading=f.rig.root.rotation.y
+    const fx=sin(heading),fz=cos(heading)
+    const alignment=((player.x-f.p.x)*fx+(player.z-f.p.z)*fz)/max(range,.01)
+    const window=clamp((age-.27)/.28,0,1)*clamp((1.83-age)/.43,0,1)
+    const willing=range<4.2&&abs(player.y-f.p.y)<.35&&gap>.01
+    const pace=willing?min(1.78,4.8*gap)*clamp((alignment-.81)/.17,0,1)*window:0
+    f.speed=toward(f.speed,pace,7.8,dt)
+    const step=min(max(0,gap),f.speed*dt)
+    if(!step)return
+    const x=f.p.x+step*fx,z=f.p.z+step*fz
+    if(abs(world.terrain.floor(x,z,Infinity,.33)-f.p.y)>.06){
+      f.speed=0
+      return
+    }
+    f.p.x=x
+    f.p.z=z
   }
   function trot(f,dt) {
     const point=f.path[f.step]
@@ -328,6 +354,10 @@ export function createFriends(world,audio) {
       const goal=stage?f.seatAngle:watches && range>.68?look:profile.facing
       const turning=f.phase==='trot'?trot(f,dt):f.phase==='descend'?descend(f,dt,player):
         f.action==='roll'||f.action==='nap'?0:turn(f,goal,dt,watches?2.9:1.3)
+      if(profile.approach&&f.phase==='reply'){
+        if(!f.action)approach(f,player,range,dt)
+        else{f.speed=0;f.pose.blink=0}
+      }
       const jump=f.action==='pounce'?clamp((f.age-.12)/.4,0,1):0
       if(!f.drop)f.p.y=world.terrain.floor(f.p.x,f.p.z)+.83*jump*(1-jump)
       const visible=range<78

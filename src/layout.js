@@ -87,8 +87,8 @@ export const centre = {...mapPoint(-10,0),name:'Amphitheatre'}
 // walks. The map pin is the reachable takeoff below the south face.
 export const readingLedge={...mapPoint(-6,-38.87),w:5.4,d:3.6,h:2.22,reach:1.85}
 export const cats = [
-  {name:'Chai', variant:1, x:-10, z:58, area:'Mess Lawns', action:'meow', ask:'Meow hello to Chai', reply:'Chai heard you from two lawns away.', detail:'Knows the sound of every lunch bell.'},
-  {name:'Toofan', variant:4, x:-51, z:45.5, area:'Dhaba', action:'purr', ask:'Purr beside Toofan', reply:'Even Toofan slows down for a purr.', detail:'Holds office hours under the Dhaba tables.'},
+  {name:'Chai', variant:1, x:-10, z:58, area:'Mess Lawns', action:'meow', ask:'Meow hello to Chai', reply:'Chai heard you from two lawns away.', detail:'Saves you a patch of winter sun on Mess Lawns.'},
+  {name:'Toofan', variant:4, x:-51, z:45.5, area:'Dhaba', action:'purr', ask:'Purr beside Toofan', reply:'Toofan picked you.', detail:'Someone calls “Toofan!” Three cats turn. This one doesn’t.'},
   {name:'Nimbu', variant:3, x:-46, z:1, area:'Sunken Field', action:'pounce', ask:'Pounce with Nimbu', reply:'Nimbu declares it a tie.', detail:'Once took a catch at silly mid-on.'},
   {name:'Footnote', variant:2, x:-6, z:-37.78, ledge:readingLedge, area:'HDFC Library', action:'nap', ask:'Nap beside Footnote', reply:'Two more pages, said nobody.', detail:'Sleeps through finals. Still on the dean’s list.'},
   {name:'Miso', variant:5, x:38, z:12, area:'Residence Hall 2', action:'roll', ask:'Roll over with Miso', reply:'The pavement is exactly the right temperature.', detail:'Always first to find a patch of sun.'}
