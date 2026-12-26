@@ -4,6 +4,7 @@ import {exposeSun} from './coat-light.js'
 import {sculptNose} from './nose.js'
 import {groomingAt,secondaryRig,washDuration,stretchAt,rollAngle} from './articulation.js'
 import {articulationAt} from './temperament.js'
+import {loosePlume} from './plume.js'
 import {tailContact} from './tail-contact.js'
 import {sitMotion,sitDirection} from './sit.js'
 import {rollSupport} from './grounding.js'
@@ -954,6 +955,7 @@ export function createCat(variant=0) {
   const axis=new V(), radial=new V(), other=new V(), goal=new V(), matrix=new T.Matrix4()
   const hip=new V(), chest=new V(), end=new V(), snout=new V()
   const mesh=root.children[0]
+  const plume=hero?loosePlume(mesh,tail,length):null
   let fur=1,voiceSample=0,replyAge=10,washSign=1,washVariant=0
   const groundRoll=rollSupport(mesh,ears)
   let rolling=0,rollWeight=0,rollTime=0,recovery=null,bankRoll=null
@@ -962,6 +964,7 @@ export function createCat(variant=0) {
   function coatLength(amount) {
     fur=hero?clamp(amount):1
     setFur(fur)
+    plume?.setFur(fur)
   }
   const airbornePose=new Float32Array(14),transitionPose=new Float32Array(14)
   const feet=Array.from({length:4},()=>new V()), contact=new Float32Array(4)
@@ -1806,6 +1809,7 @@ export function createCat(variant=0) {
       other.crossVectors(radial,axis).normalize()
       tail[i].quaternion.setFromRotationMatrix(matrix.makeBasis(other,radial,axis))
     }
+    plume?.update(root,dt)
     initialized=true
   }
   update(0,0)
