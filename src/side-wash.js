@@ -34,7 +34,7 @@ const curves = {
 }
 // END FIT
 
-export const sideWashDuration = 8
+export {sideWashDuration} from './actions.js'
 
 const clamp = x => Math.max(0, Math.min(1, x))
 function ramp(x, a, b) {

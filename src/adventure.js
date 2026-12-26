@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {panInView} from './audio.js'
 import {bodyRadius,CAT_SCALE} from './scale.js'
+import {actions} from './actions.js'
 import {cats,centre,spawn,wrap,readingLedge} from './layout.js'
 import {advance,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
@@ -8,7 +9,6 @@ import {createTrails} from './trails.js'
 
 // Reward the recognisable moment of the move, before the recovery animation.
 // A pounce launches immediately and can carry Hummer past Nimbu in one leap.
-const respondAt={meow:.55,purr:1.12,pounce:0,nap:1.35,roll:1.06}
 const invitations=cats.map(cat=>({action:cat.action,text:cat.ask,name:cat.name}))
 const catches=cats.map(cat=>cat.ledge&&{
   jump:{action:'jump',text:'Jump up to '+cat.name,name:cat.name},
@@ -268,7 +268,7 @@ export function createAdventure(world,audio,notify,win,camera) {
       const radius=previous===invitations[index]?(launch?4.55:3.86):3.48
       if(friend.distance<radius && Math.abs(position.y-point.y)<1.32 && (!airborne||launch)) {
         near=invitations[index]
-        if(action===cat.action && age>=respondAt[action] && (action!=='pounce'||launch)) {
+        if(action===cat.action && age>=actions[action].inviteAt && (action!=='pounce'||launch)) {
           near=null
           state.friends.push(index)
           friends.invite(index)

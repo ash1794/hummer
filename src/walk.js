@@ -1,9 +1,9 @@
 // A room is entirely transient. The browser opens a same-origin socket
 // only for a visible, consenting play session. No save data crosses it.
 import {clamp,wrap} from './layout.js'
+import {actions,wireActions} from './actions.js'
 
 const phases=['','gather','rise','reach','hang','pull','slip','fall','land','splash','paddle','climb']
-const moves=['','meow','purr','pounce','nap','roll','groom','stretch','sit','loaf']
 const mix=(a,b,f)=>a+(b-a)*f
 const q=n=>Math.round(n*1000)/1000
 const seat=n=>Number.isInteger(n)&&n>=0&&n<6
@@ -12,7 +12,7 @@ export function sendPose(root,m,action,age,area,signal,paused=false){
   const {x,y,z}=root.position
   const phase=m.swimPhase||m.jump?.phase||(m.jumping?'fall':'')
   return [q(x),q(y),q(z),q(wrap(root.rotation.y)),paused?0:q(m.speed),paused?0:q(m.turn),
-    Math.max(0,phases.indexOf(phase)),q(clamp(m.jump?.vy||0,-40,40)),Math.max(0,moves.indexOf(action)),
+    Math.max(0,phases.indexOf(phase)),q(clamp(m.jump?.vy||0,-40,40)),actions[action]?.wire??0,
     action?q(clamp(age,0,3600)):0,area,signal,q(m.swimPhase?m.swim:m.jump?.u||0)]
 }
 
@@ -29,7 +29,7 @@ function unpack(data){
     if(mask&1<<row[0])return
     mask|=1<<row[0]
     if(Math.abs(row[1])>512||Math.abs(row[2])>128||Math.abs(row[3])>512||
-       phases[row[7]]==null||moves[row[9]]==null||!Number.isInteger(row[11])||
+       phases[row[7]]==null||wireActions[row[9]]==null||!Number.isInteger(row[11])||
        row[11]<0||row[11]>6||row[13]<0||row[13]>1)return
   }
   return frame
@@ -50,7 +50,7 @@ export function positions(){
       const chain=tracks.get(slot)||[]
       const last=chain.at(-1)
       if(last&&(area!==last.area||now-last.at>550||Math.hypot(x-last.x,y-last.y,z-last.z)>4))chain.length=0
-      chain.push({slot,x,y,z,yaw,speed,turn,phase:phases[phase],vy,move:moves[move],age,area,signal,u,at:now})
+      chain.push({slot,x,y,z,yaw,speed,turn,phase:phases[phase],vy,move:wireActions[move],age,area,signal,u,at:now})
       if(chain.length>7)chain.shift()
       tracks.set(slot,chain)
     }

@@ -1,11 +1,11 @@
 import * as T from 'three'
 import {PLAN, CAT_SCALE} from './scale.js'
 import {combos,scoreContext,scarves} from './combos.js'
-import {temperament} from './temperament.js'
+import {callReply,temperament} from './temperament.js'
 import {makeHummer,prepareHummer} from './hummer.js'
-import {sideWashDuration} from './side-wash.js'
+import {actions,advanceIdle,interrupted,requestAction,washPasses} from './actions.js'
 import {visitors} from './visitors.js'
-import {actions,clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
+import {clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
 import {readProgress,resolve} from './progress.js'
 import {motor} from './physics.js'
 import {perchDuration,perchSite} from './perch-rest.js'
@@ -237,41 +237,42 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     bank=null
     if(next==='groom'){
       if(self)groomSide*=-1
-      cat.washSide?.(self?groomSide:1,self?0:manualGrooms++%4)
+      cat.washSide?.(self?groomSide:1,self?0:manualGrooms++%washPasses)
     }
     action=next
     age=0
     nextIdle=time+8.7+1.66*sin(time*.33)
   }
   function act(next){
-    if(!Object.hasOwn(actions,next)||paused||finishing||mode==='home')return false
-    // A prompted retry must work on the first press, even if Hummer is
-    // still asleep, rolling or calling from the other mode.
-    const retry=carriedAction&&!free&&!entry&&quest.near?.action===next
-    const repeat=action===next&&!retry
-    if(repeat&&next==='roll')return true
-    if(repeat&&actions[next].duration===Infinity){setAction();return true}
-    if(mode==='game'&&(move.state.gripping||move.state.jumping||move.state.swimPhase))return false
+    if(paused||finishing||mode==='home')return false
+    const playing=mode==='game'
+    const prompt=playing&&!entry&&!free&&quest.near?.action===next
+    const greeting=prompt&&next==='meow'
+    const request=requestAction(action,next,age,{
+      retry:carriedAction&&prompt,greeting,
+      blocked:playing&&(move.state.gripping||move.state.jumping||move.state.swimPhase)
+    })
+    if(request==='reject')return false
+    if(request==='keep')return true
+    if(request==='stop'){setAction();return true}
     if(next==='pounce'){
-      if(mode==='game'&&!move.pounce())return false
+      if(playing&&!move.pounce())return false
       audio.effect('takeoff')
     }else if(next==='meow'){
-      const greeting=mode==='game'&&!entry&&!free&&quest.near?.action==='meow'
-      if(greeting&&repeat&&age<.58)return true
-      const reply=voice(time,greeting,action==='loaf'||action==='nap')
-      if(reply===-2)return true
+      const reply=voice(time,greeting,actions[action]?.rest)
+      if(reply===callReply.cooldown)return true
       cat.react?.(reply)
-      if(mode==='game'&&!free&&(reply<0||reply===9))run.declined()
-      if(reply<0)return true
-      if(mode==='game')peers.call(reply)
+      if(playing&&!free&&(reply===callReply.ignored||reply===callReply.protest))run.declined()
+      if(reply===callReply.ignored)return true
+      if(playing)peers.call(reply)
       audio.effect('meow',0,1,reply)
-      if(reply===9)return true
+      if(reply===callReply.protest)return true
     }
     setAction(next)
-    if(next==='roll'&&mode==='game'&&!entry&&!photo&&allowMotion&&!quest.near&&
+    if(next==='roll'&&playing&&!entry&&!photo&&allowMotion&&!quest.near&&
        !move.state.jump&&move.state.speed<.01&&underFoot(p,move.state.floor)==='grass')
       bank=fieldRoll(cat.root,world.terrain)
-    if(mode==='game'&&!free&&!photo)run.start(next,!entry&&quest.near?.action===next?quest.near:null)
+    if(playing&&!free&&!photo)run.start(next,prompt?quest.near:null)
     return true
   }
   function jump(holding=false){
@@ -425,8 +426,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const dz=moving?forward*cos(a)+right*sin(a):0
     const m=move.frame(dt,dx,dz,sprint)
     movementSounds(audio,m,p,world.terrain)
-    if(m.swimPhase&&action)setAction()
-    if((moving||m.jumping)&&action&&action!=='pounce'&&action!=='meow')setAction()
+    if(interrupted(action,moving,m))setAction()
     if(bank&&!m.jump)bank.advance(age,m)
     pose.bank=bank
     // Only a deliberate move can win a friend. Idle behaviour runs in
@@ -436,11 +436,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
         const seat=benchRest()
         setAction(seat?'loaf':'sit',true,seat)
       }else if(automatic){
-        if(action==='sit'&&age>4.33)setAction('groom',true)
-        else if(action==='groom'&&age>4*actions.groom.duration+sideWashDuration)setAction('loaf',true)
-        else if(action==='loaf'&&age>(pose.perch?perchDuration:6.3))setAction('nap',true)
-        else if(action==='nap'&&age>23.9)setAction('stretch',true)
-        else if(action==='stretch'&&age>actions.stretch.duration)setAction()
+        const next=advanceIdle(action,age,pose.perch)
+        if(next!==action)setAction(next,!!next)
       }
     }
     if(automatic&&!allowMotion)setAction()

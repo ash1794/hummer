@@ -1,9 +1,7 @@
-import {actions,clamp} from './layout.js'
+import {actions,actionHint} from './actions.js'
+import {clamp} from './layout.js'
 import {metres} from './scale.js'
 
-// Deliberate actions are judged at characteristic moments in the motion.
-// No rewards are attached to keydown, automatic behaviour or ambient calls.
-const marks={meow:.35,purr:1.02,sit:.79,roll:2.13,groom:2.01,stretch:3.25,nap:1.26,loaf:1.12}
 const values={meow:2,purr:3,sit:2,roll:4,groom:5,stretch:5,nap:2,loaf:2}
 const windowSeconds=6
 const money=n=>Number.isSafeInteger(n)?clamp(n,0,999999999):0
@@ -42,11 +40,21 @@ const spots={
 const links=new Set(['Fast friends','Office hours','Study break','Standing ovation',
   'Sun salutation','Front-row seat','Room with a view','Clean sweep','Soft landing','Encore',
   'Final answer','Bedtime ritual','Duet','Take a bow','Golden hour','Lunch break','Chai for three','Mess Lawns portrait'])
-function cue(name,label=actions[name]?.label){
-  return actions[name].key+' · '+label
+const suggestions=Object.fromEntries(Object.keys(actions).map(id=>[id,actionHint(id)]))
+const cue=(id,label)=>label?actionHint(id,label):suggestions[id]
+// These can be visible on every frame, even with no active chain.
+const nearbyHints={
+  book:cue('nap','Keep their place'),visitor:cue('meow','Greet another cat'),
+  person:cue('meow','Meow hello'),bench:cue('stretch','Stretch on the bench'),
+  perch:cue('meow','Call from above'),grass:cue('roll','Roll in the grass')
+}
+const finishHint=cue('loaf','Rest to finish')
+function showHint(frame,source){
+  frame.hint=source?.hint||''
+  frame.hintAction=source?.hintAction||''
 }
 
-function reward(id,label,points,link='',hint=''){
+function reward(id,label,points,link='',hint=null){
   return {id,label,points,link,hint}
 }
 function evaluate(move,f,previous){
@@ -55,7 +63,7 @@ function evaluate(move,f,previous){
   const bench=f.bench,stage=f.room==='auditorium',quiet=f.room==='library'||f.room==='commons'
   const desk=f.room==='lecture'
   if(f.invite&&f.invite.action===move)return reward('invite','Hello '+f.invite.name,10,'',cue('purr'))
-  if(f.book&&(move==='loaf'||move==='nap')){
+  if(f.book&&actions[move].rest){
     return reward('bookmark','Living bookmark',7,sameSpace&&prev==='landing'?'Study break':'')
   }
   if(f.spot?.action===move){
@@ -100,7 +108,7 @@ function evaluate(move,f,previous){
   }
   if(move==='groom')return reward('groom',quiet?'Study break':'Paw wash',quiet?8:5,
     prev==='stretch'?'Clean sweep':'',cue('loaf','Rest to finish'))
-  if(move==='loaf'||move==='nap'){
+  if(actions[move].rest){
     const label=quiet?'Library rest':bench?'Bench nap':actions[move].label
     return reward(move,label,quiet||bench?7:3,prev==='groom'?'Bedtime ritual':'')
   }
@@ -109,10 +117,10 @@ function evaluate(move,f,previous){
 
 export function combos(purse,save,play){
   const frame={coins:purse.coins,best:purse.best,active:false,remaining:0,holding:false,
-    total:0,base:0,multiplier:1,count:0,move:'',labels:[],link:'',hint:'',kind:'',event:0,amount:0,hidden:false,
+    total:0,base:0,multiplier:1,count:0,move:'',labels:[],link:'',hint:'',hintAction:'',kind:'',event:0,amount:0,hidden:false,
     newBest:false,unlock:'',closer:'',blink:0}
   const cooled=new Map(),seen=new Set(),line=[]
-  let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint='',startCoins=0,blinkAt=-99
+  let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint,startCoins=0,blinkAt=-99
   function emit(kind,amount){
     frame.event++
     frame.kind=kind
@@ -129,7 +137,8 @@ export function combos(purse,save,play){
     const {base,total,count}=frame
     frame.active=frame.holding=false
     frame.remaining=seconds=0
-    nextHint=frame.hint=''
+    nextHint=null
+    showHint(frame,null)
     frame.newBest=!miss&&total>purse.best&&count>1
     if(!miss){
       purse.coins=money(purse.coins+total-base)
@@ -178,14 +187,14 @@ export function combos(purse,save,play){
     // Follow the guide through the first three-move line. After that,
     // offer the longer grooming variation without changing the rewards.
     nextHint=item.link==='Sun salutation'&&purse.longest<3?cue('loaf','Sphinx to finish'):item.hint
-    frame.hint=nextHint
+    showHint(frame,nextHint)
     frame.remaining=1
     seconds=windowSeconds
     previous={id,move,site:f.site,listener:f.heard}
     if(id==='blink')blinkAt=time
     // Some discoveries bank in the same frame as the move. Carry their
     // names onto the receipt so the player can actually see what they did.
-    const settle=move==='nap'||move==='loaf'
+    const settle=actions[move]?.rest
     frame.closer=settle&&(id==='bookmark'||id.startsWith('spot:'))?item.label:''
     emit('move',points)
     if(settle)finish()
@@ -196,7 +205,7 @@ export function combos(purse,save,play){
     if(move==='pounce'){
       flight={pounce:true,invite,age:0}
       pending=null
-    }else if(marks[move]!=null)pending={move,invite,judged:false,earned:false}
+    }else if(actions[move]?.scoreAt!=null)pending={move,invite,judged:false,earned:false}
     else pending=null
   }
   function declined(){grace=Math.max(grace,1.15)}
@@ -223,7 +232,7 @@ export function combos(purse,save,play){
         else if(f.perch||f.elevated)item=reward('perch','High landing',8,'',cue('stretch'))
         else if(jump.invite)item=reward('race','Race '+jump.invite.name,10,'',cue('roll'))
         else if(f.grass)item=reward('soft','Lawn landing',5,'',cue('roll','Roll on the grass'))
-        else if(jump.pounce)item=reward('pounce','Pounce',4,'',cue('roll'))
+        else if(jump.pounce)item=reward('pounce',actions.pounce.label,4,'',cue('roll'))
         else if(m.speed>.1)item=reward('leap','Running leap',3,'',cue('sit'))
         if(item)earn(item,'landing',f,jump.pounce?'pounce':'landing')
       }else if(flight.age>3&&!m.jumping)flight=null
@@ -232,14 +241,14 @@ export function combos(purse,save,play){
     if(pending&&pending.move!==action)pending=null
     if(pending){
       const job=pending
-      if(!job.judged&&age>=marks[action]){
+      if(!job.judged&&age>=actions[action].scoreAt){
         job.judged=true
         f.invite=job.invite
         job.earned=earn(evaluate(action,f,previous),action,f)
       }
       // A valid long wash or stretch occupies Hummer's whole body. Let it
       // play out without forcing the player to cancel it to keep the chain.
-      const hold=Math.min(actions[action].duration,marks[action]+(action==='sit'?1.2:7))
+      const hold=Math.min(actions[action].duration,actions[action].scoreAt+(action==='sit'?1.2:7))
       if(job.earned&&age<hold)frame.holding=true
     }
     if(grace>0){grace-=dt;frame.holding=true}
@@ -252,9 +261,9 @@ export function combos(purse,save,play){
     }
     if(!frame.active){
       frame.holding=false
-      frame.hint=receipt>0?'':f.hint
+      showHint(frame,receipt>0?null:f)
     }else{
-      frame.hint=frame.count>=4&&nextHint===cue('purr')?cue('loaf','Rest to finish'):nextHint
+      showHint(frame,frame.count>=4&&nextHint===suggestions.purr?finishHint:nextHint)
     }
     const blink=time-blinkAt
     if(action==='sit'&&blink<1.08)frame.blink=clamp(blink/.36,0,1)*clamp((1.08-blink)/.52,0,1)
@@ -308,12 +317,14 @@ export function scoreContext(world,p,area,room,ground,peer=null){
     f.reply=peer.move==='meow'
   }
   f.spot=world.spotAt?.(p)??world.nearby?.(p)
-  if(f.book)f.hint=cue('nap','Keep their place')
-  else if(f.spot)f.hint=cue(f.spot.action)
-  else if(f.visitor)f.hint=cue('meow','Greet another cat')
-  else if(near)f.hint=cue('meow','Meow hello')
-  else if(f.bench)f.hint=cue('stretch','Stretch on the bench')
-  else if(f.perch)f.hint=cue('meow','Call from above')
-  else if(f.grass&&(area==='Mess Lawns'||area==='Sunken Field'))f.hint=cue('roll','Roll in the grass')
+  let hint
+  if(f.book)hint=nearbyHints.book
+  else if(f.spot)hint=cue(f.spot.action)
+  else if(f.visitor)hint=nearbyHints.visitor
+  else if(near)hint=nearbyHints.person
+  else if(f.bench)hint=nearbyHints.bench
+  else if(f.perch)hint=nearbyHints.perch
+  else if(f.grass&&(area==='Mess Lawns'||area==='Sunken Field'))hint=nearbyHints.grass
+  showHint(f,hint)
   return f
 }

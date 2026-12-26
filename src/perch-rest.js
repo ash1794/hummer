@@ -1,4 +1,5 @@
 import {Euler,Quaternion,Vector3} from 'three'
+import {perchApproach as approach,perchDuration,perchedDuration} from './actions.js'
 
 const {abs,atan2,cos,max,min,PI,sin}=Math
 const mix=(a,b,x)=>a+(b-a)*x
@@ -33,17 +34,16 @@ export function perchSite(root,terrain){
 // the lip. Times below are seconds since that first settled pose.
 // These are normalized cues from one view, not measured joint angles.
 // The obscured hind contacts and depth of the turn are authored here.
-const approach=1.96
-export const perchDuration=approach+12.87
+export {perchDuration}
 const look=[0,.04,.64,.06,1.83,.03,2.17,.49,2.57,.58,2.82,.51,3.27,.84,
   3.91,.86,4.41,.66,4.74,.73,5.26,.98,6.78,1,7.26,.94,7.53,.71,
-  7.77,.02,8.08,-.62,8.57,-.95,9.39,-.89,10.38,-.58,11.11,-.71,12.87,-.68]
+  7.77,.02,8.08,-.62,8.57,-.95,9.39,-.89,10.38,-.58,11.11,-.71,perchedDuration,-.68]
 const bow=[0,.04,.72,.16,1.91,.12,2.16,.23,2.5,.12,2.88,.35,3.72,.55,
   4.36,1,4.65,.76,5.17,.17,6.58,.14,7.04,.23,7.49,.09,7.74,0,
-  8.13,.38,8.76,.62,9.6,.71,10.29,.86,10.93,.16,11.32,.22,12.87,.18]
+  8.13,.38,8.76,.62,9.6,.71,10.29,.86,10.93,.16,11.32,.22,perchedDuration,.18]
 const chestLift=[-1.96,1,-1.25,.94,-.53,.14,0,.055,1.84,.045,2.22,.25,2.53,.23,
   3.19,.02,4.43,0,5.12,.04,7.31,.035,7.64,.43,7.93,.84,8.24,1,8.62,.93,
-  9.26,.74,9.68,.52,10.37,.035,10.91,.12,11.32,0,12.87,0]
+  9.26,.74,9.68,.52,10.37,.035,10.91,.12,11.32,0,perchedDuration,0]
 const hipLift=[-1.96,1,-1.55,1,-.83,.12,-.44,0,.56,0,.79,.044,1.1,0,
   2.08,0,2.47,.07,3.28,0,7.29,.02,7.78,.39,8.21,.83,8.56,.72,
   9.04,.58,9.36,.71,9.82,.53,10.45,.39,10.72,.34,11.19,.02,11.56,0]
@@ -139,7 +139,7 @@ export function perchRest(){
       }
       t=age-approach
       perchAt(t,sample)
-      held=weight=ramp(age,0,.18)*ramp(t,12.87,11.77)
+      held=weight=ramp(age,0,.18)*ramp(t,perchedDuration,11.77)
       release=0
     }else if(weight){
       release+=dt/(fast?.175:.289)

@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
-import {actions,cats,flutterSpots} from './layout.js'
+import {actions} from './actions.js'
+import {cats,flutterSpots} from './layout.js'
 import {sharingOption} from './sharing.js'
 import {lineName,scarves} from './combos.js'
 

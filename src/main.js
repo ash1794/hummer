@@ -6,7 +6,8 @@ import {showCard} from './scorecard.js'
 import {attempt,invite,showAttempt} from './challenge.js'
 import './challenge.css'
 import {icon,drawIcons} from './icons.js'
-import {actions,cats,randomSeed} from './layout.js'
+import {actions,actionForKey,quietMoves} from './actions.js'
+import {cats,randomSeed} from './layout.js'
 import {damagedSlot,distance,readProgress,sessionOnly} from './progress.js'
 import {metres} from './scale.js'
 import {scoreHud} from './score-hud.js'
@@ -22,8 +23,6 @@ const $=selector=>document.querySelector(selector)
 const body=document.body,canvas=$('#world'),panel=$('#panel'),shade=$('#shade')
 const loader=$('#loading'),toast=$('#notice'),coat=$('#coat'),scarf=$('#scarf')
 const angles=[...document.querySelectorAll('#angles button')]
-const keys=new Map(Object.entries(actions).map(([name,{key}])=>['Key'+key,name]))
-const quietMoves=['sit','groom','stretch','loaf']
 const hinted=new Set()
 const audio=createAudio()
 $('#actions').innerHTML=moveButtons(true)
@@ -182,7 +181,7 @@ function draw(frame){
     if(!result.active&&result.amount>0)return openPanel('lineResult',{result})
     near=challenge.prompt(result)
     hud.update(frame,true,near,null,false)
-    score.update({...result,hint:''})
+    score.update({...result,hint:'',hintAction:''})
     return
   }
   if(!warned&&sessionOnly()&&!frame.ending){warned=true;notify(storageNotice)}
@@ -194,7 +193,7 @@ function draw(frame){
     if(prefs.hints===false||tried.has(near.action))near=null
   }else if(free||frame.place?.inside)near=null
   hud.update(frame,free,near,tried,prefs.hints!==false)
-  if(frame.result)score.update(prefs.hints===false?{...frame.result,hint:''}:frame.result)
+  if(frame.result)score.update(prefs.hints===false?{...frame.result,hint:'',hintAction:''}:frame.result)
   suggestMove(frame,free)
 }
 function win(){
@@ -382,7 +381,7 @@ function act(name){
   if(!active()?.act(name)||mode!=='game')return
   // Stop for a stationary move or invitation even with a thumb still
   // on the stick. A plain meow or pounce can happen on the run.
-  if(near?.action===name||(name!=='meow'&&name!=='pounce'))controls.clear()
+  if(near?.action===name||!actions[name].mobile)controls.clear()
   if(!challenge&&!tried.has(name)){
     tried.add(name)
     prefs.tried=[...tried]
@@ -532,7 +531,7 @@ window.addEventListener('keydown',event=>{
     }
     return
   }
-  const action=keys.get(code)
+  const action=code.startsWith('Key')&&actionForKey(code.slice(3))
   if(dialog){
     if(code==='Tab')return trap(event)
     if(event.repeat)return

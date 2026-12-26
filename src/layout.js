@@ -93,17 +93,8 @@ export const cats = [
   {name:'Footnote', variant:2, x:-6, z:-37.78, ledge:readingLedge, area:'HDFC Library', action:'nap', ask:'Nap beside Footnote', reply:'Two more pages, said nobody.', detail:'Sleeps through finals. Still on the dean’s list.'},
   {name:'Miso', variant:5, x:38, z:12, area:'Residence Hall 2', action:'roll', ask:'Roll over with Miso', reply:'The pavement is exactly the right temperature.', detail:'Always first to find a patch of sun.'}
 ].map(cat=>({...cat,...mapPoint(cat.x,cat.z)}))
-export const actions={
-  meow:{key:'E',label:'Meow',duration:1.2},
-  purr:{key:'P',label:'Purr',duration:4.3},
-  pounce:{key:'F',label:'Pounce',duration:.56},
-  nap:{key:'Z',label:'Nap',duration:Infinity},
-  roll:{key:'R',label:'Roll',duration:5.4},
-  groom:{key:'G',label:'Groom',duration:7.25},
-  stretch:{key:'T',label:'Stretch',duration:8.8},
-  sit:{key:'C',label:'Sit',duration:Infinity},
-  loaf:{key:'L',label:'Sphinx',duration:Infinity}
-}
+// Existing layout consumers can continue to import actions from here.
+export {actions} from './actions.js'
 export const flutterSpots = [
   [-10,51],[-18,61],[-29,59],[-44,55],[-48,40],[-44,20],[-46,9],[-44,-12],[-29,-20],[-9,-25],[-9,-33],[4,-32],[30,-30],[32,-15],[32,1],[36,19],[37,31],[29,54],[6,57],[2,42],[-13,29],[-8,19],
   [-41,-76],[-55,-93],[24,-70],[-7,86],[59,101],[41,-69],[-55.5,68.5],[-30,42]

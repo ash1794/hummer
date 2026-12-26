@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
-import {actions,cats,flutterSpots,clamp} from './layout.js'
+import {actions,quietMoves} from './actions.js'
+import {cats,flutterSpots,clamp} from './layout.js'
 import {resolve} from './progress.js'
 import {metres} from './scale.js'
 
@@ -10,7 +11,6 @@ const text=(element,value)=>{if(element.textContent!==value)element.textContent=
 // These are shortcuts on the bar. The keyboard and All moves always work.
 const names=Object.keys(actions)
 const bits=Object.fromEntries(names.map((name,i)=>[name,1<<i]))
-const movesByKey=Object.fromEntries(names.map(name=>[actions[name].key,name]))
 const allMoves=(1<<names.length)-1
 const firstMoves=bits.meow|bits.purr
 function discoveries(state,free,tried){
@@ -18,10 +18,9 @@ function discoveries(state,free,tried){
   let visible=firstMoves
   const friends=state.friends.length
   for(const i of state.friends)visible|=bits[cats[i].action]
-  if(friends||state.visits.length)visible|=bits.sit
-  if(friends>=2)visible|=bits.groom
-  if(friends>=3||state.climbs.length)visible|=bits.stretch
-  if(friends>=4)visible|=bits.loaf
+  for(let i=0;i<friends&&i<quietMoves.length;i++)visible|=bits[quietMoves[i]]
+  if(state.visits.length)visible|=bits.sit
+  if(state.climbs.length)visible|=bits.stretch
   if(state.found.length)visible|=bits.pounce
   if(state.found.length>=3)visible|=bits.roll
   if(tried)for(const name of tried)visible|=bits[name]
@@ -270,7 +269,7 @@ export function createHud(){
     if(roaming!==free||inside!==indoors)setRoaming(free,indoors)
     // Mirror the next move from the chain hint and any nearby interaction.
     // Trying a shortcut keeps it on the bar after the suggestion ends.
-    const hint=hints&&!result?.hidden&&movesByKey[result?.hint?.[0]]
+    const hint=hints&&!result?.hidden&&result?.hintAction
     available=discoveries(state,free,tried)|bits[near?.action]|bits[hint]
     showMoves()
     showDoor(entryPoint)

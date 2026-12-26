@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,Color} from 'three'
+import {actions,washPasses} from './actions.js'
 
 const {sin,cos,max,min,PI}=Math
 const V=Vector3
@@ -10,11 +11,11 @@ const pulse=(t,a,b,c,d)=>ramp(t,a,b)*(1-ramp(t,c,d))
 // A forepaw wash has two different passes over the face. The second
 // barely reaches the ear and finishes with small, quick strokes. Automatic
 // grooming alternates sides, then moves on to the bib and the flanks.
-export const washDuration=7.25
+export const washDuration=actions.groom.duration
 const wet=[.661,1.18,2.856,3.36,3.97,5.67,6.115]
 const clean=[.852,1.363,1.882,2.55,3.103,4.236,4.81,5.417,6.12]
 export function groomingAt(age,weight,out,side=1,variant=0){
-  const phase=(Math.floor(age/washDuration)+variant)%4
+  const phase=(Math.floor(age/washDuration)+variant)%washPasses
   const t=age%washDuration
   const dir=phase%2===1?-side:side
   const face=phase<2
@@ -53,12 +54,12 @@ export function groomingAt(age,weight,out,side=1,variant=0){
 const rollKeys=[
   [0,0],[.34,5],[.49,18],[.725,77],[.936,99],[1.33,106],[1.91,184],
   [2.191,238],[2.463,246],[2.714,238],[2.952,247],[3.377,190],
-  [3.842,105],[4.271,87],[4.52,72],[4.941,12],[5.4,0]
+  [3.842,105],[4.271,87],[4.52,72],[4.941,12],[actions.roll.duration,0]
 ]
 // Tangents stop where the direction changes. Between those points the
 // angular speed carries through an entire weight transfer.
 export function rollAngle(t){
-  if(t<=0||t>=5.4)return 0
+  if(t<=0||t>=actions.roll.duration)return 0
   let k=0
   while(rollKeys[k+1][0]<t)k++
   const a=rollKeys[k],b=rollKeys[k+1]
@@ -81,7 +82,7 @@ export function stretchAt(t,out){
   out.kneadR=pulse(t,2.682,3.065,3.242,3.664)+.83*pulse(t,4.786,5.143,5.239,5.786)
   out.head=pulse(t,1.16,2.611,6.636,8.367)
   out.hips=pulse(t,.826,1.861,5.886,7.69)
-  out.settle=pulse(t,6.418,7.785,8.073,8.8)
+  out.settle=pulse(t,6.418,7.785,8.073,actions.stretch.duration)
   out.eyes=clamp(.72*pulse(t,.094,.417,.529,1.057)+.98*pulse(t,1.83,2.56,3.61,4.15)
     +.91*pulse(t,4.47,5.071,5.947,6.661)+.72*pulse(t,7.368,7.943,8.101,8.564))
   return out

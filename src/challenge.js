@@ -1,4 +1,5 @@
 import {icon} from './icons.js'
+import {actions} from './actions.js'
 import {lineName} from './combos.js'
 
 // A link is a target for comparison only. No player identity or saved game
@@ -33,10 +34,7 @@ export function invite(play,start){
 const prompts=[
   {action:'meow',text:'Meow hello'},
   {action:'sit',text:'Sit for a photo'},
-  {action:'purr',text:'Purr'},
-  {action:'roll',text:'Roll'},
-  {action:'stretch',text:'Stretch'},
-  {action:'groom',text:'Groom'}
+  ...['purr','roll','stretch','groom'].map(action=>({action,text:actions[action].label}))
 ]
 const finish={action:'nap',text:'Nap to finish'}
 

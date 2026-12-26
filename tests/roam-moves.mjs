@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
 import {chromium} from 'playwright'
-import {actions,cats,centre,surfaces} from '../src/layout.js'
+import {actions,quietMoves} from '../src/actions.js'
+import {cats,centre,surfaces} from '../src/layout.js'
 
 const url=process.argv[2]||'http://127.0.0.1:5283/'
 const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
@@ -52,7 +53,7 @@ async function check(touch){
     assert.equal((await advance(1.2)).coins,0,'Free roam takeoff earned a landing')
     await jump()
     assert.ok((await advance(1.4)).coins>0,'Fresh Adventure jump should still count')
-    for(const id of ['sit','loaf','stretch','groom']){
+    for(const id of quietMoves){
       await toggle()
       await perform(id)
       const start=await advance(.2)

@@ -3,6 +3,7 @@ import {ActorGroup} from './actors.js'
 import {panInView} from './audio.js'
 import {CAT_SCALE,PLAN} from './scale.js'
 import {createCat} from './cat.js'
+import {actions} from './actions.js'
 import {socialWash} from './social-wash.js'
 import {cats,centre,clamp,toward,wrap} from './layout.js'
 
@@ -12,28 +13,29 @@ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 // Resting directions face the approaches to each friend's favourite spot.
 // The short reply plays before departure. A delayed call leaves room for
 // Hummer's own voice, and a roll always gets to finish right side up.
+const clip=id=>[id,actions[id].duration]
 const habits=[
   {scale:.72,facing:PI,pace:3.78,seat:[.886,.565],angle:3.492,sleep:1.65,
     rest:[['sit',6.4],['',1.8]],
-    idle:[['sit',5.2],['',2.3],['groom',7.25],['',2]],
+    idle:[['sit',5.2],['',2.3],clip('groom'),['',2]],
     hello:[['',.25],['meow',1.05]],reply:[['',.72],['meow',1.05]]},
   {scale:.76,facing:1.68,pace:3.45,seat:[-1.659,-0.292],angle:1.867,sleep:.76,
     rest:[['sit',4.1],['purr',3.4]],
-    idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],['stretch',8.8],['',1.4]],
+    idle:[['purr',3.7],['sit',5.4],['nap',7.1],['',.6],clip('stretch'),['',1.4]],
     hello:[['sit',.75],['purr',2.4]],approach:true,
     reply:[['',1.93],['purr',1.21],['meow',1.05]]},
   {scale:.68,facing:-.32,pace:4.32,seat:[0.551,2.524],angle:3.182,sprawl:true,sleep:1.84,
-    rest:[['sit',5],['stretch',8.8],['',.9]],
-    idle:[['',3.25],['stretch',8.8],['',2.1],['pounce',.56],['',2.2],['sit',3.25]],
-    hello:[['',.38],['pounce',.56]],reply:[['pounce',.56],['meow',1.05]]},
+    rest:[['sit',5],clip('stretch'),['',.9]],
+    idle:[['',3.25],clip('stretch'),['',2.1],clip('pounce'),['',2.2],['sit',3.25]],
+    hello:[['',.38],clip('pounce')],reply:[clip('pounce'),['meow',1.05]]},
   {scale:.735,facing:-.19,pace:3.56,seat:[-0.755,2.344],angle:2.117,sleep:.38,
     rest:[['sit',3.65],['nap',7.85]],
-    idle:[['nap',11.6],['',.8],['groom',7.25],['sit',2.8]],
+    idle:[['nap',11.6],['',.8],clip('groom'),['sit',2.8]],
     hello:[['sit',2.2]],reply:[['',.42],['meow',1.05]]},
   {scale:.712,facing:-1.7,pace:3.85,seat:[-2.314,1.249],angle:1.670,sprawl:true,sleep:1.27,
-    rest:[['sit',5.7],['groom',7.25]],
-    idle:[['groom',7.25],['',2.7],['roll',5.4],['',2.4],['sit',4.6]],
-    hello:[['',.87],['roll',5.4]],reply:[['roll',5.4],['meow',1.05]]}
+    rest:[['sit',5.7],clip('groom')],
+    idle:[clip('groom'),['',2.7],clip('roll'),['',2.4],['sit',4.6]],
+    hello:[['',.87],clip('roll')],reply:[clip('roll'),['meow',1.05]]}
 ]
 
 // Remove the grid zigzags only along clear segments. Test a rounded corner
