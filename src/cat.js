@@ -1132,7 +1132,11 @@ export function createCat(variant=0) {
     const wanted=pose?.turnAim
     let gazeLead=wanted==null?limit(.093*yawSpeed,.714):atan2(sin(wanted),cos(wanted))
     if(abs(gazeLead)>PI-.06&&abs(yawSpeed)>.05)gazeLead=Math.sign(yawSpeed)*abs(gazeLead)
-    const sightLine=limit(gazeLead,.806)
+    // While walking round a bend, watch the path ahead of the paws.
+    // Ease off as the target settles and during a sharp change of mind.
+    const amble=bearing*(1-smooth((drive-.078)/.115))
+    const bendAhead=wanted==null?0:amble*(1-smooth((abs(steering)-2.3)/2.8))*smooth(steering*yawSpeed)
+    const sightLine=limit(gazeLead+.134*steering*bendAhead,.806)
     lookAhead=mix(lookAhead,sightLine,response(abs(sightLine)<abs(lookAhead)?48:22))
     const curve=bearing*limit(.069*steering+.581*lastTurn,1)
     const crouch=abs(curve),bank=curve*(.088+.119*running)
@@ -1141,11 +1145,14 @@ export function createCat(variant=0) {
     // The measured walk quickens before the trot. Keep the first few
     // slow steps long enough for the body to pass over each planted paw.
     const stroll=1-smooth((drive-mix(.111,.044,bearing))/.073)
-    const cadence=max(1.193+5.085*min(.39,drive)+1.54*max(0,drive-.39)-.415*stroll,.778+3.46*pivot)
+    // On a small radius take short, staggered steps before rotation
+    // carries a planted foot across the centre of the body.
+    const cadence=max(1.193+5.085*min(.39,drive)+1.54*max(0,drive-.39)-.415*stroll,.778+3.46*pivot,
+      amble*min(3.12,.79*abs(steering)))
     // Shorten the free swing at walking pace. Ease out of the longer
     // contact as steering takes over or the cat settles back into idle.
     const careful=bearing*smooth((drive-.005)/.017)*(1-smooth((drive-.04)/.08))*(1-smooth(abs(steering)/1.25))
-    const stance=mix(mix(.645+.13*careful-.167*drive,.469-.307*(drive-.4),trot),.238,pivot)
+    const stance=mix(mix(.645+.13*careful-.167*drive,.469-.307*(drive-.4),trot),.238+.226*amble,pivot)
     const reachLimit=.461-.077*trot+.061*gallop-.047*pivot
     const duty=min(stance,2*reachLimit*cadence/max(.01,strideSpeed))
     // Place the hind foot close to the print vacated on its own side.
@@ -1354,7 +1361,10 @@ export function createCat(variant=0) {
     const slowing=!pushOff&&striding&&drive<.11&&(released||braking>0)
     braking=slowing?min(1,braking+dt/.24):0
     const planted=max(activity,1-smooth((braking-.48)/.52))
-    const walking=mobile&&(slowing||pushOff||movingRoot&&(wanted!=null||activity>.03||gait>.98&&speed>running))
+    // A released stick can leave one or two coasting frames below the
+    // motion threshold. Keep the same footprints until braking takes over.
+    const coasting=striding&&speed<running
+    const walking=mobile&&(slowing||pushOff||movingRoot&&(coasting||wanted!=null||activity>.03||gait>.98&&speed>running))
     const gripWeight=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
     const traction=slowing?max(gripWeight,1-smooth(braking/.48)):gripWeight
     for(const {front,sign,upper,knee,ankle,heel,paw,chain} of limbs) {
