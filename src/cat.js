@@ -1736,7 +1736,9 @@ export function createCat(variant=0) {
     const flyingLift=airborneWeight*limit(-vy*.077,.61)
     const inFlight=airborneWeight&&mode!=='gather'&&mode!=='land'
     tail[0].position.set(0,.066,-.223*torso.scale.z).applyQuaternion(torso.quaternion).add(hip)
-    const avoid=!wading&&collision.begin(pose?.terrain,root,mesh)
+    // The flank stays settled while the side wash trades a sit for a loaf.
+    const settled=max(.82*sit+.98*nap+.91*loaf,.86*recline)
+    const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
     radial.copy(up)
     for (let i=0;i<=count;i++) {
       if (i<count) {
@@ -1763,7 +1765,7 @@ export function createCat(variant=0) {
         if(swimming){
           target.lerp(end.set(.135*sin(2.89*t-5*s),.044-.162*s,-1).normalize(),swimming)
         }
-        if(avoid)collision.prepare(tail[i].position,target,radius,.82*sit+.98*nap+.91*loaf)
+        if(avoid)collision.prepare(tail[i].position,target,radius)
         const link=tangents[i],vel=velocity[i]
         if(!initialized) link.copy(target)
         else {
