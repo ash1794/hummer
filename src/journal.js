@@ -400,8 +400,23 @@ export function showJournal(panel,state,onSelect,onClose) {
   const map=sheet.querySelector('.j-atlas'), list=sheet.querySelector('.j-list')
   const footer=sheet.querySelector('.j-footer'), viewButton=sheet.querySelector('.j-view')
   const buttons=Array.from(sheet.querySelectorAll('[data-show]'))
-  let highlighted=[]
+  let highlighted=[],rows=[]
+  function drawList(near=[]) {
+    const picks=near.map(s=>s.point)
+    list.innerHTML=(near.length?'<div class="j-near" role="status">Choose a butterfly near your tap</div>':'')+
+      [...picks,...rows.filter(p=>!picks.includes(p))].map(journalRow).join('')
+    for(const {point,side} of near) {
+      const row=list.querySelector('[data-spot="'+keyOf(point)+'"]')
+      row.classList.add('j-pick')
+      if(side) {
+        row.querySelector('small').append(' · '+side)
+        row.setAttribute('aria-label',row.getAttribute('aria-label')+' · '+side)
+      }
+    }
+    list.scrollTop=0
+  }
   function pages(asList) {
+    if(!asList && list.querySelector('.j-near'))drawList()
     sheet.classList.toggle('j-list-open',asList)
     viewButton.innerHTML=asList?icon('map')+' Map':icon('book')+' List'
     viewButton.setAttribute('aria-label',asList?'Show campus map':'Show destination list')
@@ -417,10 +432,9 @@ export function showJournal(panel,state,onSelect,onClose) {
     if(trail && !points.includes(trail))points.push(trail)
     map.innerHTML=atlas(points,player,route,trail,type)
     const nearest=places.filter(p=>!p.done).sort((a,b)=>distance(a,player)-distance(b,player))[0]
-    const sorted=rooms||type==='butterfly'?[...places].sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.current)-Number(a.current)||a.meters-b.meters):places
+    rows=rooms||type==='butterfly'?[...places].sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.current)-Number(a.current)||a.meters-b.meters):places
     list.setAttribute('aria-label',label)
-    list.innerHTML=sorted.map(journalRow).join('')
-    list.scrollTop=0
+    drawList()
     if(rooms){
       footer.innerHTML=trail?
         `<button class="j-stop" type="button">${icon('close')} Stop tracking</button>`:
@@ -455,18 +469,51 @@ export function showJournal(panel,state,onSelect,onClose) {
     }
     area.textContent=p?.name || getArea(player.x,player.z)
   }
+  // Touch browsers can move a click onto a nearby button. Use the actual
+  // finger position, but wait for a click so drags and pinches do nothing.
+  let touch
+  sheet.addEventListener('pointerdown',event=>{
+    touch=event.isPrimary && event.pointerType==='touch' && chosen.type==='butterfly' &&
+      event.target.closest('.j-map') ? event : null
+  })
+  function tapWings({clientX,clientY},native) {
+    const stamps=Array.from(map.querySelectorAll('.j-marker,.j-player'),stamp=>{
+      const box=stamp.getBoundingClientRect()
+      const x=box.x+box.width/2, y=box.y+box.height/2
+      return {x,y,d:Math.hypot(x-clientX,y-clientY),point:lookup.get(stamp.firstElementChild.dataset.spot)}
+    }).sort((a,b)=>a.d-b.d)
+    // Allow 22 px around a stamp, but never reach across another marker.
+    const first=stamps[0]
+    if(!first.point || first.point.done)return
+    if(first.point.type!=='butterfly')return first.point===native?native:null
+    if(first.d>22)return
+    const near=stamps.filter(({d,point})=>d<=22 && d-first.d<8 &&
+      point?.type==='butterfly' && !point.done)
+    if(near.length===1)return first.point
+    if(near.length===2 && first.point.area===near[1].point.area) {
+      const horizontal=Math.abs(first.x-near[1].x)>Math.abs(first.y-near[1].y)
+      near.sort((a,b)=>horizontal?a.x-b.x:a.y-b.y)
+      near[0].side=horizontal?'Left':'Upper'
+      near[1].side=horizontal?'Right':'Lower'
+    }
+    highlight(null)
+    pages(true)
+    drawList(near)
+  }
   sheet.addEventListener('click',event=>{
     const button=event.target.closest('button')
-    if(!button)return
-    if(button.classList.contains('j-close'))return onClose()
-    if(button.classList.contains('j-stop'))return onSelect(null)
+    const start=touch
+    touch=null
+    if(button?.classList.contains('j-close'))return onClose()
+    if(button?.classList.contains('j-stop'))return onSelect(null)
     if(button===viewButton)return pages(!sheet.classList.contains('j-list-open'))
-    if(button.dataset.show) {
+    if(button?.dataset.show) {
       chosen=tabs.find(tab=>tab.type===button.dataset.show)
       draw()
       return
     }
-    const point=lookup.get(button.dataset.spot)
+    let point=lookup.get(button?.dataset.spot)
+    if(start && event.detail && event.target.closest('.j-map'))point=tapWings(start,point)
     if(point && !point.done)onSelect({type:point.type,index:point.index})
   })
   sheet.addEventListener('pointerover',event=>{

@@ -106,6 +106,9 @@
 .journal .j-sheet[data-category=cat] .j-list {grid-template-rows:repeat(5,minmax(57px,1fr))}
 .journal .j-sheet:is([data-category=perch],[data-category=room]) .j-list {grid-template-rows:repeat(6,minmax(54px,1fr))}
 .journal .j-sheet[data-category=butterfly] .j-list {grid-auto-rows:clamp(57px,8.7dvh,78px)}
+.journal .j-list:has(.j-near) {grid-template-rows:auto}
+.journal .j-near {font-size:var(--j-small);padding:.38em .42em;color:#793e2a}
+.journal button.j-row.j-pick::before {background:#ffd36999}
 .journal .j-row {
   position:relative;
   display:flex;
