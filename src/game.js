@@ -1,119 +1,25 @@
 import * as T from 'three'
-import {PLAN, CAT_SCALE} from './scale.js'
+import {CAT_SCALE} from './scale.js'
 import {combos,scoreContext,scarves} from './combos.js'
 import {callReply,temperament} from './temperament.js'
 import {makeHummer,prepareHummer} from './hummer.js'
 import {actions,advanceIdle,interrupted,requestAction,washPasses} from './actions.js'
 import {visitors} from './visitors.js'
-import {clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
+import {clamp,centre,getArea,spawn,toward} from './layout.js'
 import {readProgress,resolve} from './progress.js'
 import {motor} from './physics.js'
 import {perchDuration,perchSite} from './perch-rest.js'
 import {fieldRoll} from './field-roll.js'
 import {butterflyPlay} from './butterfly-play.js'
 import {createCamera} from './camera.js'
-import {contactShadow} from './atmosphere.js'
+import {contactRig,movementSounds,pawSurface,underFoot} from './paw-contact.js'
+import {simulationClock,stepTime} from './simulation.js'
 import {lens} from './lens.js'
+export {movementSounds,pawSurface}
 
 const {sin,cos,abs,hypot,atan2,min,max,sqrt,PI}=Math
 const V=T.Vector3
 const playerScale=CAT_SCALE
-
-function underFoot(p,ground){
-  const pool=surfaces.pool
-  if(abs(p.x-pool.x)<pool.w/2&&abs(p.z-pool.z)<pool.d/2)return 'pool'
-  if(p.y>ground+.09||hypot(p.x-centre.x,p.z-centre.z)<12.8*PLAN)return 'terrace'
-  for(const [x,z,u,v,w] of streets){
-    const dx=u-x,dz=v-z
-    const t=clamp(((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz),0,1)
-    if((p.x-x-t*dx)**2+(p.z-z-t*dz)**2<.25*w*w)return 'path'
-  }
-  return 'grass'
-}
-
-// Some hard playing surfaces share the lawn's scoring rules. Choose the
-// existing foley separately so points and available moves stay unchanged.
-const hardCourts=[surfaces.basketball,surfaces.volleyball,surfaces.food]
-export function pawSurface(p,terrain,ground=underFoot(p,terrain.base(p.x,p.z))){
-  if(terrain.indoor)return 'terrace'
-  if(ground==='pool')return terrain.water(p.x,p.z)?'pool':'terrace'
-  if(ground==='grass')for(const court of hardCourts)
-    if(abs(p.x-court.x)<court.w/2&&abs(p.z-court.z)<court.d/2)return 'path'
-  return ground
-}
-
-export function movementSounds(audio,m,p,terrain){
-  for(const event of m.events){
-    // Resolve the material on the frame the paws touch down. The previous
-    // frame can still be above the floor or over a different surface.
-    if(event!=='land')audio.effect(event)
-    else if(m.swimPhase==='splash')audio.effect('splash')
-    else audio.effect('land',0,1,null,pawSurface(p,terrain))
-  }
-}
-
-function contactRig(cat,world){
-  const {scene,terrain}=world
-  const p=cat.root.position
-  const body=contactShadow(scene,1.38*playerScale,2.36*playerScale,.58)
-  const toes=cat.feet.map(()=>contactShadow(scene,.43*playerScale,.527*playerScale,.65))
-  const point=new V(),bodyCenter=new V(),detail=cat.root.children[0]
-  // Contact sits just above the receiver. A centimetre here paints a
-  // dark stripe across a planted paw at the height of a low camera.
-  const lift=.00065
-  for(const [i,s] of [body,...toes].entries()){
-    s.name=i?'Hummer paw contact '+i:'Hummer body contact'
-    s.material.polygonOffset=true
-    s.material.polygonOffsetUnits=-1
-  }
-  const spine=detail.skeleton.getBoneByName('Spine')
-  const feet=new Float32Array(4)
-  function sample(jumping){
-    if(jumping)return feet.fill(0)
-    cat.root.updateMatrix()
-    detail.updateMatrix()
-    for(let k=0;k<4;k++){
-      point.copy(cat.feet[k]).applyMatrix4(detail.matrix).applyMatrix4(cat.root.matrix)
-      const y=terrain.floor(point.x,point.z,p.y+.166,.014)
-      feet[k]=clamp((y-p.y)/playerScale,-.258,.26)
-    }
-    return feet
-  }
-  function place(floor,swim=0,bank,perch){
-    cat.contactPlane.value.set(swim>.075?-100:floor,perch?.nx??0,perch?.nz??0,perch?.lip??1)
-    if(swim>.075){
-      body.visible=false
-      for(const toe of toes)toe.visible=false
-      return
-    }
-    const root=cat.root
-    const drop=max(0,p.y-floor)
-    body.visible=drop<3.75
-    body.rotation.set(0,root.rotation.y+(perch?detail.rotation.y:0),0)
-    root.updateMatrix();detail.updateMatrix()
-    spine.updateMatrix()
-    bodyCenter.set(0,0,.478).applyMatrix4(spine.matrix).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
-    body.position.set(bodyCenter.x,floor+lift,bodyCenter.z)
-    if(bank){
-      body.position.y=terrain.base(bodyCenter.x,bodyCenter.z)+lift
-      body.quaternion.premultiply(bank.shadow)
-    }
-    const settled=clamp((.79-(bodyCenter.y-p.y)/playerScale)/.45,0,1)
-    body.material.opacity=(.54+.19*settled)/(1+drop*3.45)
-    body.scale.setScalar(1+drop*.28)
-    for(let i=0;i<4;i++){
-      const toe=toes[i]
-      point.copy(cat.feet[i]).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
-      const y=terrain.floor(point.x,point.z,point.y+.11,.014)
-      toe.visible=point.y-y<.37
-      toe.material.opacity=clamp(.79-3.62*abs(y-point.y),0,.79)
-      toe.position.set(point.x,y+lift,point.z)
-      toe.rotation.set(0,root.rotation.y,0)
-      if(bank)toe.quaternion.premultiply(bank.shadow)
-    }
-  }
-  return {sample,place}
-}
 
 function trackedMarker(cat){
   const pin=new V()
@@ -189,7 +95,9 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   const pose={feet:null,aim:null,jump:null,shadow:0},play=butterflyPlay()
   let world,room,quest,rig,move,contact,active,campus,entry,places,doorHold=0,entryTime=-1
   let mode='home',action='',age=0,time=0,paused=false,photo=false,allowMotion=true
-  let right=0,forward=0,sprint=false,dusk=0,sunset=false,clock=0,animation=0
+  let right=0,forward=0,sprint=false,dusk=0,sunset=false,animation=0
+  const clock=simulationClock(tick,display,()=>mode!=='home'&&!paused&&!document.hidden)
+  const events=[],steps=[]
   let wet=0,coatStep=0
   let bank=null
   let carriedAction=false,carriedJump=false
@@ -408,7 +316,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(on)peers.hold()
     input()
     if(paused&&mode==='game'){move.releaseJump();quest.save()}
-    clock=performance.now()
+    clock.reset(performance.now())
   }
   function tick(dt){
     time+=dt
@@ -417,7 +325,6 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(mode==='studio'){
       const params=room.frame(time,dt,camera,cat,action,age)
       audio.update(dt,{purring:action==='purr',surface:'terrace'})
-      draw({action})
       return {stage:room,params}
     }
     const moving=!photo&&!finishing&&hypot(right,forward)>.055
@@ -425,6 +332,9 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const dx=moving?forward*sin(a)-right*cos(a):0
     const dz=moving?forward*cos(a)+right*sin(a):0
     const m=move.frame(dt,dx,dz,sprint)
+    // The motor and rig reuse their event lists. Consume cues and score
+    // in the slice where they happen, then expose the full frame to replay.
+    if(m.events.length)events.push(...m.events)
     movementSounds(audio,m,p,world.terrain)
     if(interrupted(action,moving,m))setAction()
     if(bank&&!m.jump)bank.advance(age,m)
@@ -503,7 +413,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     }
     pose.socialWash=ending?quest.wash(quest.endingTime,cat.root,allowMotion):null
     cat.update(time,dt,m.speed,m.jumping,action,age,m.turn,pose)
-    contact.place(m.floor,pose.swim,bank,pose.perch)
+    if(cat.steps.length)steps.push(...cat.steps)
     m.action=action;m.moving=moving;m.motion=allowMotion
     m.campus=!entry
     m.perch=pose.perch
@@ -513,7 +423,6 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     params.exposure=entry?1.09:1.07
     params.dusk=entry?.1*dusk:dusk
     world.frameShot?.(camera,params,p,action,age,dt,rig.lookCount,photo,allowMotion,automatic)
-    world.update(time,dt,camera,p,action,age,dusk,m)
     const area=entry?.name||getArea(p.x,p.z),surface=entry?'terrace':underFoot(p,world.terrain.base(p.x,p.z))
     const result=run.frame
     result.hidden=free||ending||photo
@@ -529,12 +438,24 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const portal=entry?.exit??places.find(p)
     const atDoor=entry?abs(p.x)<1.44&&p.z>12.93&&dz>.64:portal&&portal.near(p,true)&&dx*portal.nx+dz*portal.nz<-.64
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
-    if(doorHold>.24&&door())return tick(0)
+    if(doorHold>.24&&door())return null
+    return {stage:world,params,area,portal,ending,result}
+  }
+  function display(dt,view){
+    // A doorway on the last slice has no camera in the new room yet.
+    // Settle it once at the same instant, without presenting the old room.
+    lastFrame=view??tick(0)
+    if(mode==='studio'){draw({action});return}
+    const {area,portal,ending,result}=lastFrame
+    const m=move.state
+    if(events.length){m.events.length=0;m.events.push(...events);events.length=0}
+    if(steps.length){cat.steps.length=0;cat.steps.push(...steps);steps.length=0}
+    contact.place(m.floor,pose.swim,bank,pose.perch)
+    world.update(time,dt,camera,p,action,age,dusk,m)
     draw({state:quest.state,near:entry?world.nearby(p):quest.near,
       marker:practice||entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
         (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt,rig.resting),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
-    return {stage:world,params}
   }
   function paint(){
     if(!lastFrame)return
@@ -544,18 +465,14 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   function animate(now){
     animation=0
     if(manual||mode==='home')return
-    if(!paused&&!document.hidden){
-      lastFrame=tick(clamp((now-clock)/1000,0,.056))
-      paint()
-    }
-    clock=now
+    if(clock.frame(now))paint()
     animation=requestAnimationFrame(animate)
   }
   function present(){
     cancelAnimationFrame(animation)
-    clock=performance.now()
-    lastFrame=tick(1/60)
+    clock.simulate(stepTime)
     paint()
+    clock.reset(performance.now())
     if(!manual)animation=requestAnimationFrame(animate)
   }
   async function capture(){
@@ -580,7 +497,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     face()
   }
   addEventListener('pagehide',()=>{if(mode==='game')quest.save()})
-  document.addEventListener('visibilitychange',()=>{clock=performance.now()})
+  document.addEventListener('visibilitychange',()=>clock.reset(performance.now()))
   const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,track,door,roam,roaming:()=>free,
     leaveSunset(){
       if(!finishing||!quest.leaveSunset())return false
@@ -616,9 +533,12 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     get mode(){return mode},get move(){return move},get time(){return time},
     get score(){return run?.frame},get action(){return action},get age(){return age},get automatic(){return automatic},get paused(){return paused},
     teleport:place,render:paint,
-    manual(on=true){manual=on;if(!on)present()},
-    simulate(seconds,step=1/60){
-      for(let i=0;i<seconds-1e-7;i+=step)lastFrame=tick(min(step,seconds-i))
-    }}
+    manual(on=true){
+      manual=on
+      cancelAnimationFrame(animation)
+      clock.reset(performance.now())
+      if(!manual&&mode!=='home')animation=requestAnimationFrame(animate)
+    },
+    simulate:clock.simulate}
   return game
 }

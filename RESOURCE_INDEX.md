@@ -14,7 +14,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
 | Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
 | Meow, hiss, purr, refusal, idle, wash, stretch, sit | `src/actions.js#actions` · `src/temperament.js#callReply` | `tests/actions-browser.mjs` |
-| Footsteps, sounds, foley, audio, landing surface | `src/game.js#movementSounds` · `src/audio.js#foley` | `tests/play-audio.mjs` |
+| Footsteps, sounds, foley, audio, landing surface | `src/paw-contact.js#movementSounds` · `src/audio.js#foley` | `tests/play-audio.mjs` |
+| Slow frames, clock, pause, replay drift | `src/simulation.js#simulationClock` | `tests/simulation-clock.mjs` · `tests/simulation-browser.mjs` |
 | Camera shake, hang, orbit, obstruction, follow | `src/camera.js#createCamera` · `src/game.js#trackedMarker` | `tests/camera-rest-scenes.mjs` |
 | Lighting, directional fur, shadow, exposure | `src/coat-light.js#exposeSun` · `src/lens.js#lens` | `tests/lighting.mjs` |
 | Campus nostalgia, scale, landmarks, routes, alleys | `design/CAMPUS-AUDIT.md#What people remember` · `src/physics.js#navigatorFor` | `tests/campus-routes.mjs` |
