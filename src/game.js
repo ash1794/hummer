@@ -139,7 +139,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   renderer.shadowMap.type=T.PCFShadowMap
   const camera=new T.PerspectiveCamera(48,1,.026,735)
   const optics=lens(renderer,low),pixels=new T.Vector2()
-  const cat=await makeHummer(),peers=visitors(audio)
+  const cat=await makeHummer(low),peers=visitors(audio)
   peers.share(sharing?.allowed()===true)
   const p=cat.root.position,aim=new V(),marker=trackedMarker()
   const pose={feet:null,aim:null,jump:null,shadow:0}

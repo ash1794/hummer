@@ -101,7 +101,56 @@ function packDetails(mesh){
   }
 }
 
-export async function makeHummer(){
+// Keep the visible coat intact. The low campus light covers 34 units at
+// 1024px, so each shadow texel spans about .09 units of Hummer's sculpt.
+function campusShadows(model,details){
+  const skin=model.geometry,{position,_surface,skinIndex}=skin.attributes
+  const index=skin.index.array
+  // Collapse the solid skin to one existing vertex per 1/32-unit cell
+  // and primary bone. Reusing its index preserves skinning and wet morphs.
+  const cells=new Map(),remap=new Uint32Array(position.count)
+  const bin=n=>Math.round(n*32)
+  for(let i=0;i<position.count;i++){
+    if(_surface.getX(i)>.95)continue // individual hairs
+    const x=bin(position.getX(i)),y=bin(position.getY(i)),z=bin(position.getZ(i))
+    const key=x+256*(y+256*(z+256*skinIndex.getX(i)))
+    if(!cells.has(key))cells.set(key,i)
+    remap[i]=cells.get(key)
+  }
+  const body=[]
+  for(let i=0;i<index.length;i+=3){
+    if(_surface.getX(index[i])>.95)continue
+    const a=remap[index[i]],b=remap[index[i+1]],c=remap[index[i+2]]
+    if(a!==b&&b!==c&&c!==a)body.push(a,b,c)
+  }
+  const parts=[],source=details.geometry.index.array
+  for(const p of details.userData.parts){
+    if(p.name==='ear'||p.name==='tail'||p.name==='scarf'){
+      for(let i=p.start;i<p.start+p.count;i++)parts.push(source[i])
+    }
+  }
+  castWith(model,body)
+  castWith(details,parts)
+}
+
+function castWith(mesh,indices){
+  const geo=mesh.geometry,full=geo.index,shadow=new T.Uint32BufferAttribute(indices,1)
+  const visible=geo.drawRange,depth={start:0,count:0}
+  mesh.onBeforeShadow=(renderer,_object,_view,light)=>{
+    // Leave the portrait studio's finely resolved self-shadows untouched.
+    if(!light.isOrthographicCamera||light.right-light.left<.02*renderer.getRenderTarget().width)return
+    // Both detail lists end in the removable scarf.
+    depth.count=shadow.count-Math.max(0,full.count-visible.count)
+    geo.setIndex(shadow)
+    geo.drawRange=depth
+  }
+  mesh.onAfterShadow=()=>{
+    geo.setIndex(full)
+    geo.drawRange=visible
+  }
+}
+
+export async function makeHummer(low=false){
   const [cat,loaded,ink]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat(),skinSource()])
   const details=cat.root.children[0]
   const packed=packDetails(details)
@@ -147,6 +196,7 @@ export async function makeHummer(){
     packed.sync()
     model.morphTargetInfluences[0]=1-value
   }
+  if(low)campusShadows(model,details)
   cat.body=model
   const head=sk.bones.find(b=>b.name==='Head')
   cat.headPoint=v=>head.getWorldPosition(v)

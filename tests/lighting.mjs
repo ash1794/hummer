@@ -20,6 +20,8 @@ for(const touch of [false,true]){
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,780))})
   await page.routeWebSocket('**/*',()=>{})
   await page.addInitScript(()=>{
+    // Exercise the coarse-pointer low tier even on a many-core dev machine.
+    Object.defineProperty(navigator,'hardwareConcurrency',{value:4})
     Object.defineProperty(window,'__hummer',{configurable:true,set(h){
       h.manual()
       Object.defineProperty(window,'__hummer',{value:h})
@@ -35,18 +37,32 @@ for(const touch of [false,true]){
     h.game.drag(0,-68)
     h.game.zoom(1.43)
     h.simulate(.36);h.game.act('loaf');h.simulate(2.37)
-    h.render()
     const features=cat.root.children[0]
+    const {renderer}=h,original=renderer.renderBufferDirect
+    let depth=0,visible=0
+    renderer.renderBufferDirect=function(cam,scene,geo,material,object,group){
+      const before=renderer.info.render.triangles
+      original.call(renderer,cam,scene,geo,material,object,group)
+      if(object!==features&&object!==cat.body)return
+      const count=renderer.info.render.triangles-before
+      if(cam.isOrthographicCamera)depth+=count
+      else visible+=count
+    }
+    try{h.render()}finally{renderer.renderBufferDirect=original}
     const contacts=world.scene.children.filter(o=>/^Hummer .*contact/.test(o.name))
     const head=cat.headPoint(cat.root.position.clone()).project(camera)
     const foot=cat.root.position.clone().project(camera)
     window.inspection={features,contacts}
-    return {receive:[features,cat.body].map(o=>o.receiveShadow),
+    return {low:world.low,depth,visible,receive:[features,cat.body].map(o=>o.receiveShadow),
       actors:world.scene.getObjectByName('Sunset catnap').children.filter(o=>o.isGroup).map(o=>o.children[0].receiveShadow),
       contacts:contacts.map(o=>o.position.y),pose:h.action,
       cx:(head.x+1)*innerWidth/2,top:(1-head.y)*innerHeight/2,bottom:(1-foot.y)*innerHeight/2}
   },PLAN)
   assert.equal(initial.pose,'loaf')
+  if(touch)assert(initial.low)
+  assert(initial.visible>180000,'Visible hero coat was reduced')
+  if(initial.low)assert(initial.depth>10000&&initial.depth<22000,'Out-of-budget hero shadow')
+  else assert.equal(initial.depth,initial.visible)
   assert.deepEqual(initial.receive,[true,true])
   assert.deepEqual(initial.actors,Array(5).fill(true))
   assert.equal(initial.contacts.length,5)
@@ -97,7 +113,7 @@ for(const touch of [false,true]){
   }
   const changes={features:lighter(litFace,shade,-.8,.25),coat:lighter(litGroom,shade,.1,1),
     whole:lighter(sun,shade,-.8,1),actualShade:lighter(sun,lawn,-.8,1)}
-  console.log(touch?'touch':'desktop',changes)
+  console.log(touch?'touch':'desktop',initial.depth,initial.visible,changes)
   assert(changes.features>.006,'Ear and face details ignored the shadow caster')
   assert(changes.coat>.02,'Groom ignored the shadow caster')
   assert(changes.whole>.17&&changes.actualShade>.035,'Missing key or natural shade')
