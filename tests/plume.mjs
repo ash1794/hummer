@@ -8,7 +8,18 @@ const cat=createCat(),root=cat.root,p=root.position
 root.scale.setScalar(CAT_SCALE)
 const tail=root.children[0].skeleton.bones.filter(b=>b.name.startsWith('Tail '))
 assert.equal(tail.length,29)
-const {max,min,hypot,PI}=Math
+// Use the visible dry hair at each link. Assuming a fixed puffed cylinder
+// masks a narrow gap at a root and invents contact at the tapered tip.
+const {geometry:{attributes:g},userData:{parts}}=root.children[0]
+const {vertexStart,vertexCount}=parts.find(p=>p.name==='tailFur')
+const cross=tail.map(()=>[])
+for(let i=vertexStart;i<vertexStart+vertexCount;i++){
+  const link=Math.round(g.skinIndex.getX(i)-tail[0].index+g.skinWeight.getY(i))
+  cross[link].push(Math.hypot(g.position.getX(i),g.position.getY(i)))
+}
+const contour=cross.map(v=>v.sort((a,b)=>a-b)[Math.floor(v.length*.97)])
+assert(contour.every(r=>r>.048&&r<.128),'Recheck the measured resting silhouette')
+const {max,hypot,PI}=Math
 const last=new Vector3(),point=new Vector3()
 const terrain=createGround(true)
 const bench=terrain.bench(-5,47,0)
@@ -28,7 +39,7 @@ function sample(seconds,x=0,z=0,gesture='',drop=false){
       if(j)maxStretch=max(maxStretch,Math.abs(last.distanceTo(point)-1.495*CAT_SCALE/28))
       if(drop)freeDrop=max(freeDrop,p.y-point.y)
       last.copy(point)
-      const radius=CAT_SCALE*(.088+.046*min(1,j/8))*min(1,(29-j)/2)
+      const radius=CAT_SCALE*contour[j]
       let depth=radius-point.y,label='floor'
       for(const b of terrain.near(point.x,point.z)){
         const d=radius-max(b.left-point.x,point.x-b.right,b.front-point.z,point.z-b.back,point.y-b.h)

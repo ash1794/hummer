@@ -2,6 +2,7 @@
   "character": "Hummer",
   "references": {
     "profile": "Reviewed standing illustration. H spans the floor to mid-back. The marked foreleg and trailing hind leg define the rib stations. Back height is also compared to the horizontal nose-to-trailing-heel distance.",
+    "tail": "Resting and walking footage supersedes the illustrated full plume. The distal coat spans about 0.4 to 0.5 cheek widths, or 0.15 to 0.19 back heights. Check all five radii and the alert silhouette separately.",
     "sleek": "Second standing illustration with the coat pressed. The rib depth uses its own back height.",
     "front": "Reviewed near-frontal photograph. D is projected pupil spacing. The eye line is levelled before averaging paired landmarks. Some yaw and perspective remain.",
     "degrees": "From vertical in the side projection. Positive means the lower endpoint sits closer to the nose."
@@ -21,7 +22,7 @@
     "trailingHock": {"label":"Trailing hock to heel",      "view":"profile","unit":"deg","target":-2.3, "protect":[-10,7]},
     "forwardHock":  {"label":"Forward hock to heel",       "view":"profile","unit":"deg","target":26.1, "protect":[17,36]},
     "trailingShin": {"label":"Trailing shin outline",      "view":"profile","unit":"deg","target":-1.4, "protect":[-13,10]},
-    "plumeWidth":   {"label":"Distal plume thickness",     "view":"profile","unit":"H",  "target":0.316,"protect":[0.255,0.390]},
+    "plumeWidth":   {"label":"Relaxed distal tail coat",   "view":"profile","unit":"H",  "target":0.167,"protect":[0.136,0.202]},
     "plumeReach":   {"label":"Tip beyond trailing heel",   "view":"profile","unit":"H",  "target":0.879,"protect":[0.740,1.055]},
     "frontPupilChin":{"label":"Pupil to chin",             "view":"front",  "unit":"D",  "target":1.271,"review":[1.10,1.44]},
     "frontEarChin": {"label":"Ear tip to chin",            "view":"front",  "unit":"D",  "target":2.906,"review":[2.53,3.28]},

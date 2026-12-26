@@ -1,5 +1,7 @@
 import {Vector3,Quaternion,Int8BufferAttribute,MeshDepthMaterial,RGBADepthPacking} from 'three'
 
+import {hairLift} from './tail-profile.js'
+
 // A lock responds to the local motion of the tail, with the longer outer
 // fibres trailing the close coat. Each layer has a rate in radians/s, damping ratio and flexibility.
 const layers=[[16.5,.52,1.14],[24,.56,.78],[37,.67,.28]]
@@ -36,22 +38,42 @@ function tagFibres(mesh,tail,length){
     }
     i+=awn?9:3
   }
+  // A full coat opens outward while a combed coat lies along the tail.
+  // The shell and both root corners move together. Only the tips rotate
+  // toward the root, so a puff doesn't extend the skeleton or its reach.
+  const shape=new Int8BufferAttribute(p.count*3,3)
+  for(const part of mesh.userData.parts){
+    if(part.name!=='tailFur'&&part.name!=='tail')continue
+    for(let i=part.vertexStart;i<part.vertexStart+part.vertexCount;i++){
+      const s=along(i)/(tail.length-1),field=tag.getX(i)
+      const arm=field===0?0:field<0?.49:1
+      const x=p.getX(i),y=p.getY(i),r=Math.hypot(x,y)
+      const height=hairLift(s,arm)/Math.max(.026,r)
+      const shorten=arm*Math.min(.040,tag.getW(i)*.00062)
+      shape.setXYZ(i,Math.round(1024*x*height),Math.round(1024*y*height),-Math.round(1024*shorten))
+    }
+  }
+  mesh.geometry.setAttribute('pilo',shape)
   mesh.geometry.setAttribute('plumeHair',tag)
 }
 
-function bend(material,flow,amount){
+function bend(material,flow,amount,alert){
   const coat=material.onBeforeCompile
   material.customProgramCacheKey=()=>'Hummer plume'
   material.onBeforeCompile=shader=>{
     coat(shader)
     shader.uniforms.plumeFlow=flow
     shader.uniforms.plumeLift=amount
+    shader.uniforms.alertCoat=alert
     shader.vertexShader=`
       attribute vec4 plumeHair;
+      attribute vec3 pilo;
+      uniform float alertCoat;
       uniform vec3 plumeFlow[${flow.value.length/3}];
       uniform float plumeLift;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      transformed+=pilo.xyz*(alertCoat/1024.);
       if(plumeHair.x!=0. && plumeLift>0.){
         vec3 growth=plumeHair.yzw/512.;
         float span=max(.001,length(growth));
@@ -76,10 +98,11 @@ function bend(material,flow,amount){
 export function loosePlume(mesh,tail,length){
   tagFibres(mesh,tail,length)
   const flow={value:new Float32Array(tail.length*layers.length*3)}
-  const amount={value:1}
-  bend(mesh.material,flow,amount)
+  const amount={value:1},alert={value:0}
+  let raised=0
+  bend(mesh.material,flow,amount,alert)
   mesh.customDepthMaterial=new MeshDepthMaterial({depthPacking:RGBADepthPacking})
-  bend(mesh.customDepthMaterial,flow,amount)
+  bend(mesh.customDepthMaterial,flow,amount,alert)
   const links=tail.map(()=>({
     previous:new Vector3(),average:new Vector3(),
     locks:layers.map(()=>({offset:new Vector3(),speed:new Vector3()}))
@@ -88,8 +111,10 @@ export function loosePlume(mesh,tail,length){
   const previous=new Vector3(),p=new Vector3(),v=new Vector3(),load=new Vector3(),tmp=new Vector3()
   const body=new Quaternion(),local=new Quaternion()
   let scale=0
-  function update(root,dt){
+  function update(root,dt,alarm){
     if(!dt)return
+    raised=alarm
+    alert.value=raised*amount.value
     // Portal entry and studio rescaling must not kick the hairs.
     const reset=scale!==root.scale.x||previous.distanceTo(root.position)>Math.max(.6,dt*16)
     scale=root.scale.x
@@ -128,5 +153,5 @@ export function loosePlume(mesh,tail,length){
       }
     }
   }
-  return {update,setFur:f=>{amount.value=f*f}}
+  return {update,setFur:f=>{amount.value=f*f;alert.value=raised*amount.value}}
 }

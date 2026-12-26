@@ -1,0 +1,152 @@
+import {CatmullRomCurve3,Vector3 as V,Matrix4} from 'three'
+import {loosePlume} from './plume.js'
+import {tailContact} from './tail-contact.js'
+import {sitDirection} from './sit.js'
+import {startle,supportRadius} from './tail-profile.js'
+
+const {min,max,abs,sin,cos,sqrt,exp}=Math
+const clamp=x=>max(0,min(1,x))
+const smooth=x=>(x=clamp(x),x*x*(3-2*x))
+const limit=(x,n)=>max(-n,min(n,x))
+const up=new V(0,1,0)
+
+// The body supplies the pose and the load on the pelvis. Every cat owns
+// its own chain, spring history, obstacle probe and patch of loose hair.
+export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
+  const count=tail.length-1,end=new V(),collision=tailContact(length,count)
+  const lift=startle(),plume=hero?loosePlume(mesh,tail,length):null
+  let initialized=false,impact=3,previous=''
+  // Desired tangent directions are sampled at equal arc length. A separate
+  // spring drives each link and responds more slowly near the plume's end.
+  const path=points=>{
+    const samples=new CatmullRomCurve3(points.map(p=>new V(...p))).getSpacedPoints(count)
+    return samples.slice(1).map((p,i)=>p.clone().sub(samples[i]).normalize())
+  }
+  const upright=path([[0,0,0],[.12,.012,-.229],[.38,.127,-.527],[.54,.424,-.68],[.613,.711,-.692],[.787,.848,-.66],[1.026,.796,-.54]])
+  const lowPlume=path([[0,0,0],[.013,-.101,-.173],[.048,-.334,-.356],[.214,-.546,-.512],[.481,-.606,-.723],[.816,-.577,-.951]])
+  const sweepAside=path([[0,0,0],[-.013,-.094,-.244],[-.044,-.337,-.384],[-.219,-.569,-.526],[-.534,-.643,-.658],[-.836,-.629,-.743]])
+  const lazy=path([[0,0,0],[.211,-.053,-.232],[.424,-.279,-.471],[.704,-.475,-.655],[1.03,-.536,-.763],[1.238,-.417,-.835]])
+  const tall=path([[0,0,0],[.213,.121,-.173],[.47,.502,-.197],[.573,.843,-.204],[.785,1.16,-.19],[1.034,1.223,-.052],[1.157,1.074,.012]])
+  const balance=path([[0,0,0],[-.077,-.172,-.235],[-.053,-.473,-.451],[.095,-.781,-.566],[.304,-1.12,-.631],[.47,-1.24,-.575]])
+  const trail=path([[0,0,0],[.03,-.123,-.328],[.141,-.294,-.69],[.334,-.313,-1.178],[.523,-.108,-1.473]])
+  const curl=path([[0,0,0],[.24,-.138,-.171],[.486,-.176,-.057],[.538,-.17,.356],[.496,-.17,.743],[.309,-.166,1.078]])
+  const wrapped=path([[0,0,0],[.17,-.082,-.27],[.482,-.115,-.232],[.579,-.12,.097],[.492,-.12,.452],[.346,-.114,.661]])
+  const reclined=path([[0,0,0],[.09,-.078,-.19],[.338,-.143,-.289],[.704,-.17,-.323],[.984,-.141,-.125],[1.087,-.142,.213]])
+  const rest=path([[0,0,0],[.287,-.125,-.163],[.525,-.159,.077],[.491,-.166,.449],[.512,-.163,.91],[.446,-.163,1.216]])
+  const stretch=path([[0,0,0],[.07,-.048,-.232],[.16,-.33,-.548],[.37,-.528,-.88],[.48,-.61,-1.173],[.42,-.575,-1.42]])
+  const velocity=upright.map(()=>new V()), tangents=upright.map(p=>p.clone())
+  const axis=new V(), radial=new V(), other=new V(), goal=new V(), matrix=new Matrix4()
+
+  function update({t,dt,pose,hip,torso,curve,lastTurn,bearing,yawSpeed,running,crouch,jump,flying,roll,
+    airborneWeight,stalk,curiosity,tracking,call,purr,protest,refuse,replyAge,fitting,u,sitCue,
+    idle,floor,reach,press,vy,mode,sit,nap,loaf,recline,wading,suspension,gait,beat,
+    perched,swimming,theta,fur}){
+    const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
+    const yaw=lastTurn*.69+.212*curve
+    const trailYaw=bearing*limit(yawSpeed,11)*dt
+    const studioRest=clamp(pose?.profileTail||0),aside=clamp(pose?.restAside||0)
+    const trailAmount=max(smooth(running*1.59),.91*crouch,jump,flying,roll,airborneWeight,stalk?.trail||0)
+    const perky=clamp(.24*curiosity+.51*tracking+.43*call+.52*purr)
+    const calm=1-max(tracking,purr,call,running,protest)
+    const lounge=hero?(.77+.22*cos(.521*t+.69*sin(.719*t)))*clamp(calm):
+      (.17+.83*max(0,cos(t*.431-1.49))**4)*(1-tracking)*(1-purr)
+    const tipFlick=max(0,cos(t*2.813-.69+.86*sin(.78*t)))**12
+    const tailStudy=fitting?smooth(u/.32)*(1-sitCue.wrap)*idle*floor*(1-roll)*(1-studioRest):0
+    const stretchLift=reach*(.34+.66*press)
+    const flyingLift=airborneWeight*limit(-vy*.077,.61)
+    const inFlight=airborneWeight&&mode!=='gather'&&mode!=='land'
+    const alert=hero?lift(dt,protest>.09||mode==='slip'):0
+    // The first link is buried in the saddle. Ease out of the pelvis
+    // tangent before the flexible half of the tail changes direction.
+    const standing=hero?1-max(sit,nap,loaf,recline,roll):0
+    tail[0].position.set(0,.066+.048*standing,-(.223-.038*standing)*torso.scale.z)
+      .applyQuaternion(torso.quaternion).add(hip)
+    // A single overshoot on impact travels down the chain. The crest
+    // transition and a steady walk must never retrigger it.
+    if(mode==='land'&&previous!=='land'&&previous!=='crest'&&previous)impact=0
+    impact=min(3,impact+dt)
+    // The flank stays settled while the side wash trades a sit for a loaf.
+    const settled=max(.82*sit+.98*nap+.91*loaf,.86*recline)
+    const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
+    radial.copy(up)
+    for (let i=0;i<=count;i++) {
+      if (i<count) {
+        const s=(i+.5)/count
+        const target=goal.copy(upright[i]).lerp(tall[i],perky).lerp(lazy[i],lounge)
+          .lerp(lowPlume[i],studioRest).lerp(sweepAside[i],aside).lerp(trail[i],trailAmount).lerp(balance[i],suspension)
+          .lerp(curl[i],sit).lerp(rest[i],nap).lerp(wrapped[i],loaf).lerp(stretch[i],reach)
+        if(recline)target.lerp(reclined[i],smooth(recline*1.78))
+        const swish=(.29*purr+.172*tracking+.17*reach+.52*suspension)*sin(4.47*t-4.18*s)
+        target.x+=swish+.56*tipFlick*s**4*sin(t*16-6*s)
+          +(protest*1.56+refuse*.97)*sin(11.63*replyAge-3.02*s)*s**1.4
+        target.y+=protest*(.74-.32*s)+.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
+        target.z+=purr*.17*sin(t*2.7-4*s)+.22*tracking*s**4*cos(t*6.1)
+        target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)+.341*curve*(1-s)
+          +(nap+sit+loaf)*.24*sin(t*3.31-5*s)*s**5+roll*.23*sin(t*11-5*s)
+        target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.077*flying)
+        target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
+        target.lerp(lowPlume[i],studioRest*(1-aside)*.85*gait*(1-trailAmount)).lerp(sweepAside[i],aside*.85*gait*(1-trailAmount))
+        if(perched)perch.plume(target,s)
+        if(tailStudy>0){
+          target.lerp(sitDirection(sitCue,s,end),tailStudy)
+        }
+        if(hero){
+          const offAxis=standing*gait*(1-airborneWeight)*(1-studioRest)*(1-aside)*running
+          const seconds=impact-.19*s
+          const recoil=seconds>0?sin(9.33*seconds)*exp(-3.4*seconds):0
+          target.x+=offAxis*(.132*sin(1.75*t-3.1*s)+.088*cos(3.27*t-s))*s
+          target.y+=offAxis*(.082+.34*smooth((s-.706)*3.39)*cos(2.29*t-.52*s))+.64*standing*s*recoil
+          target.z-=(.26+.29*running)*standing*(1-smooth(s*4.7))
+        }
+        target.normalize()
+        const radius=hero?supportRadius(s,fur,alert*fur*fur):dryRadius(s)
+        if(swimming){
+          target.lerp(end.set(.135*sin(2.89*t-5*s),.044-.162*s,-1).normalize(),swimming)
+        }
+        if(avoid)collision.prepare(tail[i].position,target,radius)
+        const link=tangents[i],vel=velocity[i]
+        if(!initialized) link.copy(target)
+        else {
+          // Retain more of the old world heading towards the lighter tip.
+          // The base follows the pelvis and the existing spring brings the
+          // rest of the plume around after the hind feet catch up.
+          if(trailYaw){
+            const angle=-trailYaw*(.21+.52*s)
+            link.applyAxisAngle(up,angle)
+            vel.applyAxisAngle(up,angle)
+          }
+          const freq=34-22*s
+          for(let step=0;step<steps;step++) {
+            vel.addScaledVector(axis.subVectors(target,link),freq*freq*springDt)
+            vel.multiplyScalar(1/(1+1.52*freq*springDt))
+            link.addScaledVector(vel,springDt).normalize()
+          }
+        }
+        const start=tail[i].position,tip=tail[i+1].position
+        tip.copy(start).addScaledVector(link,length/count)
+        const floorDelta=radius-(start.x*sin(theta)+start.y*cos(theta)+mesh.position.y)
+        const vertical=link.x*sin(theta)+link.y*cos(theta)
+        if(avoid)collision.fit(start,axis.copy(link),tip,radius)
+        else if(!wading && !inFlight && floorDelta>vertical*length/count) {
+          // Preserve link length on contact, even while the body rolls.
+          const rise=min(1,floorDelta*count/length)
+          const slide=sqrt(max(0,1-rise*rise)/max(1e-6,1-vertical*vertical))
+          axis.copy(link).multiplyScalar(slide)
+          axis.x+=(rise-slide*vertical)*sin(theta)
+          axis.y+=(rise-slide*vertical)*cos(theta)
+          tip.copy(start).addScaledVector(axis,length/count)
+        }
+        axis.subVectors(tip,start).normalize()
+      }
+      if(i>0&&i<count)axis.add(end.subVectors(tail[i].position,tail[i-1].position).normalize()).normalize()
+      if(abs(radial.dot(axis))>.998) radial.set(1,0,0)
+      radial.addScaledVector(axis,-radial.dot(axis)).normalize()
+      other.crossVectors(radial,axis).normalize()
+      tail[i].quaternion.setFromRotationMatrix(matrix.makeBasis(other,radial,axis))
+    }
+    plume?.update(root,dt,alert)
+    previous=mode
+    initialized=true
+  }
+  return {update,setFur:f=>plume?.setFur(f)}
+}

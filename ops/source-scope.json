@@ -74,6 +74,8 @@
     "src/studio.js",
     "src/style.css",
     "src/tail-contact.js",
+    "src/tail-drive.js",
+    "src/tail-profile.js",
     "src/temperament.js",
     "src/trails.js",
     "src/trees.js",
