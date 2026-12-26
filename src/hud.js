@@ -42,7 +42,7 @@ export function createHud(){
   let location='',areaTimer,previousPrompt='',destination='',markerName='',symbol=''
   let roaming,inside,entry='',suggested,revealed,revealTimer,points
   let width=0,height=0,top=0,bottom=0,half=0,left=0,right=0
-  let available=firstMoves,shown=0
+  let available=firstMoves,shown=0,current=null
 
   toggle.innerHTML=icon('paw')+'<span>All<span> moves</span></span><kbd>Q</kbd>'
   toggle.setAttribute('aria-label','All moves')
@@ -192,7 +192,9 @@ export function createHud(){
     clearTimeout(areaTimer)
     areaTimer=setTimeout(()=>area.classList.remove('visible'),3900)
   }
-  function update({state,area:name,marker,place:entryPoint,result},free,near,tried,hints=true){
+  function update(frame,free,near,tried,hints=true){
+    current=frame
+    const {state,area:name,marker,place:entryPoint,result}=frame
     const indoors=!!entryPoint?.inside
     const type=state.target?.type,place=resolve(state)
     const room=type==='room'
@@ -208,7 +210,6 @@ export function createHud(){
     // Free roam can show a single requested visit while the quest is paused.
     const hidden=inside||atEntrance||(free&&!room)
     if(quest.hidden!==hidden)quest.hidden=hidden
-    if(hidden)marker=null
     if((name||'')!==location)showArea(name||'')
     const perch=type==='perch'
     const complete=perch?state.climbs.length:state.friends.length
@@ -268,9 +269,16 @@ export function createHud(){
         announcement.textContent=keyboard&&near.holding?'Release Space to climb':cue+(keyboard?'. Press '+key:'')
       }
     }
-    pin(marker,near)
+    pin(hidden?null:marker,near)
+  }
+  function changeRoam(free,tried){
+    // A second touch can arrive before the next world frame. Retire
+    // the previous shortcuts and near action with the mode switch.
+    if(current)update(current,free,null,tried,false)
+    reveal()
   }
   function reset(){
+    current=null
     showArea('')
     available=firstMoves
     reveal()
@@ -282,5 +290,5 @@ export function createHud(){
     roaming=undefined
     announcement.textContent=''
   }
-  return {update,reset,reveal}
+  return {update,reset,reveal,changeRoam}
 }

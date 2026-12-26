@@ -149,6 +149,19 @@ test('Even after 22 seconds the same move at the same spot cannot pay twice in o
   assert.deepEqual(s.sounds,[['move',4],['move',10],['bank',28]])
 })
 
+test('The first suggested combo agrees with the guide on the path and on the grass',()=>{
+  for(const grass of [false,true]){
+    const s=session(),lawn={...outside,area:'Mess Lawns',site:'Mess Lawns',grass}
+    s.act('roll',lawn)
+    assert.match(s.frame.hint,/^T · .*stretch/i)
+    s.act('stretch',lawn)
+    assert.match(s.frame.hint,/^L · .*Sphinx/i)
+    s.act('loaf',lawn)
+    assert.equal(s.frame.active,false)
+    assert.equal(s.frame.unlock,'Brick bandana')
+  }
+})
+
 test('Base coins save immediately and only the unbanked bonus is paid at the finish',()=>{
   const s=session()
   s.act('roll')

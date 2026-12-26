@@ -80,6 +80,7 @@ function evaluate(move,f,previous){
   if(move==='roll'&&stage&&prev==='meow'&&sameSpace)return reward('stage-roll','Stage roll',8,'Standing ovation',cue('sit'))
   if(move==='roll'&&f.grass)return reward('lawn','Grass roll',6,prev==='landing'?'Soft landing':'',cue('stretch','Full stretch'))
   if(move==='roll'&&f.area==='Amphitheatre')return reward('bow','Stage roll',7,prev==='meow'?'Encore':'',cue('stretch'))
+  if(move==='roll')return reward(move,actions.roll.label,values.roll,'',cue('stretch'))
   if(move==='stretch'){
     const link=prev==='roll'?(stage?'Take a bow':'Sun salutation'):
       previous?.id==='bench'&&sameSpace?'Golden hour':''
@@ -161,7 +162,10 @@ export function combos(purse,save,play){
     frame.newBest=false
     frame.unlock=''
     frame.link=item.link
-    frame.hint=nextHint=item.hint
+    // Follow the guide through the first three-move line. After that,
+    // offer the longer grooming variation without changing the rewards.
+    nextHint=item.link==='Sun salutation'&&purse.longest<3?cue('loaf','Sphinx to finish'):item.hint
+    frame.hint=nextHint
     frame.remaining=1
     seconds=windowSeconds
     previous={id,move,site:f.site,listener:f.heard}

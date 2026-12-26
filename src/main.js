@@ -373,7 +373,7 @@ function toggleRoam(){
   game.roam(!game.roaming())
   near=null
   pendingHint=null
-  hud.reveal()
+  hud.changeRoam(game.roaming(),tried)
   notify('')
   focus(canvas)
 }

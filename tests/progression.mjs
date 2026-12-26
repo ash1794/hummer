@@ -87,10 +87,14 @@ async function check(touch){
     await advance(1.18)
     const hint=await page.evaluate(()=>window.__hummer.score.hint[0])
     assert.ok(await el('#actions button[aria-keyshortcuts="'+hint+'"]').isVisible(),'Current combo suggestion is available')
+    // The render loop is frozen. A player may tap the next action before
+    // the next WebGL frame, especially on a phone under load.
     await click('#roam')
+    assert.deepEqual(await moves(),Object.keys(actions),'Free roam must expose the full bar at once')
     await advance()
     assert.deepEqual(await moves(),Object.keys(actions))
     await click('#roam')
+    assert.deepEqual(await moves(),['meow','purr'],'Stale free-roam controls before the next frame')
     await advance()
     assert.deepEqual(await moves(),['meow','purr'])
 

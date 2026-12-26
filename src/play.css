@@ -283,6 +283,7 @@ body[data-touch=true] #actions button{min-height:43px}
   .quest-main[data-target=room] #task{white-space:normal;text-wrap:balance;line-height:1.02}
 }
 @media(max-width:380px){
+  #mapBtn kbd{display:none}
   .quest-main{min-width:0;padding-inline:7px;gap:5px}
   .quest-row .small-button{padding-inline:8px}
   .quest .badge{display:none}
@@ -297,6 +298,8 @@ body[data-touch=true] #actions button{min-height:43px}
   #door kbd{display:none}
 }
 @media(max-width:350px){
+  .quest-row{gap:5px}
+  .quest-row .small-button{padding-inline:6px}
   .quest-main[data-target=perch] #task{font-size:clamp(13px,calc(10vw - 19px),16px)}
 }
 @media(max-width:670px){
