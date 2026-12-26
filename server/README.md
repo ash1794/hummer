@@ -4,7 +4,7 @@ The optional relay lets up to six players see one another in a walk. It keeps on
 
 ## Run locally
 
-From the game directory, run `npm ci` and `npm run dev`. The Vite plugin attaches `/walk` to that same listener. For a built browser bundle, run `npm run build` then `npm run preview`. Both modes use the current site origin. A plain HTTP GET to `/walk` should return 426. A 200 response containing the title page usually means the server started before the plugin was installed.
+The default game is single player. From the game directory, run `npm ci` and `npm run dev -- --mode shared --host 127.0.0.1` for this private prototype. The Vite plugin attaches `/walk` to that same listener. For a built browser bundle, run `npm run build -- --mode shared` then `npm run preview -- --mode shared --host 127.0.0.1`. The optional build goes to `checks/shared-dist/`. Both modes use the current site origin. A plain HTTP GET to `/walk` should return 426. A 200 response containing the title page usually means the server started before the plugin was installed.
 
 Run `node tests/rooms-relay.mjs` for the loopback suite. Allow about 22 seconds. It covers room boundaries, reloads, timeouts, message validation, slow readers, the standalone process and both [Vite server hooks](https://vite.dev/guide/api-plugin.html#configureserver). The suite uses temporary ports and leaves the running game alone.
 

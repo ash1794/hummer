@@ -11,6 +11,14 @@ export function sharingOption(){
 }
 
 export function setupSharing(onChange){
+  document.querySelector('#home .home-foot').insertAdjacentHTML('beforebegin',`    <div id="sharingAsk" role="group" aria-labelledby="sharingTitle" aria-describedby="sharingNote" hidden>
+      <div><strong id="sharingTitle">See other cats online?</strong><p id="sharingNote"></p></div>
+      <div class="sharing-choices">
+        <button type="button" id="sharingAllow">Allow</button>
+        <button type="button" id="sharingSolo">Solo</button>
+      </div>
+    </div>
+`)
   const ask=document.getElementById('sharingAsk')
   document.getElementById('sharingNote').textContent='If you allow, you’ll join automatically when you play. '+details
   function show(value){

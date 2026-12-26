@@ -301,7 +301,7 @@ test('Vite dev, restart and preview share the endpoint while HMR stays on its ow
   const scratch=mkdtempSync(join(out,'rooms-'))
   t.after(()=>rmSync(scratch,{recursive:true,force:true}))
   const settings={host,port:0,strictPort:true}
-  const options={root,envDir:false,cacheDir:join(scratch,'cache'),logLevel:'error',clearScreen:false}
+  const options={root,mode:'shared',envDir:false,cacheDir:join(scratch,'cache'),logLevel:'error',clearScreen:false}
   const app=await devServer({...options,server:{...settings,watch:null}})
   try{
     await app.listen()

@@ -17,7 +17,7 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const out=join(root,'checks','player-visitors')
 mkdirSync(out,{recursive:true})
 const cacheDir=mkdtempSync(join(out,'vite-'))
-const app=await createServer({root,cacheDir,envDir:false,logLevel:'error',
+const app=await createServer({root,mode:'shared',cacheDir,envDir:false,logLevel:'error',
   server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false,watch:null}})
 const accepted=new Set(),fillers=new Set(),players=[],errors=[],records=[]
 let browser,url,down=false
