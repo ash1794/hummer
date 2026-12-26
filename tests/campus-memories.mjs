@@ -45,7 +45,8 @@ async function visit(touch){
     else await page.click('#play')
     await page.waitForFunction(()=>window.__hummer?.mode==='game')
     await page.evaluate(({x,z,radius})=>{
-      const h=__hummer,a=(radius+.12)*Math.SQRT1_2,b=(.12-radius)*Math.SQRT1_2
+      // The empty stool facing the approach from the lawns.
+      const h=__hummer,a=(radius-.12)*Math.SQRT1_2,b=(radius+.12)*Math.SQRT1_2
       h.teleport(x+a,z+b,Math.atan2(-a,-b))
       h.game.drag(-5,-15);h.game.zoom(1.48)
     },chaiTable)

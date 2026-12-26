@@ -31,8 +31,8 @@ function reach(body,arm,elbow,hand){
 }
 
 function atTable(parent,people,side){
-  const tea=side<0,yaw=tea?PI/4:-PI*.75
-  const u=x+side*radius*Math.SQRT1_2,v=z+side*radius*Math.SQRT1_2
+  const tea=side<0,axis=PI/4+chaiTable.rotation,yaw=tea?axis:axis-PI
+  const u=x+side*radius*sin(axis),v=z+side*radius*cos(axis)
   const actor=indoorGuest(parent,u,v,yaw,tea?1:7,'sit',ground)
   const {mesh}=actor,far=mesh.geometry,scale=mesh.scale.x
   mesh.name=tea?'Dhaba · chai':'Dhaba · conversation'

@@ -687,9 +687,12 @@ function stall(p,z,title,paint,trim) {
 
 const cafeScale=1.37,outerRow=15.54,stoolRadius=1.237,tableHeight=.85
 const cafeRow=i=>6.37+7.73*i
+// The umbrella-free table behind Toofan. Sit across the sightline from
+// Mess Lawns so one guest does not hide the other.
+const chaiRow=1
 export const chaiTable={
-  x:surfaces.food.x+outerRow,z:surfaces.food.z+cafeRow(3),
-  radius:cafeScale*stoolRadius,top:cafeScale*tableHeight,ground:surfaces.food.y
+  x:surfaces.food.x+outerRow,z:surfaces.food.z+cafeRow(chaiRow),
+  rotation:PI/2,radius:cafeScale*stoolRadius,top:cafeScale*tableHeight,ground:surfaces.food.y
 }
 
 function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
@@ -768,7 +771,9 @@ function foodCourt(p) {
       const tone=i%2?amber:side<0?jade:scarlet
       at(-3.91,z,cafeScale,()=>cafeTable(p,0,0,tone,false,PI/4))
       if(i!==2)at(6.27,z+.63*side,cafeScale,()=>cafeTable(p,0,0,tone,i%2===1,.31))
-      at(outerRow,z,cafeScale,()=>cafeTable(p,0,0,tone,i%2===0,PI/4,side>0&&i===3))
+      const occupied=side>0&&i===chaiRow
+      const angle=PI/4-(occupied?chaiTable.rotation:0)
+      at(outerRow,z,cafeScale,()=>cafeTable(p,0,0,tone,i%2===0,angle,occupied))
     }
   }
 }
@@ -828,7 +833,9 @@ export function setChaiTable(parent){
   box(0xc4503b,-.608,top+.052,.616,.022,.006,.089)
   pole(0xf2992c,[-.546,top+.067,.233],[-.565,top+.067,.585],.014,6)
   pole(0x263c3e,[-.565,top+.067,.585],[-.567,top+.067,.61],.009,5)
-  return finish().children[0]
+  const setting=finish().children[0]
+  setting.rotation.y=chaiTable.rotation
+  return setting
 }
 
 function flagpole({box,pole,patch,disk,collision}){

@@ -16,7 +16,8 @@ const actors=group.children[0].children.filter(m=>m.isSkinnedMesh)
 assert.equal(actors.length,2)
 assert.equal(listeners.length,2)
 const tmp=new Vector3(),q=Math.SQRT1_2
-const saucer=new Vector3(x+(.87-radius+.218)*q,top+.023,z+(.87-radius-.218)*q)
+const saucer=new Vector3((.87-radius+.218)*q,top+.023,(.87-radius-.218)*q)
+  .applyAxisAngle(new Vector3(0,1,0),chaiTable.rotation).add(new Vector3(x,0,z))
 let rest=0,sip=0,feet=0,palm=Infinity
 for(const m of actors){
  const bones=m.skeleton.bones
