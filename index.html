@@ -128,7 +128,16 @@
     </div>
   </section>
   <div id="shade" hidden><div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-name" tabindex="-1"></div></div>
-  <div id="loading" hidden role="status"><i data-icon="paw"></i><span>Waking Hummer…</span></div>
+  <section id="loading" hidden role="dialog" aria-modal="true" aria-labelledby="load-title" aria-describedby="load-stage" tabindex="-1">
+    <div class="load-card">
+      <i data-icon="paw"></i>
+      <h2 id="load-title"></h2>
+      <div class="load-label"><span id="load-stage" role="status"></span><b aria-hidden="true"></b></div>
+      <progress max="100" aria-labelledby="load-stage"></progress>
+      <small role="status"></small>
+      <button class="link-button" id="load-back"><i data-icon="back"></i>Back to title</button>
+    </div>
+  </section>
   <div id="notice" role="status" hidden></div>
   <span class="sr-only" id="announcement" role="status"></span>
   <noscript>Hummer needs JavaScript and WebGL 2 to explore the campus.</noscript>

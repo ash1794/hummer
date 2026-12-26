@@ -1,0 +1,33 @@
+#loading{
+  z-index:12;display:grid;place-items:center;background:#061f2bbd;outline:none;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)
+}
+.load-card{
+  width:min(90vw,390px);padding:29px clamp(21px,6vw,36px) 10px;text-align:center;
+  color:#fff7de;background:#0c2a34ee;
+  border:1px solid #ffedc35c;border-radius:24px;box-shadow:0 12px 46px #02151e77
+}
+.load-card>i{color:#ffda7b;font-size:27px;transform:rotate(-13deg)}
+.load-card h2{font:565 clamp(30px,7vw,42px)/1.04 Newsreader,Georgia,serif;margin:17px 0 25px}
+.load-label{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:15px}
+.load-label b{color:#ffda7b;font-variant-numeric:tabular-nums}
+#loading progress{
+  background:#fff4d22b;color:#ffce6c;display:block;margin:10px 0 13px;width:100%;
+  appearance:none;border:0;border-radius:8px;overflow:hidden;height:7px;accent-color:#ffce6c
+}
+#loading progress::-webkit-progress-bar{background:transparent}
+#loading progress::-webkit-progress-value{background:#ffce6c;border-radius:7px}
+#loading progress::-moz-progress-bar{background:#ffce6c;border-radius:7px}
+#loading progress:indeterminate{
+  background:linear-gradient(90deg,transparent,#ffdb83,transparent) 50% 0/56% 100% no-repeat,#fff4d22b;
+  animation:load-wait 1s ease-in-out infinite alternate
+}
+@keyframes load-wait{from{background-position:0% 0}to{background-position:100% 0}}
+#loading small{display:block;font-size:14px;line-height:1.27;font-weight:510;color:#ffe4ac}
+#load-back{font-size:14px;min-height:44px}
+#load-back:disabled{visibility:hidden}
+@media(max-height:390px){
+  .load-card{padding-block:15px 6px}
+  .load-card>i{font-size:19px}
+  .load-card h2{margin:8px 0 12px;font-size:30px}
+}

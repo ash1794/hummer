@@ -164,7 +164,8 @@ export function menu(name,options){
         '<p>A new game clears your progress on this device, including friends, room visits, butterflies, perches, Meowcoins, combo records and bandanas.</p>')+
       main('new','Start over','replay')+quiet('close','Keep my game'),
     error:()=>title('Couldn’t load the scene')+
-      '<p>Check your connection and try again. This adventure needs a browser with WebGL 2 and hardware acceleration.</p>'+
+      (options.offline?'<p>You’re offline. Reconnect and try again.</p>':
+        '<p>Check your connection and try again. This adventure needs a browser with WebGL 2 and hardware acceleration.</p>')+
       main('retry','Try again','replay')+quiet('close','Back to title')
   }
   return close+screens[name]()

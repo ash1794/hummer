@@ -1,5 +1,14 @@
 import {clamp, randomSeed} from './layout.js'
 
+// Pan a cue relative to Hummer in the last presented camera view. The
+// camera can orbit independently while both cats stay perfectly still.
+export function panInView(camera,listener,source,near,limit) {
+  if(!camera)return 0
+  const right=camera.matrixWorld.elements
+  const dx=source.x-listener.x,dz=source.z-listener.z
+  return clamp((right[0]*dx+right[2]*dz)/Math.max(near,Math.hypot(dx,dz)),-limit,limit)
+}
+
 // The two recordings differ by 23 LU. Bring the garden up close when the
 // player enters the world, leaving space for the cat in the foreground.
 const levels = {
@@ -377,7 +386,7 @@ export function createAudio() {
     play(recordings['mew'+take],volume*(take===9?.39:.61),pan,.932+Math.random()*.12)
     last.set('visitor',t)
   }
-  function effect(name,pan=0,volume=1,take=null) {
+  function effect(name,pan=0,volume=1,take=null,contact=surface) {
     if(!ctx || !active() || !Object.hasOwn(cues,name) || !(volume>0))return
     const now=ctx.currentTime
     if(take==null && now-(last.get(name) ?? -Infinity)<cues[name].cooldown)return
@@ -398,12 +407,13 @@ export function createAudio() {
       if(take==null)nextMew=1-key
     } else {
       const rate=name==='step' ? .872+Math.random()*.22 : .957+Math.random()*.086
-      play({buffer:sounds(name,surface)},level,pan,rate)
+      play({buffer:sounds(name,contact)},level,pan,rate)
     }
     last.set(name,now)
   }
   function update(dt,{speed=0,surface:ground='grass',purring:on=false,airborne=false,steps=null,indoors=false}={}) {
-    surface=surfaces.includes(ground)?ground:'grass'
+    // Hold the last supporting material for a launch, including coyote time.
+    if(!airborne)surface=surfaces.includes(ground)?ground:'grass'
     if(!ctx || !active())return
     const audible=!!on && mode!=='home'
     if(audible!==purring||interior!==!!indoors) {

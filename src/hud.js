@@ -43,6 +43,8 @@ export function createHud(){
   let roaming,inside,entry='',suggested,revealed,revealTimer,points
   let width=0,height=0,top=0,dock=0,bottom=0,half=0,left=0,right=0
   let available=firstMoves,shown=0,current=null
+  const upper=[],lower=[],columns=[]
+  let shift=0,previousX=0,edge=0
 
   toggle.innerHTML=icon('paw')+'<span>All<span> moves</span></span><kbd>Q</kbd>'
   toggle.setAttribute('aria-label','All moves')
@@ -79,15 +81,23 @@ export function createHud(){
     // Keep the marker tappable even during a reward, with room for both
     // the arrow and the thumbs on short landscape screens.
     const wallet=points?.getBoundingClientRect()
-    const underQuest=Math.max(bounds.bottom,explore.getBoundingClientRect().bottom,
-      notice.hidden?0:notice.getBoundingClientRect().bottom)+30
+    upper.length=lower.length=0
+    upper.push(bounds,explore.getBoundingClientRect())
+    if(!notice.hidden)upper.push(notice.getBoundingClientRect())
+    const underQuest=Math.max(...upper.map(r=>r.bottom))+30
+    if(wallet?.width)upper.push(wallet)
     top=Math.max(underQuest,(wallet?.bottom||0)+30)
     bottom=height-30
     for(const control of lowerControls){
       if(!control.offsetHeight)continue
       const r=control.getBoundingClientRect()
-      if(control===prompt&&r.top<height/2)top=Math.max(top,r.bottom+30)
-      else bottom=Math.min(bottom,r.top-30)
+      if(control===prompt&&r.top<height/2){
+        upper.push(r)
+        top=Math.max(top,r.bottom+30)
+      }else{
+        lower.push(r)
+        bottom=Math.min(bottom,r.top-30)
+      }
     }
     // On short screens the expanded move list and a nearby invitation
     // can leave no room for a second destination. Keep Jump tappable.
@@ -96,6 +106,15 @@ export function createHud(){
     half=Math.max(43,tracker.offsetWidth/2)
     left=half+bounds.left+2
     right=width-left
+    // In a tight landscape layout the only gap can be beside a control.
+    edge=tracker.offsetWidth/2+11
+    columns.length=0
+    columns.push(left,right)
+    for(const r of [...upper,...lower]){
+      const a=r.left-edge-1,b=r.right+edge+1
+      if(a>left&&a<right)columns.push(a)
+      if(b>left&&b<right)columns.push(b)
+    }
     // When the marker stays in the left column it can sit alongside the
     // combo receipt. Reserve space for the arrow as it turns.
     dock=height>width&&prompt.hidden&&left+half+17<(wallet?.left||0)?underQuest:top
@@ -141,6 +160,30 @@ export function createHud(){
     door.title=label+' (B)'
   }
 
+  // Keep the normal bearing whenever it fits. Only reserve controls in
+  // the pill's own column, so a right-hand receipt cannot block the left.
+  function clearHeight(subject,x,y){
+    let lo=54,hi=height-31
+    for(const r of upper)if(x+edge>r.left&&x-edge<r.right)lo=Math.max(lo,r.bottom+30)
+    for(const r of lower)if(x+edge>r.left&&x-edge<r.right)hi=Math.min(hi,r.top-30)
+    if(lo>hi)return null
+    let above=Infinity,below=-Infinity
+    for(const joint of subject){
+      const radius=joint.radius*height+7
+      const dx=Math.max(0,Math.abs(x-joint.x*width)-edge)
+      if(dx>=radius)continue
+      const reach=Math.sqrt(radius*radius-dx*dx)+24
+      above=Math.min(above,height*joint.y-reach)
+      below=Math.max(below,height*joint.y+reach)
+    }
+    const normal=clamp(y,lo,hi)
+    if(normal<=above||normal>=below)return normal
+    // Spend the extra padding before switching sides at the top of a jump.
+    if(above+6>=lo)return Math.max(lo,above)
+    if(below<=hi)return below
+    return null
+  }
+
   function pin(mark,near){
     if(!mark||(near&&(metres(mark.distance)<1.6||near.text.includes(mark.name)||mark.type==='stage'&&near.action==='nap'))){
       if(!tracker.hidden)tracker.hidden=true
@@ -170,7 +213,7 @@ export function createHud(){
       y=dock
     }else if(mark.offscreen){
       const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle)
-      const r=Math.min((width*.5-left)/(Math.abs(dx)||.001),(bottom-top)*.5/(Math.abs(dy)||.001))
+      const r=Math.min((width*.5-left)/(Math.abs(dx)||.001),Math.max(height*.18,(bottom-top)*.5)/(Math.abs(dy)||.001))
       x=width*.5+r*dx
       y=(bottom+top)*.5+r*dy
       // Wide room signs can reach back into the middle of a phone display.
@@ -183,7 +226,27 @@ export function createHud(){
     const clipped=x<left||x>right||y<top||y>bottom
     x=clamp(x,left,right)
     y=clamp(y,mark.resting?dock:top,bottom)
-    const angle=mark.resting||mark.offscreen||clipped?mark.angle:Math.PI/2
+    // Clear the ears immediately. Ease the correction away as Hummer
+    // turns, without carrying that offset across a change of screen edge.
+    const natural=y
+    if(changed||mark.resting||Math.abs(x-previousX)>width*.35)shift=0
+    previousX=x
+    const eased=y+shift*Math.exp(-9*mark.dt)
+    let safe=clearHeight(mark.subject,x,eased)
+    // Try the nearest gap before dropping a full button height below him.
+    if(safe==null||safe-eased>48){
+      let closest=safe==null?Infinity:(safe-eased)**2
+      const desired=x
+      for(const column of columns){
+        const row=clearHeight(mark.subject,column,eased)
+        if(row==null)continue
+        const cost=(column-desired)**2+(row-eased)**2
+        if(cost<closest){closest=cost;x=column;safe=row}
+      }
+    }
+    y=safe??natural
+    shift=y-natural
+    const angle=mark.resting||mark.offscreen||clipped||x!==previousX||Math.abs(shift)>1?mark.angle:Math.PI/2
     tracker.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)'
     // Stop at the edge of the pill even when the arrow is almost horizontal.
     const radius=Math.min(half/Math.max(.001,Math.abs(Math.cos(angle))),17/Math.max(.001,Math.abs(Math.sin(angle))))

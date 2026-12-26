@@ -1,17 +1,18 @@
 import {Group,Vector3} from 'three'
+import {panInView} from './audio.js'
 import {createCat} from './cat.js'
 import {catShadows} from './friends.js'
 import {CAT_SCALE} from './scale.js'
 import {clamp} from './layout.js'
 import {sendPose,walkLink} from './walk.js'
 
-const {abs,cos,sin,PI,hypot,max,min}=Math
+const {abs,cos,sin,PI,hypot,min}=Math
 const sizes=[.984,1.06,.968,1.04,1,.946]
 
 // The five quest cats and Hummer belong to this copy of the game. Other
 // players only supply poses for these visitors. They cannot move the local
 // motor, open doors, change objectives, award coins or signal UI actions.
-export function visitors(audio){
+export function visitors(audio,camera){
   const group=new Group()
   group.name='Visiting cats'
   const pool=[]
@@ -132,8 +133,7 @@ export function visitors(audio){
         actor.callAt=now
         if(take<=9){
           rig.react(take)
-          const side=((p.z-f.z)*sin(own.rotation.y)-(p.x-f.x)*cos(own.rotation.y))/max(.5,d)
-          if(d<20)audio.visitor?.(take,clamp(side,-.8,.8),.56*(1-d/20)**2)
+          if(d<20)audio.visitor?.(take,panInView(camera,p,root.position,.5,.8),.56*(1-d/20)**2)
         }
       }
       actor.lastCall=f.signal

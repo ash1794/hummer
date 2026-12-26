@@ -318,9 +318,11 @@ body[data-touch=true] #actions button{min-height:43px}
   }
 }
 @media(max-width:530px) and (max-height:365px){
+  /* In the two-row layout the pad sits farther in than Jump. Keep the
+     invitation between them without shortening the leftward run. */
   body[data-touch=true] #hud:has(.named) #near{
-    top:auto;bottom:calc(var(--bottom) + 103px);left:50%;translate:-50% 0;
-    max-width:calc(100vw - 2 * var(--edge) - 160px);line-height:1.05
+    top:auto;bottom:calc(var(--bottom) + 103px);left:calc(50% + 41px);translate:-50% 0;
+    max-width:calc(100vw - 2 * var(--edge) - 222px);line-height:1.05
   }
 }
 @media(max-height:500px) and (min-width:531px){

@@ -52,9 +52,6 @@ h2,h3,.display,.studio-title{font:620 1rem/1.05 Newsreader,Georgia,serif;letter-
 .home-foot .icon{width:1.14em;height:1.14em}
 .link-button{min-height:38px;text-shadow:inherit}
 .link-button:hover{color:var(--gold)}
-#loading{z-index:12;display:grid;place-content:center;justify-items:center;gap:20px;background:#0a292be8;font:clamp(24px,3vw,36px) 'Atkinson';backdrop-filter:blur(6px)}
-#loading i{font-size:1.7em;color:var(--gold);animation:beat .7s ease-in-out infinite alternate}
-@keyframes beat{from{transform:rotate(-16deg) scale(.95)}to{transform:rotate(12deg) scale(1.1)}}
 @keyframes appear{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 #shade{z-index:8;display:grid;place-items:center;padding:12px;background:#062427a8;backdrop-filter:blur(6px);animation:veil .2s both}
 @keyframes veil{from{opacity:0}to{opacity:1}}

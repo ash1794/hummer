@@ -1,10 +1,10 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {coatBytes,coatURL} from './coat-cache.js'
 import {exposeSun} from './coat-light.js'
 import {createCat} from './cat.js'
 import {randomSeed} from './layout.js'
 
-const coatURL=new URL('../model/hummer-coat.glb',import.meta.url).href
 const pigmentURL=new URL('../model/coat-atlas.webp',import.meta.url).href
 let pending,pigmentPromise
 function skinSource(){
@@ -15,9 +15,20 @@ function skinSource(){
   }).catch(e=>{pigmentPromise=null;throw e})
   return pigmentPromise
 }
-export function preloadCoat(){
-  pending??=new GLTFLoader().loadAsync(coatURL).catch(e=>{pending=null;throw e})
-  return pending
+async function loadCoat(progress,buffer){
+  if(buffer===undefined)buffer=await coatBytes(progress)
+  const loader=new GLTFLoader()
+  if(buffer)return loader.parseAsync(buffer,'')
+  return loader.loadAsync(coatURL,({loaded,total})=>{
+    if(total&&loaded<total)progress?.(loaded/total)
+  })
+}
+export function prepareHummer(bytes,progress){
+  return Promise.all([skinSource(),bytes.then(buffer=>preloadCoat(progress,buffer))])
+}
+export function preloadCoat(progress,buffer){
+  pending??=loadCoat(progress,buffer).catch(e=>{pending=null;throw e})
+  return progress?pending.then(model=>{progress(1);return model}):pending
 }
 
 // Each procedural part owns a contiguous vertex range. The sculpt replaces
@@ -150,8 +161,8 @@ function castWith(mesh,indices){
   }
 }
 
-export async function makeHummer(low=false){
-  const [cat,loaded,ink]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat(),skinSource()])
+export async function makeHummer(low=false,onCoatProgress){
+  const [cat,loaded,ink]=await Promise.all([Promise.resolve().then(()=>createCat(0)),preloadCoat(onCoatProgress),skinSource()])
   const details=cat.root.children[0]
   const packed=packDetails(details)
   const coat=details.material.onBeforeCompile
@@ -182,7 +193,7 @@ export async function makeHummer(low=false){
   let source
   loaded.scene.traverse(o=>{if(o.isSkinnedMesh)source=o})
   if(!source||source.skeleton.bones.length!==sk.bones.length)throw new Error('Hummer’s sculpt and movement rig differ. Rebuild the coat.')
-  cat.contactPlane={value:0}
+  cat.contactPlane={value:new T.Vector4(0,0,0,1)}
   const model=new T.SkinnedMesh(source.geometry,peltMaterial(ink,cat.contactPlane))
   model.name='Hummer • Blender groom'
   model.castShadow=true
@@ -217,12 +228,15 @@ function peltMaterial(ink,contactPlane){
     shader.uniforms.pigments={value:ink}
     shader.uniforms.contactPlane=contactPlane
     const varying='centroid varying float vClearance; centroid varying vec3 vGrowth; centroid varying float vType; centroid varying vec3 vPigmentUV;\n'
-    shader.vertexShader=varying+'uniform float contactPlane; attribute float _surface; attribute vec3 _pigment;\n'+shader.vertexShader
+    shader.vertexShader=varying+'uniform vec4 contactPlane; attribute float _surface; attribute vec3 _pigment;\n'+shader.vertexShader
       .replace('#include <skinning_vertex>',`
         #include <skinning_vertex>
         // Distance to the supporting surface in cat space. Bounce light
         // falls away gently where the pads and chest meet the ground.
-        vClearance=((modelMatrix*vec4(transformed,1.)).y-contactPlane)/length(modelMatrix[1].xyz);
+        // The support ends at the lip. A hanging wrist is in open air.
+        vec3 worldPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+        float pastLip=dot(worldPoint.xz,contactPlane.yz)-contactPlane.w;
+        vClearance=max(worldPoint.y-contactPlane.x,pastLip)/length(modelMatrix[1].xyz);
       `)
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>

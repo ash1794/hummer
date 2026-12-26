@@ -16,6 +16,7 @@ import {setupSharing} from './sharing.js'
 import {menu,moveButtons,switchGuide,updateBandanas} from './menus.js'
 import {createControls} from './controls.js'
 import {createHud} from './hud.js'
+import {showLoading} from './loading.js'
 
 const $=selector=>document.querySelector(selector)
 const body=document.body,canvas=$('#world'),panel=$('#panel'),shade=$('#shade')
@@ -253,13 +254,14 @@ async function begin(next,fresh=false,target=0){
   loading=true
   lastStart={next,fresh,target}
   notify('')
-  loader.querySelector('span').textContent=next==='studio'?'Brushing Hummer…':'Waking Hummer…'
-  loader.hidden=false
   lockBackground()
+  // An immediate retry must clear the old attempt before the next frame.
+  const launch=game?.hasScene(next)?null:
+    showLoading(loader,next,next==='game'&&!target&&!fresh&&!!readProgress(),target)
   try{
-    if(!game){
-      const {createGame}=await import('./game.js')
-      game=await createGame({canvas,audio,notify,win,draw,sharing})
+    if(launch){
+      const createGame=await launch.prepare(!game)
+      if(!game)game=await createGame({canvas,audio,notify,win,draw,sharing})
     }
     game.motion(motion())
     if(next==='studio'){
@@ -280,18 +282,20 @@ async function begin(next,fresh=false,target=0){
       sunset=false
     }
     loading=false
-    loader.hidden=true
+    launch?.close()
     lockBackground()
     changeMode(next)
     if(document.hidden&&next==='game')openPanel('pause')
   }catch(error){
-    console.error('Unable to load Hummer',error)
+    const cancelled=launch?.cancelled
     loading=false
-    loader.hidden=true
+    launch?.close()
     game?.home()
     lockBackground()
     changeMode('home')
-    openPanel('error')
+    if(cancelled)return
+    console.error('Unable to load Hummer',error)
+    openPanel('error',{offline:!navigator.onLine})
   }
 }
 function home(){

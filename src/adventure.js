@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
+import {panInView} from './audio.js'
 import {bodyRadius,CAT_SCALE} from './scale.js'
-import {cats,centre,spawn,clamp,wrap,readingLedge} from './layout.js'
+import {cats,centre,spawn,wrap,readingLedge} from './layout.js'
 import {advance,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
 import {createTrails} from './trails.js'
@@ -16,9 +17,9 @@ const catches=cats.map(cat=>cat.ledge&&{
 const sunset={action:'nap',text:'Nap with your friends'}
 const finaleLength=6
 
-export function createAdventure(world,audio,notify,win) {
+export function createAdventure(world,audio,notify,win,camera) {
   const {terrain,perches}=world
-  const friends=createFriends(world,audio)
+  const friends=createFriends(world,audio,camera)
   const trails=createTrails(world.scene,terrain,world.low)
   const stage=new Vector3(centre.x,terrain.floor(centre.x,centre.z),centre.z)
   const caps=perches.map(p=>terrain.near?.(p.x,p.z).find(b=>
@@ -224,14 +225,9 @@ export function createAdventure(world,audio,notify,win) {
     }
   }
 
-  function pan(point) {
-    const {angle}=state.player
-    return clamp(((position.z-point.z)*-Math.sin(angle)+(position.x-point.x)*Math.cos(angle))/
-      Math.max(2.4,distance(point,position)),-.72,.72)
-  }
   function reward(point,kind,text) {
     trails.burst(point,kind)
-    audio.effect(kind==='perch'?'confirm':kind,pan(point),kind==='perch'?.82:1)
+    audio.effect(kind==='perch'?'confirm':kind,panInView(camera,position,point,2.4,.72),kind==='perch'?.82:1)
     if(kind!=='perch')interest={point:point.clone(),kind,age:0}
     destination()
     save()
@@ -360,8 +356,9 @@ export function createAdventure(world,audio,notify,win) {
     endingTime=-1
     return true
   }
-  return {reset,update,snapshot,track,visit,save,bearing,leaveSunset,
+  return {reset,update,snapshot,track,visit,save,bearing,leaveSunset,wash:friends.wash,
     get state(){return state},get near(){return near},get aim(){return aim},
+    get butterfly(){return aim&&trails.butterfly(aim)},
     get waypoint(){return bearing(false)},
     get walkDistance(){
       if(!target||state.target?.type!=='stage')return

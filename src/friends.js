@@ -1,6 +1,8 @@
 import * as T from 'three'
+import {panInView} from './audio.js'
 import {CAT_SCALE,PLAN} from './scale.js'
 import {createCat} from './cat.js'
+import {socialWash} from './social-wash.js'
 import {cats,centre,clamp,toward,wrap} from './layout.js'
 
 const {PI,abs,max,min,hypot,sin,cos,atan2}=Math
@@ -10,7 +12,7 @@ const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 // The short reply plays before departure. A delayed call leaves room for
 // Hummer's own voice, and a roll always gets to finish right side up.
 const habits=[
-  {scale:.72,facing:PI,pace:3.78,seat:[1.072,0.883],angle:3.492,sleep:1.65,
+  {scale:.72,facing:PI,pace:3.78,seat:[.886,.565],angle:3.492,sleep:1.65,
     rest:[['sit',6.4],['',1.8]],
     idle:[['sit',5.2],['',2.3],['groom',7.25],['',2]],
     hello:[['',.25],['meow',1.05]],reply:[['',.72],['meow',1.05]]},
@@ -167,7 +169,7 @@ function turn(f,goal,dt,rate) {
   return change/max(.001,rate*dt)
 }
 
-export function createFriends(world,audio) {
+export function createFriends(world,audio,camera) {
   const group=new T.Group()
   group.name='Sunset catnap'
   world.scene.add(group)
@@ -315,7 +317,7 @@ export function createFriends(world,audio) {
     const [name,duration]=f.queue.shift() || idle[f.idle++%idle.length]
     f.action=name;f.age=0;f.limit=duration
     if(name==='meow' && range<13) {
-      const pan=clamp((player.x-f.p.x)/max(3,range),-.78,.78)
+      const pan=panInView(camera,player,f.p,3,.78)
       audio.effect('meow',pan,.78*(1-range/14))
     }
   }
@@ -384,5 +386,7 @@ export function createFriends(world,audio) {
     }
     shadow.mesh.instanceMatrix.needsUpdate=true
   }
-  return {reset,update,invite,gather,nearest}
+  // Chai saves the place immediately to Hummer's right in the final nap.
+  const wash=socialWash(friends[0].rig)
+  return {reset,update,invite,gather,nearest,wash}
 }

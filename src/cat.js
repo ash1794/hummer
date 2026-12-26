@@ -8,6 +8,7 @@ import {loosePlume} from './plume.js'
 import {tailContact} from './tail-contact.js'
 import {sitMotion,sitDirection} from './sit.js'
 import {rollSupport} from './grounding.js'
+import {perchRest} from './perch-rest.js'
 import {sideWashPose} from './side-wash-pose.js'
 
 const { sin, cos, PI, max, min, sqrt, exp, abs, atan2, hypot } = Math
@@ -945,6 +946,7 @@ export function createCat(variant=0) {
     tailFaces.push(j,k,tip)
   }
   const details=secondaryRig(api,head,ears,hero)
+  const perch=hero?perchRest():null
   const washPose={},stretchPose={},sitCue={},sideCare=sideWashPose()
   root.add(finish())
   details.bind(root.children[0])
@@ -1105,6 +1107,11 @@ export function createCat(variant=0) {
     // Sphinx rest. Keep a reversible clock so he can stand back up halfway
     // through a reach. The paws arrive separately before the sternum settles.
     loafing=initialized?clamp(loafing+dt*(action==='loaf'||settleWash?1/1.32:-1/.69)):Number(action==='loaf')
+    const perched=perch?.frame(pose?.perch,u,dt,airborne||!!mode||action==='roll')
+    if(perched){
+      if(pose?.perch)loafing=1-.5*(perch.sample.hip+perch.sample.chest)
+      care.blink=max(care.blink,perched*perch.sample.blink)
+    }
     lastTurn=mix(lastTurn,clamp(.5+turnRate*.5)*2-1,response(10))
     const idle=1-running, floor=1-flying
     const sit=seated*idle*floor*(1-roll), nap=sleeping*idle*floor*(1-roll)*(1-sit)
@@ -1255,7 +1262,11 @@ export function createCat(variant=0) {
     chest.y-=.093*crouch
     hip.z+=.014*curve*curve
     chest.z-=.014*curve*curve
-    const hipTurn=recline?sideCare.body(hip,chest,breath,frontHeight,hindHeight):0
+    const stalk=pose?.stalk
+    stalk?.body(hip,chest)
+    const visit=pose?.socialWash
+    if(visit)visit.body(chest,nap)
+    const hipTurn=perched?perch.body(mesh,hip,chest,breath):recline?sideCare.body(hip,chest,breath,frontHeight,hindHeight):0
     torso.position.copy(hip)
     torso.rotation.set(-atan2(chest.y-hip.y,chest.z-hip.z),atan2(chest.x-hip.x,chest.z-hip.z),lean-.64*bank+.41*lag+hipTurn,'YXZ')
     torso.scale.set(1+breath*.84+.057*down,1-.037*down+.05*arch-.037*sit,hip.distanceTo(chest)/.956)
@@ -1303,6 +1314,7 @@ export function createCat(variant=0) {
     head.position.x+=.096*curve
     head.position.y-=.103*crouch
     if(hero)head.position.y+=.014*idle*gait*(1-down)*(1-reach)*(1-airborneWeight)
+    stalk?.head(head.position)
     if(hero)head.scale.set(.72,.69,.745)
     else head.scale.set(.762,.783,.771)
     head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call+.257*nap+side*(-.155*(care.face+care.flank+care.chest)+.524*care.duck-.14*care.forward)+
@@ -1311,6 +1323,11 @@ export function createCat(variant=0) {
       sideCare.face(head,chest)
       turn=head.rotation.y
     }
+    if(visit){
+      visit.face(head,nap,care)
+      turn=head.rotation.y
+    }
+    if(perched)turn=perch.face(head,chest)
     const blinkAim=limit(targetYaw-turn,.348)
     const eyeLead=mix(lastTurn,limit(2*(gazeLead-lookAhead),1),bearing)
     const eyeX=mix(.0034*glance+.0014*sin(11*t)+.0071*eyeLead-.009*refuse,.046*blinkAim,tracking)
@@ -1332,7 +1349,7 @@ export function createCat(variant=0) {
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
     }
-    const closed=max(.975*(pose?.blink||0),blink(4.783,1.95),blink(6.13,.36),nap,waking.eyes,care.blink,.21*protest,.43*refuse,purr*(.975-.026*cos(t*4.88)),.47*roll)
+    const closed=max(.975*(pose?.blink||0),blink(4.783,1.95),blink(6.13,.36),nap*(1-(visit?.look||0)),waking.eyes,care.blink,.21*protest,.43*refuse,purr*(.975-.026*cos(t*4.88)),.47*roll)
     for(let k=0;k<2;k++) {
       const dir=k?1:-1, ear=ears[k], eye=eyes[k], lid=lids[k]
       const twitch=max(0,sin(t*1.427+dir*1.26))**24*sin(t*32)
@@ -1648,8 +1665,10 @@ export function createCat(variant=0) {
         }
         paw.position.set(px,py,pz)
       }
-      if(recline){
-        sideCare.foot(front,sign,paw,terrain)
+      const swipe=front&&stalk?.paw(sign,paw,walking,swing,pin.duty,cadence,terrain)
+      if(perched||recline||front&&stalk){
+        if(perched)perch.foot(front,sign,paw)
+        else if(recline)sideCare.foot(front,sign,paw,terrain)
         px=paw.position.x
         py=paw.position.y
         pz=paw.position.z
@@ -1674,6 +1693,7 @@ export function createCat(variant=0) {
         ankle.lerp(end.set(px,py+mix(front?.127:.203,-.158,high),
           pz-(front?.136:.081)),airborneWeight)
       }
+      if(swipe)ankle.lerp(end.set(px-.079*sign,py-.13,pz-.107),swipe)
       const start=upper, stop=ankle
       const dy=start.y-stop.y,dz=stop.z-start.z
       const span=max(.001,hypot(dy,dz))
@@ -1709,6 +1729,7 @@ export function createCat(variant=0) {
         knee.lerp(end.set(x*(front?1.01:1.36),front?.167:.245,z+(front?-.045:.164)),roll)
         ankle.lerp(end.set(px,py+(front?.028:.081),pz-(front?.059:.09)),roll)
       }
+      if(perched)perch.limb(front,sign,base,knee,ankle,paw)
       if(recline)sideCare.limb(front,sign,base,upper,knee,ankle,paw,terrain)
       // A rounded polyline through four anatomical anchors avoids the sharp
       // pinch that linear interpolation creates over flexed knees and hocks.
@@ -1766,7 +1787,7 @@ export function createCat(variant=0) {
     const yaw=lastTurn*.69+.212*curve
     const trailYaw=bearing*limit(yawSpeed,11)*dt
     const studioRest=clamp(pose?.profileTail||0),aside=clamp(pose?.restAside||0)
-    const trailAmount=max(smooth(running*1.59),.91*crouch,jump,flying,roll,airborneWeight)
+    const trailAmount=max(smooth(running*1.59),.91*crouch,jump,flying,roll,airborneWeight,stalk?.trail||0)
     const perky=clamp(.24*curiosity+.51*tracking+.43*call+.52*purr)
     const calm=1-max(tracking,purr,call,running,protest)
     const lounge=hero?(.77+.22*cos(.521*t+.69*sin(.719*t)))*clamp(calm):
@@ -1798,6 +1819,7 @@ export function createCat(variant=0) {
         target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.077*flying)
         target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
         target.lerp(lowPlume[i],studioRest*(1-aside)*.85*gait*(1-trailAmount)).lerp(sweepAside[i],aside*.85*gait*(1-trailAmount))
+        if(perched)perch.plume(target,s)
         if(tailStudy>0){
           target.lerp(sitDirection(sitCue,s,end),tailStudy)
         }
@@ -1851,5 +1873,5 @@ export function createCat(variant=0) {
     initialized=true
   }
   update(0,0)
-  return {root,update,setFur:coatLength,feet,react,washSide,steps:footfalls}
+  return {root,update,setFur:coatLength,feet,head,ears,react,washSide,steps:footfalls}
 }

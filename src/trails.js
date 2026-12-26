@@ -403,7 +403,7 @@ function source(terrain,x,z,index,rng){
     if(d<.74)height=max(height,b.h-y+.57)
   }
   const flat=terrain.base(x+.9,z)===y&&terrain.base(x-.9,z)===y&&terrain.base(x,z+.9)===y&&terrain.base(x,z-.9)===y
-  return {index,point:new T.Vector3(x,y,z),height,flat,offset:rng()*tau,speed:.97+.37*rng(),hue:rng()}
+  return {index,point:new T.Vector3(x,y,z),insect:new T.Vector3(),height,flat,offset:rng()*tau,speed:.97+.37*rng(),hue:rng()}
 }
 
 // A tilted orbit with an independent updraft. Fore and hind wing motion
@@ -456,6 +456,7 @@ export function createTrails(scene,terrain,low=false){
     pos.x+=.75*rise*sin(spin)
     pos.y+=1.85*rise
     pos.z+=.75*rise*cos(spin)
+    s.insect.copy(pos)
     winds.add(pos.x,pos.y,pos.z,size,yaw+rise*3.2,-.43+.19*sin(phase*2.11)-.36*rise,
       .31*cos(phase*1.47)+.19*rise*sin(spin),beat+rise*4,1-.79*glide,1.08+.15*s.hue+.77*rise)
   }
@@ -565,5 +566,10 @@ export function createTrails(scene,terrain,low=false){
     dust.end()
     guide(time,dt,player,route)
   }
-  return {update,burst,nearest}
+  // Keep the route and pickup anchored at the spot. Only the eyes and
+  // paws follow the orbit, including the first beats after collection.
+  function butterfly(aim){
+    return spots.find(s=>s.point.x===aim.x&&s.point.z===aim.z)?.insect
+  }
+  return {update,burst,nearest,butterfly}
 }

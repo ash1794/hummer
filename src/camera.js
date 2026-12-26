@@ -404,6 +404,12 @@ export function createCamera(world,camera){
       // Watch both sides of the exchange when Hummer sits for a photo.
       // Stay behind him if the player is already looking at the group.
       let arc=state.reading?0:restArc(p,heading,greeting,narrow)
+      if(state.perch){
+        // Keep the lip in profile. Use only the clear part of the ordinary
+        // rest arc, without orbiting farther than the open side of the bench.
+        const turn=wrap(heading+state.perch.angle-state.perch.side*1.43-view)
+        arc=turn*arc>0?clamp(turn,-abs(arc),abs(arc)):0
+      }
       if(!friend&&action==='sit'&&world.listeners)for(const person of world.listeners){
         if(!person.gathering?.available||person.attention<.32||hypot(p.x-person.x,p.z-person.z)>5.75)continue
         const {x,z}=person.gathering
@@ -416,10 +422,11 @@ export function createCamera(world,camera){
       // An interrupted arrival already has a close view. Cross-fade
       // directly into the pose without widening twice.
       const age=intro>.92&&!arc?1.13:0
-      rest={action,friend,greeting,arc,pan:0,mix:0,low:0,age,exit:0,speed:0,exiting:false}
+      rest={action,friend,greeting,arc,edge:0,rise:0,pan:0,mix:0,low:0,age,exit:0,speed:0,exiting:false}
     }
     const r=rest
     r.pose=pose
+    r.edge=lerp(r.edge,state.perch?1:0,1-exp(-5.7*step))
     if(pose)r.greeting=false
     const reply=r.greeting&&!action&&r.age<1.94
     if(state.motion===false){rest=null;return}
@@ -746,6 +753,15 @@ export function createCamera(world,camera){
       elevation=lerp(elevation,pitch-defaultPitch+(portrait?.077-.106*headroom:.126)+.136*low+(pair?0:.155)*low**4,mix)
       fov=lerp(fov,(portrait?50.8:pair?45.5:48.4)+9.4*narrow,mix)
       frameCenter.y=lerp(frameCenter.y,p.y+body*((portrait?1.094+.244*headroom:.857)-.376*low),mix)
+      if(rest.edge){
+        // A relaxed wrist hangs a paw length below the seat. Leave room
+        // below it, then rise with the shoulders as he stands and turns.
+        const drape=mix*rest.edge
+        rest.rise=lerp(rest.rise,smoothstep((head.y-p.y)/body,.83,1.14),ease(7.9))
+        frameCenter.y-=body*drape*(.34-.395*rest.rise)
+        elevation-=.119*drape
+        d+=body*.74*drape
+      }
       aperture=lerp(aperture,portrait?.73:pair?1.85:3.82,mix)
     }
     if(shot>.0001){

@@ -20,7 +20,6 @@
   #home:has(#beat) .title-group nav .menu-button{font-size:13px}
   #home:has(#beat) #beat{min-height:42px;font-size:14px}
   #home:has(#beat) #play{font-size:16px}
-  #home:has(#beat):has(#sharingAsk:not([hidden])) .title-group{width:min(38vw,40dvh);top:56%}
 }
 #lineTarget{display:none}
 body[data-line] #hud :is(.quest,#here,#view,#roam,#moves,#acts,.chain-hint){display:none}

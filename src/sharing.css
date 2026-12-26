@@ -102,6 +102,10 @@
   }
 }
 
+@media(max-height:565px) and (orientation:landscape){
+  #home:has(#beat):has(#sharingAsk:not([hidden])) .title-group{width:min(38vw,40dvh);top:56%}
+}
+
 /* Keep Settings and its new fifth switch within reach on small displays. */
 @media(max-height:710px){
   #panel.settings{padding:18px clamp(16px,3vw,28px)}
