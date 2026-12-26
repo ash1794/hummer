@@ -268,6 +268,14 @@ function peltMaterial(ink,contactPlane){
           float inkWeight=clamp(vPigmentUV.z,0.,1.)*.776;
           diffuseColor.rgb=mix(diffuseColor.rgb,contrast,inkWeight);
         }
+        // Broken tabby bars follow the dark dorsal patch in rest space.
+        // Leave white locks and the crown behind the ears untouched.
+        if(P.z<.277 && P.z>-.535 && P.y>.576 && P.y<1.18){
+          float saddle=1.-smoothstep(.19,.52,diffuseColor.r);
+          float arc=P.z+.42*ax+.047*tufts+.032*undercoat+.046*fibres;
+          float bands=sin(68.*arc+.96*sin(49.*P.x-18.*P.z+17.*P.y));
+          diffuseColor.rgb*=1.+.43*bands*saddle;
+        }
         // Hummer's left foreleg is striped above a clean white sock.
         // Anchor the darker guard hairs to the unskinned leg so the
         // colour travels with that paw through the face wash.

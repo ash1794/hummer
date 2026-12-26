@@ -72,6 +72,40 @@ def body(pos):
     bib=smooth(.50,.645,z)*smooth(.37,.673,y)*smooth(1.157,1.006,y)
     return np.where((bib>0)[:,None],uv_pixel(898+566*x,np.clip(873+282*(1.01-y),864,949),.55*bib),
                     uv_pixel(u,v,.45*rib))
+def saddle(p,old,coords=None):
+    """The left shoulder lobe hangs farther forward. Two points trail
+    along the spine, with clean white fur above the tail and behind the head.
+    Each lock samples this field once, so the tips keep their dye in motion."""
+    x,y,z=p.T
+    area=(z>-.51)&(z<.377)&(y>.589)&(y<1.178)
+    x,y,z=x[area],y[area],z[area]
+    # Unwrap the oval cross-section of the ribs, +x is Hummer's left.
+    a=np.arctan2(x,.72*(y-.764))
+    s=z+.007*np.sin(21*a+32*z)+.005*np.cos(33*a-16*z)
+    r=a+.04*np.sin(44*z+3*a)+.016*np.cos(65*z-6*a)
+    def lobe(mid,axis,width,span):
+        return np.abs((r-mid)/width)**2.42+((s-axis)/span)**2
+    patch=np.minimum.reduce([
+        lobe(.731,.096+.024*np.sin(a),.853,.108),
+        lobe(-.849,.058-.008*np.sin(a),.714,.076),
+        lobe(.088,.038,.650,.103),
+        lobe(.025,-.163,.852,.186),
+        lobe(.474,-.259,.274,.135),
+        lobe(-.210,-.267,.352,.119)])
+    mask=smooth(1.32,.63,patch)
+    bars=np.sin(46*z+3.8*np.abs(a)+.49*np.sin(7*a+9*z)+.29*np.cos(16*a-47*z))
+    ticking=np.sin(117*x+71*y+37*z)*np.cos(49*z-67*x)
+    shade=clip(.50+.54*bars+.19*ticking)*(1.+.19*np.abs(a))
+    tabby=np.array([.026,.023,.020])+shade[:,None]*np.array([.211,.168,.128])
+    white=np.array([.846,.815,.772])*(.985+.018*ticking[:,None])
+    dye=white+(tabby-white)*mask[:,None]
+    # Replace the old shoulder spot only within the dorsal coat.
+    old_spot=smooth(-.148,.027,z)*smooth(.377,.279,z)*smooth(.816,.954,y)
+    strength=np.maximum(old_spot,smooth(1.77,1.21,patch))
+    if coords is not None:coords[area,2]*=1-.92*mask*strength
+    out=old.copy()
+    out[area]+=(dye-old[area])*strength[:,None]
+    return out
 def paint(data,region):
     point=data['p']
     coords=facial(local(point)) if region=='head' else ear(point) if region=='ear' else body(point)
@@ -87,5 +121,6 @@ def paint(data,region):
     old=data['c']
     power=coords[:,2:3]
     data['c']=clip(old*(1-power)+ink*power)
+    if region=='whole':data['c']=saddle(point,data['c'],coords)
     data['uvcoat']=coords
     return data

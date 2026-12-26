@@ -1,5 +1,6 @@
 """One set of growth fields drives the Cycles strands and real-time locks."""
 from skin import *
+from pigment import saddle
 rng=np.random.default_rng(92084)
 def fields(p,n,is_face):
     x,y,z=p.T
@@ -76,7 +77,13 @@ def sample(data,count,head=False):
     tip=p+direction*length[:,None]+n*lift[:,None]
     tip[:,1]=np.maximum(.001,tip[:,1])
     arc=n*(lift*.33)[:,None]+across*(length*rng.normal(0,.06,count))[:,None]
-    colors=blend(data['c'])*rng.uniform(.795,1.103,(count,1))
+    colors=blend(data['c'])
+    if not head:
+        # Fine dark fibres overlap white down at the border. Avoid dark
+        # spikes extending far beyond the marking on the longest locks.
+        dye=saddle(.71*p+.29*tip,colors)
+        colors+=.79*(dye-colors)
+    colors*=rng.uniform(.795,1.103,(count,1))
     colors=colors**1.033
     dominant=tri[np.arange(count),bary.argmax(1)]
     return dict(start=start,tip=tip,arc=arc,n=n,across=across,colors=colors,
