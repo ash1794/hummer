@@ -184,7 +184,7 @@ export function createStudio(low=false){
     side=lerp(side,mode==='profile'?1:0,ease(7.8*turnIn))
     pose.profileTail=side+close+.083*(1-side-close)
     pose.restAside=side*smoothstep(-cos(yaw),.454,.893)
-    const look=.178*(1-side)+.076*sin(.613*age)*(1-side)
+    const look=.178*(1-side)+.076*sin(.613*age)*(1-side)+.077*side
     const interest=close*smoothstep(cos(yaw),.14,.79)
     const az=lerp(look,Math.atan2(sin(yaw),cos(yaw))*.877,interest)
     aim.set(3.8*sin(az),1.206+.059*cos(age*.762)*(1-side)+1.88*interest*sin(pitch),.684+3.8*cos(az))
@@ -195,7 +195,7 @@ export function createStudio(low=false){
     up.crossVectors(front,right)
     face.set(0,.016,.139).applyMatrix4(rig.head.matrixWorld)
     center.set(.077,.841,-.099).lerp(face,close)
-    const distance=6.585+7.92*side-4.244*close
+    const distance=6.585+23.92*side-4.244*close
     const box=compose(distance,aspect,action)
     height=lerp(height,box.fit,ease(box.fit>height?27:6.4))
     pan=lerp(pan,box.x,ease(action?22:13.4))

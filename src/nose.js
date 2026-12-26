@@ -49,8 +49,8 @@ function section(loop,u){
 const recess=(scale,depth)=>aperture.map(([x,y,z])=>[24+(x-24)*scale,-118+(y+118)*scale,z-depth])
 const rings=[footprint,alar,flare,aperture,recess(.83,4.3),recess(.47,9.7),recess(.019,13)]
 const pigment=[
-  [0xffdece,0xc38a7e],[0xfeb9ad,0xb67568],[0xee9889,0x9f534d],
-  [0x983e39,0x76433b],[0x4c2224,0x451b22],[0x2a191f,0x311923],[0x2b121c,0x2b121c]
+  [0xffdece,0xc38a7e],[0xf8ada5,0xc4827e],[0xe88f83,0xa66968],
+  [0xa74e4d,0x8b5651],[0x692e32,0x582c30],[0x2a191f,0x311923],[0x2b121c,0x2b121c]
 ]
 const colors=pigment.map(([a,b])=>[new Color(a),new Color(b)])
 function curve(u,v){

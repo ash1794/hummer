@@ -135,7 +135,7 @@ function coatShader(shader, gaze, whiskerFloor) {
       if(coatSurface < -2.5){
         float side = coatSurface < -3.5 ? -1. : 1.;
         vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
-        float r = length(st * vec2(22.6,23.));
+        float r = length(st * vec2(21.1,22.75));
         float a = r>1.e-5?atan(st.y,st.x):0.;
         vec2 fibre=vec2(a*.178,r*.049);
         float ray=texture2D(coatGrain,fibre).r;
@@ -145,16 +145,18 @@ function coatShader(shader, gaze, whiskerFloor) {
         vec3 field=outgoingLight*(.48+.37*ray+.27*strands);
         field=mix(field,vec3(.236,.18,.078),(.21+.13*coatSun)*collarette);
         vec3 rim=vec3(.023,.017,.014);
-        field=mix(field,rim,smoothstep(.706,.926,r));
-        field*=mix(vec3(.926,.982,.863),vec3(.219,.24,.265),dusk);
+        float corona=sin(51.*a+.38*strands+4.*r)+sin(96.*a+.53*ray+6.*r);
+        field*=1.+.086*corona*smoothstep(.12,.53,r);
+        field=mix(field,rim,smoothstep(.702,.929,r));
+        field*=mix(vec3(1.077,1.01,.908),vec3(.219,.24,.265),dusk);
         float luminous=(1.-smoothstep(.485,.84,r))*(.045+.055*strands)*(.14+.86*coatSun);
-        field+=vec3(.64,.65,.253)*luminous*(1.-.67*dusk);
+        field+=vec3(.63,.61,.284)*luminous*(1.-.67*dusk);
         float h=abs(st.y+.001)/mix(.027,.033,dusk);
-        float width=abs(st.x)/max(.001,felineGaze.w);
+        float width=abs(st.x)/max(.001,felineGaze.w*(.924+.071*strands));
         float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
         float soft=max(.018,.72*fwidth(pupil));
         field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
-        field*=1.-.69*smoothstep(.002,.028,st.y);
+        field*=1.-.53*smoothstep(.004,.030,st.y);
         vec3 reflected=reflect(-eye,normal);
         float ambient=smoothstep(-.08,.74,reflected.y);
         field+=vec3(.034,.05,.059)*ambient*ambient*mix(.86,.59,dusk);
@@ -558,7 +560,10 @@ export function createCat(variant=0) {
     function earPoint(a,r,d) {
       const [x0,y0]=loft(contour,a/tau)
       const x=mix(.023,x0,r),y=mix(.093,y0,r)+.009*smooth((y0-.13)*8)*smooth((r-.1)*2)
-      return new V(sign*x,y,d+.049-.186*y-.068*x-.052*smooth((.13-y)/.15))
+      // Keep the ear anchored at its broad base. The thin apex leans
+      // forward while the outer edge rolls into the scapha.
+      const fold=hero?smooth((y-.104)/.19):0
+      return new V(sign*(x-.02*fold),y,d*(1-.42*fold)+.049-.186*y-.068*x-.052*smooth((.13-y)/.15)+.048*fold)
     }
     let last
     const n=hero?80:16
@@ -599,6 +604,17 @@ export function createCat(variant=0) {
       const p=earPoint(a,r,d),n=new V(.23*sign,.32,-.79).normalize()
       const q=p.clone().add(new V(sign*(.003+.012*rand()),.006+.012*rand(),-.009))
       ribbon(ear,p,n,q,n,tone(tint(coat,stripe,.58),.681+.763*rand()),.00067+.00114*rand())
+    }
+
+    // Tiny tapered hairs follow the contour rather than outlining it
+    // with a uniform highlight. Keep the action variation seed unchanged.
+    if(hero)for(let k=0;k<384;k++){
+      const a=(k+.32*sin(k*1.57))*tau/384
+      const d=.50+.50*sin(k*22.319)
+      const p=earPoint(a,.947+.048*sin(k*38.7),.034)
+      const q=earPoint(a+.082+.077*sin(k*6.71),.931+.094*d,.042+.022*d)
+      const n=new V(.44*sign,.37,1).normalize()
+      ribbon(ear,p,n,q,n,tint(0xba9172,cream,.18+.72*d),.00028+.00062*d,ear,.004)
     }
 
     // The cornea sits in the socket, behind asymmetric upper and lower
@@ -673,7 +689,7 @@ export function createCat(variant=0) {
       for(let k=0;k<=samples;k++) {
         const f=k/samples
         arc.push([x+sign*f*length,y+f*(level*.077+.059)-f*f*(.087+.069*randArc+.014*level),
-          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*.75),.00107*(1-.954*f)])
+          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),.00118*(1-.954*f)])
       }
       line(head,0xfff6df,arc,4,1.16)
     }
@@ -689,18 +705,18 @@ export function createCat(variant=0) {
     part('mouth')
     const mouth=[]
     for (let k=0;k<=22;k++) {
-      const f=k/22, x=sign*.076*f, y=-.174-.008*sin(.888*f*PI)-.003*f
-      mouth.push([x,y,depth(x,y)+.00238,.00246*(1-.971*f)])
+      const f=k/22, x=sign*(hero?.066:.076)*f, y=-.174-.008*sin(.888*f*PI)-.003*f
+      mouth.push([x,y,depth(x,y)+(hero?-.002-.008*f:.00238),(hero?.0018:.00246)*(1-.971*f)])
     }
-    line(head,0x9f7870,mouth,8)
+    line(head,hero?0xad837b:0x9f7870,mouth,8)
   }
   part('mouth')
   const groove=[]
   for (let i=0;i<=15;i++) {
     const y=-.139-.036*i/15
-    groove.push([0,y,depth(0,y)+.00211,.00218*(1-.023*i)])
+    groove.push([0,y,depth(0,y)+.00211-(hero?.0065*smooth((i-8)/7):0),(hero?.00153:.00218)*(1-.023*i)])
   }
-  line(head,0xa06567,groove,8)
+  line(head,hero?0xbd8681:0xa06567,groove,8)
   part('nose')
   sculptNose(head,vert,bridge,hero)
   part('jaw')
@@ -940,7 +956,7 @@ export function createCat(variant=0) {
     return samples.slice(1).map((p,i)=>p.clone().sub(samples[i]).normalize())
   }
   const upright=path([[0,0,0],[.12,.012,-.229],[.38,.127,-.527],[.54,.424,-.68],[.613,.711,-.692],[.787,.848,-.66],[1.026,.796,-.54]])
-  const lowPlume=path([[0,0,0],[.05,-.085,-.214],[.088,-.345,-.393],[.1,-.564,-.622],[.118,-.634,-.959],[.123,-.585,-1.202]])
+  const lowPlume=path([[0,0,0],[.013,-.101,-.173],[.048,-.334,-.356],[.214,-.546,-.512],[.481,-.606,-.723],[.816,-.577,-.951]])
   const sweepAside=path([[0,0,0],[-.013,-.094,-.244],[-.044,-.337,-.384],[-.219,-.569,-.526],[-.534,-.643,-.658],[-.836,-.629,-.743]])
   const lazy=path([[0,0,0],[.211,-.053,-.232],[.424,-.279,-.471],[.704,-.475,-.655],[1.03,-.536,-.763],[1.238,-.417,-.835]])
   const tall=path([[0,0,0],[.213,.121,-.173],[.47,.502,-.197],[.573,.843,-.204],[.785,1.16,-.19],[1.034,1.223,-.052],[1.157,1.074,.012]])
@@ -1286,7 +1302,9 @@ export function createCat(variant=0) {
     head.position.y-=pitch*.079*tracking
     head.position.x+=.096*curve
     head.position.y-=.103*crouch
-    head.scale.set(.762,.783,.771)
+    if(hero)head.position.y+=.014*idle*gait*(1-down)*(1-reach)*(1-airborneWeight)
+    if(hero)head.scale.set(.72,.69,.745)
+    else head.scale.set(.762,.783,.771)
     head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call+.257*nap+side*(-.155*(care.face+care.flank+care.chest)+.524*care.duck-.14*care.forward)+
       .096*purr+lean+.168*roll+.51*lead-.045*refuse+.024*tracking*sin(t*3.53),'YXZ')
     if(recline){
@@ -1319,13 +1337,14 @@ export function createCat(variant=0) {
       const dir=k?1:-1, ear=ears[k], eye=eyes[k], lid=lids[k]
       const twitch=max(0,sin(t*1.427+dir*1.26))**24*sin(t*32)
       const swivel=limit((gazeYaw-turn)*tracking+.061*glance*look+.116*turn,.285)
-      const aperture=1-.073*(1-curiosity)*(1-tracking)+.017*tracking+.039*airborneWeight+
+      const aperture=(hero?.964:1)-.073*(1-curiosity)*(1-tracking)+.017*tracking+.039*airborneWeight+
         dir*(.027*sin(t*2.47)+.029*turn)-.098*sniff
-      ear.position.set(dir*landmarks.earRoot[0],landmarks.earRoot[1],landmarks.earRoot[2])
-      ear.rotation.set(-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*bellyUp-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*(.297+.244*twitch)+swivel,
+      ear.position.set(dir*(landmarks.earRoot[0]-(hero?.007:0)),landmarks.earRoot[1]-(hero?.014:0),landmarks.earRoot[2]-(hero?.046:0))
+      if(hero)ear.scale.set(.98,.929,.737)
+      ear.rotation.set((hero?.488:0)-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*bellyUp-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*((hero?.732:.297)+.244*twitch)+swivel,
         -dir*(.186+(dir<0?.052:.013)+.128*(down-loaf)+.18*bellyUp+.476*protest+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
-      eye.position.set(dir*.113,.021,.212-.043*smooth((closed-.753)/.145))
-      eye.rotation.set(0,0,0)
+      eye.position.set(dir*.113,.021,(hero?.218:.212)-.043*smooth((closed-.753)/.145))
+      eye.rotation.set(0,hero?.14*dir:0,hero?-.034*dir:0)
       eye.scale.set(1,max(.001,1-closed*1.1)*aperture,1-.38*closed)
       lid.position.set(dir*.113,.021,.212)
       lid.rotation.set(0,0,0)
@@ -1437,7 +1456,7 @@ export function createCat(variant=0) {
         +flying*extension*flip*.336+groom*(.19+.043*lick)+knead*.043
       let py=lift+(.226*flying+.083*jump)*extension+.068*knead+groom*(.744+.048*lick)
       let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))+groom*(-.061)*sign-sign*.039*roll
-      const restZ=front?-.047+.038*sign:.028-.226*sign
+      const restZ=front?-.047+(hero?-.034:.038)*sign:.028-.226*sign
       pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-placingFeet)*restZ
       if(placing>.001){
         // The trailing hind paw has a longer trip than the other three.
@@ -1642,6 +1661,7 @@ export function createCat(variant=0) {
       ankle.set(mix(px,base.x+x,.156),
         py+(front?.165:.257)-.068*nap-.043*sit-.013*groom-.213*wipe*groom+.034*lift-.076*reach,
         pz-back+.013*step-(front?0:.054)*gait*(1-activity)-.038*nap-.056*sit-.104*groom+.048*wipe*groom-.082*lift)
+      if(hero&&!front&&sign>0)ankle.z+=.102*idle*gait*(1-activity)*(1-reach)*(1-placingFeet)
       if(front&&activity){
         const glide=Math.tanh((pz-home)*2.37)*activity
         upper.z+=.122*glide
