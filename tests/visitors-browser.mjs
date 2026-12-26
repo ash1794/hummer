@@ -355,11 +355,20 @@ try{
   await a.visible(0)
   await Promise.all([b.visible(1),c.visible(1)])
   await b.home()
-  await reserve()
+  // Both rooms now have space. A quiet reservation also joins at random
+  // and cannot guarantee which room B gets. Wait for clean snapshots so
+  // an old A/B or C/B pair cannot count as the next join.
+  await until(()=>a.current().players.length===1&&c.current().players.length===1,'two separate rooms')
   await b.start()
-  await together(a,b)
-  await c.visible(0)
-  pass('Automatic reconnect found a different room when the old one filled, future Play rejoined without asking')
+  await b.join()
+  await until(()=>b.current().players.length===2&&a.current().players.length+c.current().players.length===3,
+    'returning player joined exactly one room')
+  const [partner,solo]=a.current().players.length===2?[a,c]:[c,a]
+  await together(partner,b)
+  await solo.visible(0)
+  assert.equal(solo.current().players.length,1)
+  pass('Automatic reconnect found a different room when the old one filled, future Play rejoined without asking',
+    {partner:partner.name,solo:solo.name})
   for(const ws of fillers)ws.terminate()
   await live(3)
 
