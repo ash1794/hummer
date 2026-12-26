@@ -1,30 +1,40 @@
 // Run against a local dev or preview server with node tests/player.mjs [url].
-// Uses only the visible HUD, real browser input and the public Continue flow.
+// Uses only the visible HUD, browser input and the public Continue flow.
+// For a second engine use PLAYER_ENGINE=webkit or PLAYER_ENGINE=firefox.
+// WebKit uses emulated taps with pointer drags. Firefox runs the desktop route.
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
-import {chromium} from 'playwright'
+import {chromium,webkit,firefox} from 'playwright'
 
 const url=process.argv[2]||'http://127.0.0.1:5283/'
-const browser=await chromium.launch({
+const engine=process.env.PLAYER_ENGINE||'chromium'
+const engines={chromium,webkit,firefox}
+assert(Object.hasOwn(engines,engine),'Expected chromium, webkit or firefox')
+const runner=engines[engine]
+const modes=process.argv.slice(3)
+if(!modes.length)modes.push(...(engine==='firefox'?['desktop']:['touch','desktop']))
+assert(modes.every(m=>m==='desktop'||m==='touch'&&engine!=='firefox'),'Expected touch or desktop. Use desktop with Firefox.')
+const browser=await runner.launch(engine==='chromium'?{
   channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
   args:process.platform==='darwin'?['--use-angle=metal']:[]
-})
+}:{})
 mkdirSync('checks',{recursive:true})
-console.log('Chrome',browser.version(),url)
+console.log(engine,browser.version(),url)
 
 async function exercise(touch){
-  const name=touch?'touch':'desktop'
+  const name=(engine==='chromium'?'':engine+'-')+(touch?'touch':'desktop')
   const viewport=touch?{width:320,height:568}:{width:1366,height:768}
   const context=await browser.newContext({viewport,isMobile:touch,hasTouch:touch})
   const page=await context.newPage()
   page.setDefaultTimeout(15000)
   const errors=[],trail=[]
+  page.on('console',m=>{if(m.type()==='error')console.warn(engine,m.text().slice(0,300))})
   page.on('pageerror',error=>errors.push(error.message))
   page.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/walk')errors.push('Unexpected multiplayer connection')})
   // Keep live edits on a shared dev server from reloading a run mid-jump.
   await page.routeWebSocket(url=>url.pathname==='/',()=>{})
   const keys=page.keyboard
-  const cdp=await page.context().newCDPSession(page)
+  const cdp=touch&&engine==='chromium'?await page.context().newCDPSession(page):null
   const wait=ms=>page.waitForTimeout(ms)
   const el=selector=>page.locator(selector)
   const activate=selector=>touch?el(selector).tap():el(selector).click()
@@ -47,7 +57,15 @@ async function exercise(touch){
     const {x,y,width,height}=await el(selector).boundingBox()
     return {x:x+width/2,y:y+height/2}
   }
-  const fingers=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+  // Only Chromium exposes low-level touch drags. On WebKit use the real
+  // pointer-driven stick and keep emulated touch taps for HUD actions.
+  async function fingers(type,touchPoints=[]){
+    if(cdp)return cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+    if(type==='touchEnd')return page.mouse.up()
+    const [{x,y}]=touchPoints
+    await page.mouse.move(x,y)
+    if(type==='touchStart')await page.mouse.down()
+  }
   let moving=false
   async function run(side=false){
     moving=true
@@ -264,7 +282,7 @@ async function exercise(touch){
     console.log(name,'sunset and saved free roam passed')
   }catch(error){
     await shot('failure')
-    console.error(name,await el('#task').textContent(),await distance(),errors)
+    console.error(name,await page.evaluate(()=>document.body.innerText.slice(0,350)),errors)
     throw error
   }finally{
     writeFileSync('checks/player-'+name+'-timeline.json',JSON.stringify({trail,errors},null,2)+'\n')
@@ -272,7 +290,7 @@ async function exercise(touch){
   }
 }
 try{
-  for(const mode of process.argv.slice(3).length?process.argv.slice(3):['touch','desktop'])await exercise(mode==='touch')
+  for(const mode of modes)await exercise(mode==='touch')
 }finally{
   await browser.close()
 }
