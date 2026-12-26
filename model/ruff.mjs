@@ -1,6 +1,7 @@
 // Final offline groom, after the profile sculpt. Comb only white locks
 // rooted on the lower cheeks, throat or breast. Keep both root corners.
 import {Vector3} from 'three'
+import {paintCheeks} from './cheeks.mjs'
 import {openCoat,smooth,bell} from './coat-file.mjs'
 import assert from 'node:assert/strict'
 
@@ -64,5 +65,6 @@ for(let i=0;i<f.length;i+=3){
   count++
 }
 assert(count>1000)
+paintCheeks({doc,a,pos,joints,array})
 save(output)
 console.log('Combed',count,'throat, cheek and breast locks')

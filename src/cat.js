@@ -739,27 +739,61 @@ export function createCat(variant=0) {
   part('nose')
   sculptNose(head,vert,bridge,hero)
   part('jaw')
-  // The two corners remain attached when the middle of the jaw drops.
-  // A shaped tongue occupies only the floor of the mouth.
-  const mouthRows=[
-    [0,0x402420],[.10,0x361b1d],[.38,0x321a20],[.49,0x512127],
-    [.63,0xeb8485],[.8,0xf69891],[.933,0xd56d70],[1,0x632d2c],
-    [1.068,0xb08a75],[1.167,0xf3e4d6],[1.31,cream],[1.52,cream]
-  ]
-  let lower
-  for(const [f,c] of mouthRows) {
-    const row=[]
-    for(let j=0;j<=22;j++) {
-      const u=j/11-1, v=abs(u), x=(f>1?.076:.064)*u
-      const open=(1-v*v)**.64
-      const y=-.01*sin(.875*v*PI)-.002*v-.067*f*open
-      const z=.008*sq(sin(PI*v))+.004*sin(f*PI)-.012*v*v-.038*smooth((f-1.13)*2.54)
-      const n=new V(.47*u,.33*cos(PI*f),1).normalize()
-      const pigment=f>.51&&f<.96?tint(c,0x552026,smooth((v-.55)/.263)):c
-      row.push(vert(jaw,new V(x,y,z),n,pigment,0))
+  // Match the original Jaw bind. The fitted chin and mouth lining
+  // share this transform, so only the hinge turns during a call.
+  const jawRest=new V(0,-.175,.266),jawSize=new V(.88,.015,.94)
+  const jawHinge=new V(0,-.117,.088)
+  if(hero){
+    // Shade the tongue at the floor of the opening. Keep the corners
+    // on Head and take the centre down with the fitted lower jaw.
+    const bands=[
+      [0,0x502127],[.1,0x35151a],[.27,0x29111a],[.374,0x250e1b],[.472,0x270e19],
+      [.516,0x5b2232],[.58,0xa7475c],[.647,0xd77883],[.71,0xc65c6a],[.79,0x892e45],
+      [.90,0x782f39],[.97,0x522630],[1,0x58312a]
+    ]
+    let last
+    for(const [f,c] of bands){
+      const row=[]
+      for(let j=0;j<=42;j++){
+        const u=j/21-1,v=abs(u),r=1-u*u
+        const x=.057*u,a=abs(x)/.066
+        const lip=-.174-.008*sin(.888*a*PI)-.003*a
+        const y=mix(lip+.005,-.166-.004*u*u,smooth(f*1.35))
+        const z=.30635+.0074*sin(PI*f)-.0125*u*u+.0017*exp(-sq(u/.15))*(1-f)
+        // vert packs one point in a blend of two joint spaces. Undo
+        // that blend once here, with the same byte precision as vert.
+        const w=Math.round(255*f*r**1.08)/255
+        const pos=new V(x,y,z).addScaledVector(jawRest,-w).divide(new V(1,1,1).lerp(jawSize,w))
+        const n=new V(.44*u,-.16+.72*sin(PI*f),1).normalize()
+        const pigment=f>.49&&f<.96?tint(c,0x371324,smooth((v-.24)/.36)):c
+        row.push(vert(head.index+w,pos,n,pigment,0))
+      }
+      if(last)bridge(last,row,false)
+      last=row
     }
-    if(lower)bridge(lower,row,false)
-    lower=row
+  }else{
+    // The two corners remain attached when the middle of the jaw drops.
+    // A shaped tongue occupies only the floor of the mouth.
+    const mouthRows=[
+      [0,0x402420],[.10,0x361b1d],[.38,0x321a20],[.49,0x512127],
+      [.63,0xeb8485],[.8,0xf69891],[.933,0xd56d70],[1,0x632d2c],
+      [1.068,0xb08a75],[1.167,0xf3e4d6],[1.31,cream],[1.52,cream]
+    ]
+    let lower
+    for(const [f,c] of mouthRows) {
+      const row=[]
+      for(let j=0;j<=22;j++) {
+        const u=j/11-1, v=abs(u), x=(f>1?.076:.064)*u
+        const open=(1-v*v)**.64
+        const y=-.01*sin(.875*v*PI)-.002*v-.067*f*open
+        const z=.008*sq(sin(PI*v))+.004*sin(f*PI)-.012*v*v-.038*smooth((f-1.13)*2.54)
+        const n=new V(.47*u,.33*cos(PI*f),1).normalize()
+        const pigment=f>.51&&f<.96?tint(c,0x552026,smooth((v-.55)/.263)):c
+        row.push(vert(jaw,new V(x,y,z),n,pigment,0))
+      }
+      if(lower)bridge(lower,row,false)
+      lower=row
+    }
   }
 
   // A bias-cut bandana with folds, a stitched edge, and two fluttering ends.
@@ -1360,9 +1394,18 @@ export function createCat(variant=0) {
     neck.scale.set(1-.105*recline,1.13-.14*down-.127*recline,1-.105*recline)
     snout.set(.018*side,-.272,.404).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
     const aperture=recline?care.tongue+recline*(sideCare.motion.jaw-sideCare.motion.tongue):care.tongue
-    const mouth=call*(.681+.067*sin(u*15))+.469*aperture+.978*protest
-    jaw.position.set(0,-.175,.266+.066*smooth(mouth*3.1))
-    jaw.scale.set(.88,.015+mouth,.94)
+    if(hero){
+      const open=call*(.278+.017*sin(u*15))+.128*aperture+.315*protest
+      jaw.rotation.x=open
+      jaw.position.copy(jawRest).sub(jawHinge).applyQuaternion(jaw.quaternion).add(jawHinge)
+      // Tuck the lower lip behind the pads as the two lips separate.
+      jaw.position.z-=(.007+.008*(1-smooth(open/.175)))*smooth(open/.034)
+      jaw.scale.copy(jawSize)
+    }else{
+      const mouth=call*(.681+.067*sin(u*15))+.469*aperture+.978*protest
+      jaw.position.set(0,-.175,.266+.066*smooth(mouth*3.1))
+      jaw.scale.set(.88,.015+mouth,.94)
+    }
     function blink(period,phase) {
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
@@ -1767,7 +1810,8 @@ export function createCat(variant=0) {
       }
     }
     care.flatten=.56*protest+.142*flank+.325*swimming
-    details.pose(hip,chest,neck,torso,limbs,care,turn,arch,sit,down,activity,airborneWeight,call,t)
+    // Hummer only needs the protruding tongue for grooming.
+    details.pose(hip,chest,neck,torso,limbs,care,turn,arch,sit,down,activity,airborneWeight,hero?0:call,t)
     // The chest fur hangs below the spine in stance and lies flat
     // in water. Keep the wet outline, width and paw geometry unchanged.
     if(hero){

@@ -7,6 +7,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |
 | Eyes, eyelids, nose, muzzle, expression | `src/skull.js#opening` · `src/nose.js#sculptNose` | `tests/face-registration.mjs` |
 | Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |
+| Hindquarters, hip, moving thigh, hock | `model/haunches.mjs#haunches` · `src/cat.js#update` | `tests/haunches.mjs` |
+| Jaw, tongue, chin movement and cheek stripes | `model/contour.mjs#weightChin` · `model/cheeks.mjs` | `tests/mandible.mjs` |
 | Fur hair, guard strands, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `model/validate.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
 | Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |

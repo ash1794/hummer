@@ -2,6 +2,7 @@
 // after emitting both the undercoat and guard fibres. Keep the brows, lip
 // seam and ear roots registered when the rig moves or the coat is pressed.
 import {Matrix3,Matrix4,Vector3} from 'three'
+import {haunches} from './haunches.mjs'
 import {openCoat,smooth,bell} from './coat-file.mjs'
 import assert from 'node:assert/strict'
 
@@ -40,13 +41,32 @@ function sculpt(p){
 }
 const [input,output]=process.argv.slice(2)
 assert(input&&output,'Pass the input and output GLB paths')
-const {doc:gltf,a,pos,nor,wet,joints,weights,array,save}=openCoat(input,'contour')
+const coat=openCoat(input,'contour')
+const {doc:gltf,prim,a,pos,nor,wet,joints,weights,array,save}=coat
 const skin=gltf.skins[0]
 const head=skin.joints.findIndex(j=>/^Head(_|$)/.test(gltf.nodes[j].name))
 assert(head>=0&&gltf.accessors[a.WEIGHTS_0].normalized)
+const jaw=skin.joints.findIndex(j=>/^Jaw(_|$)/.test(gltf.nodes[j].name))
+assert(jaw>=0&&gltf.nodes[skin.joints[head]].children.includes(skin.joints[jaw]))
+const surface=array(a._SURFACE),index=array(prim.indices)
 const bind=new Matrix4().fromArray(array(skin.inverseBindMatrices),head*16)
 const world=bind.clone().invert()
 const local=new Vector3()
+let weighted=0
+function weightChin(p){
+  const {x,y,z}=local.copy(p).applyMatrix4(bind)
+  const u=Math.abs(x),f=Math.min(1,u/.066)
+  const seam=-.174-.008*Math.sin(.888*f*Math.PI)-.003*f
+  return Math.round(250*smooth(.003,.012,seam-y)*smooth(.122,.041,u)*smooth(.117,.213,z))
+}
+function attach(i,w){
+  if(!w)return
+  assert(joints[4*i]===head&&weights[4*i]===255)
+  weights[4*i]-=w
+  joints[4*i+1]=jaw
+  weights[4*i+1]=w
+  weighted++
+}
 function fit(p,w){
   local.copy(p).applyMatrix4(bind)
   return p.lerp(sculpt(local).applyMatrix4(world),w)
@@ -80,7 +100,28 @@ for(let i=0;i<pos.length/3;i++){
   assert(jacobian.determinant()>.025,'Folded face near '+i)
   normal.fromArray(nor,j).applyMatrix3(jacobian.invert().transpose()).normalize().toArray(nor,j)
   after.toArray(pos,j)
+  // A band under the lip follows the mandible. Keep the upper muzzle
+  // fixed and feather out into each cheek and the back of the jaw.
+  if(surface[i]<.95&&joints[4*i]===head&&weights[4*i]===255)attach(i,weightChin(after))
+}
+// Each guard hair follows its root, even if the tip crosses the lip.
+// groom.py emits one triangle or a three-triangle bent strip.
+for(let i=0;i<index.length;i+=3){
+  const l=index[i],r=index[i+1],m=index[i+2]
+  if(surface[l]<.95)continue
+  const curved=surface[m]<1.28,c=index[i+4],t=curved?index[i+8]:m
+  assert(surface[l]===1&&surface[r]===1&&surface[t]>1.28)
+  if(curved){
+    assert(index[i+3]===r&&index[i+5]===m&&index[i+6]===m&&index[i+7]===c)
+    i+=6
+  }
+  if(joints[4*l]!==head||weights[4*l]!==255)continue
+  const w=weightChin(point.fromArray(pos,3*l).lerp(after.fromArray(pos,3*r),.5))
+  if(w)for(const v of curved?[l,r,m,c,t]:[l,r,t])attach(v,w)
 }
 assert(count>1000)
+assert(weighted>0)
+console.log('Jaw weights',weighted)
+haunches(coat)
 save(output)
 console.log('Profile fitted on',count,'vertices, skin and groom')

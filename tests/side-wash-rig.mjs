@@ -88,7 +88,9 @@ function run(sign,fullWash,ground=[0,0,0,0],measure=false){
       if(i===436)assert(head.position.y<.5)
       if(i===540)assert(head.position.y>.54&&tongue.scale.x<.01)
       if(i===740)assert(tongue.scale.x>.88)
-      if(i===816)assert(tongue.scale.x<.01&&jaw.scale.y>.20)
+      // Tongue has withdrawn, while the jaw remains open. The former
+      // scale threshold (.20) was .015 + .469 times the wash aperture.
+      if(i===816)assert(tongue.scale.x<.01&&jaw.rotation.x>.128*(.20-.015)/.469)
       if(measure&&i%4===0)sampleMesh(t)
     }
     angles.forEach((q,k)=>q.copy(chain[k].quaternion))
