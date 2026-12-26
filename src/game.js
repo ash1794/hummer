@@ -148,11 +148,18 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   let right=0,forward=0,sprint=false,dusk=0,sunset=false,clock=0,animation=0
   let wet=0,coatStep=0
   let bank=null
+  let carriedAction=false,carriedJump=false
   let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
   let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
   try{free=localStorage.getItem('hummer.roam')==='on'}catch{}
   function roam(on){
     if(on&&!free)run?.finish()
+    // Keep the pose and momentum, but resume Adventure with no move in
+    // progress. Both the compass and journal tracking come through here.
+    if(free&&!on){
+      carriedAction=!!action&&!automatic
+      carriedJump=true
+    }
     free=!!on
     try{localStorage.setItem('hummer.roam',free?'on':'off')}catch{}
     return free
@@ -174,6 +181,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     right=clamp(x,-1,1);forward=clamp(z,-1,1);sprint=run
   }
   function setAction(next='',self=false){
+    carriedAction=false
     automatic=self
     bank=null
     if(next==='groom'){
@@ -186,15 +194,19 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   }
   function act(next){
     if(!Object.hasOwn(actions,next)||paused||finishing||mode==='home')return false
-    if(action===next&&next==='roll')return true
-    if(action===next&&actions[next].duration===Infinity){setAction();return true}
+    // A prompted retry must work on the first press, even if Hummer is
+    // still asleep, rolling or calling from the other mode.
+    const retry=carriedAction&&!free&&!entry&&quest.near?.action===next
+    const repeat=action===next&&!retry
+    if(repeat&&next==='roll')return true
+    if(repeat&&actions[next].duration===Infinity){setAction();return true}
     if(mode==='game'&&(move.state.gripping||move.state.jumping||move.state.swimPhase))return false
     if(next==='pounce'){
       if(mode==='game'&&!move.pounce())return false
       audio.effect('takeoff')
     }else if(next==='meow'){
       const greeting=mode==='game'&&!entry&&!free&&quest.near?.action==='meow'
-      if(greeting&&action==='meow'&&age<.58)return true
+      if(greeting&&repeat&&age<.58)return true
       const reply=voice(time,greeting,action==='loaf'||action==='nap')
       if(reply===-2)return true
       cat.react?.(reply)
@@ -214,6 +226,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   function jump(holding=false){
     if(mode!=='game'||paused||photo||finishing)return
     setAction()
+    if(move.state.jump?.phase!=='gather')carriedJump=free
     move.jump(holding)
   }
   function face(){
@@ -375,7 +388,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(automatic&&!allowMotion)setAction()
     pose.relaxedSit=automatic&&action==='sit'
     pose.fullWash=automatic&&action==='groom'
-    if(!entry)quest.update(time,dt,p,automatic?'':action,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free,m.holding)
+    const deliberate=automatic||carriedAction?'':action
+    if(!entry)quest.update(time,dt,p,deliberate,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free,m.holding)
     const ending=quest.endingTime>=0
     if(ending&&!finishing){
       run.finish()
@@ -442,7 +456,13 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const area=entry?.name||getArea(p.x,p.z),surface=entry?'terrace':underFoot(p,world.terrain.base(p.x,p.z))
     const result=run.frame
     result.hidden=free||ending||photo
-    if(!result.hidden)run.update(dt,automatic?'':action,age,m,scoreContext(world,p,area,entry?.slug,surface,peer))
+    if(!result.hidden){
+      // Space gathers before takeoff. A press in Free roam can launch
+      // after resuming, so omit that event from the scorer only.
+      const motion=carriedJump&&m.events.includes('takeoff')?
+        {...m,events:m.events.filter(e=>e!=='takeoff')}:m
+      run.update(dt,deliberate,age,motion,scoreContext(world,p,area,entry?.slug,surface,peer))
+    }
     audio.update(dt,{speed:m.speed,purring:action==='purr'||ending,airborne:m.jumping||!!m.swimPhase,steps:cat.steps,
       indoors:entry?.slug,surface})
     const portal=entry?.exit??places.find(p)
