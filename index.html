@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d2c31">
+<meta name="description" content="Be Hummer, a little cat with a very big tail. Explore Ashoka University, chase butterflies and gather five friends for a sunset catnap. A free, independent 3D browser game.">
+<meta property="og:title" content="Hummer on Campus">
+<meta property="og:description" content="Explore Ashoka University on four paws in a free 3D adventure.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://hummer.ash1794.me/postcard.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/hummer.svg" type="image/svg+xml">
+<link rel="preload" href="/hummer.webp" as="image">
+<title>Hummer on Campus · A cat’s adventure at Ashoka University</title>
+</head>
+<body data-mode="home">
+<main id="app">
+  <canvas id="world" tabindex="-1" aria-label="Hummer’s 3D adventure"></canvas>
+  <section id="home" aria-label="Title menu">
+    <div class="painting"></div><div class="shade"></div>
+    <div class="pollen" aria-hidden="true"></div>
+    <div class="title-group">
+      <h1 aria-label="Hummer on Campus">
+        <svg id="masthead" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 618 285" fill="none">
+          <defs>
+            <path id="title-curve" d="M44 173 Q310 102 575 153"/>
+            <path id="ribbon-curve" d="M104 240 Q294 199 522 228"/>
+            <text id="word" fill="inherit" font-family="'Lilita One'" font-size="144" letter-spacing="-4" textLength="536" lengthAdjust="spacingAndGlyphs"><textPath href="#title-curve" startOffset="50%" text-anchor="middle">Hummer</textPath></text>
+            <linearGradient id="cream" x2="0" y2="1"><stop stop-color="#fffced"/><stop offset="1" stop-color="#ffe6a9"/></linearGradient>
+            <linearGradient id="silk" x2="0.24" y2="1"><stop stop-color="#f35133"/><stop offset="1" stop-color="#d93620"/></linearGradient>
+          </defs>
+          <g stroke="#0e282b" stroke-linecap="round" stroke-linejoin="round">
+            <g transform="translate(307 25) rotate(-10)" stroke-width="7" fill="#ffbd39" paint-order="stroke">
+              <path d="M-17 3Q-6-12 0-12T17 3Q24 16 9 13Q0 10-9 13Q-24 16-17 3"/>
+              <ellipse rx="5" ry="7" transform="translate(-23 -7) rotate(-23)"/>
+              <ellipse rx="5.5" ry="7.5" transform="translate(-9 -20) rotate(-13)"/>
+              <ellipse rx="5.5" ry="7.5" transform="translate(8 -20) rotate(13)"/>
+              <ellipse rx="5" ry="7" transform="translate(23 -7) rotate(23)"/>
+            </g>
+            <use href="#word" transform="translate(1 9)" stroke-width="20" fill="#102728"/>
+            <use href="#word" stroke-width="17" fill="#e69440"/>
+            <use href="#word" transform="translate(0 4)" fill="#d78c45" stroke-width="1"/>
+            <use href="#word" fill="url(#cream)" stroke-width="0"/>
+            <g stroke-width="7">
+              <path fill="#ad251e" d="M124 205 33 209l33 26-16 40 109-25 294-4 118 12-26-37 29-31-105 0Z"/>
+              <path fill="#721316" d="m92 248 67 2-36-25Zm440-18-79 16 31-22Z"/>
+              <path fill="url(#silk)" d="M83 185q222-52 454-17l-5 66q-205-36-437 17Z"/>
+              <path stroke="#ff8151" stroke-width="3.5" d="M94 190q211-50 430-17"/>
+            </g>
+          </g>
+          <g fill="#fff3cf">
+            <text font-family="'Lilita One'" font-size="52" letter-spacing="3.7" paint-order="stroke" stroke="#a8221b" stroke-width="3"><textPath href="#ribbon-curve" startOffset="50%" text-anchor="middle">ON CAMPUS</textPath></text>
+            <path fill="#ffca55" d="m126 196 5 10 10 3-10 5-3 10-5-9-10-3 9-5Zm369-17 4 10 10 4-10 4-5 10-4-10-10-4 11-4Z"/>
+            <path d="m25 124-21-4 1-8 21 5Zm3 10L7 145l-3-8 22-7ZM585 104l23-10 3 8-24 6Zm2 10 26 1-1 9-25-6Z"/>
+          </g>
+        </svg>
+      </h1>
+      <nav aria-label="Game options">
+        <button id="play" class="gold main-play"><i data-icon="play"></i><span>Play</span></button>
+        <button id="meet" class="menu-button"><i data-icon="cat"></i>Meet Hummer</button>
+        <button id="how" class="menu-button"><i data-icon="controller"></i>How to play</button>
+      </nav>
+    </div>
+    <div class="home-foot"><button id="credit" class="link-button"><i data-icon="info"></i>Credits</button>
+      <span class="location"><i data-icon="pin"></i>Ashoka University<span class="locrest">, Sonipat</span></span>
+    </div>
+  </section>
+  <div class="tools">
+    <button id="audio" class="circle" aria-label="Mute audio" title="Mute audio" data-icon="sound"></button>
+    <button id="expand" class="circle" aria-label="Full screen" title="Full screen" data-icon="expand"></button>
+    <button id="pause" class="circle in-game" aria-label="Pause" title="Pause (Esc)" data-icon="pause"></button>
+  </div>
+  <section id="hud" hidden>
+    <div class="quest group"><button class="quest-main" id="quest" title="Open field journal (M)">
+      <span class="badge" data-icon="cat"></span>
+      <span class="quest-copy"><span class="small-label" id="objective">SUNSET CATNAP</span><span id="task">Find Chai</span></span>
+      <b id="score">0/5</b>
+    </button>
+    <span class="row"><button id="mapBtn" class="small-button"><i data-icon="map"></i>Map <kbd>M</kbd></button>
+    <span class="small-button" id="butterflies" title="Butterflies found"><i data-icon="butterfly"></i><b>0/30</b></span></span></div>
+    <div class="here" id="here"></div>
+    <button id="tracker" type="button" aria-label="Face the next friend"><span class="tracker-body"><i data-icon="paw"></i><span></span></span><b></b></button>
+    <div id="message" role="status" aria-live="polite"></div>
+    <button id="near" class="gold" hidden></button>
+    <div class="bottom-bar">
+      <div id="moves"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <span class="drag">Drag to look</span></div>
+      <div class="play-buttons">
+        <button id="view" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
+        <button id="meow" class="small-button"><i data-icon="meow"></i>Meow <kbd>E</kbd></button>
+        <button id="acts" class="small-button"><i data-icon="paw"></i>Cat moves <kbd>Q</kbd></button>
+      </div>
+    </div>
+    <div id="pad" aria-label="Drag to move"><div></div></div>
+    <button id="leap" class="circle" aria-label="Jump" data-icon="jump"></button>
+    <div id="radial" class="panel" hidden></div>
+  </section>
+  <section id="studio" hidden>
+    <button id="leave-studio" class="small-button back"><i data-icon="back"></i>Back</button>
+    <div class="studio-title"><h2>Hummer</h2><span>5 years old · Half Persian</span></div>
+    <div class="studio-controls">
+      <div class="range-row">
+        <label for="coat">Smoothed</label><input type="range" id="coat" min="0" max="100" value="100" aria-label="Coat fullness"><label for="coat">Fluffy</label>
+      </div>
+      <div id="moods"></div>
+      <small><i data-icon="orbit"></i>Drag to orbit <i data-icon="zoom"></i>Scroll or pinch to zoom</small>
+    </div>
+  </section>
+  <section id="photo" hidden>
+    <button class="small-button back" id="back-photo"><i data-icon="back"></i>Back</button>
+    <div class="photo-dock"><button class="small-button" id="selfie" title="Face Hummer"><i data-icon="cat"></i>Portrait</button>
+    <button class="circle" id="capture" title="Save picture" aria-label="Save picture" data-icon="camera"></button>
+    <button class="small-button" id="light"><i data-icon="sun"></i><span>Sunset</span></button></div>
+  </section>
+  <div id="shade" hidden><div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-name"></div></div>
+  <div id="loading" hidden><i data-icon="paw"></i><span>Waking Hummer…</span></div>
+  <div id="notice" role="status" hidden></div>
+  <noscript>Hummer needs JavaScript and WebGL 2 to explore the campus.</noscript>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
