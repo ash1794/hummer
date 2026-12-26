@@ -1,0 +1,34 @@
+{
+  "character": "Hummer",
+  "references": {
+    "profile": "Reviewed standing illustration. H spans the floor to mid-back. The marked foreleg and trailing hind leg define the rib stations. Back height is also compared to the horizontal nose-to-trailing-heel distance.",
+    "sleek": "Second standing illustration with the coat pressed. The rib depth uses its own back height.",
+    "front": "Reviewed near-frontal photograph. D is projected pupil spacing. The eye line is levelled before averaging paired landmarks. Some yaw and perspective remain.",
+    "degrees": "From vertical in the side projection. Positive means the lower endpoint sits closer to the nose."
+  },
+  "policy": "Targets are rounded observations, not a score to maximise. Protective bands allow breathing, tracing uncertainty and geometric projection. Facial foreshortening, ear swivel, foot stagger and grooming merit visual review. Check the live portrait and both profiles before revising a target.",
+  "metrics": {
+    "pupilChin":    {"label":"Pupil to chin",             "view":"profile","unit":"H",  "target":0.147,"protect":[0.120,0.180]},
+    "earChin":      {"label":"Ear tip to chin",            "view":"profile","unit":"H",  "target":0.365,"protect":[0.320,0.425]},
+    "crownChin":    {"label":"Crown to chin",              "view":"profile","unit":"H",  "target":0.264,"protect":[0.225,0.320]},
+    "pupilBack":    {"label":"Pupil above back",           "view":"profile","unit":"H",  "target":0.153,"protect":[0.100,0.210]},
+    "muzzle":       {"label":"Pupil to nose horizontally", "view":"profile","unit":"H",  "target":0.101,"protect":[0.070,0.125]},
+    "noseChin":     {"label":"Nose to chin vertically",    "view":"profile","unit":"H",  "target":0.078,"protect":[0.053,0.100]},
+    "backHeight":   {"label":"Back height over nose to trailing heel", "view":"profile","unit":"ratio","target":0.602,"protect":[0.540,0.690]},
+    "chest":        {"label":"Median rib depth",           "view":"profile","unit":"H",  "target":0.505,"protect":[0.450,0.580]},
+    "sleekChest":   {"label":"Median rib depth",           "view":"sleek",  "unit":"H",  "target":0.412,"protect":[0.340,0.465]},
+    "stance":       {"label":"Marked fore to rear heel",   "view":"profile","unit":"H",  "target":1.205,"review":[1.10,1.31]},
+    "trailingHock": {"label":"Trailing hock to heel",      "view":"profile","unit":"deg","target":-2.3, "protect":[-10,7]},
+    "forwardHock":  {"label":"Forward hock to heel",       "view":"profile","unit":"deg","target":26.1, "protect":[17,36]},
+    "trailingShin": {"label":"Trailing shin outline",      "view":"profile","unit":"deg","target":-1.4, "protect":[-13,10]},
+    "plumeWidth":   {"label":"Distal plume thickness",     "view":"profile","unit":"H",  "target":0.316,"protect":[0.255,0.390]},
+    "plumeReach":   {"label":"Tip beyond trailing heel",   "view":"profile","unit":"H",  "target":0.879,"protect":[0.740,1.055]},
+    "frontPupilChin":{"label":"Pupil to chin",             "view":"front",  "unit":"D",  "target":1.271,"review":[1.10,1.44]},
+    "frontEarChin": {"label":"Ear tip to chin",            "view":"front",  "unit":"D",  "target":2.906,"review":[2.53,3.28]},
+    "earSpread":    {"label":"Ear tip spacing",            "view":"front",  "unit":"D",  "target":2.830,"review":[2.53,3.13]},
+    "noseDrop":     {"label":"Pupil to nose vertically",   "view":"front",  "unit":"D",  "target":0.677,"review":[0.55,0.80]},
+    "noseWidth":    {"label":"Nose width",                 "view":"front",  "unit":"D",  "target":0.410,"protect":[0.330,0.490]},
+    "eyeWidth":     {"label":"Mean eye width",             "view":"front",  "unit":"D",  "target":0.444,"protect":[0.355,0.535]},
+    "eyeHeight":    {"label":"Mean eye height",            "view":"front",  "unit":"D",  "target":0.278,"protect":[0.205,0.350]}
+  }
+}

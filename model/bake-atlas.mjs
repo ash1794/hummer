@@ -10,7 +10,8 @@ const dir=process.argv[2]?resolve(process.argv[2]):fileURLToPath(new URL('.',imp
 const width=1536,height=1024,size=width*height
 const threshold=.005 // Keep in step with vPigmentUV.z in peltMaterial.
 const halo=12
-const source=resolve(dir,'markings.png'),target=resolve(dir,'coat-atlas.webp')
+const source=process.argv[3]?resolve(process.argv[3]):resolve(dir,'markings.png')
+const target=resolve(dir,'coat-atlas.webp')
 
 // The game exporter writes one indexed, uncompressed glTF 2.0 primitive.
 function geometry(bytes){

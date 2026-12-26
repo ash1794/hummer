@@ -82,7 +82,7 @@ Two small curve fits are reproducible with Python 3 and NumPy. Run `python3 mode
 
 ## Rebuilding and boundaries
 
-The optional `sh model/build.sh` exports bind data, runs Blender, builds and bakes the coat and validates the result. Set `BLENDER` to a local executable if needed. It can change tracked assets. Use a scratch checkout for experiments. The owner-approved illustrated study is a working art input. Keep private photographs and source videos outside the shipped build.
+The optional `sh model/build.sh` uses the [frozen authoring bind](model/authoring-bind.json) and stages a validated coat and atlas under `model/build/`. Set `BLENDER` to a local executable if needed. Only `sh model/build.sh --install` replaces the browser assets. See [the production guide](design/PRODUCTION.md#hummers-coat) for the recipe and checks. The owner-approved illustrated study is a working art input. Keep private photographs and source videos outside the shipped build.
 
 The university inspired the setting. South Campus landmarks, building forms and distances were checked against public references. The north campus is outside this map. The AC 02 shortcut, activity details, interiors and the reading shelf are interpretations. The game carries no institutional endorsement. [Campus evidence](design/CAMPUS-AUDIT.md) distinguishes measured distances from art direction.
 

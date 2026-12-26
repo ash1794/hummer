@@ -98,7 +98,7 @@ def main():
     body_coat=locks(sample(body,15120,False),False)
     face_coat=locks(sample(body,8910,True),True)
     mesh=join_meshes([body,body_coat,face_coat])
-    glb(base/'hummer-coat.glb',mesh,'Hummer coat')
+    glb(work/'hummer-coat.glb',mesh,'Hummer coat')
     # Standalone DCC handoff. Add the dynamic details in their rest pose.
     detail=original(['lid','whiskers','mouth','tongue','nose','jaw','scarf','pads','tail','tailFur'])
     iris=eyes()

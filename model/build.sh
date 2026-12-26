@@ -1,7 +1,16 @@
 #!/bin/sh
-# Regenerate with Blender and the private, local project checkout.
+# Stage in model/build. Only --install replaces the two browser assets.
 set -eu
 cd "$(dirname "$0")/.."
+install=false
+studio=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --install) install=true; shift ;;
+    --studio) studio=true; shift; break ;;
+    *) echo "Usage: sh model/build.sh [--install] [--studio [options]]" >&2; exit 2 ;;
+  esac
+done
 if [ -z "${BLENDER:-}" ]; then
   if command -v blender >/dev/null; then BLENDER=blender
   else BLENDER="$HOME/Applications/Blender.app/Contents/MacOS/Blender"
@@ -10,14 +19,22 @@ fi
 run_blender() {
   "$BLENDER" -b --factory-startup -noaudio --python-exit-code 1 "$@"
 }
-mkdir -p checks
+node tests/authoring-bind.mjs
 node model/bind.mjs
 run_blender -P model/skin.py
 run_blender -P model/game.py
-node model/bake-atlas.mjs
-if [ "${1:-}" = "--studio" ]; then
-  shift
+mv model/build/hummer-coat.glb model/build/bind.glb
+node model/contour.mjs model/build/bind.glb model/build/contoured.glb
+node model/ruff.mjs model/build/contoured.glb model/build/hummer-coat.glb
+node model/bake-atlas.mjs model/build model/markings.png
+if "$studio"; then
   run_blender -P model/studio.py -- --save "$@"
 fi
-
-node model/validate.mjs
+node model/validate.mjs --staged
+node tests/identity.mjs --staged
+if "$install"; then
+  cp model/build/hummer-coat.glb model/build/coat-atlas.webp model/
+  echo "Installed the validated coat and atlas in model/"
+else
+  echo "Staged the validated coat and atlas in model/build/"
+fi
