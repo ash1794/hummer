@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
     "playwright": "^1.66.1",
     "sharp": "^0.35.6",
     "vite": "^8.4.6"

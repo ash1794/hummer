@@ -2,23 +2,23 @@ import * as T from 'three'
 import {randomSeed} from './layout.js'
 
 export function skyLight(scene,low=false,studio=false){
-  const ambient=new T.HemisphereLight(0xfff9f4,0xf6c4a3,1.82)
-  const key=new T.DirectionalLight(0xffe3ae,2.15)
+  const ambient=new T.HemisphereLight(0xb8d6ff,0xf3b6a2,studio?1.65:1.34)
+  const key=new T.DirectionalLight(0xffd5a1,3.4)
   scene.add(key,ambient,key.target)
-  const rim=new T.DirectionalLight(0xffd898,studio?1.65:.43)
-  rim.position.set(4,6,8)
+  const rim=new T.DirectionalLight(studio?0xffc080:0xb2d4ff,studio?1.87:.23)
+  rim.position.set(3,4,-4)
   scene.add(rim)
-  const size=studio?3:low?23:32
-  key.shadow.mapSize.setScalar(low||studio?1024:2048)
+  const size=studio?2.73:low?17:24
+  key.shadow.mapSize.setScalar(low?1024:2048)
   Object.assign(key.shadow.camera,{left:-size,right:size,bottom:-size,top:size,near:.8,far:190})
   key.shadow.camera.updateProjectionMatrix()
-  key.shadow.normalBias=studio?.009:.037
-  key.shadow.bias=studio?-.00005:-.0002
-  key.shadow.radius=2
+  key.shadow.normalBias=studio?.0038:.015
+  key.shadow.bias=studio?-.000023:-.000095
+  key.shadow.radius=low?1.45:2.22
   key.castShadow=true
-  const sunPos=new T.Vector3(-.58,.67,-.45).normalize()
-  const skySun=new T.Vector3(-.46,.24,.85).normalize()
-  scene.fog=new T.FogExp2(0xffd8ae,studio?.037:.0098)
+  const sunPos=new T.Vector3(-.60,.47,.78).normalize()
+  const skySun=sunPos.clone()
+  scene.fog=new T.FogExp2(0xffcf9e,studio?.025:.0122)
   const uniforms={sun:{value:skySun},time:{value:0},dusk:{value:0}}
   // Layered noise over a hemispherical projection, with an airy warm horizon.
   const material=new T.ShaderMaterial({
@@ -55,36 +55,40 @@ export function skyLight(scene,low=false,studio=false){
       float ht=max(0.,d.y);
       float toward=clamp(dot(d,sun),0.,1.);
       vec3 sky=mix(vec3(.997,.68,.41),vec3(.96,.36,.26),dusk);
-      sky=mix(sky,mix(vec3(.188,.62,.819),vec3(.25,.22,.48),dusk),smoothstep(.01,.42,ht+.06-.14*toward));
-      sky=mix(sky,mix(vec3(.052,.26,.49),vec3(.031,.058,.21),dusk),smoothstep(.35,.88,ht));
+      sky=mix(sky,mix(vec3(.097,.499,.78),vec3(.25,.22,.48),dusk),smoothstep(.01,.49,ht+.059-.18*toward));
+      sky=mix(sky,mix(vec3(.023,.177,.375),vec3(.031,.058,.21),dusk),smoothstep(.35,.88,ht));
       vec2 projected=d.xz/(.13+ht);
       float c=clouds(projected*vec2(1.75,2.2)+vec2(time*.004,0.));
-      vec3 cloud=mix(vec3(1.,.956,.79),vec3(.94,.61,.51),smoothstep(.43,.74,c));
+      vec3 cloud=mix(vec3(1.45,1.076,.744),vec3(.94,.61,.51),smoothstep(.43,.74,c));
       cloud=mix(cloud,vec3(.83,.37,.36),dusk*.73);
       sky=mix(sky,cloud,.87*smoothstep(.462,.59,c)*smoothstep(.025,.15,ht));
-      sky+=vec3(1.,.52,.18)*(.22*pow(toward,6.)+.76*pow(toward,64.)+.58*pow(toward,230.));
-      sky+=vec3(1.,.95,.8)*2.*smoothstep(.9977,.9982,toward);
+      sky+=vec3(1.,.52,.18)*(.235*pow(toward,6.)+.83*pow(toward,46.)+1.35*pow(toward,230.));
+      sky+=vec3(1.,.88,.53)*4.7*smoothstep(.9978,.9981,toward);
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>
     }`
   })
   const sky=new T.Mesh(new T.SphereGeometry(310,32,16),material)
   sky.renderOrder=1300;sky.frustumCulled=false;scene.add(sky)
-  const day=new T.Color(0xffd8ae),evening=new T.Color(0xed9d98),baseKey=new T.Color(0xffe3ae),nightKey=new T.Color(0xffb489)
-  const normalSky=new T.Color(0xfff9f4),lateSky=new T.Color(0xb2bcf3)
+  const day=new T.Color(0xffd4a7),evening=new T.Color(0xe6a094),baseKey=new T.Color(0xffd9a3),nightKey=new T.Color(0xff975c)
+  const normalSky=new T.Color(0xbcdcff),lateSky=new T.Color(0x9baff1)
   function update(t,camera,target,dusk=0){
     const unit=size*2/key.shadow.mapSize.x
     key.target.position.set(Math.round(target.x/unit)*unit,0,Math.round(target.z/unit)*unit)
+    sunPos.set(-.60-.12*dusk,.47-.21*dusk,.78).normalize()
+    skySun.copy(sunPos)
     key.position.copy(key.target.position).addScaledVector(sunPos,94)
-    if(studio)key.position.set(-31,41,36)
+    if(studio)key.position.set(-36,38,42)
     sky.position.copy(camera.position)
     uniforms.time.value=t;uniforms.dusk.value=dusk
     scene.fog.color.copy(day).lerp(evening,dusk)
     key.color.copy(baseKey).lerp(nightKey,dusk)
-    key.intensity=(studio?1.85:2.15)-dusk*.45
+    key.intensity=(studio?2.32:3.42)-dusk*.32
+    if(studio)key.color.set(0xffefdd)
+    ambient.intensity=(studio?1.65:1.32)-.37*dusk
     ambient.color.copy(normalSky).lerp(lateSky,dusk)
   }
-  return {update,key,ambient,rim}
+  return {update,key,ambient,rim,sun:sunPos}
 }
 
 // A quiet layer of sunlit motes, with irregular spiralling petals lower down.

@@ -1,9 +1,12 @@
 import * as T from 'three'
 import {blocks, streets, randomSeed, clamp} from './layout.js'
-import {building,gate} from './architecture.js'
+import {building,gate,backdrop} from './architecture.js'
 import {placeProps} from './props.js'
+import {createPerches} from './perches.js'
 import {createTrees} from './trees.js'
+import {createGarden} from './garden.js'
 import {createLife} from './life.js'
+import {paving} from './paving.js'
 import {skyLight,petals} from './atmosphere.js'
 import {createGround,navigatorFor} from './physics.js'
 
@@ -14,7 +17,7 @@ function drawGround(scene,terrain,low){
   cv.width=160*density;cv.height=240*density
   const g=cv.getContext('2d'),random=randomSeed()
   g.scale(density,density);g.translate(80,125)
-  g.fillStyle='#98b44d';g.fillRect(-80,-125,160,240)
+  g.fillStyle='#789d48';g.fillRect(-80,-125,160,240)
   for(let i=0;i<3200;i++){
     g.fillStyle=['#b5c85033','#51864a26','#ded14624','#44794c19'][i%4]
     g.beginPath()
@@ -36,7 +39,7 @@ function drawGround(scene,terrain,low){
   // Hand-set paving bands. Draw all borders before the stones, so crossings meet.
   for(const [x1,z1,x2,z2,w] of streets) {
     g.beginPath();g.moveTo(x1,z1);g.lineTo(x2,z2)
-    g.strokeStyle='#bb7653';g.lineWidth=w+.46;g.lineCap='square';g.stroke()
+    g.strokeStyle='#ac6846';g.lineWidth=w+.46;g.lineCap='square';g.stroke()
   }
   for(const [x1,z1,x2,z2,w] of streets){
     const length=Math.hypot(x2-x1,z2-z1)
@@ -49,14 +52,14 @@ function drawGround(scene,terrain,low){
       for(let x=.5;x<length-1;x+=4.6)g.fillRect(x,-.06,2.1,.12)
     }else{
       const rows=Math.round(w/.61),step=w/rows
-      const palette=['#ecc39a','#edc69d','#ebbb8f','#e6b68a','#f1cca0','#ecbf95']
+      const palette=['#dfbb9e','#e1b898','#dcb296','#d9ad90','#eac4a1','#dfb59a']
       for(let j=0;j<rows;j++){
         const edge=rows>5&&(j===0||j===rows-1)
         let x=0
         while(x<length){
           const s=Math.min(length-x,(x===0&&j%2)?step:step*1.86)
-          g.fillStyle=edge?'#d9906a':palette[floor(random()*palette.length)]
-          g.fillRect(x,-w/2+j*step,Math.max(0,s-.026),step-.024)
+          g.fillStyle=edge?'#c47350':palette[floor(random()*palette.length)]
+          g.fillRect(x,-w/2+j*step,s+.01,step+.01)
           x+=s
         }
       }
@@ -90,7 +93,7 @@ function drawGround(scene,terrain,low){
     if(abs(x+46)<=18&&abs(z)<=17)pts.setY(i,terrain.base(x,z))
   }
   geo.computeVertexNormals()
-  const grass=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex}))
+  const grass=new T.Mesh(geo,paving(tex))
   grass.receiveShadow=true;scene.add(grass)
   const beyond=new T.Mesh(new T.PlaneGeometry(500,500).rotateX(-pi/2),new T.MeshLambertMaterial({color:0x7f9d47}))
   beyond.position.y=-1.5;scene.add(beyond)
@@ -120,25 +123,11 @@ function streetscape(scene,terrain,ao,low){
   const inch=instancer(scene,new T.BoxGeometry()),rod=instancer(scene,new T.CylinderGeometry(.92,1,1,7))
   const sprig=instancer(scene,new T.IcosahedronGeometry(1,0),false)
   const lamps=instancer(scene,new T.IcosahedronGeometry(1,1),false,new T.MeshBasicMaterial())
-  const stones=instancer(scene,new T.DodecahedronGeometry(1,0),true)
-  const green=[0x3a824a,0x578a32,0x92b739,0x69a13d,0x437840]
-  const flower=[0xffc24a,0xf46130,0xff8964,0xec497f,0xfff0ca]
+  const beds=[]
   const solid=terrain.solid
   function bush(x,z,r=.76,bloom=false){
     ao(x,z,r*1.6,r*1.5,.54)
-    const h=.65*r
-    stones(pick(green),x,h*.71,z,r,h,r*.85,rng()*pi)
-    const n=low?5:10
-    for(let j=0;j<n;j++){
-      const a=tau*j/n,s=.19+rng()*.36
-      const q=x+r*cos(a)*.81,b=z+r*sin(a)*.75
-      sprig(pick(green),q,h*(1.04+rng()*.35),b,r*s,.62*s*r,.78*s*r,a)
-      if(bloom&&j%2===0){
-        const tone=pick(flower)
-        for(let i=0;i<(low?1:3);i++)
-          sprig(tone,q+rng()*.26-.12,h*(1.44+rng()*.27),b+rng()*.3-.18,.103,.098,.125,a)
-      }
-    }
+    beds.push([x,z,r,bloom])
   }
   function garden(x1,z1,x2,z2,scale=1){
     const n=Math.ceil(Math.hypot(x1-x2,z1-z2)/1.15)
@@ -181,14 +170,14 @@ function streetscape(scene,terrain,ao,low){
   }
   for(const [x,z,k,s] of [
     [-19,65,'orange',10],[0,64,'orange',9],[-28,67,'green',9],[11,65,'green',10],[-35,67,'pink',9],[-54,67,'orange',9],
-    [-15.5,53,'green',8.8],[-4,54,'pink',8],[-21,49,'orange',9],[1,46,'green',8.8],[-20,36,'green',8.7],[-1,35,'orange',9.6],
+    [-14.8,50,'green',7.6],[-4,54,'pink',8],[-22,41,'orange',8.5],[1,46,'green',8.8],[-20,36,'green',8.7],[-1,35,'orange',9.6],
     [-17,23,'pink',8],[-4,23,'green',9],[-28,14,'green',9.4],[2,11,'orange',8.5],[-24,-14,'orange',9],[3,-14,'pink',8.6],
     [-16,-23,'green',8.7],[-5,-24,'orange',10],[-18,-34,'palm',10],[0,-34,'palm',10],
     [-53,19,'pink',9.4],[-58,12,'green',7.4],[-62,-12,'orange',10],[-33,-15,'green',8],
     [-66,21,'green',8.7],[-65,56,'orange',9.5],[-47,56,'green',9],[-30,54,'green',8.4],
     [-29,-48,'green',8.4],[-29,-26,'pink',7.7],[-61,-42,'orange',10],[11,-63,'green',8.7],[-18,-63,'orange',9.3],
     [10,55,'orange',9.8],[22,56,'pink',9],[42,64,'orange',10],[55,66,'green',9.6],[-23,76,'palm',12],[8,76,'palm',12],
-    [-49,77,'palm',10],[-19,97,'green',9],[-3,97,'orange',9.4],[33,97,'green',10],[51,96,'pink',10],
+    [-49,77,'palm',10],[-19,99,'green',9],[-1,99,'orange',8],[33,97,'green',10],[51,96,'pink',10],
     [-20,-75,'green',10.5],[0,-74,'orange',10],[14,-78,'palm',10],[-56,-116,'green',8],[-38,-116,'green',8],
     [23,-111,'palm',10],[31,-111,'palm',11]
   ])tree(x,z,k,s)
@@ -197,7 +186,7 @@ function streetscape(scene,terrain,ao,low){
     if(z>0||z<-10)tree(28,z+2,pick(['palm','green','green']),7.8+rng()*2.8)
   }
   for(let z=-111;z<101;z+=14)tree(64,z, pick(['green','palm','orange']),9.4+rng()*2)
-  for(let i=-121;i<=112;i+=12)for(const s of [-1,1])trees.push([s*(80+rng()*6),i,10+rng()*6,'green',true])
+  for(let i=-121;i<=112;i+=12)for(const s of [-1,1])if(s<0||Math.min(abs(i-102),abs(i+112))>10)trees.push([s*(80+rng()*6),i,10+rng()*6,'green',true])
   for(let i=-70;i<73;i+=13)for(const z of [-129,118])trees.push([i,z,12+rng()*5,'green',true])
   for(const [x,z,a] of [[-15,58,pi/2],[-5,47,-pi/2],[-14,38,pi/2],[-5,29,-pi/2],[-14,17,pi],
     [-19,69,pi],[-1,69,pi],[-23,5,pi/2],[-23,-5,pi/2],[-29,-9,-pi/2],[-35,17.3,0],[-56,57,pi],
@@ -208,10 +197,10 @@ function streetscape(scene,terrain,ao,low){
   for(let z=-102;z<60;z+=17)lamp(36.7,z)
   for(const x of [-65,-54,-38,-27,-17,1,14,27,48,61]){lamp(x,63.6);lamp(x,-64.6)}
   for(const [x,z,u,v,s] of [
-    [-24,78,-15,78],[-1,78,11,78],[-57,78,-36,78],[-20,67,-16,67],[0,66,12,66],
+    [-24,78,-15,78],[-1,78,11,78],[-57,78,-49.8,78],[-42.2,78,-36,78],[-20,67,-16,67],[0,66,12,66],
     [-18,64,-14,64],[-5,64,-1,64],[-15.8,50,-15.8,55,.85],[-3.5,48,-3.5,54,.82],
-    [-22,52,-22,56],[-16,25,-16,32],[-4,20,-4,26],[8,28,8,47],[8,5,8,17],[8,-23,8,-6],
-    [-23,-41,-12,-41],[3,-41,13,-41],[-22,-33,-18,-33],[-26,14,-35,14],[-28,-35,-28,-22],
+    [-22.9,52,-22.9,56],[-16,25,-16,32],[-4,20,-4,26],[8,28,8,47],[8,5,8,17],[8,-23,8,-6],
+    [-23,-41,-11,-41],[4,-41,13,-41],[-22,-33,-18,-33],[-26,14,-35,14],[-28,-35,-28,-22],
     [41,2,41,20],[41,35,41,50],[41,-32,41,-15],[41,-61,41,-46],[41,-100,41,-81],
     [-66,-54,-66,20],[-54,64,-34,64],[25,63,29,63],[41,68,58,68],[25,72,36,72],
     [-17,-79,-8,-79],[5,-79,14,-79],[-20,14,-17,14],[-4,14,0,14]
@@ -238,8 +227,8 @@ function streetscape(scene,terrain,ao,low){
     for(let s=-1;s<=1;s++)rod(0xf7dfad,-46+.15*s,-.76,z,.036,.86,.036)
     inch(0xf3bc66,-46,-.306,z,.4,.052,.084)
   }
-  inch.finish();rod.finish();sprig.finish();stones.finish();lamps.finish()
-  return createTrees(scene,trees)
+  inch.finish();rod.finish();sprig.finish();lamps.finish()
+  return {woods:createTrees(scene,trees),garden:createGarden(scene,beds,terrain,low)}
 }
 
 export function createWorld(low){
@@ -255,19 +244,23 @@ export function createWorld(low){
     }else terrain.solid(x,z,turn%2?d:w,turn%2?w:d,h)
   }
   for(const z of [102,-112]){
-    const entry=gate(17.4)
+    const entry=gate(17.4,z===102?1:2)
     entry.position.set(73.2,0,z);entry.rotation.y=-pi/2
     scene.add(entry)
     for(const s of [-1,1])terrain.solid(73.2,z+s*6.346,2.82,4.7,3.8)
   }
+  backdrop(scene)
   placeProps(scene,terrain.solid)
-  const woods=streetscape(scene,terrain,ao,low)
+  const climbs=createPerches(scene,terrain,low)
+  const {woods,garden}=streetscape(scene,terrain,ao,low)
   const life=createLife(scene),drift=petals(scene,low)
   const route=navigatorFor(terrain)
   function update(t,dt,camera,player,action,age,dusk){
     lights.update(t,camera,player,dusk)
     woods.update(t,dt,player,camera.position)
+    garden.update(t,camera,player)
+    climbs.update(t,camera,player)
     life.update(t,dt,player,action,age);drift(t,player)
   }
-  return {scene,terrain,lights,route,update}
+  return {scene,terrain,lights,route,update,perches:climbs.perches}
 }

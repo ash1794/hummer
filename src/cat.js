@@ -3,6 +3,7 @@ import * as T from 'three'
 const { sin, cos, PI, max, min, sqrt, exp, abs, atan2, hypot } = Math
 const tau = 2 * PI, V = T.Vector3
 const clamp = x => min(1, max(0, x))
+const limit = (x,m) => min(m,max(-m,x))
 const mix = (x, y, t) => x + (y - x) * t
 const smooth = t => (t = clamp(t), t * t * (3 - 2 * t))
 const sq = x => x * x
@@ -13,7 +14,7 @@ const up = new V(0, 1, 0)
 
 // Base colour, guard hairs, tabby stripes, bib, iris, inner ear.
 const coats = [
-  [0x9d7b60, 0xc6aa87, 0x493b35, 0xfffaf2, 0xa5bb81, 0xedaaa0],
+  [0x8c7768, 0xbca48c, 0x3c3430, 0xfbf9f5, 0xa5bb81, 0xedaaa0],
   [0x8792a5, 0xafbdd1, 0x404860, 0xfff9ed, 0xffce54, 0xf499a6],
   [0x383442, 0x494455, 0x261f30, 0xfff8ea, 0x9ade88, 0xce7e8b],
   [0xffe2b9, 0xffefdd, 0xd59a63, 0xfffcf2, 0x69c7f4, 0xff94a2],
@@ -42,10 +43,10 @@ function makeGrain() {
   return texture
 }
 const grain=makeGrain()
-const coatMaterial = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-coatMaterial.onBeforeCompile = shader => {
+function coatShader(shader, gaze) {
+  shader.uniforms.felineGaze={value:gaze}
   shader.uniforms.coatGrain={value:grain}
-  shader.vertexShader = 'attribute float surface; varying float vSurface; varying vec3 vRest;\n' +
+  shader.vertexShader = 'attribute float surface; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
     shader.vertexShader
       // At most two joints affect each vertex. Skip unused bone fetches.
       .replace('#include <skinbase_vertex>', `
@@ -55,41 +56,73 @@ coatMaterial.onBeforeCompile = shader => {
           mat4 boneMatZ = mat4(0.);
           mat4 boneMatW = mat4(0.);
         #endif`)
-      .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position;')
-  shader.fragmentShader = 'varying float vSurface; varying vec3 vRest; uniform sampler2D coatGrain;\n' + shader.fragmentShader
+      .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position; vPigment = color.rgb;')
+  shader.fragmentShader = 'centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment; uniform sampler2D coatGrain; uniform vec4 felineGaze;\n' + shader.fragmentShader
     .replace('#include <color_fragment>', `
-      #include <color_fragment>
-      if(vSurface > .55 && vSurface < .9){
+      // Centroid interpolation keeps narrow whiskers and eyelid triangles
+      // inside their covered samples on a multisampled HDR target.
+      float coatSurface=clamp(vSurface,-4.,1.4);
+      diffuseColor.rgb*=clamp(vPigment,vec3(0.),vec3(1.));
+      if(any(isnan(diffuseColor.rgb))) diffuseColor.rgb=vec3(.45);
+      if(coatSurface > .18 && coatSurface < .20){
+        vec2 threads=vec2(vRest.x+.62*vRest.z, vRest.y-.39*vRest.z);
+        float weave=texture2D(coatGrain,threads*vec2(5.,3.)).r;
+        diffuseColor.rgb *= .839+.306*weave;
+      }
+      if(coatSurface > .55 && coatSurface < .9){
         vec3 p = vec3(abs(vRest.x),vRest.yz);
         vec2 flow = vec2(p.y - .36*p.z + .25*p.x, p.z+.39*p.x);
-        if(vSurface < .63) flow=vec2(p.x-.28*p.z,.73*p.y-.23*p.z);
-        if(vSurface > .73) flow=vec2(p.y+.36*p.x-.18*p.z,.64*p.x-.76*p.z);
+        if(coatSurface < .63) flow=vec2(p.x-.28*p.z,.73*p.y-.23*p.z);
+        if(coatSurface > .73) flow=vec2(p.y+.36*p.x-.18*p.z,.64*p.x-.76*p.z);
         vec2 uv = flow * vec2(3.,.51);
         float hairs = texture2D(coatGrain,uv).r;
         float shadow = texture2D(coatGrain,uv*.487).r;
-        if(vSurface > .73){
+        if(coatSurface > .73){
           vec2 blaze = vec2(p.x-.33*p.y-.18*p.z,p.y+.16*p.z);
           float fore = texture2D(coatGrain,blaze * vec2(3.6,.67)).r;
           hairs=mix(fore,hairs,smoothstep(-.027,.071,p.x-.15-.46*p.y));
         }
         diffuseColor.rgb *= .815 + .271*hairs + .099*shadow;
       }`)
-    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection; if(!(dot(normal,normal)>.001)) normal=vec3(0.,0.,1.);')
     .replace('#include <opaque_fragment>', `
-      vec3 eye = normalize(vViewPosition);
-      float grazing = 1. - abs(dot(eye,normal));
-      float fur = max(0.,vSurface);
+      vec3 eye = vViewPosition*inversesqrt(max(1.e-8,dot(vViewPosition,vViewPosition)));
+      float grazing = clamp(1. - abs(dot(eye,normal)),0.,1.);
+      float fur = max(0.,coatSurface);
       outgoingLight += fur * grazing * grazing * vec3(1.,.91,.81) *
-                     (.056 + .16 * sqrt(diffuseColor.rgb));
-      if(vSurface < -.5) {
+                     (.056 + .16 * sqrt(max(vec3(0.),diffuseColor.rgb)));
+      if(coatSurface < -2.5){
+        float side = coatSurface < -3.5 ? -1. : 1.;
+        vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
+        float r = length(st * vec2(20.,21.));
+        float a = r>1.e-5?atan(st.y,st.x):0.;
+        vec2 fibre=vec2(a*.178,r*.049);
+        float ray=texture2D(coatGrain,fibre).r;
+        float strands=texture2D(coatGrain,fibre*.45).r;
+        vec3 field=outgoingLight * (.63+.46*ray+.30*strands);
+        field=mix(field,vec3(.55,.323,.108),.31*(1.-smoothstep(.34,.75,r)));
+        vec3 rim=vec3(.029,.019,.012);
+        field=mix(field,rim,smoothstep(.79,1.01,r));
+        float pupil=length(st/vec2(max(.009,felineGaze.w),.029));
+        float soft=max(.026,.76*fwidth(pupil));
+        field=mix(vec3(.003,.007,.007),field,smoothstep(1.-soft,1.+soft,pupil));
+        field*=1.-.7*smoothstep(-.003,.028,st.y);
+        float ambient=smoothstep(.14,.79,reflect(-eye,normal).y);
+        field+=vec3(.038,.061,.077)*ambient*ambient;
+        vec2 sparkle=(st-vec2(-.010,.011))*190.;
+        vec2 pin=(st-vec2(.002,.016))*463.;
+        outgoingLight=field+vec3(.88,.96,1.)*(exp(-dot(sparkle,sparkle)*.85)+.83*exp(-dot(pin,pin)));
+      }else if(coatSurface < -.5) {
         float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);
         outgoingLight += vec3(.066,.095,.116) * reflection * reflection;
-        outgoingLight += max(0.,-vSurface - 1.) * diffuseColor.rgb;
+        outgoingLight += max(0.,-coatSurface - 1.) * diffuseColor.rgb;
       }
-      if(vSurface > .3){
+      if(coatSurface > .15){
         vec3 bright = max(outgoingLight - vec3(.69), vec3(0.));
         outgoingLight += .31 * (1. - exp(-3.22*bright)) - bright;
       }
+      if(any(isnan(outgoingLight))||any(isinf(outgoingLight))) outgoingLight=diffuseColor.rgb*.52;
+      outgoingLight=clamp(outgoingLight,vec3(0.),vec3(1.1));
       #include <opaque_fragment>`)
 }
 
@@ -101,7 +134,7 @@ function loft(rows, t) {
   return b.map((v, i) => v + .5*f*(c[i]-a[i]+f*(2*a[i]-5*v+4*c[i]-d[i]+f*(3*(v-c[i])+d[i]-a[i]))))
 }
 
-function sculpt(hero) {
+function sculpt(hero,gaze) {
   const positions = [], normals = [], colors = [], surfaces = [], indices = []
   const joints = [], weights = [], bones = []
   // Export labels, intentionally separate from BufferGeometry.groups so the
@@ -142,8 +175,8 @@ function sculpt(hero) {
     surfaces.push(type)
     return surfaces.length - 1
   }
-  function bridge(a,b) {
-    for (let i=0; i<a.length; i++) {
+  function bridge(a,b,closed=true) {
+    for (let i=0; i<a.length-(closed?0:1); i++) {
       const j=(i+1)%a.length
       indices.push(a[i],a[j],b[j], a[i],b[j],b[i])
     }
@@ -163,6 +196,9 @@ function sculpt(hero) {
         return vert(b,p,normal,typeof pigment === 'function' ? pigment(a,j/rows,p) : pigment,type)
       })
       if (previous) bridge(previous,row)
+      if((j===0||j===rows)&&(b.name==='Spine'||b.name==='Head')) {
+        for(let i=1;i+1<row.length;i++)indices.push(row[0],row[j?i:i+1],row[j?i+1:i])
+      }
       previous=row
     }
   }
@@ -228,6 +264,8 @@ function sculpt(hero) {
     // BufferGeometry now owns typed copies. Release the procedural staging
     // arrays so retaining the live coat control does not retain a second mesh.
     for(const values of [positions,normals,colors,surfaces,indices,joints,weights]) values.length=0
+    const coatMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+    coatMaterial.onBeforeCompile=shader=>coatShader(shader,gaze)
     const mesh = new T.SkinnedMesh(geo,coatMaterial)
     mesh.userData.parts=parts
     mesh.name = hero ? 'Hummer' : 'Campus cat'
@@ -241,12 +279,67 @@ function sculpt(hero) {
   return {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces:indices}
 }
 
+// The root follows the game's ballistic path. These keys only articulate
+// the cat around it. Positions are pairs (height, forward) in cat space,
+// followed by the head pitch, forepaw pitch, hind-paw pitch and splay.
+const poses = {
+  //       hip           shoulder     head          forefeet     hind feet      angles & splay
+  stand:  [.746,-.565,   .784,.391,   1.18,.669,    0,.461,        0,-.59,      0, 0,0,0],
+  coil:   [.521,-.465,   .578,.365,   .826,.738,    0,.492,        0,-.48,    -.18, 0,0,.034],
+  push:   [.785,-.456,   1.126,.425,  1.381,.739,   .674,.873,    -.111,-.772,-.284,.44,.51,.035],
+  extend: [.71,-.571,    1.14,.326,   1.349,.689,  1.24,1.087,   .151,-1.121, -.194,.126,.705,.019],
+  reach:  [.71,-.563,    .926,.396,   1.15,.702,    .813,1.055,  .26,-.828,   .042,.099,.333,.024],
+  hang:   [.348,-.282,   1.08,.314,   1.285,.493,  1.51,.872,   -.195,-.324, -.238,.03,.47,.016],
+  lever:  [.485,-.43,    .861,.361,   1.023,.709,   .69,.704,    .073,-.247,  .088,0,.463,.034],
+  haul:   [.767,-.519,   .652,.406,   .879,.729,        0,.561,   .103,-.672, .177,0,.152,.013],
+  slip:   [.361,-.284,   1.121,.267,  1.378,.488,  1.597,.674,  -.109,-.462, -.31,.146,.63,.098],
+  right:  [.86,-.485,    .768,.479,   .972,.786,    .456,.83,    .328,-.819, .223,.337,.568,.113],
+  fall:   [.842,-.528,   .731,.408,   .893,.742,    .086,.732,   .133,-.785, .165,.176,.264,.096],
+  touch:  [.767,-.519,   .652,.406,   .879,.729,        0,.608,  .103,-.672, .177,0,.152,.055],
+  land:   [.488,-.504,   .438,.411,   .665,.743,        0,.623,      0,-.562,.198,0,0,.045]
+}
+function poseBetween(p,a,b,u) {
+  const f=smooth(u)
+  for(let i=0;i<p.length;i++)p[i]=mix(a[i],b[i],f)
+}
+function aerialPose(p,phase,u,vy) {
+  const k=poses
+  switch(phase) {
+    case 'gather': poseBetween(p,k.stand,k.coil,u); return smooth(u*3.3)
+    case 'rise':
+      if(u<.355) poseBetween(p,k.coil,k.push,u/.355)
+      else poseBetween(p,k.push,k.extend,(u-.355)/.645)
+      break
+    case 'reach': poseBetween(p,k.extend,k.reach,u); break
+    case 'hang': p.set(k.hang); break
+    case 'pull':
+      if(u<.48) poseBetween(p,k.hang,k.lever,u/.48)
+      else poseBetween(p,k.lever,k.haul,(u-.48)/.52)
+      break
+    case 'slip': poseBetween(p,k.hang,k.slip,u); break
+    case 'fall':
+      if(u>.81) poseBetween(p,k.fall,k.touch,(u-.81)/.19)
+      else poseBetween(p,k.right,k.fall,max(u/.81,-vy*.125))
+      break
+    case 'land':
+      if(u<.325) poseBetween(p,k.touch,k.land,u/.325)
+      else poseBetween(p,k.land,k.stand,(u-.325)/.675)
+      return 1-smooth((u-.64)/.36)
+    default:return 0
+  }
+  return 1
+}
+
+// Optional pose.aim is a point relative to the cat's root. pose.feet supplies
+// signed ground heights in the order front left, front right, rear left, rear
+// right. The returned feet array exposes live sample points in that same order.
 export function createCat(variant=0) {
   const hero = variant===0, root = new T.Group()
   root.name = 'Cat'
-  const {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces} = sculpt(hero)
+  const gaze=new T.Vector4(0,0,.007,.018)
+  const {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces} = sculpt(hero,gaze)
   const [coat,side,stripe,cream,iris,pink] = coats[variant] || coats[0]
-  const ink=0x231c20, lip=0x683e3b
+  const ink=0x231c20
   const torso=joint('Spine'), neck=joint('Ruff'), head=joint('Head'), jaw=joint('Jaw',head)
   const ears=[], eyes=[], lids=[], limbs=[], ties=[]
   let seed=32197
@@ -276,11 +369,12 @@ export function createCat(variant=0) {
     const x=p.x,z=p.z,h=sin(a)
     let c
     if (hero) {
-      const shoulder = sq((z-.688-.21*x+.067*cos(a*3))/.173)+sq((x-.022)/.213)
+      const shoulder=sq((z-.688-.21*x+.056*cos(a*3))/.164)+sq((x-.028)/.197)
+      const blade=sq((z-.753-.16*x)/.052)+sq((x+.14)/.141)
       const rump = sq((z+.206)/.193)+sq((x+.04)/.194)
-      const mask=1-smooth((min(shoulder,rump)-.82+.086*sin(32*z+11*a))/.29)
+      const mask=1-smooth((min(shoulder,rump,blade)-.82+.086*sin(32*z+11*a))/.29)
       const tabby=tint(coat,stripe,.29+.28*cos(31*z+14*x+1.6*cos(a*3)))
-      c=tint(cream,tabby,mask*smooth((h-.24)/.42))
+      c=tint(cream,tabby,mask*smooth((h-.126)/.474))
     } else {
       const bar=.5+.5*cos(30*z+3.4*h)
       c=tint(tint(side,coat,smooth(h+.3)),stripe,smooth((bar-.54)*3)*smooth(1.5*h+.38))
@@ -317,60 +411,73 @@ export function createCat(variant=0) {
     ribbon(neck,p,n,q,n,tone(cream,.716+.177*rand()),.0018+.0036*rand(),neck,i%3===0?.009:0)
   }
 
-  // Cheeks, bridge and whisker pads share a single surface. Sculpting the
-  // muzzle into the cheek keeps the profile continuous even in a close-up.
+  // Landmarks from the jaw to the brow and crown. Each section gives the
+  // height, half-width and profile from the bridge across the orbital rim to
+  // the temples at 15-degree intervals, then the depth at the back of the head.
   const skull=[
-    [-.236,.010,.012,.128],[-.222,.096,.113,.112],[-.193,.173,.170,.081],
-    [-.145,.233,.215,.046],[-.093,.276,.236,.019],[-.038,.298,.252,.003],
-    [.018,.296,.259,-.003],[.074,.288,.262,-.008],[.126,.270,.251,-.014],
-    [.174,.242,.226,-.020],[.213,.194,.181,-.026],[.241,.135,.124,-.028],
-    [.257,.072,.071,-.028],[.263,.003,.003,-.028]
+    [-.247,.004, .137,.137,.137,.137,.137,.137,.137,.136],
+    [-.237,.065, .218,.216,.207,.193,.176,.151,.129,.056],
+    [-.224,.108, .276,.272,.263,.236,.198,.153,.111,.011],
+    [-.206,.142, .302,.301,.284,.248,.195,.139,.089,-.033],
+    [-.187,.163, .304,.308,.298,.258,.197,.131,.073,-.085],
+    [-.171,.188, .307,.319,.308,.262,.192,.119,.059,-.128],
+    [-.152,.207, .32,.338,.312,.26,.186,.115,.05,-.157],
+    [-.128,.229, .329,.333,.289,.237,.176,.107,.039,-.188],
+    [-.095,.25, .316,.301,.26,.224,.168,.102,.027,-.211],
+    [-.061,.268, .292,.267,.245,.213,.156,.091,.019,-.231],
+    [-.026,.279, .267,.24,.228,.197,.146,.079,.008,-.244],
+    [.012,.28, .248,.219,.197,.178,.138,.069,.002,-.252],
+    [.046,.279, .244,.221,.202,.181,.135,.064,-.002,-.259],
+    [.077,.279, .244,.236,.218,.186,.132,.06,-.007,-.261],
+    [.109,.274, .239,.233,.215,.175,.117,.055,-.012,-.256],
+    [.143,.255, .22,.215,.195,.156,.105,.045,-.017,-.248],
+    [.181,.231, .193,.187,.166,.132,.092,.034,-.023,-.229],
+    [.212,.189, .156,.15,.133,.103,.069,.025,-.026,-.198],
+    [.233,.135, .101,.099,.086,.064,.038,.007,-.028,-.155],
+    [.246,.071, .042,.039,.032,.02,.006,-.01,-.029,-.099],
+    [.251,.004, -.026,-.026,-.027,-.028,-.029,-.029,-.03,-.031]
   ]
-  function facialDepth(x,y) {
-    const x2=abs(x)
-    const brow=.021*exp(-sq((x2-.126)/.082)-sq((y-.091)/.034))
-    const socket=.022*exp(-sq((x2-.131)/.068)-sq((y-.034)/.043))
-    const bridge=.072*exp(-sq(x/.075)-sq((y+.095)/.091))
-    const pads=.077*exp(-sq((x2-.071)/.076)-sq((y+.132)/.068))
-    const cheek=.036*exp(-sq((x2-.185)/.073)-sq((y+.062)/.076))
-    const chin=.059*exp(-sq(x/.121)-sq((y+.198)/.047))
-    return brow-socket+bridge+pads+chin+cheek
+  function profileZ(row,a) {
+    const c=cos(a)
+    if(c<0) return row[8]+c*(row[8]-row[9])
+    const f=Math.acos(min(1,c))*12/PI
+    const i=min(5,Math.floor(f)), t=f-i
+    const p=row[i?i+1:3],q=row[i+2],r=row[i+3],s=i===5?2*r-q:row[i+4]
+    return q+.5*t*(r-p+t*(2*p-5*q+4*r-s+t*(3*(q-r)+s-p)))
   }
   function facePoint(a,t) {
-    const [y,w,d,offset]=loft(skull,t)
-    const x=sin(a)*w
-    return new V(x,y,offset+cos(a)*d+smooth(cos(a)*1.6)*facialDepth(x,y))
+    const row=loft(skull,t)
+    return new V(sin(a)*row[1],row[0],profileZ(row,a))
   }
-  // Sample the same profile for the nose, lash line and individual whiskers.
   function depth(x,y) {
-    let lo=0,hi=1
-    for (let i=0;i<13;i++) {
-      const mid=(hi+lo)*.5
-      if (loft(skull,mid)[0]<y) lo=mid
-      else hi=mid
-    }
-    const [,w,d,offset]=loft(skull,(hi+lo)/2)
-    return offset+d*sqrt(max(0,1-sq(x/w)))+facialDepth(x,y)
+    let j=0
+    while(j<skull.length-2 && skull[j+1][0]<y) j++
+    const dy=skull[j+1][0]-skull[j][0]
+    const t=(j+clamp((y-skull[j][0])/dy))/(skull.length-1)
+    const row=loft(skull,t)
+    return profileZ(row,Math.asin(min(1,abs(x)/row[1])))
   }
   function headColor(a,t,p) {
     const x=abs(p.x), y=p.y, f=cos(a), sideAngle=Math.acos(f)
-    const crown=smooth((y-.06)/.18)
-    const blaze=.091-.081*smooth((y-.01)/.165)+.006*sin(y*51)+.007*sin(a*5)
-    const cheek=-.032-.045*smooth((x-.139)/.103)-.011*sin(6*a)
+    const crown=smooth((y-.036)/.18)
+    const blaze=.083-.073*smooth((y-.032)/.127)+.005*sin(y*51)+.006*sin(a*5)
+    const cheek=-.014-.047*smooth((x-.147)/.091)-.008*sin(6*a)
     const mask=smooth((x-blaze+.015)/.028)*smooth((y-cheek+.012)/.037)
     let marked=max(mask,smooth((.23-f)*3.5)*smooth((y+.119-.112*abs(sin(a)))*14),smooth((y-.17)*15))
-    let tabby=tint(side,coat,.28+.64*crown+.21*cos(5*a-.77))
-    const bar=x+.025*sin(y*13+.2)+.006*sin(9*a)
+    let tabby=tint(hero?0xb6a494:side,hero?0x726054:coat,.155+.64*crown+.21*cos(5*a-.77))
+    const bar=x+.026*sin(y*13+.2)+.004*sin(9*a)
     const brow = max(exp(-sq((bar-.054)/.015)),exp(-sq((bar-.116)/.012)),.7*exp(-sq((bar-.168)/.016)))
-    const cheekStroke=exp(-sq((y-.043+.096*(sideAngle-.69))/.015))*smooth((sideAngle-.60)*8)
-    const back=smooth(-f*3)*(.53+.37*cos(14*a+13*y))
-    tabby.lerp(color(stripe),clamp(.95*brow*smooth((y-.079)/.064)+.66*cheekStroke+.76*back+.15*crown))
+    const cheekStroke=exp(-sq((y-.046+.087*(sideAngle-.71))/.012))*smooth((sideAngle-.55)*11)
+    const back=smooth(-f*3)*(.68+.31*cos(14*a+13*y))
+    tabby.lerp(color(stripe),clamp(.98*brow*smooth((y-.035)/.074)+.9*cheekStroke+.79*back+.31*crown))
     if (!hero) {
       marked=smooth((y+.073+min(.115,.46*x))/.075) * smooth((x-.025+max(0,y-.058))/.057)
       if(variant===5) tabby.lerp(color(stripe),smooth((f-.237)*2)*smooth((.209-y)*7))
     }
     const c=tint(cream,tabby,marked)
-    const angleShadow=.35*exp(-sq((x-.132)/.083)-sq((y-.034)/.044))*smooth(f)
+    const eyeRadius=sqrt(sq((x-.113)/.068)+sq((y-.021)/.046))
+    c.lerp(color(0xffebcb),.73*exp(-sq((eyeRadius-1.193)/.317))*smooth(f))
+    const angleShadow=.548*exp(-sq((x-.113)/.064)-sq((y-.027)/.043))*smooth(f)
     return c.multiplyScalar(.915+.078*sin(t*PI)-angleShadow-.15*smooth((-y-.148)/.08))
   }
   part('head')
@@ -378,7 +485,7 @@ export function createCat(variant=0) {
   part('faceFur')
   for(let i=0;i<(hero?5880:0);i++) {
     const a=tau*rand(),t=.043+rand()*.935
-    const p=facePoint(a,t), sideFur=smooth((abs(p.x)-.165)/.095)
+    const p=facePoint(a,t), sideFur=smooth((abs(p.x)-.145)/.098)
     if(cos(a)>.28 && abs(p.y-.034)<.077 && abs(p.x)<.208 && abs(p.x)>.044) continue
     if(cos(a)>.32 && abs(p.x)<.123 && p.y<.008) continue
     const n=new V(sin(a),.91*sin((t-.497)*PI),cos(a)).normalize()
@@ -396,7 +503,7 @@ export function createCat(variant=0) {
     // Layer short locks over each cheekbone. Their tips follow the changing
     // contours of the face instead of leaving a straight edge under the eye.
     for(let i=0;i<(hero?1070:0);i++) {
-      const a=sign*(.419+1.086*rand()), t=.192+.203*rand()
+      const a=sign*(.419+1.086*rand()), t=.245+.232*rand()
       const p=facePoint(a,t)
       if(abs(p.x)<.083+rand()*.065)continue
       const f=smooth((abs(p.x)-.117)*11)
@@ -408,203 +515,259 @@ export function createCat(variant=0) {
       ribbon(head,p,n,q,n,c,.0006+.0016*rand(),head,i%3===0?.009:0)
     }
     part('ear')
-    // The concave pinna is cupped towards the sound, with a darker back,
-    // a fine buff rim, a rose lining and a fan of ivory guard hairs.
+    // The rim curls back on itself. A second raised fold guards the entrance
+    // to the canal, and fine blonde hairs sweep across the rose-coloured cup.
     const ear=joint('Ear',head)
     ears.push(ear)
-    const pinna=[
-      [-.058,.124,-.011,.079],[.001,.122,.009,.076],[.062,.115,.032,.065],
-      [.126,.094,.062,.053],[.186,.067,.091,.041],[.235,.039,.120,.031],
-      [.262,.014,.134,.009],[.267,.003,.137,.003]
+    const contour=[
+      [-.056,-.027],[.021,-.041],[.081,-.023],[.112,.014],[.133,.065],
+      [.135,.132],[.126,.203],[.113,.258],[.095,.275],[.068,.265],
+      [.032,.232],[-.009,.189],[-.053,.132],[-.086,.078],[-.095,.036],
+      [-.083,.001],[-.056,-.027]
     ]
-    function pinnaPoint(a,t) {
-      const [y,w,dx,d]=loft(pinna,t)
-      const front=max(0,cos(a))
-      const hollow=(.06-.033*t)*front**3*sin(PI*t)**.72
-      return new V(sign*(dx+w*sin(a)),y,-.17*y+cos(a)*d-hollow)
+    const rim=[
+      [.001,-.097,0x564234],[.405,-.092,0x6b5244],[.685,-.067,0x7c644f],
+      [.882,-.034,0x9c7f64],[.971,-.008,0x755742],[1,.016,0x5f4132],
+      [.973,.029,0x86644a],[.929,.038,0xe4cfaf],[.867,.037,0xcfa888],
+      [.816,.025,0xa9675b],[.775,.013,0xde998d],[.696,-.003,0xdb9488],
+      [.575,-.02,0xb96c63],[.443,-.035,0xcc8379],[.29,-.046,0x89514b],
+      [.176,-.055,0x5e342f],[.002,-.056,0x492626]
+    ]
+    function earPoint(a,r,d) {
+      const [x0,y0]=loft(contour,a/tau)
+      const x=mix(.023,x0,r),y=mix(.093,y0,r)
+      return new V(sign*x,y,d+.069-.264*y-.086*x)
     }
     let last
-    const n=hero?32:12,m=hero?16:7
-    for(let j=0;j<=m;j++) {
+    const n=hero?52:16
+    for(let j=0;j<rim.length;j+=hero?1:2) {
+      const [r,d,c]=rim[j]
       const row=ring(n,a=>{
-        const t=j/m,o=pinnaPoint(a,t),f=cos(a)
-        let c=tint(coat,stripe,.24+.6*t)
-        if (f>-.03) c.lerp(color(side),.74)
-        const inner=smooth((f-.376)*4.4)*smooth((t-.069)*6)*smooth((.907-t)*9)
-        c.lerp(tone(pink,.35+.48*t-.112*cos(3*a)),inner)
-        const normal=new V(sign*sin(a),.21,cos(a)).normalize()
-        return vert(ear,o,normal,c,.44)
+        const p=earPoint(a,r,d)
+        const outer=new V(p.x-.023*sign,p.y-.093,0).normalize()
+        const angle=j<5?-1:j<7?-.1:1
+        const normal=outer.multiplyScalar(j<7?.67:j<10?.14:-.46).add(new V(0,.04,angle)).normalize()
+        const pigment=hero?tone(c,.819+.097*cos(3*a)+.083*cos(7*a)+.25*smooth(p.y*4.6)):j<9?coat:pink
+        return vert(ear,p,normal,pigment,.45)
       })
       if(last) bridge(last,row)
       last=row
     }
+    if(hero) {
+      line(ear,0x9c624e,[[.109*sign,.049,.049,.007],[.093*sign,.069,.05,.014],
+        [.074*sign,.077,.039,.011],[.046*sign,.103,.029,.004],[.043*sign,.127,.025,.0009]],7,.31)
+      line(ear,0xf4c2a4,[[-.041*sign,.091,.066,.007],[-.021*sign,.071,.063,.014],
+        [.003*sign,.067,.058,.012],[.032*sign,.08,.046,.004]],7,.42)
+    }
     part('faceFur')
-    if(hero) for(let k=0;k<220;k++) {
-      const t=.15+.612*rand(), a=noise()*(.9+rand()*.72)
-      const p=pinnaPoint(a,t),n=new V(.53*sign*sin(a),.3,.84).normalize()
-      p.z+=.003
-      const q=p.clone().add(new V(-sign*sin(a)*(.015+.04*rand()),.008+.05*rand(),.015+.019*rand()))
-      ribbon(ear,p,n,q,n,tone(cream,.69+.34*rand()),.0004+.00085*rand(),ear,.006)
+    if(hero) for(let k=0;k<493;k++) {
+      const a=rand()*tau
+      const p=earPoint(a,.85+rand()*.08,.032),n=new V(.25*sign,.025,1).normalize()
+      const q=p.clone()
+      const tuft=.012+rand()*.073
+      q.x+=.88*(.029*sign-p.x)*tuft*10
+      q.y+=.005+.025*rand()-.031*smooth((p.y-.192)*13)
+      q.z+=.013+.019*rand()
+      const hair=tint(0xebcc9b,cream,.63*rand())
+      ribbon(ear,p,n,q,n,tone(hair,.57+.41*rand()),.0004+.00081*rand(),ear,.004+rand()*.008)
+    }
+    if(hero) for(let k=0;k<350;k++) {
+      const a=tau*rand(), r=.22+.76*rand(), d=-.097+.09*r*r
+      const p=earPoint(a,r,d),n=new V(.23*sign,.32,-.79).normalize()
+      const q=p.clone().add(new V(sign*(.003+.012*rand()),.017+.026*rand(),-.016))
+      ribbon(ear,p,n,q,n,tone(tint(coat,stripe,.58),.681+.763*rand()),.001+.0017*rand())
     }
 
-    if(hero) for(let k=0;k<240;k++) {
-      const t=.088+.839*rand(),a=PI+noise()*1.575
-      const p=pinnaPoint(a,t),n=new V(sign*sin(a),.21,cos(a)).normalize()
-      const q=p.clone().add(new V(sign*(.007+.015*rand()),.013+.028*rand(),-.014))
-      ribbon(ear,p,n,q,n,tone(tint(coat,stripe,t*.78),.641+.657*rand()),.001+.0018*rand())
-    }
-
-    // Angular corners and curved lids wrap the globe. Radial pigment streaks
-    // catch a little amber around the pupil, with two separate corneal glints.
+    // The cornea sits in the socket, behind asymmetric upper and lower
+    // lid margins. Its circular iris is seen through the almond aperture.
     part('iris')
     const eye=joint('Eye',head), lid=joint('Lid',head)
     eyes.push(eye)
     lids.push(lid)
-    const width=hero?.065:.073,h=hero?.045:.055
-    const steps=hero?56:16
-    const eyeRings=hero?[0,.23,.424,.442,.497,.577,.69,.789,.84,.898,.938,.984,1.027,1.076,1.14,1.204]:
-      [0,.421,.49,.807,.888,.948,1.034]
-    last=null
-    function cornea(x,y,r) {
-      const dome=(.005+.028*(1-sq(clamp(r))))*(1-smooth((r-.935)/.272))
-      return depth(x+.12*sign,y+.033)-.214+dome
+    const width=.057, halfX=.113, level=.021
+    const steps=hero?38:12, rows=hero?14:6
+    const height=u=>max(0,1-u*u)**.68
+    function opening(u,v) {
+      return .012*u-.0015+height(u)*v*(v>0?.028-.0015*u:.039+.005*u)
     }
-    for (const r of eyeRings) {
-      const row=ring(steps,a=>{
-        const s=sin(a),c=cos(a)
-        const opening=max(0,(r-.43)/.57), radius=clamp(r/.43)
-        const x=radius*mix(.029*c-.003*sign,width*c+.002*sign*s*s,opening)
-        const y=radius*mix(.032*s,h*s*(1-.17*c*c)+.011*sign*c-.003*s*s-.003*sign*c*s,opening)
-        const z=cornea(x,y,r)
-        const normal=new V(.57*x/width+.274*sign,.68*y/h,1).normalize()
-        let pigment
-        if(r<.43) pigment=tint(0x0e1617,0x222e2d,smooth(-s)*.4)
-        else if(r>.904) {
-          // Both lids thicken towards the outer corner. A darker upper lash
-          // gives way to a narrow warm rim in the lower lid.
-          const eyelid=tint(0x816952,0xefd0ac,smooth(-s))
-          const shade=smooth((r-.995-.032*s)/.123)
-          pigment=tint(ink,eyelid,shade)
-          if(r>1.12) pigment.lerp(color(sign*c<-.52?cream:side),smooth((r-1.12)*11))
-        } else {
-          const light=.882-.496*s+.102*sin(29*a)+.108*cos(17*a)
-          pigment=tint(iris,hero?0xd4b16b:0xe4b768,1-smooth((r-.436)*5.8))
-          pigment.multiplyScalar(light*(r>.87?.45:r>.823?.74:1))
-        }
-        return vert(eye,new V(x,y,z),normal,pigment,r>.91?0:-1)
-      })
-      if (last) bridge(last,row)
-      last=row
-    }
-    oval(eye,0xf2ffff,-.013,.014,cornea(-.013,.014,.237)+.001,.007,.0076,.0038,hero?10:6,hero?6:4,-2.1)
-    if (hero) {
-      oval(eye,0xf6ffff,.002,.021,cornea(.002,.021,.291)+.0008,.0031,.0033,.0026,7,4,-1.7)
-      const tear=[]
-      for(let k=0;k<=6;k++) {
-        const t=k/6,x=-sign*(width-.008+.024*t),y=-.013-.014*t*t
-        tear.push([x,y,cornea(x,y,1),.0039*(1-.89*t)])
+    function eyeSurface(x,y) { return depth(sign*halfX+x,level+y)-.212 }
+    let previous
+    for(let i=0;i<=rows;i++) {
+      const v=i*2/rows-1
+      const row=[]
+      for(let j=0;j<=steps;j++) {
+        const u=j*2/steps-1,x=sign*width*u,y=opening(u,v)
+        const bulge=.030*(1-u*u)*(1-v*v)*(.97-.11*u)
+        const z=eyeSurface(x,y)+.003+bulge
+        const normal=new V(sign*(.24+.74*u),.72*v*height(u),1).normalize()
+        const pigment=tone(iris,.72-.26*v)
+        row.push(vert(eye,new V(x,y,z),normal,pigment,sign>0?-3:-4))
       }
-      line(eye,0x624034,tear,4)
+      if(previous)bridge(previous,row,false)
+      previous=row
     }
     part('lid')
-    const corner=[]
-    for (let i=0; i<=10; i++) {
-      const v=i/5-1
-      corner.push([v*width,.006*(1-v*v)+.009*v*sign,.004-.009*v*v,.001+.004*(1-v*v)])
+    const lidBands=[1,1.044,1.096,1.164,1.26,1.367]
+    previous=null
+    for(let k=0;k<lidBands.length;k++) {
+      const r=1+.744*(lidBands[k]-1)
+      const row=ring(hero?68:24,a=>{
+        const u=cos(a), top=sin(a)>0
+        const x=sign*u*width*r,y=opening(u,top?1:-1)*r
+        const z=eyeSurface(x,y)+[.0034,.0045,.0049,.0035,.001,-.002][k]
+        const base=tint(0xb99470,0xf0d8b4,top?.23:.92)
+        const colour=top?[ink,0x291e19,0x49372d,0x8d7258,base,side]:
+          [0x241c19,0x413029,0x5b4230,0x866c54,base,cream]
+        const normal=new V(sign*(.35+.47*u),top?.07:-.08,1).normalize()
+        return vert(eye,new V(x,y,z),normal,colour[k],0)
+      })
+      if(previous)bridge(previous,row)
+      previous=row
     }
-    line(lid,ink,corner,4)
+    for(const outer of [false,true]) {
+      const sweep=[]
+      for(let i=0;i<9;i++) {
+        const t=i/8
+        const x=sign*(outer?1:-1)*(width-.004+(outer?.021:.012)*t)
+        const y=outer?.013+.001*sin(PI*t)-.007*t:-.013-.012*t
+        sweep.push([x,y,eyeSurface(x,y)+.003,.0029*(1-.968*t)])
+      }
+      line(eye,outer?0x3c271e:0x924d41,sweep,4)
+    }
+    const fold=[]
+    for(let i=0;i<=16;i++) {
+      const u=i/8-1,x=sign*u*width,y=.006*(1-u*u)+.011*u-.003
+      fold.push([x,y,eyeSurface(x,y)+.004,.0009+.0033*(1-u*u)])
+    }
+    line(lid,ink,fold,5)
     part('whiskers')
     // Softly shaded whisker follicles and long, tapered vibrissae.
     const count=hero?8:4
     for(let j=0;j<count;j++) {
-      const x=sign*(.074+.024*(j%3)), y=-.109-.014*Math.floor(j/3)-.006*(j%3)
+      const x=sign*(.065+.019*(j%3)), y=-.121-.011*Math.floor(j/3)-.004*(j%3)
       const z=depth(x,y)
-      if(hero) oval(head,0xb09b8c,x,y,z,.0028,.0024,.0021,5,3)
+      if(hero) oval(head,0xb09b8c,x,y,z,.0023,.0019,.0017,5,3)
       const arc=[]
       const level=1-2*j/(count-1), length=(hero?.266:.283)+rand()*.107
-      for(let k=0;k<=6;k++) {
-        const f=k/6
-        arc.push([x+sign*f*length,y+f*(level*.079+.044)-f*f*.078,z+.058*sin(PI*f)-.11*f**1.4,.00175*(1-.968*f)])
+      const samples=hero?20:5, sweep=.043+.025*rand(), drag=.037+.043*rand()
+      for(let k=0;k<=samples;k++) {
+        const f=k/samples
+        arc.push([x+sign*f*length,y+f*(level*.106+.054)-f*f*(.088+.039*level),
+          z+f*sweep*3-f*f*(sweep*3+drag),.00153*(1-.97*f)])
       }
       line(head,0xfff9ea,arc,3,1.16)
     }
     if(hero) for(let i=0;i<3;i++) {
       const x=sign*(.132+.021*i), y=.095+.007*i,z=depth(x,y)
-      line(head,0xfaedd4,[[x,y,z,.0016],[x+sign*.035,y+.058,z+.018,.0013],
-        [x+sign*(.079+.025*i),y+.097,z+.009,.0008],[x+sign*(.113+.033*i),y+.119,z-.031,.0002]],3,1.1)
+      const curve=[]
+      for(let k=0;k<=12;k++) {
+        const f=k/12
+        curve.push([x+sign*(.096+.027*i)*f,y+.091*f+.027*sin(f*PI),z+.022*sin(f*PI)-.039*f*f,.00114*(1-.965*f)])
+      }
+      line(head,0xe8d7bc,curve,3,.94)
     }
     part('mouth')
     const mouth=[]
     for (let k=0;k<=10;k++) {
-      const f=k/10, x=sign*.068*f, y=-.155-.010*sin(.777*f*PI)+.001*f
-      mouth.push([x,y,depth(x,y)+.0018,.0028*(1-.838*f)])
+      const f=k/10, x=sign*.064*f, y=-.167-.011*sin(.875*f*PI)-.002*f
+      mouth.push([x,y,depth(x,y)+.0013,.00245*(1-.89*f)])
     }
-    line(head,lip,mouth,5)
+    line(head,0x80584b,mouth,5)
   }
   part('mouth')
   const groove=[]
   for (let i=0;i<5;i++) {
-    const y=-.119-.009*i
-    groove.push([0,y,depth(0,y)+.002,.0029])
+    const y=-.131-.009*i
+    groove.push([0,y,depth(0,y)+.0014,.0028*(1-.13*i)])
   }
-  line(head,lip,groove)
+  line(head,0x83554e,groove)
   part('nose')
   const nose=[
-    [-.135,.004,.008],[-.129,.016,.014],[-.115,.034,.019],[-.102,.043,.021],
-    [-.091,.044,.018],[-.087,.030,.013],[-.085,.002,.004]
+    [-.141,.003,.008],[-.135,.012,.014],[-.125,.024,.017],[-.117,.036,.019],
+    [-.107,.039,.017],[-.103,.027,.011],[-.103,.002,.004]
   ]
   skin(head,(a,t)=>{
     const [y,w,d]=loft(nose,t)
-    return new V(sin(a)*w,y-.004*sq(cos(a))*smooth((t-.38)*3),.364+cos(a)*d)
-  },(a,t)=>tint(0xb85d60,0xfaa5a1,t+.081*cos(5*a)),hero?24:10,hero?9:5,.06)
+    const lobe=.0024*exp(-sq((abs(sin(a))-.58)/.21))
+    return new V(sin(a)*w,y+lobe,.331+cos(a)*d)
+  },(a,t)=>tint(0xb46962,0xf3afa1,t+.083*cos(5*a)),hero?24:10,hero?9:5,.06)
   for(const sign of [-1,1]) {
-    line(head,0x864445,[[.017*sign,-.119,.379,.001],[.021*sign,-.112,.382,.0033],
-      [.026*sign,-.11,.381,.0042],[.032*sign,-.109,.379,.0036],[.04*sign,-.106,.373,.0013]],6)
+    line(head,0x7d433c,[[.014*sign,-.132,.343,.001],[.017*sign,-.124,.346,.0029],
+      [.022*sign,-.121,.346,.0034],[.027*sign,-.12,.344,.0031],[.034*sign,-.117,.339,.0012]],6)
   }
   part('jaw')
-  oval(jaw,0x3a2227,0,-.036,0,.059,.042,.029,14,7,0)
-  oval(jaw,0xf6878d,0,-.056,.017,.041,.015,.015,12,6,.02)
-  oval(jaw,cream,0,-.084,-.035,.083,.032,.062,14,7)
+  // The two corners remain attached when the middle of the jaw drops.
+  // A shaped tongue occupies only the floor of the mouth.
+  const mouthRows=[
+    [0,0x402420],[.10,0x361b1d],[.38,0x321a20],[.49,0x512127],
+    [.63,0xeb8485],[.8,0xf69891],[.933,0xd56d70],[1,0x632d2c],
+    [1.068,0xb08a75],[1.167,0xf3e4d6],[1.31,cream],[1.52,cream]
+  ]
+  let lower
+  for(const [f,c] of mouthRows) {
+    const row=[]
+    for(let j=0;j<=22;j++) {
+      const u=j/11-1, v=abs(u), x=(f>1?.076:.064)*u
+      const open=(1-v*v)**.64
+      const y=-.01*sin(.875*v*PI)-.002*v-.067*f*open
+      const z=.008*sq(sin(PI*v))+.004*sin(f*PI)-.012*v*v-.038*smooth((f-1.13)*2.54)
+      const n=new V(.47*u,.33*cos(PI*f),1).normalize()
+      const pigment=f>.51&&f<.96?tint(c,0x552026,smooth((v-.55)/.263)):c
+      row.push(vert(jaw,new V(x,y,z),n,pigment,0))
+    }
+    if(lower)bridge(lower,row,false)
+    lower=row
+  }
 
   // A bias-cut bandana with folds, a stitched edge, and two fluttering ends.
   part('scarf')
   const scarf=joint('Bandana')
   if(hero) {
-    const borders=[
-      [-.075,.81,0x961322],[-.061,.969,0xb01622],[-.054,.989,0xff9a59],
-      [-.047,1,0xd51d20],[-.02,1.021,0xf22a21],[.009,.997,0xce1822],
-      [.023,1.004,0xfe432b],[.049,.983,0xe42220],[.064,.92,0xad1322],[.071,.80,0x931427]
-    ]
-    let previous
-    for(const [offset,radius,c] of borders) {
-      const row=ring(56,a=>{
-        const drop=max(0,cos(a+.07))**10*max(0,-offset*1.83+.027)
-        const ripple=.011*cos(5*a+.9)+.006*sin(3*a)
-        const x=.276*sin(a)*radius
-        const y=offset-.159*cos(a)*radius-drop+ripple
-        const z=.226*cos(a)*radius+offset*.68+.37*drop
-        const normal=new V(sin(a),-.77*cos(a),cos(a)).normalize()
-        return vert(scarf,new V(x,y,z),normal,tone(c,.92+.078*sin(5*a)),0)
-      })
-      if(previous) bridge(previous,row)
-      previous=row
+    // The cloth is cut on the bias. Its diagonal folds gather at the knot
+    // and spread out at the long point over the breast.
+    function kerchief(a,t) {
+      const f=cos(a), v=clamp((t-.045)/.918)
+      const front=max(0,1-Math.acos(cos(a+.074))*.86)
+      const point=.113*front**1.35*(1-v)**1.14
+      const gathered=smooth((cos(a-2.293)+.22)/1.22)
+      const pleat=sin(16*v+.9*sin(2*a)+1.1*f+.37*sin(a*4+v*3))
+      const grain=.0048*pleat+.0036*sin(33*v+1.48*a)+.007*sin(v*8+3*a)
+      const radius=1-.137*(1-smooth(t*18))-.207*smooth((t-.935)*16)
+      const r=(.251-.039*v)*radius+grain*(.87+.55*gathered)+.005*cos(5*a)
+      const offset=.125*(v-.47)+.016*sin(a*3-v*4)+.007*cos(a*5+.3)
+      return new V((r+.027)*sin(a), offset-.151*f*radius-point-.48*grain,
+        f*(r+.013)+.059*offset+.112*point)
     }
-    oval(scarf,0xc61921,.193,.133,-.142,.082,.064,.076,14,7,0)
+    function cloth(a,t) {
+      const weave=.55+.36*sin(t*15+sin(a*2)*1.29)+.23*cos(35*t+a*3)+.12*sin(12*a)
+      const hem=smooth((.123-t)*22)+smooth((t-.886)*18)
+      return tint(0x951327,0xe1211c,weave).multiplyScalar(1-.32*hem)
+    }
+    skin(scarf,kerchief,cloth,76,25,.19)
+    const seam=[]
+    for(let j=0;j<=86;j++) {
+      const a=tau*j/86,p=kerchief(a,.102)
+      p.addScaledVector(endNormal(a),.002)
+      seam.push([p.x,p.y,p.z,.0019])
+    }
+    function endNormal(a) {return new V(sin(a),-.61*cos(a),cos(a)).normalize()}
+    line(scarf,0xe34630,seam,4,.19)
+    skin(scarf,(a,t)=>{
+      const v=PI*(t-.5)
+      const fold=.95+.091*sin(t*14+3*a)+.094*sin(22*t+1.58*a)
+      return new V(.198+.071*sin(a)*cos(v)*fold,.128+.071*sin(v)+.015*sin(a),-.145+.073*cos(a)*cos(v)*fold)
+    },(a,t)=>tint(0x990d18,0xee3929,.31+.466*cos(t*14+3*a)),26,13,.19)
     for(let k=0;k<2;k++) {
       const tie=joint('Ribbon',scarf)
       ties.push(tie)
-      const strip=[[0,.029,0,0xe32121],[.057,.057,.048,0xff4022],[.114,.070,.055,0xd92520],
-        [.183,.079,.031,0xfd3021],[.218,.073,.021,0xff9b58],[.229,.069,.021,0xe12520],
-        [.277,.046,.028,0xfe3827],[.358,.003,.061,0xbe1723]]
-      let previous
-      for (const [z,w,y,c] of strip) {
-        const row=ring(10,a=>{
-          const p=new V(w*cos(a),y+.013*sin(a)+.021*sq(cos(a)),-z)
-          return vert(tie,p,new V(.3*cos(a),sin(a),.09).normalize(),c,0)
-        })
-        if(previous)bridge(previous,row)
-        previous=row
-      }
+      const clothLength=k?.396:.443
+      skin(tie,(a,t)=>{
+        const r=(.028+.035*sin(t*PI)**.7)*(1-.973*smooth((t-.643)/.366))
+        const x=cos(a)*r+.019*sin(t*tau)-.024*k*t
+        const curl=.029*cos(a)**2+.004*sin(a*3+8*t)
+        const y=.006*sin(a)+.067*sin(t*4.82+.63*k)+.096*t+.026*sin(8*t-1.22*k)*t+curl
+        return new V(x,y,-clothLength*t+.033*cos(a)*sin(PI*t))
+      },(a,t)=>tint(0xa61a1f,0xee3928,.51+.31*sin(a*3+t*6)+.233*cos(t*7)),12,18,.19)
     }
   }
 
@@ -764,7 +927,10 @@ export function createCat(variant=0) {
     const samples=new T.CatmullRomCurve3(points.map(p=>new V(...p))).getSpacedPoints(count)
     return samples.slice(1).map((p,i)=>p.clone().sub(samples[i]).normalize())
   }
-  const upright=path([[0,0,0],[.121,.107,-.26],[.334,.36,-.364],[.393,.702,-.362],[.55,.974,-.302],[.807,1.05,-.198],[.968,.90,-.104]])
+  const upright=path([[0,0,0],[.195,.055,-.22],[.53,.208,-.343],[.782,.484,-.38],[.863,.744,-.367],[1.041,.875,-.228],[1.218,.744,-.143]])
+  const lazy=path([[0,0,0],[.211,-.053,-.232],[.424,-.279,-.471],[.704,-.475,-.655],[1.03,-.536,-.763],[1.238,-.417,-.835]])
+  const tall=path([[0,0,0],[.213,.121,-.173],[.47,.502,-.197],[.573,.843,-.204],[.785,1.16,-.19],[1.034,1.223,-.052],[1.157,1.074,.012]])
+  const balance=path([[0,0,0],[-.077,-.172,-.235],[-.053,-.473,-.451],[.095,-.781,-.566],[.304,-1.12,-.631],[.47,-1.24,-.575]])
   const trail=path([[0,0,0],[.006,-.119,-.323],[.048,-.276,-.69],[.106,-.269,-1.188],[.046,-.091,-1.58]])
   const curl=path([[0,0,0],[.24,-.138,-.171],[.486,-.176,-.057],[.538,-.17,.356],[.496,-.17,.743],[.309,-.166,1.078]])
   const rest=path([[0,0,0],[.287,-.125,-.163],[.525,-.159,.077],[.491,-.166,.449],[.512,-.163,.91],[.446,-.163,1.216]])
@@ -778,11 +944,31 @@ export function createCat(variant=0) {
     fur=hero?clamp(amount):1
     setFur(fur)
   }
+  const airbornePose=new Float32Array(14)
+  const feet=Array.from({length:4},()=>new V()), contact=new Float32Array(4)
+  let tracking=0, gazeYaw=0, gazePitch=0, focus=0, wasSlip=0, wasReach=0
   let stride=0, running=0, flying=0, seated=0, sleeping=0, lastTurn=0, initialized=false
-  function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0) {
+  function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0,pose=null) {
     const dt=min(.055,max(0,delta)), t=time+variant*2.318, u=actionTime
     const response=hz=>initialized?1-exp(-dt*hz):1
     const envelope=(name,duration,fadeIn,fadeOut)=>action===name?smooth(u/fadeIn)*smooth((duration-u)/fadeOut):0
+    const event=pose?.jump, mode=event?.phase, progress=clamp(event?.u||0), vy=event?.vy||0
+    const airborneWeight=aerialPose(airbornePose,mode,progress,vy)
+    const grip=event?.grip
+    const catchWeight=!grip?0:mode==='hang'||mode==='pull'?1:mode==='reach'?smooth(progress*1.36):
+      mode==='slip'?1-smooth(progress/.41):0
+    const support=mode==='pull'?smooth(progress):0
+    let suspension=(mode==='hang'||mode==='slip'||mode==='pull'?1-support:mode==='reach'?catchWeight:0)
+    if(mode==='slip')wasSlip=1
+    else if(mode!=='fall')wasSlip=0
+    if(mode==='reach')wasReach=1
+    else if(mode!=='fall')wasReach=0
+    if(mode==='fall' && (wasSlip||wasReach)) {
+      const fallTime=smooth(progress*2.17)
+      if(wasSlip)suspension=1-fallTime
+      const start=wasSlip?poses.slip:poses.reach
+      for(let i=0;i<airbornePose.length;i++)airbornePose[i]=mix(start[i],airbornePose[i],fallTime)
+    }
     const call=envelope('meow',.95,.18,.38)
     const wash=envelope('groom',3,.49,.4)
     const reach=envelope('stretch',2,.52,.49)
@@ -799,13 +985,22 @@ export function createCat(variant=0) {
     const down=nap+roll, gait=1-sit-down
     const breath=sin(t*2.61)*.011*idle+purr*sin(t*31)*.003
     const lick=.5+.5*sin(u*tau*1.3)
-    const activity=smooth(running*4.2)*floor*gait, gallop=smooth((running-.48)/.4)
+    const activity=smooth(running*4.2)*floor*gait*(1-airborneWeight), gallop=smooth((running-.48)/.4)
     const cadence=1.42+2.23*running
     stride=(stride+dt*cadence)%1
     const beat=tau*stride
     const bob=activity*mix(-cos(beat*2)*.022,sin(beat+.12)*.066,gallop)
-    const arch=gallop*activity*cos(beat+.15)
-    const lean=-lastTurn*running*.08
+    const arch=gallop*activity*cos(beat-2.14)
+    // Contact points update first. The shoulders share a portion of the
+    // height difference, and the legs absorb the remainder independently.
+    for(let k=0;k<4;k++) {
+      const h=limit(pose?.feet?.[k]||0,.345)
+      contact[k]=mix(contact[k],h*floor*(1-down)*(1-airborneWeight),response(31))
+    }
+    const frontHeight=(contact[0]+contact[1])*.5, hindHeight=(contact[2]+contact[3])*.5
+    const grade=frontHeight-hindHeight
+    const tilt=limit((contact[0]-contact[1]+contact[2]-contact[3])*.84,.244)
+    const lean=-lastTurn*running*.08+tilt
     // Ease down to one side, linger belly-up, then bring all four paws under.
     const spin=action==='roll'?PI*(smooth((u-.32)/.69)+smooth((u-1.43)/.65)):0
     const wiggle=sin(22*u)*roll
@@ -814,28 +1009,80 @@ export function createCat(variant=0) {
     mesh.rotation.z=theta
     mesh.position.set(.322*sin(theta)+.17*sin(.5*spin),.629*bellyUp+.032*flank*flank,0)
     hip.set(-lean*.28,.746+breath*.45+bob+.114*reach-.364*sit-.416*down-.097*jump,
-      -.565+.079*sit+.034*down+.047*arch)
+      -.565+.079*sit+.034*down+.084*arch)
     chest.set(lean,.784+breath+bob*(1-.66*gallop)-.41*reach+.098*sit-.452*down-.137*jump,
-      .391-.215*sit+.073*reach+.061*jump-.041*arch)
+      .391-.215*sit+.073*reach+.061*jump-.078*arch)
+    hip.y+=hindHeight
+    chest.y+=frontHeight
+    if(airborneWeight>0) {
+      const k=airbornePose
+      hip.lerp(end.set(-lean*.28,k[0],k[1]),airborneWeight)
+      chest.lerp(end.set(lean,k[2],k[3]),airborneWeight)
+      if(catchWeight) {
+        const hold=mode==='pull'?1-support:smooth((grip.y-.63)/.65)
+        const anchorY=grip.y+mix(.397,-.455,hold)+max(0,.255-grip.y)*support
+        const anchorZ=grip.z-.605+.371*sq(1-hold)
+        chest.lerp(end.set(grip.x*.44,anchorY,anchorZ),catchWeight)
+        const swing=.056*hold*sin(t*8.3)
+        hip.lerp(end.set(-.023*grip.x+.042*hold*sin(t*7.7),anchorY-.727*hold+.115*support,
+          anchorZ-.925+.388*hold+swing),catchWeight)
+      }
+    }
     torso.position.copy(hip)
     torso.rotation.set(-atan2(chest.y-hip.y,chest.z-hip.z),atan2(chest.x-hip.x,chest.z-hip.z),lean,'YXZ')
     torso.scale.set(1+breath*.84+.057*down,1-.069*down+.05*arch-.037*sit,hip.distanceTo(chest)/.956)
-    const look=idle*(1-down)*(1-wash)*(1-reach)
-    const turn=(.128*sin(t*1.22)+.082*sin(t*.686))*look-.18*lastTurn+.245*wash-.216*nap-.245*roll
-    head.position.set(chest.x+turn*.121+.052*wash,1.18+breath+bob*.44+.101*sit-.817*down-.053*bellyUp-.525*reach
-      -.241*wash-.069*lick*wash+.058*call-.137*jump-.112*running,
-      chest.z+.278+.104*reach+.072*running+.097*down-.104*sit+.072*jump+.129*wash)
+    // The eyes acquire a target first. The head follows, and the nearer ear
+    // swivels into the turn. Near targets also bring the pupils together.
+    const look=idle*(1-down)*(1-wash)*(1-reach)*(1-airborneWeight)
+    const aim=pose?.aim
+    const wants=aim?(1-down)*(1-wash)*(1-reach)*(1-.53*airborneWeight):0
+    tracking=mix(tracking,wants,response(11))
+    const glance=Math.tanh(10*(sin(t*2.35)+.59*sin(t*3.63)+.34*cos(t*.84)))
+    const curiosity=.5+.5*sin(t*1.93+.72*sin(t*2.58))
+    const sniff=look*max(0,cos(t*1.21-.88))**6*(.35+.65*sin(t*21.7))
+    let targetYaw=0,targetPitch=0,distance=4
+    if(aim) {
+      const dx=aim.x-chest.x,dy=aim.y-(chest.y+.392),dz=aim.z-(chest.z+.28)
+      targetYaw=atan2(dx,dz)
+      targetPitch=-atan2(dy,hypot(dx,dz))
+      distance=hypot(dx,dy,dz)
+    }
+    gazeYaw=mix(gazeYaw,limit(targetYaw,.925),response(9.6))
+    gazePitch=mix(gazePitch,limit(targetPitch,.568),response(10.8))
+    focus=mix(focus,wants*(1-smooth((distance-.22)/3.2)),response(8))
+    const spontaneous=(.102*sin(t*1.22)+.074*sin(t*.686))*look-.16*lastTurn+.245*wash-.216*nap-.245*roll
+    const turn=mix(spontaneous,gazeYaw*.914,tracking)
+    let pitch=.011-.023*look-.029*sin(t*1.95)*look+.086*running-.185*call+.32*wash+.17*lick*wash+
+      .082*nap-.078*flying-.056*purr+.147*roll-.16*grade+.027*sniff
+    head.position.set(chest.x+turn*.131+.052*wash,1.18+breath+bob*.44+.101*sit-.817*down-.053*bellyUp-.525*reach
+      -.241*wash-.069*lick*wash+.058*call-.137*jump-.112*running+frontHeight-.008*sniff,
+      chest.z+.278+.104*reach+.072*running-.062*arch+.097*down-.104*sit+.072*jump+.129*wash+.012*sniff-.086*turn*turn)
+    if(airborneWeight) {
+      const k=airbornePose
+      head.position.lerp(end.set(chest.x+.13*turn,chest.y+k[4]-k[2],
+        chest.z+mix(k[5]-k[3],.196,suspension)),airborneWeight)
+      pitch=mix(pitch,k[10]-.104*suspension,airborneWeight)
+    }
+    pitch=mix(pitch,gazePitch*.86,tracking)
+    head.position.y-=pitch*.079*tracking
     head.scale.set(.762,.783,.771)
-    head.rotation.set(.011-.023*look-.029*sin(t*1.95)*look+.086*running-.185*call+.32*wash+.17*lick*wash+
-      .082*nap-.078*flying-.056*purr+.147*roll,turn,.059*sin(t*1.074)*look+.106*call-.155*wash+.257*nap+.096*purr+lean+.29*roll,'YXZ')
+    head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call-.155*wash+.257*nap+
+      .096*purr+lean+.29*roll+.124*tracking*sin(t*3.53),'YXZ')
+    const blinkAim=limit(targetYaw-turn,.348)
+    const eyeX=mix(.0034*glance+.0014*sin(11*t),.046*blinkAim,tracking)
+    const eyeY=mix(.0021*sin(2.927*t)+.00065*glance,-.035*limit(targetPitch-pitch,.314),tracking)
+    gaze.x=mix(gaze.x,eyeX,response(36))
+    gaze.y=mix(gaze.y,eyeY,response(36))
+    gaze.z=.0075+.0048*focus
+    gaze.w=.017+.0027*curiosity+.0028*tracking+.0023*airborneWeight
     neck.position.copy(chest).lerp(head.position,.48)
     neck.position.z-=.032*(1-down)
     neck.rotation.set(atan2(head.position.z-chest.z,head.position.y-chest.y),0,lean,'YXZ')
     neck.scale.set(1,1.13-.14*down,1)
-    snout.set(0,-.155,.359).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
-    const mouth=call*(.94+.056*sin(u*16))+.716*wash*lick
-    jaw.position.set(0,-.153,.302+.056*mouth)
-    jaw.scale.set(.86,.036+mouth,.94)
+    snout.set(0,-.167,.315).multiply(head.scale).applyQuaternion(head.quaternion).add(head.position)
+    const mouth=call*(.91+.076*sin(u*16))+.828*wash*lick
+    jaw.position.set(0,-.167,.293+.024*smooth(mouth*3.1))
+    jaw.scale.set(.88,.015+mouth,.94)
     function blink(period,phase) {
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
@@ -844,20 +1091,23 @@ export function createCat(variant=0) {
     for(let k=0;k<2;k++) {
       const dir=k?1:-1, ear=ears[k], eye=eyes[k], lid=lids[k]
       const twitch=max(0,sin(t*1.427+dir*1.26))**24*sin(t*32)
-      ear.position.set(dir*.157,.13,-.005)
-      ear.rotation.set(-.16*running+.157*twitch-.17*down-.74*bellyUp,dir*(.436+.229*twitch),
-        -dir*(.019+.213*down+.18*bellyUp+.115*running-.09*call+.034*sin(t*2.52+k)))
-      eye.position.set(dir*.12,.033,.214-.047*smooth((closed-.66)/.26))
+      const swivel=limit((gazeYaw-turn)*tracking+.061*glance*look+.116*turn,.285)
+      const aperture=1-.094*(1-curiosity)*(1-tracking)+.054*tracking+.079*airborneWeight+
+        dir*(.027*sin(t*2.47)+.029*turn)-.098*sniff
+      ear.position.set(dir*.147,.131,-.017)
+      ear.rotation.set(-.16*running+.157*twitch-.17*down-.74*bellyUp-.267*airborneWeight+.105*tracking,dir*(.375+.244*twitch)+swivel,
+        -dir*(.064+.213*down+.18*bellyUp+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
+      eye.position.set(dir*.113,.021,.212-.043*smooth((closed-.61)/.28))
       eye.rotation.set(0,0,0)
-      eye.scale.set(1,max(.001,1-closed*1.1),1-.38*closed)
-      lid.position.set(dir*.12,.033,.225)
-      lid.rotation.set(-.037,.376*dir,.015*dir,'YXZ')
+      eye.scale.set(1,max(.001,1-closed*1.1)*aperture,1-.38*closed)
+      lid.position.set(dir*.113,.021,.212)
+      lid.rotation.set(0,0,0)
       lid.scale.setScalar(.001+smooth((closed-.61)/.34))
     }
     scarf.position.copy(chest).lerp(head.position,.401)
     scarf.position.z-=.018
     scarf.scale.set(.94,.91-.133*down,.944-.06*down)
-    scarf.rotation.set(-.318*sit+.379*reach+.536*down,turn*.34,lean)
+    scarf.rotation.set(-.318*sit+.379*reach+.536*down-.202*suspension,turn*.22,lean)
     for(let k=0;k<ties.length;k++) {
       ties[k].position.set(.19,.13,-.14)
       ties[k].rotation.set(-.027-.59*bellyUp-.274*flank+.252*running+.142*sin(t*8-k)*running-.221*k+.049*sin(t*3.4-k),-.17-k*.57+.067*sin(t*2)+.218*lastTurn,.275-k*.46)
@@ -870,24 +1120,28 @@ export function createCat(variant=0) {
     const extent=min(.478,5*running*duty/cadence)*activity
     for(const {front,sign,upper,knee,ankle,heel,paw,chain} of limbs) {
       const base=front?chest:hip, flip=front?1:-1
+      const footIndex=(front?0:2)+(sign>0?0:1)
+      const terrain=contact[footIndex]
       const walk=(sign>0?0:.5)+(front?0:.303+.197*smooth(running*2.15))
       const sprint=(sign>0?.093:0)+(front?0:.46)
       const phase=(stride+mix(walk,sprint,gallop))%1
       const swing=max(0,(phase-duty)/(1-duty))
       const step=extent*(phase<duty?1-2*phase/duty:-cos(PI*swing))
-      const lift=activity*sq(sin(PI*swing))*(.076+.103*running)
+      const lift=activity*sq(sin(PI*swing))*(.076+.089*running+.089*gallop)
       const x=sign*(front?.144:.149),z=base.z+(front?.014:-.011)
       const knead=front?purr*max(0,sin(t*8.6)*sign):0
       const groom=front&&sign===1?wash:0
       const twitch=sin(t*17+sign*1.78+flip*.93)
       const tuck=roll*(.152+.035*twitch)
-      upper.set(base.x+x,base.y-(front?.035:.018),z+.118*step)
+      upper.set(base.x+x,base.y-(front?.035:.018)+.39*(terrain-(front?frontHeight:hindHeight)),z+.118*step)
       let pz=z+step+(front?.057+.482*reach+.146*sit+.24*nap+.292*jump:-.015+.29*sit+.182*nap-.142*jump)
         +flying*flip*.336+groom*(.19+.043*lick)+knead*.043
       let py=lift+.226*flying+.041*knead+groom*(.744+.048*lick)+jump*.083
-      const px=x+sign*(.027*nap+.033*lift)+groom*(-.061)-sign*.039*roll
+      let px=x+sign*(.027*nap+.033*lift)+groom*(-.061)-sign*.039*roll
       pz+=tuck+.071*roll*sign+idle*gait*sign*(front?.031:-.057)
+      pz+=flip*.214*max(0,-arch)*sin(PI*swing)
       py=mix(py,.025*roll+.031*flank+(-.109+.058*twitch)*bellyUp,roll)
+      py+=terrain
       paw.position.set(px,py,pz)
       if(groom) {
         paw.position.lerp(end.set(snout.x+.036,snout.y-.118-.038*lick,snout.z+.028),groom)
@@ -896,19 +1150,54 @@ export function createCat(variant=0) {
       }
       paw.rotation.set(.31*sin(tau*swing)*activity-.248*flying*flip-.83*groom+.256*knead-.524*bellyUp+.119*wiggle,
         sign*(.078+.184*nap+.28*roll),-.20*groom+.16*roll*sign)
-      heel.set(0,.065,.007).applyQuaternion(paw.quaternion).add(paw.position)
+      if(airborneWeight) {
+        const k=airbornePose
+        const scramble=sin(t*14.1+sign*PI*.5)*suspension
+        const height=front?k[6]:k[8]+.061*scramble
+        const advance=front?k[7]:k[9]+.095*scramble
+        const toeX=x+sign*k[13]
+        paw.position.lerp(end.set(toeX,height,advance+.032*sign),airborneWeight)
+        paw.rotation.x=mix(paw.rotation.x,front?k[11]:k[12],airborneWeight)
+        if(catchWeight) {
+          const finger=sign*.133
+          if(front) {
+            const weight=mode==='slip'?1-smooth((progress-(sign>0?.12:0))/.355):catchWeight
+            paw.position.lerp(end.set(grip.x+finger,grip.y,grip.z-.086),weight)
+            paw.rotation.set(paw.rotation.x*(1-weight),0,0)
+          } else {
+            const plant=smooth((support-.58)/.42)
+            paw.position.lerp(end.set(hip.x+sign*(.173+.032*plant),
+              mix(hip.y-.55+.083*scramble,.103,plant),
+              mix(hip.z+.082+.143*scramble,-.672+.032*sign,plant)),catchWeight)
+          }
+        }
+        px=paw.position.x
+        py=paw.position.y
+        pz=paw.position.z
+      }
+      feet[footIndex].set(0,0,.086).applyQuaternion(paw.quaternion).add(paw.position)
+      heel.set(0,.058,.007).applyQuaternion(paw.quaternion).add(paw.position)
       const back=front?.006:.087
       ankle.set(mix(px,base.x+x,.156),
         py+(front?.165:.251)-.068*nap-.043*sit-.187*groom+.034*lift-.076*reach,
         pz-back+.013*step-.038*nap-.056*sit-.127*groom-.082*lift)
+      if(airborneWeight) {
+        const high=front?smooth((py-upper.y+.304)/.457):0
+        ankle.lerp(end.set(px,py+mix(front?.127:.203,-.158,high),
+          pz-(front?.136:.081)),airborneWeight)
+      }
       const start=upper, stop=ankle
       const dy=start.y-stop.y,dz=stop.z-start.z
       const span=max(.001,hypot(dy,dz))
       const flex=sqrt(max(.001,sq(front?.315:.29)-.25*span*span))
       const bend=(front?-.373:.96)*flex
       knee.set(mix(start.x,stop.x,.44)+sign*(.014+.062*nap+.045*roll),
-        max(.104-.18*roll,mix(start.y,stop.y,.48)+bend*dz/span-.084*groom),
+        max(.104-.18*roll-.73*airborneWeight,mix(start.y,stop.y,.48)+bend*dz/span-.084*groom),
         mix(start.z,stop.z,.48)+bend*dy/span-.055*groom)
+      if(front && suspension) {
+        knee.lerp(end.set(upper.x+sign*.038,mix(upper.y,ankle.y,.39)-.135,
+          mix(upper.z,ankle.z,.58)),suspension)
+      }
       if(!front) {
         // Fold the hind legs alongside the belly when sitting or asleep.
         knee.lerp(end.set(x*1.10,.207-.053*nap,z+.248),sit+nap)
@@ -927,22 +1216,37 @@ export function createCat(variant=0) {
       }
       for(let i=0;i<chain.length;i++) {
         const a=chain[max(i-1,0)].position,b=chain[min(i+1,chain.length-1)].position
-        const tilt=atan2(a.z-b.z,max(.004,a.y-b.y))
-        chain[i].rotation.x=tilt*(.12+.66*smooth(i/subdivisions))*smooth((chain.length-1-i)/subdivisions)
+        // Orient every radial section to the full joint tangent, including
+        // above the shoulder when a paw catches a ledge.
+        const dx=a.x-b.x, dy=a.y-b.y, dz=a.z-b.z
+        const blend=.59+.41*airborneWeight+.41*(1-airborneWeight)*smooth(i/subdivisions)
+        chain[i].rotation.set(atan2(dz,dy)*blend,0,atan2(-dx,hypot(dy,dz))*blend)
       }
     }
     const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
     const yaw=-lastTurn*.94
-    const trailAmount=max(smooth(running*1.59),jump,flying,roll)
-    tail[0].position.set(hip.x,hip.y+.072,hip.z-.231)
+    const trailAmount=max(smooth(running*1.59),jump,flying,roll,airborneWeight)
+    const perky=clamp(.24*curiosity+.51*tracking+.43*call+.52*purr)
+    const lounge=(.091+.68*max(0,sin(t*.387-1.43))**4)*(1-tracking)*(1-purr)
+    const tipFlick=max(0,cos(t*2.813-.69))**12
+    const stretchLift=reach*smooth((u-.43)*2.1)*smooth((1.89-u)*2.5)
+    const flyingLift=airborneWeight*limit(-vy*.077,.61)
+    const inFlight=airborneWeight&&mode!=='gather'&&mode!=='land'
+    tail[0].position.set(0,.066,-.223*torso.scale.z).applyQuaternion(torso.quaternion).add(hip)
     radial.copy(up)
     for (let i=0;i<=count;i++) {
       if (i<count) {
         const s=(i+.5)/count
-        const target=goal.copy(upright[i]).lerp(trail[i],trailAmount).lerp(curl[i],sit).lerp(rest[i],nap).lerp(stretch[i],reach)
-        target.x+=gait*((.189+.156*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)
+        const target=goal.copy(upright[i]).lerp(tall[i],perky).lerp(lazy[i],lounge)
+          .lerp(trail[i],trailAmount).lerp(balance[i],suspension)
+          .lerp(curl[i],sit).lerp(rest[i],nap).lerp(stretch[i],reach)
+        const swish=(.29*purr+.172*tracking+.17*reach+.52*suspension)*sin(4.47*t-4.18*s)
+        target.x+=swish+.56*tipFlick*s**4*sin(t*16-6*s)
+        target.y+=.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
+        target.z+=purr*.17*sin(t*2.7-4*s)+.22*tracking*s**4*cos(t*6.1)
+        target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)
           +(nap+sit)*.24*sin(t*3.31-5*s)*s**5+roll*.23*sin(t*11-5*s)
-        target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.152*flying)
+        target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.077*flying)
         target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
         target.normalize()
         const link=tangents[i],vel=velocity[i]
@@ -960,7 +1264,7 @@ export function createCat(variant=0) {
         const radius=hero?mix(wetRadius(s),.183*taper(s-.052),fur):dryRadius(s)
         const floorDelta=radius-(start.x*sin(theta)+start.y*cos(theta)+mesh.position.y)
         const vertical=link.x*sin(theta)+link.y*cos(theta)
-        if(floorDelta>vertical*length/count) {
+        if(!inFlight && floorDelta>vertical*length/count) {
           // Preserve link length on contact, even while the body rolls.
           const rise=min(1,floorDelta*count/length)
           const slide=sqrt(max(0,1-rise*rise)/max(1e-6,1-vertical*vertical))
@@ -980,5 +1284,5 @@ export function createCat(variant=0) {
     initialized=true
   }
   update(0,0)
-  return {root,update,setFur:coatLength}
+  return {root,update,setFur:coatLength,feet}
 }
