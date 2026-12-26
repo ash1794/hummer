@@ -30,9 +30,18 @@ function underFoot(p,ground){
 function contactRig(cat,world){
   const {scene,terrain}=world
   const p=cat.root.position
-  const body=contactShadow(scene,1.184*playerScale,2.141*playerScale,.58)
-  const toes=cat.feet.map(()=>contactShadow(scene,.306*playerScale,.389*playerScale,.53))
+  const body=contactShadow(scene,1.38*playerScale,2.36*playerScale,.58)
+  const toes=cat.feet.map(()=>contactShadow(scene,.43*playerScale,.527*playerScale,.65))
   const point=new V(),bodyCenter=new V(),detail=cat.root.children[0]
+  // Contact sits just above the receiver. A centimetre here paints a
+  // dark stripe across a planted paw at the height of a low camera.
+  const lift=.00065
+  for(const [i,s] of [body,...toes].entries()){
+    s.name=i?'Hummer paw contact '+i:'Hummer body contact'
+    s.material.polygonOffset=true
+    s.material.polygonOffsetUnits=-1
+  }
+  const spine=detail.skeleton.getBoneByName('Spine')
   const feet=new Float32Array(4)
   function sample(jumping){
     if(jumping)return feet.fill(0)
@@ -46,6 +55,7 @@ function contactRig(cat,world){
     return feet
   }
   function place(floor,swim=0){
+    cat.contactPlane.value=swim>.075?-100:floor
     if(swim>.075){
       body.visible=false
       for(const toe of toes)toe.visible=false
@@ -56,17 +66,19 @@ function contactRig(cat,world){
     body.visible=drop<3.75
     body.rotation.y=root.rotation.y
     root.updateMatrix();detail.updateMatrix()
-    bodyCenter.set(0,.321,0).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
-    body.position.set(bodyCenter.x,floor+.012,bodyCenter.z)
-    body.material.opacity=.58/(1+drop*3.45)
+    spine.updateMatrix()
+    bodyCenter.set(0,0,.478).applyMatrix4(spine.matrix).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
+    body.position.set(bodyCenter.x,floor+lift,bodyCenter.z)
+    const settled=clamp((.79-(bodyCenter.y-p.y)/playerScale)/.45,0,1)
+    body.material.opacity=(.54+.19*settled)/(1+drop*3.45)
     body.scale.setScalar(1+drop*.28)
     for(let i=0;i<4;i++){
       const toe=toes[i]
       point.copy(cat.feet[i]).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
       const y=terrain.floor(point.x,point.z,point.y+.11,.014)
       toe.visible=point.y-y<.37
-      toe.material.opacity=clamp(.59-2.3*abs(y-point.y),0,.59)
-      toe.position.set(point.x,y+.014,point.z)
+      toe.material.opacity=clamp(.79-3.62*abs(y-point.y),0,.79)
+      toe.position.set(point.x,y+lift,point.z)
       toe.rotation.y=root.rotation.y
     }
   }

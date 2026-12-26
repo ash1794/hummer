@@ -126,8 +126,10 @@ export function contactShadow(scene,width=1.2,depth=2.35,opacity=.52){
   const el=document.createElement('canvas');el.width=el.height=96
   const ctx=el.getContext('2d')
   const grad=ctx.createRadialGradient(48,48,1,48,48,48)
-  grad.addColorStop(0,'#241328');grad.addColorStop(.34,'rgba(40,14,37,.72)')
-  grad.addColorStop(1,'rgba(70,26,25,0)')
+  grad.addColorStop(0,'#0f1417')
+  grad.addColorStop(.36,'rgba(19,23,26,.77)')
+  grad.addColorStop(.75,'rgba(24,27,29,.16)')
+  grad.addColorStop(1,'rgba(26,28,30,0)')
   ctx.fillStyle=grad;ctx.fillRect(0,0,96,96)
   const mat=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:new T.CanvasTexture(el),opacity})
   mat.map.colorSpace=T.SRGBColorSpace

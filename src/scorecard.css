@@ -83,9 +83,9 @@
   #panel.card h2{margin:0 0 5px}
   .card-actions .challenge{font-size:13px;margin:.3em 0}
   #panel.card .close-btn{width:29px;height:29px;min-height:29px;top:7px;right:8px}
-  @media(max-width:530px){
-    #scorecard{grid-template-columns:.66fr 1fr;gap:8px}
-  }
+}
+@media(max-width:530px) and (max-height:375px) and (orientation:landscape){
+  #scorecard{grid-template-columns:.66fr 1fr;gap:8px}
 }
 @media(max-width:350px) and (max-height:600px){
   .finish p.best-line,.end-credit .maker{font-size:12px}

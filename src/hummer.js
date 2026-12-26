@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {exposeSun} from './coat-light.js'
 import {createCat} from './cat.js'
 import {randomSeed} from './layout.js'
 
@@ -132,7 +133,8 @@ export async function makeHummer(){
   let source
   loaded.scene.traverse(o=>{if(o.isSkinnedMesh)source=o})
   if(!source||source.skeleton.bones.length!==sk.bones.length)throw new Error('Hummer’s sculpt and movement rig differ. Rebuild the coat.')
-  const model=new T.SkinnedMesh(source.geometry,peltMaterial(ink))
+  cat.contactPlane={value:0}
+  const model=new T.SkinnedMesh(source.geometry,peltMaterial(ink,cat.contactPlane))
   model.name='Hummer • Blender groom'
   model.castShadow=true
   model.receiveShadow=true
@@ -151,7 +153,7 @@ export async function makeHummer(){
   return cat
 }
 
-function peltMaterial(ink){
+function peltMaterial(ink,contactPlane){
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const seed=randomSeed(803)
   const arr=Uint8Array.from({length:256**2},()=>Math.floor(seed()*256))
@@ -160,10 +162,18 @@ function peltMaterial(ink){
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.generateMipmaps=true;tex.needsUpdate=true
   mat.onBeforeCompile=shader=>{
+    exposeSun(shader)
     shader.uniforms.fibreMap={value:tex}
     shader.uniforms.pigments={value:ink}
-    const varying='centroid varying vec3 vGrowth; centroid varying float vType; centroid varying vec3 vPigmentUV;\n'
-    shader.vertexShader=varying+'attribute float _surface; attribute vec3 _pigment;\n'+shader.vertexShader
+    shader.uniforms.contactPlane=contactPlane
+    const varying='centroid varying float vClearance; centroid varying vec3 vGrowth; centroid varying float vType; centroid varying vec3 vPigmentUV;\n'
+    shader.vertexShader=varying+'uniform float contactPlane; attribute float _surface; attribute vec3 _pigment;\n'+shader.vertexShader
+      .replace('#include <skinning_vertex>',`
+        #include <skinning_vertex>
+        // Distance to the supporting surface in cat space. Bounce light
+        // falls away gently where the pads and chest meet the ground.
+        vClearance=((modelMatrix*vec4(transformed,1.)).y-contactPlane)/length(modelMatrix[1].xyz);
+      `)
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vGrowth=position;
@@ -220,9 +230,13 @@ function peltMaterial(ink){
           float back=max(0.,dot(-v,directionalLights[0].direction));
           sunlight+=vec3(1.,.65,.33)*2.3*back*back;
         #endif
-        outgoingLight+=silk*sunlight*scatter*(.37+sqrt(clamp(diffuseColor.rgb,0.,1.)));
-        outgoingLight+=vec3(.063,.047,.04)*diffuseColor.rgb;
-        outgoingLight=mix(outgoingLight, diffuseColor.rgb*vec3(.92,.874,.83),.155);
+        vec3 sky=mix(vec3(.19,.235,.28),sunlight,coatSun);
+        outgoingLight+=silk*sky*scatter*(.37+sqrt(clamp(diffuseColor.rgb,0.,1.)));
+        // Sky and ground bounce stay soft under a tree. Only the sun
+        // warms the guard hairs and the rim of the plume.
+        outgoingLight+=mix(vec3(.038,.044,.052),vec3(.063,.047,.04),coatSun)*diffuseColor.rgb;
+        outgoingLight=mix(outgoingLight, diffuseColor.rgb*mix(vec3(.62,.663,.705),vec3(.92,.874,.83),coatSun),.155);
+        outgoingLight*=.45+.55*smoothstep(-.003,.092,vClearance);
         if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=vec3(.24,.21,.19);
         outgoingLight=clamp(outgoingLight,vec3(0.),vec3(1.46));
         #include <opaque_fragment>

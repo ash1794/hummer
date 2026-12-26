@@ -33,7 +33,11 @@ export function shareCue(cue,panel,canIdle){
     }
   }
   function activity(event){
-    if(screen!=='game'||(event.target instanceof Node&&cue.contains(event.target))||event.key==='Tab'||event.type==='pointermove'&&!event.buttons)return
+    if(screen!=='game'||event.key==='Tab'||event.key==='Shift'||event.type==='pointermove'&&!event.buttons)return
+    // Keep the button present through activation. Movement keys still
+    // dismiss it immediately when it has keyboard focus.
+    const activate=event.key==='Enter'||event.key===' '||event.type.startsWith('pointer')
+    if(activate&&event.target instanceof Node&&cue.contains(event.target))return
     // Holding a key or stick does not start a fresh timer every frame.
     lastInput=performance.now()
     if(!timer)reset(screen)

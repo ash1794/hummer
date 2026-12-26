@@ -37,6 +37,7 @@ async function check(touch){
   })
   page.on('download',request=>downloads.push(request.suggestedFilename()))
   page.on('pageerror',error=>issues.push(error.message))
+  page.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/walk')issues.push('Unexpected multiplayer connection')})
   page.on('popup',popup=>{issues.push('Unexpected popup');void popup.close()})
   await page.addInitScript(({sample,touch})=>{
     localStorage.setItem('hummer.campus.v1',JSON.stringify(sample))
@@ -83,6 +84,8 @@ async function check(touch){
   const screen=async(width,height)=>{
     await page.setViewportSize({width,height})
     await page.clock.runFor(33)
+    // Resize events use the browser's compositor clock even with game time stopped.
+    await page.waitForTimeout(50)
     await page.evaluate(()=>window.__hummer?.render())
   }
   const visibility=hidden=>page.evaluate(hidden=>{
@@ -146,7 +149,7 @@ async function check(touch){
     })
     const id=label+'-'+result.width+'x'+result.height
     if(result.errors.length)issues.push(mode+' '+id+' '+result.errors.join(', '))
-    if(result.errors.length||[320,390,568,1366].includes(result.width))await shot(id)
+    if(result.errors.length||[320,360,390,480,568,1366].includes(result.width))await shot(id)
   }
   const download=async size=>{
     const pending=page.waitForEvent('download')
@@ -202,7 +205,10 @@ async function check(touch){
     await page.mouse.move(160,220)
     assert.ok(await cue.isVisible(),'Hover does not dismiss the invitation')
     if(!touch){
+      await cue.focus()
       await page.keyboard.down('w')
+      assert.equal(await cue.isVisible(),false,'Movement dismisses the focused invitation on keydown')
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'world')
       await advance(32000)
       assert.equal(await cue.isVisible(),false,'Held movement keeps the cue hidden')
       await page.keyboard.up('w')
@@ -243,7 +249,8 @@ async function check(touch){
     assert.equal(await link.innerText(),'Share your run')
     assert.ok(await q('.pause .prompted').isVisible())
     await untouched()
-    const viewports=touch?[[320,568],[360,640],[390,844],[480,320],[568,320],[667,375],[844,390]]:[[1366,768]]
+    const viewports=touch?[[320,568],[360,640],[390,844],[480,320],[568,320],[667,375],[844,390]]:[[568,320],[1366,768]]
+    const previews=touch?[[320,480],[390,320],[768,530],...viewports]:[[320,568],[1024,768],...viewports]
     for(const size of viewports){await screen(...size);await fit('pause')}
     if(touch)await screen(390,844)
     await click('[data-command=settings]')
@@ -253,6 +260,7 @@ async function check(touch){
     await press('Escape')
     assert.equal(await link.innerText(),'My card')
     await press('Escape')
+    await q('#world').focus()
     await advance(29999)
     assert.equal(await cue.isVisible(),false)
     await advance(2)
@@ -264,6 +272,10 @@ async function check(touch){
     if(touch)await click('#idleCard')
     else{
       for(let n=0;n<25&&!await cue.evaluate(node=>node===document.activeElement);n++)await press('Tab')
+      assert.ok(await cue.evaluate(node=>node===document.activeElement))
+      await press('Shift+Tab')
+      assert.ok(await cue.isVisible(),'Reverse tabbing preserves the invitation')
+      await press('Tab')
       assert.ok(await cue.evaluate(node=>node===document.activeElement))
       await press('Enter')
     }
@@ -280,7 +292,7 @@ async function check(touch){
     const from=requests.length
     for(const size of ['post','story']){
       if(size==='story'){await click('[data-size=story]');await ready('story')}
-      for(const viewport of viewports){await screen(...viewport);await fit(size)}
+      for(const viewport of previews){await screen(...viewport);await fit(size)}
       if(!touch)await download(size)
     }
     assert.deepEqual(downloads,touch?[]:['hummer-post.png','hummer-story.png'])
@@ -311,7 +323,10 @@ async function check(touch){
     assert.match(await status.innerText(),/select/i)
     assert.deepEqual((await report()).copies,[caption])
     await fit('fallback')
-    if(touch){await screen(568,320);await fit('fallback')}
+    if(touch)for(const size of [[320,480],[360,640],[390,320],[390,350],[480,320],[568,320]]){
+      await screen(...size)
+      await fit('fallback')
+    }
     await page.evaluate(()=>window.cardTest.allowCopy=true)
     await click(copy)
     assert.match(await status.innerText(),/copied/i)

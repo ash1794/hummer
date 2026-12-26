@@ -1,5 +1,6 @@
 import {facePoint,socketDepth as depth,opening,cornea,landmarks} from './skull.js'
 import * as T from 'three'
+import {exposeSun} from './coat-light.js'
 import {sculptNose} from './nose.js'
 import {groomingAt,secondaryRig,washDuration,stretchAt,rollAngle} from './articulation.js'
 import {articulationAt} from './temperament.js'
@@ -80,6 +81,7 @@ function coatShader(shader, gaze, whiskerFloor) {
           transformed.xy+=whiskerFloor.xy*bend;
           transformed.z-=.78*bend;
         }`)
+  exposeSun(shader)
   shader.fragmentShader = 'centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment; uniform sampler2D coatGrain; uniform vec4 felineGaze;\n' + shader.fragmentShader
     .replace('#include <color_fragment>', `
       // Centroid interpolation keeps narrow whiskers and eyelid triangles
@@ -119,13 +121,13 @@ function coatShader(shader, gaze, whiskerFloor) {
       vec3 eye = vViewPosition*inversesqrt(max(1.e-8,dot(vViewPosition,vViewPosition)));
       float grazing = clamp(1. - abs(dot(eye,normal)),0.,1.);
       float fur = max(0.,coatSurface);
-      outgoingLight += fur * grazing * grazing * vec3(1.,.91,.81) *
+      outgoingLight += fur * grazing * grazing * mix(vec3(.24,.29,.34),vec3(1.,.91,.81),coatSun) *
                      (.056 + .16 * sqrt(max(vec3(0.),diffuseColor.rgb)));
       if(coatSurface > .055 && coatSurface < .065){
         vec3 ref = reflect(-eye,normal);
         float highlight = max(0.,dot(ref,normalize(vec3(-.136,.65,1.))));
         float glisten=texture2D(coatGrain,vRest.xy*3.58).r;
-        outgoingLight+=vec3(.107,.083,.06)*pow(highlight,15.)*glisten;
+        outgoingLight+=vec3(.107,.083,.06)*pow(highlight,15.)*glisten*(.28+.72*coatSun);
       }
       if(coatSurface < -2.5){
         float side = coatSurface < -3.5 ? -1. : 1.;
@@ -135,15 +137,15 @@ function coatShader(shader, gaze, whiskerFloor) {
         vec2 fibre=vec2(a*.178,r*.049);
         float ray=texture2D(coatGrain,fibre).r;
         float strands=texture2D(coatGrain,fibre*.45).r;
-        float dusk=smoothstep(.015,.031,felineGaze.w);
+        float dusk=smoothstep(.017,.035,felineGaze.w);
         float collarette=1.-smoothstep(.31+.13*ray,.66+.13*ray,r);
         vec3 field=outgoingLight*(.48+.37*ray+.27*strands);
-        field=mix(field,vec3(.314,.205,.072),.36*collarette);
+        field=mix(field,vec3(.236,.18,.078),(.21+.13*coatSun)*collarette);
         vec3 rim=vec3(.023,.017,.014);
         field=mix(field,rim,smoothstep(.706,.926,r));
-        field*=mix(vec3(1.03,.981,.814),vec3(.202,.213,.258),dusk);
-        float luminous=(1.-smoothstep(.485,.84,r))*(.075+.078*strands);
-        field+=vec3(.82,.65,.182)*luminous*(1.-.67*dusk);
+        field*=mix(vec3(.926,.982,.863),vec3(.219,.24,.265),dusk);
+        float luminous=(1.-smoothstep(.485,.84,r))*(.045+.055*strands)*(.14+.86*coatSun);
+        field+=vec3(.64,.65,.253)*luminous*(1.-.67*dusk);
         float h=abs(st.y+.001)/mix(.027,.033,dusk);
         float width=abs(st.x)/max(.001,felineGaze.w);
         float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
@@ -157,7 +159,7 @@ function coatShader(shader, gaze, whiskerFloor) {
         vec2 sparkle=(st-vec2(-.006+offset,.01))*vec2(476.,548.);
         vec2 pin=(st-vec2(.001+offset,.013))*810.;
         float glint=exp(-dot(sparkle,sparkle)*.87)+.81*exp(-dot(pin,pin));
-        outgoingLight=field+vec3(.89,.95,.972)*glint*(1.-.54*dusk);
+        outgoingLight=field+vec3(.89,.95,.972)*glint*(.59+.41*coatSun)*(1.-.48*dusk);
       }else if(coatSurface < -.5) {
         float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);
         outgoingLight += vec3(.066,.095,.116) * reflection * reflection;
@@ -320,6 +322,7 @@ function sculpt(hero,gaze,whiskerFloor) {
     mesh.bind(new T.Skeleton(bones))
     mesh.boundingSphere = new T.Sphere(new V(0,.83,-.63),2.6)
     mesh.castShadow = true
+    mesh.receiveShadow = true
     return mesh
   }
   return {part,joint,vert,bridge,ring,skin,oval,line,ribbon,finish,setFur,tailFaces:indices}
@@ -1232,7 +1235,7 @@ export function createCat(variant=0) {
     gaze.x=mix(gaze.x,eyeX,response(36))
     gaze.y=mix(gaze.y,eyeY,response(36))
     gaze.z=.0038+.0034*focus
-    gaze.w=mix(gaze.w,.0101+.0015*curiosity+.001*tracking+.003*airborneWeight+.0133*clamp(pose?.shadow||0)+.008*protest,response(4.7))
+    gaze.w=mix(gaze.w,.0137+.0015*curiosity+.001*tracking+.003*airborneWeight+.0157*clamp(pose?.shadow||0)+.008*protest,response(4.7))
     neck.position.copy(chest).lerp(head.position,.48)
     neck.position.z-=.032*(1-down)
     neck.rotation.set(atan2(head.position.z-chest.z,head.position.y-chest.y),.374*curve,lean,'YXZ')
