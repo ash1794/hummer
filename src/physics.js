@@ -1,6 +1,6 @@
 import {amphitheatreHeight} from './props.js'
 import {blocks,centre,clamp,limit,readingLedge,surfaces,wrap,toward} from './layout.js'
-import {PLAN,CAT_SCALE,fromMetres} from './scale.js'
+import {PLAN,CAT_SCALE,fromMetres,bodyRadius} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
 const gravity=fromMetres(9.81),jumpHeight=fromMetres(1.14)
 const launchSpeed=Math.sqrt(2*gravity*jumpHeight),riseTime=launchSpeed/gravity
@@ -179,7 +179,7 @@ function nearestDeck(p,terrain,detour=true){
 export function motor(root,terrain){
   const p=root.position
   const scale=root.scale?.x||1
-  const radius=.32*scale+.04
+  const radius=bodyRadius(scale)
   const ceiling=terrain.indoor?5.35:Infinity
   const pushOff=.16,drift=1.06,dropTravel=pushOff+.42*drift
   const height=()=>(touch?.26:.035)

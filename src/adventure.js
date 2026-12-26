@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {bodyRadius,CAT_SCALE} from './scale.js'
 import {cats,centre,spawn,clamp,wrap,readingLedge} from './layout.js'
 import {advance,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
@@ -114,9 +115,18 @@ export function createAdventure(world,audio,notify,win) {
   }
   function nextVisible(){
     const origin={x:grounded.x,y:grounded.y+.48,z:grounded.z}
+    // A cat at the edge of a wall can already be inside the route's
+    // extra clearance. Allow him to leave along the actual movement
+    // radius for one short stride, then require the full margin again.
+    const tight=terrain.floor(origin.x,origin.z,Infinity,.325)>origin.y-.06
     const visible=point=>{
       const end={x:point.x,z:point.z,y:(point.y??terrain.base(point.x,point.z))+.48}
-      if(terrain.sight(origin,end,.325,.06)<1)return false
+      if(terrain.sight(origin,end,.325,.06)<1){
+        if(!tight)return false
+        const f=Math.min(1,2.8/distance(origin,end))
+        const edge={x:origin.x+(end.x-origin.x)*f,y:origin.y+(end.y-origin.y)*f,z:origin.z+(end.z-origin.z)*f}
+        if(terrain.sight(origin,edge,bodyRadius(CAT_SCALE),.06)<1||terrain.sight(edge,end,.325,.06)<1)return false
+      }
       // A line of sight across the pool need not be a walking route.
       if(terrain.water&&!terrain.water(origin.x,origin.z)&&!terrain.water(end.x,end.z)){
         const n=Math.ceil(distance(origin,end)/.56)

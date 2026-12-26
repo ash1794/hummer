@@ -112,6 +112,7 @@ function painter(parent, name, ox, oz, solid) {
       mesh.name = name + (j ? ' • lights' : '')
       group.add(mesh)
     }
+    return group
   }
   return {box,patch,disk,pole,band,collision,label,at,finish}
 }
@@ -629,20 +630,31 @@ function stall(p,z,title,paint,trim) {
   }
 }
 
-function cafeTable(p,x,z,color,umbrella,angle) {
+const cafeScale=1.37,outerRow=15.54,stoolRadius=1.237,tableHeight=.85
+const cafeRow=i=>6.37+7.73*i
+export const chaiTable={
+  x:surfaces.food.x+outerRow,z:surfaces.food.z+cafeRow(3),
+  radius:cafeScale*stoolRadius,top:cafeScale*tableHeight,ground:surfaces.food.y
+}
+
+function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
   const {disk,pole,patch,collision}=p
   disk(ink,x,.1,z,.386,.07,8)
   disk(wood,x,.77,z,.112,.68,6)
   disk(wood,x,.79,z,.743,.085,12)
-  disk(biscuit,x,.85,z,.786,.066,12)
-  collision(x,z,1.39,1.39,.85)
+  disk(biscuit,x,tableHeight,z,.786,.066,12)
+  collision(x,z,1.39,1.39,tableHeight)
   for (let i=0;i<4;i++) {
-    const [u,,v]=round(x,0,z,1.237,angle+i*PI/2)
+    const [u,,v]=round(x,0,z,stoolRadius,angle+i*PI/2)
     disk(ink,u,.11,v,.208,.079,6)
     disk(wood,u,.452,v,.087,.35,6)
     disk(color,u,.52,v,.292,.106,8)
     collision(u,v,.5,.5,.52)
+    // Two occupied stools keep their existing footprint. The narrower
+    // upper part clears the camera and is too small for a ledge catch.
+    if(occupied&&i%2===0)collision(u,v,.412,.412,i===0?1.56:1.66)
   }
+  if(occupied)return
   if (!umbrella) {
     disk(ivory,x+.32,.88,z+.28,.2,.036,9)
     disk(clay,x+.32,1.055,z+.28,.091,.18,7)
@@ -697,13 +709,71 @@ function foodCourt(p) {
   }
   for(const side of [-1,1]){
     for(let i=0;i<5;i++){
-      const z=side*(6.37+7.73*i)
+      const z=side*cafeRow(i)
       const tone=i%2?amber:side<0?jade:scarlet
-      at(-3.91,z,1.37,()=>cafeTable(p,0,0,tone,false,PI/4))
-      if(i!==2)at(6.27,z+.63*side,1.37,()=>cafeTable(p,0,0,tone,i%2===1,.31))
-      at(15.54,z,1.37,()=>cafeTable(p,0,0,tone,i%2===0,PI/4))
+      at(-3.91,z,cafeScale,()=>cafeTable(p,0,0,tone,false,PI/4))
+      if(i!==2)at(6.27,z+.63*side,cafeScale,()=>cafeTable(p,0,0,tone,i%2===1,.31))
+      at(outerRow,z,cafeScale,()=>cafeTable(p,0,0,tone,i%2===0,PI/4,side>0&&i===3))
     }
   }
+}
+
+// Table coordinates run along and across the diagonal between the stools.
+// The two cups and snacks share one small, local batch.
+export function setChaiTable(parent){
+  const {x,z,top}=chaiTable
+  const {disk,band,patch,box,pole,finish}=painter(parent,'Chai and jalebis',x,z)
+  const q=Math.SQRT1_2
+  function saucer(f,r,filled){
+    const a=(f+r)*q,b=(f-r)*q
+    disk(0xc08a61,a,top+.003,b,.162,0,16)
+    disk(ivory,a,top+.023,b,.151,.019,16)
+    band(0x39807e,a,top+.024,b,.136,.009,0,tau,16)
+    if(!filled)return
+    for(let j=0;j<12;j++){
+      const l=j*PI/6,h=l+PI/6
+      const A=round(a,top+.19,b,.073,l),B=round(a,top+.19,b,.073,h)
+      patch(clay,A,B,round(a,top+.023,b,.049,h),round(a,top+.023,b,.049,l))
+    }
+    disk(0xe68550,a,top+.201,b,.079,.015,12)
+    disk(0x743622,a,top+.202,b,.07,0,12)
+    disk(0xae5c2a,a,top+.203,b,.063,0,12)
+    band(0xf7b658,a,top+.205,b,.053,.004,.14,1.13,5)
+  }
+  saucer(.74,-.31,true)
+  saucer(.87-chaiTable.radius,.218,false)
+  disk(0xac7552,0,top+.004,0,.393,0,20)
+  disk(0x829896,0,top+.036,0,.386,.029,20)
+  disk(0xece1be,0,top+.04,0,.374,.006,20)
+  band(steel,0,top+.052,0,.362,.034,0,tau,20)
+  // Two imperfect, syrupy coils on the same steel plate.
+  for(const s of [-1,1]){
+    let last
+    for(let j=0;j<=44;j++){
+      const t=j/44,a=t*(5.61+.3*s)*PI+s,r=.045+.068*t+.015*sin(3*a+.4*s)
+      const f=s*.141+.034*cos(a*.54),g=s*.063+.037*sin(a*.54)
+      const v=(d,h)=>[f+(r+d)*cos(a),top+.072+h+.011*sin(a*.6),g+(r+d)*sin(a)]
+      const next=[v(-.021,0),v(-.009,.022),v(.013,.019),v(.024,-.008),v(0,-.023)]
+      if(last)for(let i=0;i<5;i++){
+        const k=(i+1)%5
+        const color=[0xeb6c07,j%5===0?0xffdb63:0xffa20d,0xfb7704,0xd74806,0xa3340d][i]
+        patch(color,last[i],next[i],next[k],last[k])
+      }
+      if(!j||j===44)patch(0xf68b0b,next[0],next[1],next[2],next[3])
+      last=next
+    }
+  }
+  // A notebook left open, pencil tucked into the fold.
+  box(0x1a5d59,-.555,top+.013,.44,.57,.02,.382)
+  for(const s of [-1,1]){
+    box(ivory,-.555+s*.139,top+.037,.44,.262,.028,.35)
+    box(chalk,-.555+s*.139,top+.052,.44,.259,.003,.346)
+  }
+  patch(0xe4c890,[-.822,top+.055,.541],[-.816,top+.081,.608],[-.751,top+.055,.613])
+  box(0xc4503b,-.608,top+.052,.616,.022,.006,.089)
+  pole(0xf2992c,[-.546,top+.067,.233],[-.565,top+.067,.585],.014,6)
+  pole(0x263c3e,[-.565,top+.067,.585],[-.567,top+.067,.61],.009,5)
+  return finish().children[0]
 }
 
 function flagpole({box,pole,patch,disk,collision}){

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp,readingLedge,surfaces,wrap} from './layout.js'
+import {cats,clamp,readingLedge,surfaces,wrap} from './layout.js'
 import {CAT_SCALE,PLAN} from './scale.js'
 
 const {PI,sin,cos,abs,min,max,exp,tan,atan,atan2,hypot}=Math
@@ -31,12 +31,15 @@ export function createCamera(world,camera){
   let rig,tipRoot,tailTip,markers=[]
   let basis=0,inputAngle=0,stick=false,inputAge=0,manualTime=0
   let approach=null,catchYaw=0,dropYaw=null,swimYaw=null,readingYaw=null,tracking=false,fall=0,preview=0
+  let rest=null,chosenView=false
 
   function reset(p,angle=0,showIntro=false){
     basis=yawAtReset=angle
     inputAge=manualTime=fall=preview=0
     stick=tracking=false
     approach=dropYaw=swimYaw=readingYaw=null
+    rest=null
+    chosenView=false
     yaw=targetYaw=showIntro?opening+6*rad*(1-smoothstep(camera.aspect,.6,1.21)):angle
     aside=yawSpeed=pitchSpeed=sideSpeed=focusDistance=lensBoost=liftTilt=liftSpeed=0;view=yaw
     pitch=targetPitch=defaultPitch
@@ -58,9 +61,11 @@ export function createCamera(world,camera){
     if(!dx&&!dy)return
     lookCount++
     dismiss()
-    if(aside){
+    chosenView=true
+    if(aside||rest?.pan){
       yaw=targetYaw=view
       aside=sideSpeed=0
+      if(rest){rest.pan=rest.speed=0;rest.angle=null}
     }
     manual=true
     manualTime=.92
@@ -71,11 +76,15 @@ export function createCamera(world,camera){
   function zoom(multiplier){
     if(!(multiplier>0)||multiplier===1)return
     lookCount++
+    chosenView=true
+    if(rest)rest.speed=0
     targetZoom=clamp(targetZoom*multiplier,photo?.52:.61,photo?2.12:1.49)
   }
   function face(angle){
     if(!Number.isFinite(angle))return
     dismiss()
+    chosenView=true
+    if(rest)rest.exiting=true
     manual=false
     manualTime=.74
     targetYaw=angle
@@ -83,6 +92,8 @@ export function createCamera(world,camera){
   function setPhoto(on){
     if(!!on===photo)return
     if(on){
+      chosenView=true
+      if(rest)rest.exiting=true
       game.yaw=targetYaw
       game.pitch=targetPitch
       game.zoom=targetZoom
@@ -343,6 +354,92 @@ export function createCamera(world,camera){
     view=wrap(yaw+aside)
     right.set(-cos(view),0,sin(view))
   }
+  // Choose one side for the entire pause. Test the arc of the boom,
+  // including the wider return trip, before committing to that side.
+  function restArc(p,heading,greeting,narrow){
+    const relative=wrap(view-heading)
+    const sweep=greeting?.69-.29*narrow:min(1.71,2.16-abs(relative))
+    if(sweep<.085||obstruction>.06||abs(aside)>.02)return 0
+    let side=relative>.01?1:-1
+    // On a path with two good profiles, take the side opposite the
+    // nearest pedestrian lane. Never chase a passer-by during a pose.
+    if(!greeting&&abs(relative)<.18&&world.listeners){
+      let nearest=21
+      for(const walker of world.listeners){
+        const x=walker.x-p.x,z=walker.z-p.z
+        const lane=x*cos(view)-z*sin(view),distance=hypot(x,z)
+        if(abs(lane)<.17||abs(lane)>2.85||distance>=nearest)continue
+        side=lane>0?1:-1
+        nearest=distance
+      }
+    }
+    let best=0
+    const n=Math.ceil(sweep/.14),reach=body*(6.82+.82*narrow)
+    for(const sign of [side,-side]){
+      if(sign!==side&&abs(relative)>.27)break
+      for(let i=1;i<=n;i++){
+        const arc=sign*sweep*i/n,a=view+arc
+        probe.set(p.x-reach*sin(a),p.y+body*1.16,p.z-reach*cos(a))
+        if(arm(torso,probe,p.y+1.96)>.015||cushion(torso,probe,p.y+1.96)>.084)break
+        if(abs(arc)>abs(best))best=arc
+      }
+      if(abs(best)>.96*sweep)break
+    }
+    return best
+  }
+  // A resting pose is a temporary composition over the gameplay bearing.
+  // A new movement uses the same world direction as before the pause.
+  // A deliberate drag instead adopts the visible angle, just as at a wall.
+  function settle(p,heading,state,step,stopped,narrow){
+    const action=state.action
+    const pose=action==='sit'||action==='groom'||action==='loaf'||action==='nap'
+    const greeting=state.greeting||(rest?.greeting&&action===rest.action)
+    if(state.moving)chosenView=false
+    const ready=stopped&&!photo&&state.motion!==false
+    if(!rest){
+      if(!ready||(!pose&&!greeting)||chosenView||manual||manualTime||targetZoom!==1||photoMix>.01)return
+      let friend=state.reading
+      if(greeting&&!friend)friend=cats.find(c=>hypot(c.x-p.x,c.z-p.z)<4.1)
+      const arc=state.reading?0:restArc(p,heading,greeting,narrow)
+      // An interrupted arrival already has a close view. Cross-fade
+      // directly into the pose without widening twice.
+      const age=intro>.92&&!arc?1.13:0
+      rest={action,friend,greeting,arc,pan:0,mix:0,low:0,age,exit:0,speed:0,exiting:false}
+    }
+    const r=rest
+    r.pose=pose
+    if(pose)r.greeting=false
+    const reply=r.greeting&&!action&&r.age<1.94
+    if(state.motion===false){rest=null;return}
+    if(!ready||(!pose&&!greeting&&!reply))r.exiting=true
+    if(r.exiting){
+      if(!r.exit)r.strength=r.mix
+      r.exit+=step
+      r.mix=r.strength*(1-smoothstep(r.exit,0,.71))
+      // Steer straight to the requested direction. Simply subtracting
+      // the old profile arc while yaw follows a new key can add the two
+      // turns together and carry the lens the long way around the cat.
+      if(!manual&&(r.pan||state.moving)){
+        const heading=state.moving&&stick?basis+inputAngle:targetYaw+aside
+        const goal=heading+wrap(yaw+aside-heading)*smoothstep(r.exit,1.27,1.96)
+        const delta=wrap(goal-view)
+        const speed=2.36*Math.tanh(delta*2.23)
+        const change=(speed-r.speed)*(1-exp(-10*step))
+        r.speed+=change
+        r.angle=view+speed*step-change/10
+        if(abs(r.pan)<.002&&abs(r.speed)<.02&&abs(yawSpeed)<.02)r.pan=0
+      }
+      if(!r.pan&&!r.mix)rest=null
+      return
+    }
+    r.age+=step
+    if(chosenView)return
+    const angle=r.arc*smoothstep(r.age,.06,r.greeting?1.13:.56+1.23*abs(r.arc))
+    r.speed=step?(angle-r.pan)/step:0
+    r.pan=angle
+    r.mix=smoothstep(r.age,0,r.greeting?.89:1.13)
+    r.low=lerp(r.low,action==='nap'?1:action==='loaf'?.65:0,1-exp(-4.8*step))
+  }
   function protect(p,dt,motion,fov,state,tailward){
     const start=eye.distanceTo(aim)
     // Timber canopies and the Atrium bridge do not block the walkable
@@ -578,7 +675,7 @@ export function createCamera(world,camera){
     if(cat.headPoint)cat.headPoint(head)
     else head.copy(torso)
     const ratio=camera.aspect
-    const aperture=lerp(lerp(1.61,5.49,shot),5.15+1.27*closeMix,photoMix)
+    let aperture=lerp(lerp(1.61,5.49,shot),5.15+1.27*closeMix,photoMix)
     let fov=51.3+6.54*narrow+3.16*pace+.81*air
     let d=body*(6.73+.74*narrow+1.66*pace+.85*air)
     let elevation=pitch+.027*pace+.079*air+.072*fall-.042*wet
@@ -617,6 +714,18 @@ export function createCamera(world,camera){
       frameCenter.z+=1.13*ledgeView*cos(yaw)
       fov=lerp(fov,58+5*narrow,ledgeView)
     }
+    settle(p,root.rotation.y,state,step,!moving&&!jumping&&!swimming&&!onWall&&!state.seat,narrow)
+    if(rest){
+      const {mix,low,greeting,friend}=rest
+      const pair=greeting||!!friend
+      d=lerp(d,body*((pair?5.38:3.54)+.84*narrow-.29*low),mix)
+      // See a strip of ground behind a sleeping cat so a passer-by's
+      // shoes stay visually separate from his back.
+      elevation=lerp(elevation,pitch-defaultPitch+.126+.136*low+(pair?0:.155)*low**4,mix)
+      fov=lerp(fov,(pair?45.5:48.4)+9.4*narrow,mix)
+      frameCenter.y=lerp(frameCenter.y,p.y+body*(.857-.376*low),mix)
+      aperture=lerp(aperture,pair?1.85:3.82,mix)
+    }
     if(shot>.0001){
       const introFov=41+10.25*narrow
       const introDist=body*max(4.48,1.986/(max(.3,ratio)*tan(.5*introFov*rad)))
@@ -639,8 +748,20 @@ export function createCamera(world,camera){
       lateral=lerp(lateral,.09*body*(1-narrow),hello)
     }
     wallView(p,d/scale**.65,elevation,motion&&speed<.45&&!manual&&!manualTime&&!state.jump&&!jumping&&!swimming&&!state.seat&&!shot&&photoMix<=.0001,step)
+    if(rest){
+      if(rest.angle!=null)rest.pan=wrap(rest.angle-view)*(1-smoothstep(rest.exit,2.03,2.85))
+      view=wrap(view+rest.pan)
+      right.set(-cos(view),0,sin(view))
+      const friend=rest.friend
+      if(friend){
+        const x=friend.x-p.x,z=friend.z-p.z
+        const across=x*right.x+z*right.z,depth=x*sin(view)+z*cos(view)
+        const room=d*tan(fov*rad*.5)*ratio*.48
+        lateral+=rest.mix*clamp(across*d/(2*d+max(0,depth)),-room,room)
+      }
+    }
     if(ratio<1.25&&shot<.0001&&photoMix<=.0001){
-      compose(cat,frameCenter,d,0,fov,elevation,step,true)
+      compose(cat,frameCenter,d,lateral,fov,elevation,step,true)
       d=fitDistance
       lateral=fitShift
     }else if(photoMix>.0001){
@@ -665,19 +786,24 @@ export function createCamera(world,camera){
     aim.copy(frameCenter).addScaledVector(right,lateral)
     eye.set(-sin(view)*cos(elevation),sin(elevation),-cos(view)*cos(elevation))
       .multiplyScalar(d).add(aim)
-    if(motion&&manual&&abs(wrap(view-lastView))>.0001){
+    if(motion&&(manual||rest?.exiting)&&abs(wrap(view-lastView))>.0001){
       const arc=wrap(view-lastView),reach=d*cos(elevation)
       const top=max(eye.y,p.y+clamp(1.04+.34*d,1.6,2.79))
-      const allowed=obstruction+3.38*step
+      const allowed=obstruction+(manual?3.38:1.67)*step
       if(arm(torso,eye,top)>allowed){
-        let left=0,rightEdge=1
+        // A turn in a narrow lane can carry the hips sideways faster
+        // than the arm retracts. Give the eye a little room to yield.
+        // Manual drags must always keep their chosen direction.
+        let left=manual||!state.moving?0:-1.71*step/abs(arc),rightEdge=1
         for(let i=0;i<8;i++){
           const t=(left+rightEdge)*.5,angle=lastView+arc*t
           probe.set(aim.x-reach*sin(angle),eye.y,aim.z-reach*cos(angle))
           if(arm(torso,probe,top)>allowed)rightEdge=t
           else left=t
         }
-        yaw=view=wrap(lastView+arc*left)
+        view=wrap(lastView+arc*left)
+        if(manual)yaw=view
+        else rest.pan=wrap(view-yaw-aside)
         right.set(-cos(view),0,sin(view))
         eye.set(aim.x-reach*sin(view),eye.y,aim.z-reach*cos(view))
       }
@@ -749,5 +875,6 @@ export function createCamera(world,camera){
   }
   return {reset,drag,zoom,face,steer,setPhoto,portrait,frame,
     get greeting(){return intro>0&&!leaving&&arrival<1.78},
+    get resting(){return !!rest?.pose&&!rest.exiting&&rest.mix>.01},
     get view(){return view},get lookCount(){return lookCount}}
 }

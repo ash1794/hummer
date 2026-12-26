@@ -3,6 +3,7 @@ import {PLAN, CAT_SCALE} from './scale.js'
 import {combos,scoreContext,scarves} from './combos.js'
 import {temperament} from './temperament.js'
 import {makeHummer} from './hummer.js'
+import {sideWashDuration} from './side-wash.js'
 import {visitors} from './visitors.js'
 import {actions,clamp,centre,getArea,spawn,streets,surfaces,toward} from './layout.js'
 import {readProgress,resolve} from './progress.js'
@@ -89,9 +90,11 @@ function trackedMarker(){
   const pin=new V()
   const view=new V()
   const data={}
-  return (camera,quest,player)=>{
+  const previous=new V(),heading=new V()
+  let stageRange
+  return (camera,quest,player,dt)=>{
     const {target,state}=quest,location=resolve(state)
-    if(!location||!target)return null
+    if(!location||!target){stageRange=undefined;return null}
     const kind=state.target.type
     // The HUD and face-trail command must aim down the same passage.
     // Keep the range to the destination even when the pin leads to a turn.
@@ -99,7 +102,21 @@ function trackedMarker(){
     pin.set(next.x,next.y??player.y,next.z)
     pin.y+=next!==target?.56:kind==='room'?1.28:kind==='cat'?.612:kind==='stage'?1.044:kind==='perch'?.488:.82
     view.copy(pin).applyMatrix4(camera.matrixWorldInverse)
-    const distance=quest.walkDistance??hypot(target.x-player.x,target.z-player.z)
+    let distance=quest.walkDistance??hypot(target.x-player.x,target.z-player.z)
+    if(kind==='stage'){
+      // Preserve real forward and reverse travel. Soften only the small
+      // range jumps when the route grid picks another side of a corner.
+      if(stageRange!==undefined&&previous.distanceToSquared(player)<4){
+        const advance=(player.x-previous.x)*heading.x+(player.z-previous.z)*heading.z
+        const estimate=stageRange-advance
+        const delta=distance-estimate
+        if(abs(delta)<7&&distance>3)
+          distance=estimate+clamp(delta*(1-Math.exp(-dt*4)),-dt*3,dt*3)
+      }
+      heading.set(next.x-player.x,0,next.z-player.z).normalize()
+      previous.copy(player)
+      stageRange=distance
+    }else stageRange=undefined
     pin.project(camera)
     const behind=view.z>=-.04
     const offscreen=behind||abs(pin.x)>1||abs(pin.y)>1
@@ -335,14 +352,15 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(!photo&&!finishing&&!moving&&!m.jumping&&!m.swimPhase&&allowMotion){
       if(!action&&m.idle>8&&time>nextIdle)setAction('sit',true)
       else if(automatic){
-        if(action==='sit'&&age>2.84)setAction('groom',true)
-        else if(action==='groom'&&age>4*actions.groom.duration)setAction('loaf',true)
+        if(action==='sit'&&age>4.33)setAction('groom',true)
+        else if(action==='groom'&&age>4*actions.groom.duration+sideWashDuration)setAction('loaf',true)
         else if(action==='loaf'&&age>6.3)setAction('nap',true)
         else if(action==='nap'&&age>23.9)setAction('stretch',true)
         else if(action==='stretch'&&age>actions.stretch.duration)setAction()
       }
     }
     if(automatic&&!allowMotion)setAction()
+    pose.relaxedSit=automatic&&action==='sit'
     pose.fullWash=automatic&&action==='groom'
     if(!entry)quest.update(time,dt,p,automatic?'':action,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free,m.holding)
     const ending=quest.endingTime>=0
@@ -419,8 +437,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
     if(doorHold>.24&&door())return tick(0)
     draw({state:quest.state,near:entry?world.nearby(p):quest.near,
-      marker:entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
-        (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p),
+      marker:entry||rig.greeting||rig.resting||m.gripping||(free&&quest.state.target?.type!=='room')||
+        (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
     return {stage:world,params}
   }

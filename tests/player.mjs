@@ -130,7 +130,7 @@ async function exercise(touch){
       if(await near())return
       const remaining=await distance()
       console.log(name,'facing',await el('#task').innerText(),start,'to',remaining,'m')
-      if(start-remaining<2)await record('stall-'+section+'-'+attempt)
+      if(start-remaining<2)await record('turn-'+section+'-'+attempt)
       // At the amphitheatre the tracker should guide the entire trip to
       // the aisle. A player following it shouldn't need to jump the seats.
       if(stage||start-remaining>2)continue

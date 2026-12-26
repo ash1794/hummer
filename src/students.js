@@ -683,6 +683,9 @@ function bicycle(g,p) {
   tube(crank,steel,[[.111,0,0],[.123,0,0]],.087,14)
 }
 
+// Visitors and walkers with the same outfit have the same bind pose.
+// Only the bones and their motion belong to an individual student.
+const outfits=[]
 function model(id,shoulder,hip){
   const bike=id===3
   const {joints,part,bone}=skeleton(shoulder,hip)
@@ -702,7 +705,7 @@ function model(id,shoulder,hip){
   }
   // Swapping only the geometry avoids an extra skeleton, draw or animation
   // for the distant silhouette. Hysteresis keeps the threshold quiet.
-  const near=build(true),far=build(false)
+  const {near,far}=outfits[id]??={near:build(true),far:build(false)}
   const mesh=new T.SkinnedMesh(far,fabric)
   for(const b of joints)if(!b.parent)mesh.add(b)
   mesh.name='Student '+(id+1)

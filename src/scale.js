@@ -5,6 +5,7 @@ export const METRES=.60
 export const GATE_SPAN=358.2
 export const PLAN=GATE_SPAN/(214*METRES)
 export const CAT_SCALE=.37
+export const bodyRadius=scale=>.32*scale+.04
 export const metres=d=>d*METRES
 export const fromMetres=d=>d/METRES
 export const mapPoint=(x,z)=>({x:x*PLAN,z:z*PLAN})
