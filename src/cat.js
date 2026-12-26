@@ -1138,9 +1138,14 @@ export function createCat(variant=0) {
     const crouch=abs(curve),bank=curve*(.088+.119*running)
     // At a gallop the body travels several lengths per stride. Keep the
     // reach anatomical and give that extra distance to the flight phase.
-    const stroll=1-smooth((drive-.111)/.073)
+    // The measured walk quickens before the trot. Keep the first few
+    // slow steps long enough for the body to pass over each planted paw.
+    const stroll=1-smooth((drive-mix(.111,.044,bearing))/.073)
     const cadence=max(1.193+5.085*min(.39,drive)+1.54*max(0,drive-.39)-.415*stroll,.778+3.46*pivot)
-    const stance=mix(mix(.645-.167*drive,.469-.307*(drive-.4),trot),.238,pivot)
+    // Shorten the free swing at walking pace. Ease out of the longer
+    // contact as steering takes over or the cat settles back into idle.
+    const careful=bearing*smooth((drive-.005)/.017)*(1-smooth((drive-.04)/.08))*(1-smooth(abs(steering)/1.25))
+    const stance=mix(mix(.645+.13*careful-.167*drive,.469-.307*(drive-.4),trot),.238,pivot)
     const reachLimit=.461-.077*trot+.061*gallop-.047*pivot
     const duty=min(stance,2*reachLimit*cadence/max(.01,strideSpeed))
     // Place the hind foot close to the print vacated on its own side.
@@ -1330,7 +1335,10 @@ export function createCat(variant=0) {
       ties[k].rotation.set(-.176-.44*recline-.59*bellyUp-.274*flank-.32*down+.252*running+.142*sin(t*8-k)*running-.221*k+.049*sin(t*3.4-k),-.17-k*.57+.067*sin(t*2)+.218*lastTurn,.275-k*.46)
     }
 
-    const extent=.5*strideSpeed*duty/cadence*activity
+    // A quiet back still needs a full reach. Move the resting paw
+    // offsets out of the way as the steps lengthen.
+    const placingFeet=mix(activity,1,careful)
+    const extent=.5*strideSpeed*duty/cadence*placingFeet
     const heading=root.rotation.y,c=cos(heading),s=sin(heading)
     // The motor carries the root from .321 short of the edge to .767
     // beyond it. Subtract that travel from each stationary footfall.
@@ -1420,7 +1428,7 @@ export function createCat(variant=0) {
       let py=lift+(.226*flying+.083*jump)*extension+.068*knead+groom*(.744+.048*lick)
       let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))+groom*(-.061)*sign-sign*.039*roll
       const restZ=front?-.047+.038*sign:.028-.226*sign
-      pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-activity)*restZ
+      pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-placingFeet)*restZ
       if(placing>.001){
         // The trailing hind paw has a longer trip than the other three.
         // Bring it forward under the hip while the chest carries the load.
@@ -1510,7 +1518,7 @@ export function createCat(variant=0) {
         const swivel=curve*(front?.252:-.174)
         px=centre+sign*max(.051,sign*(px+limit(ahead*(front?.79:-.387),.166)*sweep)+.042*pivot+.068*outside*arc)
         pz+=.052*fold-x*(ahead*sweep+swivel)
-        if(!front)pz-=.092*activity*(1-gallop)*(1-pivot)
+        if(!front)pz-=.092*placingFeet*(1-gallop)*(1-pivot)
         // Keep the outer reach under the chin as the head looks inwards.
         if(front)pz-=max(0,step)*(.074+.181*crouch+.077*outside)
         paw.rotation.y+=ahead*sweep+swivel
