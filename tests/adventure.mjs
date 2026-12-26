@@ -21,9 +21,9 @@ const quest=createAdventure(world,{effect:name=>audio.push(name)},s=>messages.pu
 const at=p=>new Vector3(p.x,p.y??terrain.floor(p.x,p.z),p.z)
 const marker=(type,index=0)=>({type,index})
 let t=0
-function tick(p,action='',age=0,{air=false,moving=false,angle=0,dt=1/60}={}) {
+function tick(p,action='',age=0,{air=false,moving=false,angle=0,dt=1/60,holding=false}={}) {
   t+=dt
-  quest.update(t,dt,at(p),action,age,moving,air,angle)
+  quest.update(t,dt,at(p),action,age,moving,air,angle,false,holding)
 }
 
 // Use a disposable save slot even if Node has a persistent Web Storage file.
@@ -108,12 +108,52 @@ tick(centre,'nap',2)
 assert.equal(quest.endingTime,-1)
 assert.deepEqual(quest.state.target,marker('cat'))
 for(const [i,cat] of cats.entries()) {
-  const p=at({...cat,z:cat.z-2})
+  let p=at({...cat,z:cat.z-2}),heading=0
   const age=[.55,1.12,0,1.35,1.06][i]
   assert.deepEqual(quest.state.target,marker('cat',i))
-  tick(p)
+  if(cat.ledge){
+    const {x,z,h}=cat.ledge
+    heading=Math.PI
+    move.reset(cat.x,cat.z,heading)
+    tick(root.position,'nap',2,{angle:heading})
+    assert.equal(quest.state.friends.length,i)
+    assert.equal(quest.near.text,'Jump up to Footnote')
+    assert.equal(quest.target.y,h)
+    const catchEvents=[]
+    move.jump(true)
+    for(let j=0;j<160;j++){
+      const frame=move.frame(1/60,0,0)
+      catchEvents.push(...frame.events)
+      tick(root.position,'',0,{air:frame.jumping,holding:frame.holding,angle:heading})
+      if(frame.holding){
+        assert.equal(quest.near.text,'Release to climb')
+        assert.equal(quest.near.holding,true)
+        quest.save()
+        assert.equal(readProgress().player.z,cat.z)
+        assert(!readProgress().player.onReadingLedge)
+        move.releaseJump()
+      }
+      if(frame.events.includes('land'))break
+    }
+    assert.deepEqual(catchEvents,['takeoff','catch','climb','land'])
+    assert.equal(root.position.y,h)
+    assert.equal(quest.near.action,'nap')
+    assert.deepEqual(quest.state.climbs,[0,1,2])
+    quest.save()
+    const old=readProgress()
+    assert.equal(old.player.onReadingLedge,true)
+    assert.equal(quest.reset().player.z,root.position.z)
+    // Legacy ground saves under the newly raised surface must never
+    // award a free landing, including a save beside the old marker.
+    record=JSON.stringify({...old,player:{x,z,angle:0}})
+    assert.deepEqual(quest.reset().player,{x:cat.x,z:cat.z,angle:Math.PI})
+    record=JSON.stringify(old)
+    quest.reset()
+    p=at(root.position)
+  }
+  tick(p,'',0,{angle:heading})
   assert.deepEqual(quest.near,{action:cat.action,text:cat.ask,name:cat.name})
-  assert.equal(distance(quest.aim,cat),0)
+  assert.equal(distance(quest.aim,cat.ledge??cat),0)
   tick(p,'groom',2)
   tick(p,cat.action,age?age-.04:.36)
   assert.equal(quest.state.friends.length,i)
@@ -134,6 +174,20 @@ for(const [i,cat] of cats.entries()) {
 }
 assert.equal(audio.filter(s=>s==='heart').length,5)
 assert.deepEqual(quest.state.target,marker('stage'))
+// A circular detour round the seats should count down even while the
+// distance as the crow flies stays at roughly 21 metres.
+for(const side of [-1,1]){
+  let previous=Infinity
+  for(const [x,z] of [[.15,8.02],[-1.57,9.58],[-3.41,10.99],[-5.53,11.93]]){
+    tick(mapPoint(x,z*side))
+    const remaining=quest.walkDistance
+    assert(remaining<previous-2,'Each walk toward the aisle reduces the displayed distance')
+    assert(remaining>=distance(quest.target,quest.state.player)-.001)
+    previous=remaining
+  }
+  tick(mapPoint(-10,10*side))
+  assert(Math.abs(quest.walkDistance-10*PLAN)<.01)
+}
 tick({...centre,z:4},'nap',1)
 tick(centre,'nap',1,{air:true})
 assert.equal(quest.endingTime,-1)

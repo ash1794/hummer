@@ -11,8 +11,8 @@
   "author": "",
   "type": "module",
   "dependencies": {
-    "@fontsource/lilita-one": "^6.0.0",
-    "@fontsource/nunito": "^6.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
+    "@fontsource-variable/newsreader": "6.0.0",
     "three": "^0.188.0",
     "ws": "8.23.4"
   },

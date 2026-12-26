@@ -87,7 +87,7 @@ function trackedMarker(){
     pin.set(next.x,next.y??player.y,next.z)
     pin.y+=next!==target?.56:kind==='room'?1.28:kind==='cat'?.612:kind==='stage'?1.044:kind==='perch'?.488:.82
     view.copy(pin).applyMatrix4(camera.matrixWorldInverse)
-    const distance=hypot(target.x-player.x,target.z-player.z)
+    const distance=quest.walkDistance??hypot(target.x-player.x,target.z-player.z)
     pin.project(camera)
     const behind=view.z>=-.04
     const offscreen=behind||abs(pin.x)>1||abs(pin.y)>1
@@ -261,7 +261,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       if(kind==='move')audio.effect('coin',0,.58)
     })
     if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
-    else place(spawn.x+.16,spawn.z-.04,118*PI/180,true)
+    else place(spawn.x,spawn.z,154*PI/180,true)
     active=rig
     mode='game'
     peers.play(true)
@@ -332,7 +332,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     }
     if(automatic&&!allowMotion)setAction()
     pose.fullWash=automatic&&action==='groom'
-    if(!entry)quest.update(time,dt,p,automatic?'':action,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free)
+    if(!entry)quest.update(time,dt,p,automatic?'':action,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free,m.holding)
     const ending=quest.endingTime>=0
     if(ending&&!finishing){
       run.finish()
@@ -381,9 +381,15 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       aim.y+=1.04
       if(aim.z>.2)pose.aim=aim
     }
+    if(rig.greeting&&!moving&&!m.jumping&&!action&&!photo){
+      // Look at the lens on arrival. The eyes move toward the lawn first.
+      pose.aim=aim.set(.32-clamp((time-.99)*1.5,0,1)*1.16,1.38,3.54)
+    }
     cat.update(time,dt,m.speed,m.jumping,action,age,m.turn,pose)
     contact.place(m.floor,pose.swim)
     m.action=action;m.moving=moving;m.motion=allowMotion
+    m.campus=!entry
+    m.greeting=!!quest.near?.name&&['meow','purr'].includes(action)
     const params=rig.frame(time,dt,cat,m,quest.endingTime)
     params.indoor=!!entry
     params.exposure=entry?1.09:1.07
@@ -401,7 +407,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
     if(doorHold>.24&&door())return tick(0)
     draw({state:quest.state,near:entry?world.nearby(p):quest.near,
-      marker:entry||m.gripping||(free&&quest.state.target?.type!=='room')||
+      marker:entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
         (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
     return {stage:world,params}

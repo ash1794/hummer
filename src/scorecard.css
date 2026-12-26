@@ -1,0 +1,93 @@
+#idleCard{
+  align-self:flex-start;width:max-content;min-height:39px;margin-top:9px;gap:7px;
+  border-color:#ffdd8a8c;font-size:14px;font-weight:600;animation:title-in .48s ease-out both
+}
+#idleCard .icon{color:var(--hud-brass);width:1.1em}
+#idleCard:not([hidden]){display:flex}
+#idleCard:hover{transform:none;color:var(--hud-brass)}
+@media(max-height:460px),(max-width:600px){
+  #idleCard{font-size:12px;min-height:35px;padding-inline:10px;margin-top:6px}
+  #door:not([hidden])+#idleCard{display:none}
+}
+.card-links{display:flex;align-items:center;justify-content:center;gap:clamp(10px,4vw,27px);max-width:100%}
+#panel .card-links .link-button{margin-inline:0;gap:.36em;font-weight:600;white-space:nowrap}
+#panel .card-links .link-button .icon{width:1.1em}
+#panel .card-links [data-command=card]{color:#9e4321}
+#panel.pause .card-links{grid-area:auto}
+.card-links .prompted span{background:linear-gradient(transparent 58%,#ffcf65 58% 92%,transparent 92%);animation:title-in .35s both}
+.end-credit .maker{font-size:.9em;line-height:1.5;font-weight:500}
+.end-credit .maker svg{color:var(--rust);width:1.55em;height:1.55em}
+.finish p.best-line{margin:.7em 0 0;font-size:15px;line-height:1.27}
+.best-line strong{color:#9a4322;margin-right:.45em}
+#panel.finish .best-line+.gold{margin-top:.65em}
+#panel.card{width:min(94vw,795px);padding:clamp(20px,3vw,34px);border-radius:22px}
+#panel.card h2{font-size:clamp(31px,4.4vh,44px);margin:.16em 0 .27em}
+#scorecard{display:grid;grid-template-columns:1.14fr 1fr;align-items:center;gap:clamp(17px,3vw,35px)}
+.card-art{
+  display:grid;place-items:center;height:min(57dvh,440px);border-radius:14px;
+  background:#3f382211;box-shadow:inset 0 0 0 1px #72533415;padding:10px
+}
+.card-art canvas{max-width:100%;max-height:100%;min-width:0;min-height:0;box-shadow:0 4px 11px #5227142c;object-fit:contain}
+.card-art canvas:not([aria-label]){opacity:0}
+.card-actions .segments{display:flex;margin:0;width:100%}
+.card-actions .segments button{flex:1;min-height:44px;padding:5px;gap:5px;white-space:nowrap}
+.card-actions .segments span{font-size:.85em;opacity:.87}
+.card-actions .challenge{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;font-size:17px;line-height:1.32;margin:1.1em 0}
+.exports{display:grid;gap:9px}
+#panel .exports button{width:100%;max-width:none;margin:0;font-size:16px;min-height:45px;border-radius:10px}
+.card-actions small{display:block;font-weight:520;font-size:13px;margin-top:10px;color:#695339}
+@media(max-width:640px),(max-height:600px){
+  #panel .card-links{gap:14px}
+  #panel .card-links .link-button{font-size:clamp(12px,3.65vw,14px)}
+  #panel.finish .card-links .link-button{margin-top:5px}
+  .finish p.best-line,.end-credit .maker{font-size:13px}
+}
+@media(max-height:560px) and (min-width:460px){
+  #panel.pause .card-links{grid-area:home}
+}
+@media(max-height:465px) and (max-width:459px){
+  #panel.pause .card-links{grid-column:1/-1}
+}
+@media(max-width:580px) and (orientation:portrait){
+  /* Let the preview shrink when a share button or selectable link adds a row. */
+  #panel.card{display:flex;flex-direction:column;width:min(93vw,420px);padding:18px 16px}
+  #scorecard{display:flex;flex-direction:column;min-height:0;align-items:stretch;gap:10px}
+  .card-art{min-height:112px;height:min(45dvh,413px);padding:6px}
+  .card-actions{flex:none}
+  .card-actions .segments button{min-height:35px}
+  .card-actions .challenge{font-size:15px;line-height:1.2;margin:.65em 0}
+  .exports{grid-template-columns:1fr 1fr;gap:6px}
+  #panel .exports button{min-height:41px;font-size:14px;gap:4px;padding:5px}
+  #panel .exports .gold:not(:only-child):not([hidden]):first-child{grid-column:1/-1}
+  .card-actions small{margin-top:7px;text-align:center;font-size:12px}
+}
+@media(max-height:720px) and (max-width:580px) and (orientation:portrait){
+  #panel.card h2{font-size:26px}
+}
+@media(max-height:530px){
+  #panel.card .kicker{display:none}
+}
+@media(max-height:530px) and (orientation:landscape){
+  #panel.card{padding:13px 16px;width:min(95vw,680px);max-height:94dvh}
+  #scorecard{grid-template-columns:.9fr 1fr;gap:12px}
+  #panel.card h2{font-size:25px}
+  .card-art{height:calc(94dvh - 70px);padding:5px}
+  .card-actions .challenge{font-size:14px;margin:.48em 0;line-height:1.16}
+  .card-actions .segments button{min-height:32px;font-size:14px}
+  .exports{gap:5px}
+  #panel .exports button{min-height:34px;font-size:14px;padding-block:4px}
+  .card-actions small{font-size:12px;margin-top:5px}
+}
+@media(max-height:340px) and (orientation:landscape){
+  #panel.card{padding-block:9px}
+  #panel.card h2{margin:0 0 5px}
+  .card-actions .challenge{font-size:13px;margin:.3em 0}
+  #panel.card .close-btn{width:29px;height:29px;min-height:29px;top:7px;right:8px}
+  @media(max-width:530px){
+    #scorecard{grid-template-columns:.66fr 1fr;gap:8px}
+  }
+}
+@media(max-width:350px) and (max-height:600px){
+  .finish p.best-line,.end-credit .maker{font-size:12px}
+  #panel.finish .card-links .link-button{margin-top:3px}
+}

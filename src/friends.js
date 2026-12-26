@@ -25,7 +25,7 @@ const habits=[
   {scale:.735,facing:-.19,pace:3.56,seat:[.04,3.29],sleep:.38,
     rest:[['sit',3.65],['nap',7.85]],
     idle:[['nap',11.6],['',.8],['groom',7.25],['sit',2.8]],
-    hello:[['sit',2.2]],reply:[['',.32],['stretch',8.8],['meow',1.05]]},
+    hello:[['sit',2.2]],reply:[['',.42],['meow',1.05]]},
   {scale:.712,facing:-1.7,pace:3.85,seat:[2.69,1.38],sleep:1.27,
     rest:[['sit',5.7],['groom',7.25]],
     idle:[['groom',7.25],['',2.7],['roll',5.4],['',2.4],['sit',4.6]],
@@ -185,7 +185,7 @@ export function createFriends(world,audio) {
   let previousAction='',previousAge=0
 
   function place(f,atStage) {
-    const point=atStage?f.destination:f.home
+    const point=atStage?f.destination:f.home.ledge??f.home
     f.p.set(point.x,world.terrain.floor(point.x,point.z),point.z)
     f.rig.root.rotation.y=atStage?f.seatAngle:f.personality.facing
     f.rig.root.visible=true
@@ -193,7 +193,7 @@ export function createFriends(world,audio) {
     f.pose.feet.fill(0)
     f.queue.length=0
     Object.assign(f,{phase:atStage?'stage':'home',path:null,step:0,speed:0,idle:0,
-      seen:false,attention:0,wait:0,callWait:0,action:'',age:0,limit:0,elapsed:0})
+      seen:false,attention:0,wait:0,callWait:0,action:'',age:0,limit:0,elapsed:0,drop:null})
     const first=atStage?'sit':f.personality.idle[0][0]
     // Let the joints relax into their initial pose before the first frame.
     for(let j=-12;j<0;j++)f.rig.update(j*.05,.05,0,false,first,0)
@@ -255,12 +255,34 @@ export function createFriends(world,audio) {
     return turning
   }
 
+  function leave(f,player){
+    f.path=walkToStage(world,f.p,f.destination,player)
+    f.phase='trot'
+    f.action='';f.age=0
+  }
+  // Footnote crosses to the sunlit edge and hops down before joining the
+  // walking grid. Use the side opposite Hummer so their tails stay clear.
+  function descend(f,dt,player){
+    const {x,z,h,d}=f.home.ledge
+    const side=f.drop.side,edge=z+d/2
+    const t=f.drop.time+=dt
+    const yaw=turn(f,Math.atan2(1.19*side,d/2),dt,5.7)
+    const a=clamp((t-.24)/.634,0,1),u=a*a*(2-a)
+    const flight=Math.max(0,t-.874),fall=clamp(flight/.599,0,1)
+    f.p.x=x+side*1.19*(u+.47*fall)
+    f.p.z=z+(edge-z)*u+1.69*fall
+    f.p.y=h*(1-fall*fall)+.56*fall*(1-fall)
+    f.speed=a>0?3.1:0
+    if(fall===1){f.drop=null;leave(f,player)}
+    return yaw
+  }
   function act(f,range,player) {
     const {personality}=f
     if(f.phase==='reply' && !f.queue.length) {
-      f.path=walkToStage(world,f.p,f.destination,player)
-      f.phase='trot'
-      f.action='';f.age=0
+      if(f.home.ledge){
+        f.phase='descend';f.action='';f.age=0
+        f.drop={side:player.x>f.p.x?-1:1,time:0}
+      }else leave(f,player)
       return
     }
     const idle=f.phase==='stage'?personality.rest:personality.idle
@@ -297,30 +319,32 @@ export function createFriends(world,audio) {
         f.action=endingTime>=profile.sleep?'nap':'sit'
         f.age=max(0,endingTime-profile.sleep)
         f.limit=3.2
-      } else if(f.phase!=='trot') {
+      } else if(f.phase!=='trot'&&f.phase!=='descend') {
         f.age+=dt
         if(f.age>=f.limit)act(f,range,player)
       }
       const watches=!ending && (f.phase==='reply' || range<(stage?4:6.7) || f.attention>0)
       const look=atan2(player.x-f.p.x,player.z-f.p.z)
       const goal=stage?f.seatAngle:watches && range>.68?look:profile.facing
-      const turning=f.phase==='trot'?trot(f,dt):
+      const turning=f.phase==='trot'?trot(f,dt):f.phase==='descend'?descend(f,dt,player):
         f.action==='roll'||f.action==='nap'?0:turn(f,goal,dt,watches?2.9:1.3)
       const jump=f.action==='pounce'?clamp((f.age-.12)/.4,0,1):0
-      f.p.y=world.terrain.floor(f.p.x,f.p.z)+.83*jump*(1-jump)
+      if(!f.drop)f.p.y=world.terrain.floor(f.p.x,f.p.z)+.83*jump*(1-jump)
       const visible=range<78
       f.rig.root.visible=visible
       f.elapsed+=dt
       if(!visible)continue
       if(range<35 || f.elapsed>=.084) {
         const {p,scale,rig,pose}=f
-        if(watches && f.phase!=='trot' && range>.4) {
+        if(watches && f.phase!=='trot' && !f.drop && range>.4) {
           const c=cos(rig.root.rotation.y),s=sin(rig.root.rotation.y)
           const x=player.x-p.x,z=player.z-p.z
           const eye=(action==='nap'?.46:action==='roll'?.69:1.23)*CAT_SCALE
           pose.aim=f.aim.set((x*c-z*s)/scale,(player.y+eye-p.y)/scale,(x*s+z*c)/scale)
         } else pose.aim=null
-        rig.update(t,f.elapsed,f.speed/9.25,jump>0&&jump<1,f.action,f.age,turning,pose)
+        const falling=f.drop?.time>.874
+        pose.jump=falling?{phase:'fall',u:(f.drop.time-.874)/.599,vy:-9*(f.drop.time-.874)}:null
+        rig.update(t,f.elapsed,f.speed/9.25,falling||jump>0&&jump<1,f.action,f.age,turning,pose)
         f.elapsed=0
       }
       if(range<35)shadow.paint(f)

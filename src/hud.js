@@ -6,6 +6,28 @@ import {metres} from './scale.js'
 const symbols={cat:'cat',butterfly:'butterfly',stage:'sunset',perch:'flag',room:'door'}
 const text=(element,value)=>{if(element.textContent!==value)element.textContent=value}
 
+// One bit per action keeps this comparison cheap on the animation loop.
+// These are shortcuts on the bar. The keyboard and All moves always work.
+const names=Object.keys(actions)
+const bits=Object.fromEntries(names.map((name,i)=>[name,1<<i]))
+const movesByKey=Object.fromEntries(names.map(name=>[actions[name].key,name]))
+const allMoves=(1<<names.length)-1
+const firstMoves=bits.meow|bits.purr
+function discoveries(state,free,tried){
+  if(free||state.finished)return allMoves
+  let visible=firstMoves
+  const friends=state.friends.length
+  for(const i of state.friends)visible|=bits[cats[i].action]
+  if(friends||state.visits.length)visible|=bits.sit
+  if(friends>=2)visible|=bits.groom
+  if(friends>=3||state.climbs.length)visible|=bits.stretch
+  if(friends>=4)visible|=bits.loaf
+  if(state.found.length)visible|=bits.pounce
+  if(state.found.length>=3)visible|=bits.roll
+  if(tried)for(const name of tried)visible|=bits[name]
+  return visible
+}
+
 export function createHud(){
   const $=selector=>document.querySelector(selector)
   const hud=$('#hud'),quest=$('#quest'),area=$('#here'),task=$('#task'),score=$('#score')
@@ -14,11 +36,34 @@ export function createHud(){
   const distance=tracker.querySelector('b'),art=tracker.querySelector('i')
   const prompt=$('#near'),announcement=$('#announcement'),notice=$('#notice')
   const door=$('#door'),roam=$('#roam'),explore=$('.explore')
+  const bar=$('#actions'),toggle=$('#acts'),leap=$('#leap')
   const moves=new Map([...hud.querySelectorAll('[data-action]')].map(el=>[el.dataset.action,el]))
-  const lowerControls=[$('#pad'),$('#leap'),$('.bottom-bar'),prompt]
+  const lowerControls=[$('#pad'),leap,$('.bottom-bar'),prompt]
   let location='',areaTimer,previousPrompt='',destination='',markerName='',symbol=''
   let roaming,inside,entry='',suggested,revealed,revealTimer,points
   let width=0,height=0,top=0,bottom=0,half=0,left=0,right=0
+  let available=firstMoves,shown=0
+
+  toggle.innerHTML=icon('paw')+'<span>All<span> moves</span></span><kbd>Q</kbd>'
+  toggle.setAttribute('aria-label','All moves')
+  toggle.title='All moves (Q)'
+  function showMoves(){
+    const next=bar.classList.contains('named')?allMoves:available|bits[revealed?.dataset.action]
+    if(shown===next)return
+    shown=next
+    let count=0
+    for(const [name,button] of moves){
+      const visible=!!(next&bits[name])
+      if(visible)count++
+      else if(button===document.activeElement)toggle.focus({preventScroll:true})
+      if(button.hidden===visible)button.hidden=!visible
+    }
+    bar.style.setProperty('--move-count',count)
+    bar.toggleAttribute('data-few',count<=4)
+  }
+  // The saved All moves setting can also change via Q while paused between frames.
+  new MutationObserver(showMoves).observe(bar,{attributes:true,attributeFilter:['class']})
+  showMoves()
 
   // Read layout only after a resize or when the label changes. The tracker
   // can then follow each frame using just a translation and an angle.
@@ -42,10 +87,14 @@ export function createHud(){
       if(control===prompt&&r.top<height/2)top=Math.max(top,r.bottom+30)
       else bottom=Math.min(bottom,r.top-30)
     }
+    // On short screens the expanded move list and a nearby invitation
+    // can leave no room for a second destination. Keep Jump tappable.
+    const crowded=bottom<top&&!prompt.hidden
     bottom=Math.max(top,bottom)
     half=Math.max(43,tracker.offsetWidth/2)
     left=half+bounds.left+2
     right=width-left
+    tracker.style.visibility=crowded?'hidden':''
   }
   const watcher=new ResizeObserver(measure)
   for(const node of [hud,quest.parentElement,tracker,notice,explore,...lowerControls])watcher.observe(node)
@@ -54,6 +103,7 @@ export function createHud(){
     clearTimeout(revealTimer)
     revealed?.classList.remove('revealed','hint')
     revealed=moves.get(name)
+    showMoves()
     if(!revealed)return
     revealed.classList.add('revealed')
     if(hint){
@@ -137,12 +187,17 @@ export function createHud(){
     clearTimeout(areaTimer)
     areaTimer=setTimeout(()=>area.classList.remove('visible'),3900)
   }
-  function update({state,area:name,marker,place:entryPoint},free,near){
+  function update({state,area:name,marker,place:entryPoint,result},free,near,tried,hints=true){
     const indoors=!!entryPoint?.inside
     const type=state.target?.type,place=resolve(state)
     const room=type==='room'
     const atEntrance=room&&entryPoint?.slug===place.slug
     if(roaming!==free||inside!==indoors)setRoaming(free,indoors)
+    // Mirror the next move from the chain hint and any nearby interaction.
+    // Trying a shortcut keeps it on the bar after the suggestion ends.
+    const hint=hints&&!result?.hidden&&movesByKey[result?.hint?.[0]]
+    available=discoveries(state,free,tried)|bits[near?.action]|bits[hint]
+    showMoves()
     showDoor(entryPoint)
     // At the right door the entry button takes the place of both labels.
     // Free roam can show a single requested visit while the quest is paused.
@@ -185,30 +240,38 @@ export function createHud(){
       prompt.hidden=!cue
       prompt.classList.toggle('optional',!!near?.optional)
       prompt.replaceChildren()
+      prompt.removeAttribute('aria-keyshortcuts')
+      leap.removeAttribute('aria-describedby')
       suggested?.classList.remove('suggested')
-      suggested=moves.get(near?.action)
+      const jump=near?.action==='jump'
+      suggested=jump?leap:moves.get(near?.action)
+      if(jump)leap.setAttribute('aria-describedby','near')
       suggested?.classList.add('suggested')
       if(near)reveal()
       if(!free)announcement.textContent=''
       if(near){
         prompt.insertAdjacentHTML('afterbegin',icon(near.action))
         prompt.append(cue)
-        const key=actions[near.action]?.key
+        const key=jump?'Space':actions[near.action]?.key
         if(key){
           prompt.setAttribute('aria-keyshortcuts',key)
           const kbd=document.createElement('kbd')
           kbd.textContent=key
           prompt.append(kbd)
         }
-        announcement.textContent=cue+(key&&document.body.dataset.touch!=='true'?'. Press '+key:'')
+        const keyboard=key&&document.body.dataset.touch!=='true'
+        announcement.textContent=keyboard&&near.holding?'Release Space to climb':cue+(keyboard?'. Press '+key:'')
       }
     }
     pin(marker,near)
   }
   function reset(){
     showArea('')
+    available=firstMoves
     reveal()
     suggested?.classList.remove('suggested')
+    leap.removeAttribute('aria-describedby')
+    prompt.removeAttribute('aria-keyshortcuts')
     tracker.hidden=prompt.hidden=door.hidden=true
     previousPrompt=markerName=destination=entry=''
     roaming=undefined

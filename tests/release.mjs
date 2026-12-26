@@ -1,8 +1,10 @@
-// node tests/release.mjs [directory]
+// node tests/release.mjs [directory] [--url http://127.0.0.1:4173/]
 // Build without local .env files. If given a directory (e.g. dist), also check
 // that it contains exactly this release. Never write into the candidate.
+// --url adds a signed-out browser test to an already-running local preview.
+// Reports and screenshots go under checks/distribution/browser-<port>/.
 import assert from 'node:assert/strict'
-import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gzipSync} from 'node:zlib'
@@ -12,10 +14,25 @@ import validator from 'gltf-validator'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const read=path=>readFileSync(join(root,path),'utf8')
-const candidate=process.argv[2] && resolve(process.argv[2])
+const args=process.argv.slice(2)
+let candidate,preview
+for(let i=0;i<args.length;i++){
+  const arg=args[i]
+  if(arg==='--url'||/^https?:/.test(arg)){
+    assert(!preview,'Provide a single local preview URL')
+    preview=new URL(arg==='--url'?args[++i]:arg)
+    assert(['127.0.0.1','localhost','[::1]'].includes(preview.hostname)&&
+      ['http:','https:'].includes(preview.protocol)&&preview.href===preview.origin+'/',
+      'Use the root of an existing loopback preview server')
+  }else{
+    assert(!arg.startsWith('-')&&!candidate,'Expected an optional directory and --url <local preview>')
+    candidate=resolve(arg)
+  }
+}
+const site='https://hummer.ash1794.me/'
 // Keep Vite's generated module IDs stable even when called from a parent folder.
 process.chdir(root)
-const browserPackages=['@fontsource/lilita-one','@fontsource/nunito','three']
+const browserPackages=['@fontsource-variable/atkinson-hyperlegible-next','@fontsource-variable/newsreader','three']
 const packages=[...browserPackages,'ws']
 const publicNames=files(join(root,'public'),false)
 const publicFiles=[
@@ -26,8 +43,8 @@ const publicFiles=[
 const coat='model/hummer-coat.glb', atlas='model/coat-atlas.webp'
 const origins=new Set([
   'index.html',coat,atlas,
-  'node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2',
-  ...[600,800].map(weight=>'node_modules/@fontsource/nunito/files/nunito-latin-'+weight+'-normal.woff2')
+  'node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2',
+  ...['normal','italic'].map(style=>'node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-'+style+'.woff2')
 ])
 
 function checkDependencies(){
@@ -68,10 +85,39 @@ function checkNotices(text){
 }
 
 function checkCode(name,text,names){
-  // These are the only nonlocal identifiers in the game. The social card
-  // points back to a file in this release. SVG and XHTML use XML namespaces.
-  const safe=text.replaceAll('http://www.w3.org/2000/svg','').replaceAll('http://www.w3.org/1999/xhtml','')
-    .replace(/<meta property="og:image" content="https:\/\/hummer\.ash1794\.me\/postcard\.jpg"\s*\/?>/,'')
+  // Share and canonical links are inert metadata. The loaded assets still
+  // have to belong to this release, including the card when fetched locally.
+  let safe=text.replaceAll('http://www.w3.org/2000/svg','').replaceAll('http://www.w3.org/1999/xhtml','')
+  if(name==='index.html'){
+    const values=new Map()
+    safe=safe.replace(/<(?:meta|link)\b[^>]*>/gi,tag=>{
+      const key=tag.match(/\s(?:property|name|rel)=["']([^"']+)["']/i)?.[1]
+      if(!['og:image','og:image:width','og:image:height','og:image:secure_url','twitter:image',
+        'canonical','og:url','og:title','og:type','og:description','twitter:card','description'].includes(key))return tag
+      assert(!values.has(key),'Duplicate metadata field '+key)
+      const value=tag.match(/\s(?:content|href)=(["'])(.*?)\1/i)?.[2]
+      assert(value?.trim(),'Empty metadata field '+key)
+      values.set(key,value)
+      if(['og:image','og:image:secure_url','twitter:image','canonical','og:url'].includes(key)){
+        assert.equal(value,['canonical','og:url'].includes(key)?site:site+'postcard.jpg','Unexpected metadata URL in '+key)
+        return tag.replace(value,'')
+      }
+      return tag
+    })
+    const maker='<a class="maker" href="https://ash1794.me/" target="_blank" rel="noopener noreferrer"'
+    assert(safe.includes(maker),'Missing author link or new-tab protection')
+    safe=safe.replace(maker,'<a class="maker"')
+    for(const key of ['description','og:description','og:image'])assert(values.has(key),'Missing '+key)
+    assert.equal(values.get('og:title'),'Hummer on Campus')
+    assert.equal(values.get('og:type'),'website')
+    assert.equal(values.get('twitter:card'),'summary_large_image')
+    if(values.has('og:image:width')||values.has('og:image:height')){
+      assert.equal(values.get('og:image:width'),'1200')
+      assert.equal(values.get('og:image:height'),'630')
+    }
+  }
+  assert(!/WebSocket|EventSource|sendBeacon|hummer\.sharing|sharingAsk|shareCampus|Visiting cats|["']\/walk(?:["'?#])/i.test(text),
+    'Network or shared-walk hook in solo release: '+name)
   assert(!/(?:https?|wss?):\/\/|["'`]\/\/[\w.-]/i.test(safe),'External URL in '+name)
   assert(!/sourceMappingURL|__hummer|@vite\/client|\/@fs\/|\/Users\/|\/home\/|design\/reference|ops\/private|markings\.png|;base64,/i.test(text),
     'Development artifact or embedded data in '+name)
@@ -99,6 +145,7 @@ function checkGraph(output){
     for(const id of item.moduleIds){
       if(/^\0vite\/(?:modulepreload-polyfill|preload-helper)\.js$/.test(id)||id==='\0rolldown/runtime.js')continue
       const src=normalizePath(relative(root,id))
+      assert(!/^src\/(?:walk|sharing|visitors)\.(?:js|css)$/.test(src),'Shared module in solo release: '+src)
       assert(/^(?:index\.html|src\/[\w/-]+\.(js|css)|node_modules\/three\/(build|examples\/jsm)\/[\w./-]+\.js)$/.test(src),
         'Unapproved browser module: '+src)
     }
@@ -142,6 +189,7 @@ async function checkImage(name,bytes,isAtlas){
   const info=await image.metadata()
   assert.equal(info.format,name.endsWith('.jpg')?'jpeg':name.split('.').pop(),'Unexpected format in '+name)
   assert(!info.exif && !info.xmp && !info.iptc && !info.comments?.length,'Image metadata in '+name)
+  if(name==='postcard.jpg')assert.deepEqual([info.width,info.height],[1200,630],'Unexpected share card dimensions')
   if(!isAtlas)return
   assert.deepEqual([info.width,info.height],[1536,1024])
   // Even a renamed or partially blanked turnaround is a leak. Only the two
@@ -172,8 +220,192 @@ function checkAudio(name,bytes){
   assert(bytes.subarray(-128,-125).toString('latin1')!=='TAG','Unexpected ID3v1 metadata in '+name)
 }
 
+// An existing local production preview is the only network destination.
+// Byte comparison also catches a server that quietly serves a different build.
+async function checkPreview(base,dir,names){
+  const {chromium}=await import('playwright')
+  const out=join(workspace,'browser-'+(base.port||'default'))
+  mkdirSync(out,{recursive:true})
+  const files=[]
+  for(const name of names){
+    const response=await fetch(new URL(name==='index.html'?'/':name,base),{
+      redirect:'manual',signal:AbortSignal.timeout(10000)
+    })
+    assert.equal(response.status,200,'Not served locally: '+name)
+    assert(!response.headers.has('set-cookie'),'Unexpected cookie on '+name)
+    const bytes=Buffer.from(await response.arrayBuffer())
+    assert(bytes.equals(readFileSync(join(dir,name))),'Preview differs from the release: '+name)
+    const type=response.headers.get('content-type')?.split(';')[0]
+    if(name==='postcard.jpg')assert.equal(type,'image/jpeg')
+    files.push({name,type,bytes:bytes.length})
+  }
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--disable-default-apps']})
+  const report={version:browser.version(),files,profiles:[]}
+  try{
+    for(const touch of [false,true]){
+      const profile={device:touch?'touch':'desktop',requests:[],errors:[],websockets:0}
+      report.profiles.push(profile)
+      await exercisePreview(browser,base,names,out,touch,profile)
+      profile.passed=true
+      console.log('Solo preview',profile.device,profile.requests.length,'local requests, zero sockets, warm offline play verified')
+    }
+  }finally{
+    writeFileSync(join(out,'trace.json'),JSON.stringify(report,null,2))
+    await browser.close()
+  }
+}
+
+async function exercisePreview(browser,base,names,out,touch,trace){
+  const viewport=touch?{width:390,height:844}:{width:1440,height:900}
+  const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:touch,hasTouch:touch,serviceWorkers:'block'})
+  let stage='title',offline=false
+  const {errors,requests}=trace
+  assert.equal((await context.cookies()).length,0)
+  await context.routeWebSocket('**/*',socket=>{
+    trace.websockets++
+    errors.push('Unexpected WebSocket')
+    return socket.close()
+  })
+  await context.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url())
+    const name=url.pathname==='/'?'index.html':url.pathname.slice(1)
+    const allowed=url.origin===base.origin&&!url.search&&!url.username&&!url.password&&names.has(name)
+    if(offline||!allowed||req.method()!=='GET'||req.postData()!=null){
+      errors.push('Blocked '+req.method()+' during '+stage+' ('+(allowed?name:'outside release')+')')
+      return route.abort()
+    }
+    requests.push({stage,name,type:req.resourceType()})
+    return route.continue()
+  })
+  await context.addInitScript(()=>{
+    const audit=window.releaseAudit={local:localStorage.length,session:sessionStorage.length,violations:[]}
+    document.addEventListener('securitypolicyviolation',e=>audit.violations.push(e.effectiveDirective))
+  })
+  const page=await context.newPage()
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',e=>errors.push(e.message.slice(0,180)))
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,180))})
+  page.on('response',r=>{if(!r.ok())errors.push('Unexpected HTTP '+r.status)})
+  page.on('requestfailed',r=>errors.push('Request failed in '+stage+' '+r.resourceType()))
+  const press=selector=>touch?page.locator(selector).tap():page.locator(selector).click()
+  const mode=name=>page.waitForFunction(n=>document.body.dataset.mode===n,name)
+  const shot=name=>page.screenshot({path:join(out,trace.device+'-'+name+'.png')})
+  try{
+    const doc=await page.goto(base.href,{waitUntil:'networkidle'})
+    const header=await doc.headerValue('content-security-policy')
+    const meta=await page.evaluate(async()=>{
+      await document.fonts.ready
+      const get=q=>document.querySelector(q)
+      const content=q=>get(q)?.content
+      return {title:document.title,description:content('meta[name=description]'),
+        og:Object.fromEntries(Array.from(document.querySelectorAll('meta[property^="og:"]'),m=>[m.getAttribute('property'),m.content])),
+        card:content('meta[name="twitter:card"]'),canonical:get('link[rel="canonical"]')?.href,
+        csp:content('meta[http-equiv="Content-Security-Policy" i]'),button:get('#play')?.textContent.trim(),
+        viewport:[innerWidth,innerHeight],signedOut:!get('input[type=password],#sharingAsk,#shareCampus'),
+        debug:'__hummer' in window,initial:[window.releaseAudit.local,window.releaseAudit.session]}
+    })
+    trace.meta=meta
+    trace.csp=header||meta.csp||null
+    assert.deepEqual(meta.initial,[0,0])
+    assert.deepEqual(meta.viewport,[viewport.width,viewport.height])
+    assert(meta.signedOut&&!meta.debug)
+    assert.equal(meta.button,'Play')
+    assert(meta.title.includes('Hummer on Campus')&&meta.description)
+    assert.equal(meta.og['og:title'],'Hummer on Campus')
+    assert.equal(meta.og['og:type'],'website')
+    assert(meta.og['og:description'])
+    assert.equal(meta.card,'summary_large_image')
+    assert.equal(meta.og['og:image'],site+'postcard.jpg')
+    if(meta.canonical)assert.equal(meta.canonical,site)
+    if(meta.og['og:url'])assert.equal(meta.og['og:url'],site)
+    assert(!requests.some(r=>/\.glb$|\.mp3$|\/coat-atlas-|^postcard\.jpg$/.test(r.name)),'Heavy asset on title')
+    await shot('title')
+    stage='card'
+    // Test the card like a crawler while keeping the public origin untouched.
+    const size=await page.evaluate(async path=>{
+      const image=new Image()
+      image.src=path
+      await image.decode()
+      return [image.naturalWidth,image.naturalHeight]
+    },new URL(meta.og['og:image']).pathname)
+    assert.deepEqual(size,[1200,630])
+    trace.card=size
+    stage='settings'
+    await press('#settings')
+    await page.locator('#panel button[data-command=close]').last().waitFor()
+    assert.equal(await page.locator('#shareCampus,#sharingAsk').count(),0)
+    await page.keyboard.press('Escape')
+    stage='play'
+    await press('#play')
+    await mode('game')
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(850)
+    assert(requests.some(r=>r.name.endsWith('.glb')))
+    assert(requests.some(r=>r.name.includes('/coat-atlas-')))
+    trace.canvas=await page.evaluate(()=>{
+      const canvas=document.querySelector('#world'),gl=canvas.getContext('webgl2')
+      return {width:canvas.width,height:canvas.height,ready:!!gl&&!gl.isContextLost()}
+    })
+    assert(trace.canvas.ready&&!await page.evaluate(()=>'__hummer' in window))
+    await shot('game')
+    // Cut connectivity after all game assets are loaded. Studio may use
+    // another lazy chunk, so restore local access before changing scenes.
+    stage='offline'
+    offline=true
+    await context.setOffline(true)
+    await press('#actions [data-action=purr]')
+    await page.locator('#actions [data-action=purr][aria-pressed=true]').waitFor()
+    await press('#view')
+    await mode('photo')
+    await press('#light')
+    // A real player can still save a local photo after losing connectivity.
+    // Chrome's temporary download disappears when this context closes.
+    const [download]=await Promise.all([page.waitForEvent('download'),press('#capture')])
+    assert(download.url().startsWith('blob:'+base.origin+'/'),'Photo left this browser')
+    const image=sharp(await download.path())
+    const {format,width,height}=await image.metadata()
+    assert.equal(format,'png')
+    assert((await image.stats()).channels.slice(0,3).some(channel=>channel.stdev>5),'Blank photo')
+    trace.offlinePhoto={format,width,height}
+    await press('#back-photo')
+    await mode('game')
+    await page.waitForTimeout(750)
+    await context.setOffline(false)
+    offline=false
+    stage='studio'
+    await press('#pause')
+    await press('#panel button[data-command=home]')
+    await mode('home')
+    await press('#meet')
+    await mode('studio')
+    await press('#angles [data-angle=portrait]')
+    await page.locator('#angles [data-angle=portrait][aria-pressed=true]').waitFor()
+    await page.waitForTimeout(950)
+    await shot('portrait')
+    await press('#leave-studio')
+    await mode('home')
+    trace.violations=await page.evaluate(()=>window.releaseAudit.violations)
+    if(!touch){
+      // The private mode may have been tested on this origin previously.
+      // Its stored preference must never activate networking in solo play.
+      stage='returning'
+      await page.evaluate(()=>localStorage.setItem('hummer.sharing.v1','allow'))
+      await page.reload({waitUntil:'networkidle'})
+      await press('#play')
+      await mode('game')
+      await page.waitForTimeout(1050)
+      assert.equal(await page.locator('#sharingAsk,#shareCampus').count(),0)
+      trace.violations.push(...await page.evaluate(()=>window.releaseAudit.violations))
+      trace.legacyConsentIgnored=trace.websockets===0
+    }
+    assert.deepEqual(trace.violations,[])
+    assert.equal((await context.cookies()).length,0)
+    assert.deepEqual(errors,[])
+  }finally{await context.close()}
+}
+
 async function audit(dir){
-  const {output}=await build({root,envDir:false,logLevel:'error',build:{outDir:dir,emptyOutDir:false}})
+  const {output}=await build({root,mode:'production',envDir:false,logLevel:'error',build:{outDir:dir,emptyOutDir:false}})
   const sources=checkGraph(output)
   const expected=[...publicFiles,...output.map(x=>x.fileName)].sort()
   assert.deepEqual(files(dir),expected,'Unexpected or missing build files')
@@ -193,11 +425,13 @@ async function audit(dir){
     if(/\.(?:webp|png|jpg)$/.test(name))await checkImage(name,bytes,name===sources.get(atlas))
   }
   const kb=n=>Math.round(n/1000)+' kB'
+  if(preview)await checkPreview(preview,dir,names)
   console.log('Release verified.',expected.length,'files,',kb(total),'total,',kb(js),'JS ('+kb(jsGzip)+' gzip).')
   if(candidate)console.log('Candidate matches the isolated build:',candidate)
 }
 
 checkDependencies()
+assert(publicNames.includes('postcard.jpg'),'Missing approved share image public/postcard.jpg')
 assert.deepEqual(publicNames,publicFiles.sort(),'Review the public directory before copying')
 const workspace=join(root,'checks/distribution')
 mkdirSync(workspace,{recursive:true})

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {randomSeed} from './layout.js'
+import {randomSeed,readingLedge} from './layout.js'
 import {mapPoint} from './scale.js'
 
 const {sin,cos,PI,floor,min,max,abs}=Math
@@ -262,6 +262,57 @@ function medallion({face},x,z,w,d,h,small) {
   }
 }
 
+// A cast open book on each approach. The tiny tracks climb out of the
+// pages, over the coping and onto the stone where Footnote sleeps.
+function readingMarks({face},plan){
+  const [x,z,w,d,h]=plan
+  const gold=0xffc65e,edge=0xba7842,patina=0x276260,paper=0xffdaa1
+  for(const [nx,nz] of [[0,1],[1,0],[0,-1],[-1,0]]){
+    const length=nx?d:w
+    const point=(u,v,n=0)=>new V(x+nz*u+nx*(w/2+n),v,z-nx*u+nz*(d/2+n))
+    const rect=(a,b,c,e,n,color)=>face(color,[point(a,b,n),point(c,b,n),point(c,e,n),point(a,e,n)],1.12)
+    const trim=length/2-.096
+    for(const y of [.224,h-.274]){
+      rect(-trim,y,trim,y+.034,-.016,edge)
+      rect(-trim,y+.034,trim,y+.047,-.014,paper)
+    }
+    for(const sign of [-1,1]){
+      const base=(u,y)=>point(sign*u,y,.016)
+      const quad=(c,pts)=>face(c,sign===1?pts:pts.reverse(),1.12)
+      quad(patina,[base(0,.431),base(.62,.548),base(.62,.968),base(0,.844)])
+      for(let j=0;j<7;j++){
+        const a=j/7,b=(j+1)/7
+        const page=(u,v,depth)=>point(sign*(.008+.548*u),.547+.208*u-.122*u*u+v,depth)
+        for(const [color,low,top,depth] of [[gold,-.058,.34,.021],[paper,0,.409,.027],
+          [edge,.179,.203,.03],[edge,.251,.274,.03]]){
+          if(color===edge&&(j===0||j===6))continue
+          quad(color,[page(a,low,depth),page(b,low,depth),page(b,top,depth),page(a,top,depth)])
+        }
+      }
+    }
+    for(let i=0;i<6;i++){
+      const sign=i%2?-1:1
+      const offset=sign*(i<3?.122:.087)
+      const level=1.181+.321*i,flat=i>=3
+      const at=(u,v)=>flat?point(offset+u,h+.009,-.325-(i-3)*.285-v):
+        point(offset+u,level+v,.007)
+      function oval(cx,cy,a,b){
+        const pts=[]
+        for(let j=0;j<10;j++){
+          const angle=j*tau/10
+          pts.push(at(cx+a*cos(angle),cy+b*sin(angle)))
+        }
+        face(flat?0x9c5430:gold,pts,1.23)
+      }
+      oval(0,-.027,.076,.058)
+      for(const side of [-1,1]){
+        oval(.087*side,.031,.023,.036)
+        oval(.034*side,.074,.024,.035)
+      }
+    }
+  }
+}
+
 function ribbon(batch,points,tone,radius,steps=4) {
   let ring=null
   const normal=new V(0,0,1)
@@ -335,10 +386,10 @@ function vines(batch,plan,index,rng,low) {
   const [x,z,w,d,h]=plan
   const high=h>2.5
   const greens=[0x39734c,0x286045,0x77953e,0x4c8a44,0x35794a,0x90b34a]
-  const sides=high?[0,1,2,3]:index===1?[1,3]:[0,1]
+  const sides=high||index===6?[0,1,2,3]:index===1?[1,3]:[0,1]
   for(const side of sides){
     const nx=[0,1,0,-1][side],nz=[1,0,-1,0][side]
-    const catchFace=index===2&&side===2||index===5&&side===3
+    const catchFace=index===6||index===2&&side===2||index===5&&side===3
     const normal=new V(nx,0,nz), tangent=new V(nz,0,-nx)
     const extent=(nx?d:w)/2
     const anchor=new V(x+nx*(w/2+.016),0,z+nz*(d/2+.016))
@@ -446,9 +497,9 @@ function pawprints(batch,plan,index) {
   }
 }
 
-function baseShadows(scene) {
+function baseShadows(scene,sites) {
   const pos=[],colors=[],index=[]
-  for(const [x,z,w,d] of route){
+  for(const [x,z,w,d] of sites){
     const offset=pos.length/3
     for(const [r,alpha] of [[-.15,.54],[.10,.36],[.58,0]]){
       for(const [u,v] of [[-1,1],[1,1],[1,-1],[-1,-1]]){
@@ -521,7 +572,23 @@ export function createPerches(scene,terrain,low=false){
     const foliage=green.finish(group,group.name+' · climbers',wind.mat)
     foliage.customDepthMaterial=wind.depth
   }
-  baseShadows(scene)
+  // The library shelf is part of Footnote's invitation. It never enters
+  // the six optional garden discoveries, so their saved indices stay put.
+  const {x,z,w,d,h}=readingLedge
+  const plan=[x,z,w,d,h]
+  const ledge=terrain.solid(...plan)
+  ledge.readingLedge=true
+  const group=new T.Group(),tiles=batch(),green=batch(true)
+  group.name='HDFC Library · Footnote’s reading ledge'
+  groups.push(group)
+  scene.add(group)
+  terrace(tiles,plan,6,randomSeed(78219),low)
+  readingMarks(tiles,plan)
+  vines(green,plan,6,randomSeed(42117),low)
+  scatter(green,plan,6,randomSeed(3678),low)
+  tiles.finish(group,'Library · red brick and sandstone',stone)
+  green.finish(group,'Library · trailing flowers',wind.mat).customDepthMaterial=wind.depth
+  baseShadows(scene,[...route,plan])
   function update(t,camera,player){
     wind.clock.value=t
     if(player)wind.cat.value.copy(player)

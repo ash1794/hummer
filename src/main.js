@@ -1,5 +1,8 @@
 import './style.css'
+import './cover.css'
 import './play.css'
+import {shareCue} from './share-cue.js'
+import {showCard} from './scorecard.js'
 import {icon,drawIcons} from './icons.js'
 import {actions,cats,randomSeed} from './layout.js'
 import {distance,readProgress} from './progress.js'
@@ -39,6 +42,7 @@ let loading=false,ending=false,capturing=false,paused=false,sunset=false
 let near=null,action='',toastTimer,invited=-1,pendingHint,lastArea
 const active=()=>!dialog&&!loading&&!ending&&mode!=='home'?game:null
 const controls=createControls({canvas,pad:$('#pad'),leap:$('#leap'),active,playing:()=>mode==='game'})
+const cueScreen=shareCue($('#idleCard'),panel,()=>!controls.moving()&&!ending&&!loading)
 const pressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
 const onClick=(selector,callback)=>$(selector).addEventListener('click',callback)
 const focus=node=>node?.focus({preventScroll:true})
@@ -129,6 +133,7 @@ function setEnding(next){
   if(ending===next)return
   controls.clear()
   ending=next
+  if(next)cueScreen('ending')
   body.classList.toggle('ending',next)
   if(next)notify('')
 }
@@ -170,7 +175,7 @@ function draw(frame){
   if(near?.optional){
     if(prefs.hints===false||tried.has(near.action))near=null
   }else if(free||frame.place?.inside)near=null
-  hud.update(frame,free,near)
+  hud.update(frame,free,near,tried,prefs.hints!==false)
   if(frame.result)score.update(prefs.hints===false?{...frame.result,hint:''}:frame.result)
   suggestMove(frame,free)
 }
@@ -192,6 +197,7 @@ function lockBackground(){
 function changeMode(next){
   controls.clear()
   mode=body.dataset.mode=next
+  cueScreen(next)
   audio.setScene(mode)
   $('#hud').hidden=next!=='game'
   $('#studio').hidden=next!=='studio'
@@ -274,6 +280,7 @@ function openPanel(name,options={}){
   if(!dialog)returnTo=document.activeElement
   else stack.push({name:dialog,trigger:document.activeElement?.dataset.command})
   dialog=name
+  cueScreen(name)
   if(!paused&&mode==='game'){
     paused=true
     game.pause(true)
@@ -291,8 +298,10 @@ function openPanel(name,options={}){
     if(options.butterflies)panel.querySelector('[data-show=butterfly]').click()
   }else{
     panel.innerHTML=menu(name,{enabled:enabled(),motion:motion(),touch:touch(),hints:prefs.hints!==false,
-      saved:!!readProgress(),purse:game?.purse,roaming:game?.roaming(),inGame:mode==='game',...options})
+      saved:!!readProgress(),purse:game?.purse,roaming:game?.roaming(),inGame:mode==='game',state:name==='finish'?game.snapshot():null,...options})
   }
+  if(name==='card')showCard($('#scorecard'),game.snapshot())
+  if(name==='finish')$('.end-credit').append($('#home .maker').cloneNode(true))
   shade.hidden=false
   panel.scrollTop=0
   focus(options.trigger?panel.querySelector('[data-command="'+options.trigger+'"]'):panel)
@@ -300,6 +309,7 @@ function openPanel(name,options={}){
 function dismiss(restore=true){
   stack=[]
   dialog=''
+  cueScreen(mode)
   shade.hidden=true
   panel.replaceChildren()
   lockBackground()
@@ -374,11 +384,24 @@ panel.addEventListener('change',event=>{
 for(const [selector,name] of [['#how','how'],['#settings','settings'],['#pause','pause'],['#quest','journal'],
   ['#mapBtn','journal'],['#moves','how']])onClick(selector,()=>openPanel(name))
 onClick('#butterflies',()=>openPanel('journal',{butterflies:true}))
+onClick('#idleCard',()=>{
+  if(!active())return
+  focus(canvas)
+  openPanel('card')
+})
 onClick('#tracker',()=>{active()?.face();focus(canvas)})
 onClick('#acts',()=>setPreference('names',!prefs.names))
 onClick('#roam',toggleRoam)
 onClick('#door',useDoor)
-onClick('#near',()=>{if(near)act(near.action)})
+onClick('#near',()=>{
+  if(!near)return
+  if(near.action==='jump'){
+    if(near.holding)game.releaseJump()
+    else game.jump(false)
+    return
+  }
+  act(near.action)
+})
 
 function selectView(name){
   game.view(name)

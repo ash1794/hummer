@@ -13,10 +13,19 @@ export const scarves=[
   {name:'Peacock',cost:360,color:0x17747a},
   {name:'Marigold',cost:720,color:0xd68b2e}
 ]
+// Save a short replay caption as action IDs. Never trust saved display text.
+const landingNames={landing:'Jump',climb:'Ledge catch'}
+const validMove=id=>typeof id==='string'&&(Object.hasOwn(actions,id)||Object.hasOwn(landingNames,id))
+export function lineName(line){
+  if(!Array.isArray(line))return ''
+  return line.slice(0,8).filter(validMove).map(id=>actions[id]?.label??landingNames[id]).join(' → ')
+}
 export function wallet(data={}){
   const coins=money(data?.coins)
   const worn=Number.isInteger(data?.worn)&&scarves[data.worn]?.cost<=coins?data.worn:-1
-  return {coins,worn,best:money(data?.best),longest:money(data?.longest),
+  const best=money(data?.best)
+  const bestLine=best&&Array.isArray(data?.bestLine)?data.bestLine.slice(0,8).filter(validMove):[]
+  return {coins,worn,best,bestLine,longest:money(data?.longest),
     discoveries:[...new Set((Array.isArray(data?.discoveries)?data.discoveries:[]).filter(name=>links.has(name)))]}
 }
 
@@ -45,6 +54,7 @@ function evaluate(move,f,previous){
   const sameListener=f.heard!=null&&previous?.listener===f.heard&&sameSpace
   const bench=f.bench,stage=f.room==='auditorium',quiet=f.room==='library'||f.room==='commons'
   const desk=f.room==='lecture'
+  if(f.invite&&f.invite.action===move)return reward('invite','Hello '+f.invite.name,10,'',cue('purr'))
   if(f.spot?.action===move){
     const name=spots[f.room]?.[move]
     if(name){
@@ -61,7 +71,6 @@ function evaluate(move,f,previous){
     return reward('trust','Heard a purr',7,sameListener&&['meow','sit'].includes(prev)?'Fast friends':'',cue('loaf','Rest to finish'))
   }
   if(move==='sit'&&prev==='meow'&&sameListener)return reward('blink','Slow blink',8,'Office hours',cue('purr','Purr while they listen'))
-  if(f.invite&&f.invite.action===move)return reward('invite','Hello '+f.invite.name,10,'',cue('purr'))
   if(move==='sit'&&bench)return reward('bench-sit','Bench watch',6,previous?.id==='bench'&&sameSpace?'Front-row seat':'',cue('stretch'))
   if(move==='meow'&&stage)return reward('stage','Centre stage',6,'',cue('roll'))
   if(move==='meow'&&f.area==='Atrium')return reward('echo','Atrium echo',7,'',cue('roll'))
@@ -89,7 +98,7 @@ export function combos(purse,save,play){
   const frame={coins:purse.coins,best:purse.best,active:false,remaining:0,holding:false,
     total:0,base:0,multiplier:1,count:0,labels:[],link:'',hint:'',kind:'',event:0,amount:0,hidden:false,
     newBest:false,unlock:'',blink:0}
-  const cooled=new Map(),seen=new Set()
+  const cooled=new Map(),seen=new Set(),line=[]
   let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint='',startCoins=0,blinkAt=-99
   function emit(kind,amount){
     frame.event++
@@ -111,6 +120,9 @@ export function combos(purse,save,play){
     frame.newBest=!miss&&total>purse.best&&count>1
     if(!miss){
       purse.coins=money(purse.coins+total-base)
+      if(total>purse.best||(total===purse.best&&(!purse.bestLine?.length||line.length>purse.bestLine.length))){
+        purse.bestLine=line.slice()
+      }
       purse.best=Math.max(purse.best,total)
       purse.longest=Math.max(purse.longest,count)
     }
@@ -120,7 +132,7 @@ export function combos(purse,save,play){
     previous=null
     seen.clear()
   }
-  function earn(item,move,f){
+  function earn(item,move,f,caption=move){
     const id=item.id
     // A single stationary action never refreshes the clock. A new seat,
     // listener, activity, or piece of the campus can start another line.
@@ -129,7 +141,7 @@ export function combos(purse,save,play){
     const key=id+'@'+subject
     if(seen.has(key)||(cooled.get(key)??-1)>time||previous?.move===move&&previous?.id===id&&previous?.site===f.site)return false
     if(!frame.active){
-      frame.base=frame.count=0
+      frame.base=frame.count=line.length=0
       startCoins=purse.coins
       frame.labels=[]
       frame.active=true
@@ -143,6 +155,7 @@ export function combos(purse,save,play){
     frame.count++
     frame.multiplier=Math.min(5,frame.count)
     frame.total=frame.multiplier*frame.base
+    if(line.length<8)line.push(id==='climb'?'climb':caption)
     frame.labels.push(item.label)
     if(frame.labels.length>3)frame.labels.shift()
     frame.newBest=false
@@ -191,7 +204,7 @@ export function combos(purse,save,play){
         else if(f.grass)item=reward('soft','Lawn landing',5,'',cue('roll','Roll on the grass'))
         else if(jump.pounce)item=reward('pounce','Pounce',4,'',cue('roll'))
         else if(m.speed>.1)item=reward('leap','Running leap',3,'',cue('sit'))
-        if(item)earn(item,'landing',f)
+        if(item)earn(item,'landing',f,jump.pounce?'pounce':'landing')
       }else if(flight.age>3&&!m.jumping)flight=null
       else frame.holding=flight.age<1.6
     }

@@ -1,7 +1,7 @@
 import {icon} from './icons.js'
 import {actions,cats,flutterSpots} from './layout.js'
 import {sharingOption} from './sharing.js'
-import {scarves} from './combos.js'
+import {lineName,scarves} from './combos.js'
 
 const button=(command,label,art,style='paper-button')=>
   `<button class="${style}" data-command="${command}">${art?icon(art):''}${label}</button>`
@@ -28,7 +28,7 @@ function controls(touch){
     ['Jump','Tap ↑. Hold to hang, release to climb.'],
     ['Face goal','Tap the marker.'],
     ['Rooms','Pick Rooms on the map. Tap Enter at the door.'],
-    ['Cat moves','Tap a move at the bottom.'],
+    ['Cat moves','Tap All moves to see every move.'],
     ['Photo','Camera, then shutter.']
   ]:[
     ['Move','<kbd>WASD</kbd> or arrows'],
@@ -38,7 +38,7 @@ function controls(touch){
     ['Zoom','Scroll or <kbd>−</kbd> <kbd>+</kbd>'],
     ['Face goal','<kbd>X</kbd>']
   ]
-  const shortcuts=touch?[]:[['Map / journal','M'],['Room door','B'],['Move names','Q'],['Free roam','O'],['Photo mode','V'],['Pause / back','Esc']]
+  const shortcuts=touch?[]:[['Map / journal','M'],['Room door','B'],['All moves','Q'],['Free roam','O'],['Photo mode','V'],['Pause / back','Esc']]
   return `<div class="key-grid${touch?' finger-grid':''}">
     ${rows.map(([a,b])=>'<div>'+a+'</div><div class="explain">'+b+'</div>').join('')}
     ${shortcuts.map(([a,key])=>'<div>'+a+'</div><div><kbd>'+key+'</kbd></div>').join('')}
@@ -117,20 +117,28 @@ function earnings({coins,best,longest,discoveries}){
   </div>`
 }
 
+function cardLinks(end=false){
+  return `<div class="card-links">
+    <button class="link-button" data-command="card" aria-haspopup="dialog">${icon('share')}<span>${end?'Share your run':'My card'}</span></button>
+    ${quiet('home','Back to title','home')}
+  </div>`
+}
+
 function pause({purse,roaming}){
   return title('Paused')+
     main('close','Resume','play')+
     (purse?earnings(purse)+bandanas(purse,roaming):'')+
     `<div class="stack">${button('journal','Field journal','book')}${button('how','How to play','controller')}${button('settings','Settings','settings')}${button('reset','Reset position','pin')}</div>`+
-    quiet('home','Back to title','home')
+    cardLinks()
 }
 
 function finish(state,purse=state.purse){
   const stat=(art,label,score,total)=>
     `<div>${icon(art)}<b>${score}/${total}</b><small>${label}</small></div>`
+  const best=lineName(purse?.bestLine)
   return `<div class="center"><div><i class="sun-medal">${icon('sunset')}</i>
     ${title('Sunset catnap','All five friends invited')}
-    <p>Six cats, one last patch of sun. There’s always room on the steps for Hummer.</p></div>
+    <p>Six cats, one last patch of sun.</p><span class="end-credit"></span></div>
     <div>
     <div class="tally">
       ${stat('cat','Friends',state.friends.length,cats.length)}
@@ -138,13 +146,15 @@ function finish(state,purse=state.purse){
       ${stat('flag','Perches',state.climbs.length,state.perches.length)}
     </div>
     ${purse?earnings(purse):''}
+    ${best?'<p class="best-line"><strong>Best line</strong> '+best+'</p>':''}
     ${main('close','Keep exploring','paw')}
-    ${quiet('home','Back to title','home')}</div>
+    ${cardLinks(true)}</div>
   </div>`
 }
 
 export function menu(name,options){
   const screens={
+    card:()=>title('Your run','Hummer on Campus')+'<div id="scorecard" aria-busy="true"></div>',
     how:()=>guide(options.touch),
     settings:()=>settings(options),
     pause:()=>pause(options),

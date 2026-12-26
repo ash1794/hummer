@@ -9,6 +9,12 @@ const indexes=(arr,max)=>Array.isArray(arr)?[...new Set(arr.filter(i=>Number.isI
 const ends={cat:'friends',butterfly:'found',perch:'climbs'}
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const butterflies=flutterSpots.map(([x,z],i)=>({x,z,name:'Butterfly '+(i+1)}))
+const reader=cats.findIndex(cat=>cat.ledge)
+const bookworm=cats[reader]
+export function atReadingLedge(p,margin=0){
+  const {x,z,w,d}=bookworm.ledge
+  return Math.abs(p.x-x)<w/2+margin&&Math.abs(p.z-z)<d/2+margin
+}
 export function objective(state){
   const i=cats.findIndex((_,i)=>!state.friends.includes(i))
   if(i>=0)return {type:'cat',index:i}
@@ -44,6 +50,11 @@ export function restore(perches,data=null){
   if(p&&finite(p.x)&&finite(p.z)&&finite(p.angle)&&Math.abs(p.angle)<500&&
       p.x>=limit.west+.25&&p.z>=limit.north+.25&&p.x<=limit.east-.25&&p.z<=limit.south-.25){
     state.player={x:p.x,z:p.z,angle:p.angle}
+    // The ledge used to be a lawn. Resume a pre-ledge save on the
+    // launch path, and honour a saved landing only at that exact shelf.
+    if(!state.friends.includes(reader)&&atReadingLedge(p,.16)&&p.onReadingLedge!==true){
+      state.player={x:bookworm.x,z:bookworm.z,angle:Math.PI}
+    }
   }
   return state
 }

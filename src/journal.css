@@ -11,7 +11,7 @@
   --j-space:clamp(15px,3.5dvh,30px);
   --j-edge:clamp(8px,1.9dvh,17px);
   --j-rule:#a269412f;
-  --j-title:'Lilita One',sans-serif;
+  --j-title:Newsreader,Georgia,serif;
   --j-small:clamp(12px,1.88dvh,15px);
 }
 .journal .j-sheet {
@@ -32,7 +32,7 @@
   margin:clamp(3px,.75dvh,8px) 0 clamp(10px,2.1dvh,20px);
 }
 #panel.journal #panel-name {
-  font:400 clamp(29px,5.7dvh,49px)/1 var(--j-title);
+  font:655 clamp(29px,5.7dvh,49px)/1 var(--j-title);
   letter-spacing:-.025em;
   white-space:nowrap;
   margin:0;
@@ -82,14 +82,14 @@
   color:var(--dark);
 }
 .journal .j-label {font-size:clamp(12px,1.85dvh,15px);display:block}
-.journal .j-tabs b {font:400 clamp(21px,3.4dvh,29px)/1.08 var(--j-title);letter-spacing:.015em}
+.journal .j-tabs b {font:655 clamp(21px,3.4dvh,29px)/1.08 var(--j-title);letter-spacing:.015em}
 .journal .j-tabs b span {font-size:.79em}
 .journal .j-tab-icon {width:25%;max-width:43px;display:grid;place-items:center;transform:rotate(-9deg)}
 .journal .j-tab-icon svg {width:100%;height:auto}
 .journal .j-tab-icon .icon {width:85%;color:#923b26}
 .journal .j-tab-icon .j-flag {transform:rotate(11deg)}
 .journal [data-show=room] .j-tab-icon {transform:rotate(3deg)}
-.journal [data-show=room] b span {font:800 .52em/1 'Nunito',sans-serif;letter-spacing:0}
+.journal [data-show=room] b span {font:800 .52em/1 'Atkinson',sans-serif;letter-spacing:0}
 .journal .j-list {
   grid-area:list;
   display:grid;
@@ -158,10 +158,10 @@
 .journal .j-info {min-width:0;display:grid;gap:clamp(1px,.32dvh,4px);text-align:left}
 .journal .j-info strong {
   display:block;
-  font:400 clamp(19px,3.38dvh,29px)/1.06 var(--j-title);
+  font:655 clamp(19px,3.38dvh,29px)/1.06 var(--j-title);
   overflow-wrap:anywhere;
 }
-.journal .j-info small {font:800 var(--j-small)/1.2 'Nunito',sans-serif;color:#78503a}
+.journal .j-info small {font:800 var(--j-small)/1.2 'Atkinson',sans-serif;color:#78503a}
 .journal .j-distance {
   margin-left:auto;
   flex:none;
@@ -211,7 +211,7 @@
   position:absolute;
   bottom:0;
   right:-8%;
-  font:400 clamp(12px,1.86dvh,17px)/1 var(--j-title);
+  font:655 clamp(12px,1.86dvh,17px)/1 Atkinson,sans-serif;
   color:var(--paper);
   border-radius:50%;
   background:var(--ink);
@@ -332,7 +332,7 @@
   position:absolute;
   top:99%;
   white-space:nowrap;
-  font:400 clamp(9px,.93em,14px)/1.14 var(--j-title);
+  font:655 clamp(9px,.93em,14px)/1.14 Atkinson,sans-serif;
   background:#fff3d5;
   color:#213834;
   padding:.08em .32em .15em;
@@ -351,7 +351,7 @@
   background:#ffce46;
   box-shadow:0 0 0 .13em #fff3cf;
 }
-.journal .j-post {font:400 1.32em/1 var(--j-title)}
+.journal .j-post {font:655 1.32em/1 var(--j-title)}
 .journal .j-map-button.j-current {
   background:#ffcb3c;
   box-shadow:0 0 0 .16em #bf4025,0 0 0 .31em #fff4c6;

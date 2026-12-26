@@ -200,6 +200,52 @@ for(const hz of [30,60,120]){
   assert(landed&&clearance<.015,'Pounce at '+hz+' Hz ended with gap '+clearance)
 }
 console.log('Pounce contacts passed')
+
+// A root yaw alone turns the camera correctly but leaves the cat rigid.
+// Measure how far the head and ribs lead the pelvis on each side, and
+// check that the front foot clears the hind foot as it leaves the ground.
+const named=name=>bones.filter(b=>b.name===name).reverse()
+const paws=named('Paw'),arms=named('Shoulder'),elbows=named('Elbow'),wrists=named('Wrist')
+const [head]=named('Head'),[chest]=named('Ribcage'),[hips]=named('Spine')
+const forearm=new Vector3()
+function heading(bone){
+  point.set(0,0,1).applyQuaternion(bone.quaternion)
+  return Math.atan2(point.x,point.z)
+}
+const scenarios=[
+  ['diagonal',0,.5,PI/4],['slow',.3,.3,PI/2],['corner',1,1,PI/2],
+  ['reverse',1,1,PI-.016],['curve',1,1,0,5.36]
+]
+let turnsTested=0
+for(const [name,from,to,angle,rate=0] of scenarios)for(const side of [-1,1])for(const hz of [30,60,120]){
+  const label=name+' '+side+' at '+hz+' Hz',start=-Math.round(.55*hz)
+  sim.reset(16,-35,0)
+  let lead=0,twist=0,reach=0,clearance=Infinity,flex=Infinity,steps=0
+  for(let i=-2*hz;i<=hz;i++){
+    const t=i/hz,amount=i<start?0:t<0?from:to
+    const yaw=t<0?0:side*(angle+t*rate)
+    const state=sim.frame(1/hz,amount*sin(yaw),amount*cos(yaw),rate>0)
+    cat.update(t,1/hz,state.speed,false,'',0,state.turn,{...pose,turnAim:amount?yaw-root.rotation.y:null})
+    if(i<0)continue
+    lead=max(lead,side*heading(head))
+    twist=max(twist,side*(heading(chest)-heading(hips)))
+    steps+=cat.steps.length
+    for(let k=0;k<2;k++){
+      const paw=paws[k].position,shoulder=arms[k].position,elbow=elbows[k].position
+      reach=max(reach,paw.z-shoulder.z)
+      clearance=min(clearance,paw.distanceTo(paws[k+2].position))
+      flex=min(flex,point.subVectors(elbow,shoulder).angleTo(forearm.subVectors(wrists[k].position,elbow)))
+    }
+  }
+  assert(steps>=4,label+' spun without stepping')
+  assert(lead>.16&&twist>.19&&twist<.8,label+' missing or excessive body turn')
+  if(!rate)assert(abs(heading(chest)-heading(hips))<.05,label+' still twisted after the turn')
+  assert(reach<.45&&flex>.065,label+' overextended or locked a foreleg')
+  assert(clearance>.13,label+' front and hind paws overlapped')
+  turnsTested++
+}
+console.log(turnsTested+' mirrored turns passed')
+
 const results=[]
 for(const name of ['walk','trot','gallop','curve','corner','reverse','brakeWalk','brakeTrot','brakeRun','change'])
   for(const hz of [30,60,120])results.push(gait(name,hz))

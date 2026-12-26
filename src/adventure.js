@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
-import {cats,centre,spawn,clamp,wrap} from './layout.js'
-import {advance,butterflies,distance,objective,readProgress,resetSave,resolve,restore,saveProgress,validTarget} from './progress.js'
+import {cats,centre,spawn,clamp,wrap,readingLedge} from './layout.js'
+import {advance,atReadingLedge,butterflies,distance,objective,readProgress,resetSave,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
 import {createTrails} from './trails.js'
 
@@ -8,6 +8,10 @@ import {createTrails} from './trails.js'
 // A pounce launches immediately and can carry Hummer past Nimbu in one leap.
 const respondAt={meow:.55,purr:1.12,pounce:0,nap:1.35,roll:1.06}
 const invitations=cats.map(cat=>({action:cat.action,text:cat.ask,name:cat.name}))
+const catches=cats.map(cat=>cat.ledge&&{
+  jump:{action:'jump',text:'Jump up to '+cat.name,name:cat.name},
+  hang:{action:'jump',text:'Release to climb',name:cat.name,holding:true}
+})
 const sunset={action:'nap',text:'Nap with your friends'}
 const finaleLength=6
 
@@ -48,6 +52,16 @@ export function createAdventure(world,audio,notify,win) {
     if(!target){route=[];return}
     const start={x:grounded.x,z:grounded.z}
     let approach=target, jumps=[]
+    if(state.target.type==='cat'&&cats[state.target.index].ledge){
+      // The final gold prints run up the wall. Route to the reachable
+      // patch below it instead of asking the walking grid to scale it.
+      approach=cats[state.target.index]
+      jumps=[target]
+      if(Math.abs(grounded.y-target.y)<.08&&distance(grounded,target)<3.6){
+        route=[start,target]
+        return
+      }
+    }
     if(state.target.type==='perch'){
       const last=state.target.index
       let first=last
@@ -69,14 +83,34 @@ export function createAdventure(world,audio,notify,win) {
   // Aim at the furthest clear point along the trail when a building
   // blocks the destination. Re-sample at command time, including the
   // standing start after resuming a paused trail.
-  let cachedRoute,waypoint
+  let cachedRoute,waypoint,remainingWalk=0
   function bearing(refresh=true){
     if(!target||!terrain.sight)return target
     if(refresh&&grounded.distanceToSquared(routeStart)>.03)navigate()
     if(route===cachedRoute)return waypoint
     cachedRoute=route
     waypoint=nextVisible()
+    if(state.target?.type==='stage')remainingWalk=distanceAfter(waypoint)
     return waypoint
+  }
+  // Walking round the amphitheatre rim brings the cat no closer to its
+  // centre for several seconds. Count down through the open aisle. Skip
+  // the grid's alternating X/Z steps where a straight walk is possible.
+  function distanceAfter(point){
+    let i=route.indexOf(point),length=0
+    if(i<0||point===target)return 0
+    const from={x:0,y:.26,z:0},to={...from}
+    while(i<route.length-1){
+      from.x=route[i].x;from.z=route[i].z
+      let j=Math.min(i+16,route.length-1)
+      for(;j>i+1;j--){
+        to.x=route[j].x;to.z=route[j].z
+        if(terrain.sight(from,to,.35,0)===1)break
+      }
+      length+=distance(route[i],route[j])
+      i=j
+    }
+    return length
   }
   function nextVisible(){
     const origin={x:grounded.x,y:grounded.y+.48,z:grounded.z}
@@ -103,8 +137,8 @@ export function createAdventure(world,audio,notify,win) {
   }
   function destination() {
     advance(state)
-    const goal=resolve(state)
-    target=goal?landmark.set(goal.x,goal.y??terrain.floor(goal.x,goal.z),goal.z):null
+    const goal=resolve(state),site=goal?.ledge??goal
+    target=site?landmark.set(site.x,site.y??terrain.floor(site.x,site.z),site.z):null
     navigate()
   }
 
@@ -139,6 +173,7 @@ export function createAdventure(world,audio,notify,win) {
     if(terrain.floor(state.player.x,state.player.z)>=5)state.player={...spawn}
     checkpoint={...state.player}
     grounded.set(checkpoint.x,terrain.floor(checkpoint.x,checkpoint.z),checkpoint.z)
+    if(atReadingLedge(checkpoint,.16)&&grounded.y===readingLedge.h)checkpoint.onReadingLedge=true
     position.copy(grounded)
     endingTime=-1
     saveAge=0
@@ -154,7 +189,7 @@ export function createAdventure(world,audio,notify,win) {
   }
 
   function snapshot() {
-    return {...state,purse:{...state.purse,discoveries:state.purse.discoveries.slice()},player:{...state.player},target:state.target&&{...state.target},
+    return {...state,purse:{...state.purse,bestLine:state.purse.bestLine.slice(),discoveries:state.purse.discoveries.slice()},player:{...state.player},target:state.target&&{...state.target},
       friends:state.friends.slice(),found:state.found.slice(),climbs:state.climbs.slice(),visits:state.visits.slice(),
       perches:state.perches.map(p=>({...p})),
       route:route.map(({x,z})=>({x,z}))}
@@ -170,6 +205,9 @@ export function createAdventure(world,audio,notify,win) {
     grounded.copy(player)
     if(checkpoint.x!==player.x || checkpoint.z!==player.z || checkpoint.angle!==facing) {
       Object.assign(checkpoint,state.player)
+      if(atReadingLedge(player,.16)&&Math.abs(player.y-readingLedge.h)<.04){
+        checkpoint.onReadingLedge=true
+      }else delete checkpoint.onReadingLedge
       dirty=true
     }
   }
@@ -201,11 +239,23 @@ export function createAdventure(world,audio,notify,win) {
     reward(p,'perch',p.name+' · '+state.climbs.length+'/'+perches.length+' perches')
   }
 
-  function interact(friend,action,age,airborne) {
+  function interact(friend,action,age,airborne,holding) {
     const previous=near
     near=null
     if(friend) {
       const {index,point}=friend,cat=cats[index]
+      if(cat.ledge){
+        const {x,z,w,d,h,reach}=cat.ledge
+        const dx=Math.abs(position.x-x)-w/2,dz=Math.abs(position.z-z)-d/2
+        const gap=Math.hypot(Math.max(0,dx),Math.max(0,dz))
+        if(gap<=reach+1e-6&&holding){near=catches[index].hang;return}
+        if(!airborne&&gap>.009&&gap<=reach+1e-6&&Math.abs(position.y)<.04){
+          near=catches[index].jump
+          return
+        }
+        // Neither a near miss in the air nor a nap at the base counts.
+        if(airborne||gap>.16||Math.abs(position.y-h)>.075)return
+      }
       const launch=action==='pounce' && age<=.18
       const radius=previous===invitations[index]?(launch?4.55:3.86):3.48
       if(friend.distance<radius && Math.abs(position.y-point.y)<1.32 && (!airborne||launch)) {
@@ -263,7 +313,7 @@ export function createAdventure(world,audio,notify,win) {
     if(state.target?.type==='perch' && target)glance(target,.16,5.65,1.12)
   }
 
-  function update(t,dt,player,action='',actionTime=0,moving=false,airborne=false,playerAngle,roam=false) {
+  function update(t,dt,player,action='',actionTime=0,moving=false,airborne=false,playerAngle,roam=false,holding=false) {
     remember(player,playerAngle,airborne)
     if(endingTime>=0)endingTime+=dt
     else {
@@ -273,7 +323,7 @@ export function createAdventure(world,audio,notify,win) {
       if(roam)near=null
       else {
         collect(wing,airborne)
-        interact(friend,action,actionTime,airborne)
+        interact(friend,action,actionTime,airborne,holding)
       }
       if(endingTime<0) {
         attention(friend,wing,t,moving,airborne)
@@ -294,5 +344,9 @@ export function createAdventure(world,audio,notify,win) {
   return {reset,update,snapshot,track,visit,save,bearing,
     get state(){return state},get near(){return near},get aim(){return aim},
     get waypoint(){return bearing(false)},
+    get walkDistance(){
+      if(!target||state.target?.type!=='stage')return
+      return distance(position,bearing(false))+remainingWalk
+    },
     get endingTime(){return endingTime},get target(){return target}}
 }

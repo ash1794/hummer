@@ -449,7 +449,7 @@ function signMaterial(label) {
   if (typeof document !== 'undefined') {
     map=texture(1024,128,ctx=>{
       ctx.fillStyle='#fff5d8'
-      ctx.font='800 87px Nunito, sans-serif'
+      ctx.font='800 87px Atkinson, sans-serif'
       ctx.textBaseline='middle'
       const spacing=11
       const widths=Array.from(label, c=>ctx.measureText(c).width)

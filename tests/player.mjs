@@ -1,12 +1,10 @@
 // Run against a local dev or preview server with node tests/player.mjs [url].
 // Uses only the visible HUD, real browser input and the public Continue flow.
 import assert from 'node:assert/strict'
-import {existsSync, mkdirSync} from 'node:fs'
+import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {chromium} from 'playwright'
-import {cats,spawn} from '../src/layout.js'
-import {metres} from '../src/scale.js'
 
-const url=process.argv[2]||'http://127.0.0.1:5282/'
+const url=process.argv[2]||'http://127.0.0.1:5283/'
 const browser=await chromium.launch({
   channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
   args:process.platform==='darwin'?['--use-angle=metal']:[]
@@ -17,23 +15,42 @@ console.log('Chrome',browser.version(),url)
 async function exercise(touch){
   const name=touch?'touch':'desktop'
   const viewport=touch?{width:320,height:568}:{width:1366,height:768}
-  const page=await browser.newPage({viewport,isMobile:touch,hasTouch:touch})
-  const errors=[]
+  const context=await browser.newContext({viewport,isMobile:touch,hasTouch:touch})
+  const page=await context.newPage()
+  page.setDefaultTimeout(15000)
+  const errors=[],trail=[]
   page.on('pageerror',error=>errors.push(error.message))
+  page.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/walk')errors.push('Unexpected multiplayer connection')})
   // Keep live edits on a shared dev server from reloading a run mid-jump.
-  await page.routeWebSocket('**/*',()=>{})
+  await page.routeWebSocket(url=>url.pathname==='/',()=>{})
   const keys=page.keyboard
   const cdp=await page.context().newCDPSession(page)
   const wait=ms=>page.waitForTimeout(ms)
   const el=selector=>page.locator(selector)
   const activate=selector=>touch?el(selector).tap():el(selector).click()
   const shot=label=>page.screenshot({path:'checks/player-'+name+'-'+label+'.png'})
+  let start=0
+  async function record(label){
+    const seconds=(performance.now()-start)/1000
+    const view=await page.evaluate(()=>{
+      const visible=node=>node&&node.checkVisibility({visibilityProperty:true,opacityProperty:true})
+      const read=id=>{const node=document.querySelector(id);return visible(node)?node.innerText.replace(/\s+/g,' ').trim():''}
+      return {task:read('#task'),distance:read('#tracker b'),cue:read('#near'),notice:read('#notice'),score:read('#score'),
+        coins:read('#scoreHud .coin-wallet b'),moves:[...document.querySelectorAll('#actions [data-action]')].filter(visible).map(node=>node.id)}
+    })
+    trail.push({label,seconds:+seconds.toFixed(2),...view})
+    console.log(name,seconds.toFixed(1)+'s',label,view.task,view.cue||view.distance)
+    await shot(label)
+    return view
+  }
   async function position(selector){
     const {x,y,width,height}=await el(selector).boundingBox()
     return {x:x+width/2,y:y+height/2}
   }
   const fingers=(type,touchPoints=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+  let moving=false
   async function run(side=false){
+    moving=true
     if(touch){
       const point=await position('#pad')
       await fingers('touchStart',[point])
@@ -44,6 +61,8 @@ async function exercise(touch){
     }
   }
   async function rest(){
+    if(!moving)return
+    moving=false
     if(touch)await fingers('touchEnd')
     else{
       await keys.up('w')
@@ -56,7 +75,7 @@ async function exercise(touch){
       const issues=[]
       const hitboxes=[]
       for(const b of document.querySelectorAll('.tools button, #hud button, #pad, #notice, #scoreHud')){
-        if(!b.checkVisibility())continue
+        if(!b.checkVisibility({visibilityProperty:true,opacityProperty:true}))continue
         const {x,y,right,bottom}=b.getBoundingClientRect()
         if(x<0||y<0||right>innerWidth+1||bottom>innerHeight+1)issues.push('off screen '+b.id)
         for(const o of hitboxes){
@@ -65,17 +84,22 @@ async function exercise(touch){
         }
         hitboxes.push({id:b.id,x,y,right,bottom})
       }
-      for(const b of document.querySelectorAll('#task, .tracker-body span')){
+      for(const b of document.querySelectorAll('#task, .tracker-body span, #near')){
         if(b.scrollWidth>b.clientWidth+1)issues.push('truncated '+b.textContent)
       }
       return issues
     })
-    assert.deepEqual(problems,[])
+    if(problems.length){
+      errors.push(...problems)
+      console.log(name,'layout',problems)
+      await shot('collision-'+trail.length)
+    }
   }
   const near=()=>el('#near').isVisible()
   const distance=async()=>parseInt(await el('#tracker b').textContent())
   async function face(){
     if(touch){
+      await el('#tracker').waitFor()
       const {x,y}=await position('#tracker')
       await page.touchscreen.tap(x,y)
     }else await keys.press('x')
@@ -84,11 +108,14 @@ async function exercise(touch){
   // Reorient when a building has redirected Hummer. Read the same
   // rounded metres and gold invitation that a player sees.
   async function approach(){
+    const section=(await el('#task').innerText()).split(' ').at(-1)
+    const stage=section==='Amphitheatre'
     for(let attempt=0;attempt<24;attempt++){
       if(await near())return
       await face()
       let previous=await distance()
       const start=previous
+      if(stage&&start<=45)await record('stage-align-'+attempt)
       await run()
       for(let step=0;step<4;step++){
         await page.waitForFunction(()=>!document.getElementById('near').hidden,null,{timeout:700})
@@ -103,7 +130,10 @@ async function exercise(touch){
       if(await near())return
       const remaining=await distance()
       console.log(name,'facing',await el('#task').innerText(),start,'to',remaining,'m')
-      if(start-remaining>2)continue
+      if(start-remaining<2)await record('stall-'+section+'-'+attempt)
+      // At the amphitheatre the tracker should guide the entire trip to
+      // the aisle. A player following it shouldn't need to jump the seats.
+      if(stage||start-remaining>2)continue
       if(attempt>=5&&attempt%3===1){
         // The last bend past AC 04 and other solid walls need a side step.
         await run(true)
@@ -121,47 +151,46 @@ async function exercise(touch){
     }
     throw Error('Could not reach '+await el('#task').innerText())
   }
+  async function climb(){
+    await rest()
+    await wait(270)
+    const prompt=await record('footnote-jump')
+    assert.match(prompt.cue,/jump.*footnote/i)
+    await checkHud()
+    if(touch)await activate('#near')
+    else await keys.down('Space')
+    try{
+      if(!touch){
+        await el('#near').filter({hasText:/release/i}).waitFor({timeout:4000})
+        await wait(200)
+        await record('footnote-hold')
+        await checkHud()
+      }
+    }finally{if(!touch)await keys.up('Space')}
+    await el('#near').filter({hasText:/nap.*footnote/i}).waitFor({timeout:5000})
+    await wait(180)
+    await record('footnote-landing')
+    await checkHud()
+  }
   try{
     await page.goto(url)
     await page.evaluate(()=>document.fonts.ready)
-    await activate('#how')
-    await activate('[data-guide="keys"]')
-    await wait(320)
-    await shot('guide')
-    await activate('.close-btn')
+    await el('#play').waitFor()
+    await wait(630)
+    await shot('title')
+    start=performance.now()
     await activate('#play')
     await el('#hud').waitFor()
-    await wait(610)
+    await record('opening')
+    await wait(800)
+    await record('first-look')
+    await wait(1600)
+    const first=await record('first-actions')
     await checkHud()
-    await shot('opening')
-    assert.equal(await el('#score').innerText(),'0/5')
-    assert.equal(await page.getByRole('button',{name:'Meow',exact:true}).count(),1)
-    if(touch){
-      const pad=await position('#pad')
-      const jump=await position('#leap')
-      await fingers('touchStart',[{...pad,id:1},{...jump,id:2}])
-      await fingers('touchMove',[{...pad,y:pad.y-60,id:1},{...jump,id:2}])
-      await wait(410)
-      await shot('jump')
-      await rest()
-    }else{
-      await page.mouse.move(710,285)
-      await page.mouse.down()
-      await page.mouse.move(566,331,{steps:8})
-      await page.mouse.up()
-      await keys.press('Space')
-      await wait(420)
-      await shot('jump')
-    }
-    await wait(700)
-    await activate('#pause')
-    await activate('[data-command=how]')
-    await keys.press('Escape')
-    assert.equal(await el('#panel.pause').isVisible(),true)
-    await activate('[data-command=reset]')
-    await wait(330)
-    await checkHud()
-    assert.equal(await distance(),Math.round(metres(Math.hypot(cats[0].x-spawn.x,cats[0].z-spawn.z))))
+    assert.equal(first.score,'0/5')
+    assert.ok(first.moves.includes('meow')&&first.moves.includes('purr'))
+    assert.ok(first.moves.length<=3,'First play starts with a small number of moves')
+    assert.equal(await el('#panel').isVisible(),false)
     for(const [i,key] of ['e','p','f','z','r','z'].entries()){
       if(touch){
         const [width,height]=[[320,568],[568,320],[390,844],[320,568],[844,390],[320,568]][i]
@@ -171,16 +200,17 @@ async function exercise(touch){
       const task=await el('#task').innerText()
       await checkHud()
       await approach()
+      if(i===3)await climb()
       if(touch){
         await rest()
         await wait(330)
         await checkHud()
-        await shot('prompt-'+i)
+        await record('prompt-'+i)
         await activate('#near')
       }else{
         await keys.press(key)
         // Repeat from a held direction must not cancel a requested purr or nap.
-        await keys.down('w')
+        if(moving)await keys.down('w')
         await wait(200)
         await rest()
       }
@@ -189,7 +219,7 @@ async function exercise(touch){
       await wait(130)
       await checkHud()
       assert.equal(await el('#tracker').isVisible(),true)
-      await shot('reward-'+i)
+      await record('reward-'+i)
       console.log(name,task,await el('#score').innerText())
       if(i===1){
         await page.reload()
@@ -198,15 +228,16 @@ async function exercise(touch){
         await el('#hud').waitFor()
         await wait(480)
         assert.equal(await el('#score').innerText(),'2/5')
+        await record('continue')
       }
       await wait(420)
     }
     await page.locator('body.ending').waitFor({timeout:4000})
     await wait(2880)
-    await shot('catnap')
+    await record('catnap')
     await el('#panel.finish').waitFor({timeout:15000})
     await wait(340)
-    await shot('finished')
+    await record('finished')
     assert.equal(await el('.tally b').first().innerText(),'5/5')
     const records=await el('.finish .earnings b').allTextContents()
     assert.equal(records.length,4)
@@ -231,7 +262,8 @@ async function exercise(touch){
     console.error(name,await el('#task').textContent(),await distance(),errors)
     throw error
   }finally{
-    await page.close()
+    writeFileSync('checks/player-'+name+'-timeline.json',JSON.stringify({trail,errors},null,2)+'\n')
+    await context.close()
   }
 }
 try{

@@ -227,7 +227,7 @@ function campusMap() {
       <circle r="8.6" fill="none" stroke="#8b8e55" stroke-width=".54" stroke-dasharray="1 1.24"/>
       <path d="M-8 0H8M0 -7V8" fill="none" stroke="#546f53" stroke-width=".8"/>
       <path d="M0 -5.5L-3.5 1L0 7L3.5 1Z" fill="#264744"/><path d="M0 -6.1L-3.5 1L0 0L3.5 1Z" fill="#e34e35"/>
-      <text x="0" y="-5.3" font-size="5.8" font-family="'Lilita One',sans-serif" fill="#263a34" stroke="#fff0bf" stroke-width="1.5" paint-order="stroke" text-anchor="middle">N</text>
+      <text x="0" y="-5.3" font-size="5.8" font-family="'Atkinson',sans-serif" fill="#263a34" stroke="#fff0bf" stroke-width="1.5" paint-order="stroke" text-anchor="middle">N</text>
     </g>`,'j-campus')
   return artwork
 }
@@ -330,7 +330,7 @@ function atlas(points,player,route,active,category) {
     label(-10,wings?-11:15.8,'Amphitheatre',5.2)+label(-46,wings?1:-8.5,'Sunken Field',5.1)
   return `<div class="j-map" role="group" aria-label="Ashoka University map">
     <div class="j-plot">${map}
-      ${svg(view,'<g fill="none">'+guide+leaders+'</g><g font-family="Lilita One,sans-serif">'+labels+'</g>','j-lines')}
+      ${svg(view,'<g fill="none">'+guide+leaders+'</g><g font-family="Atkinson,sans-serif" font-weight="780">'+labels+'</g>','j-lines')}
       ${marks}
       <span class="j-player" aria-hidden="true" style="${position(onMap.x,onMap.z)};--facing:${fmt(angle)}deg">${dot()}</span>
     </div>

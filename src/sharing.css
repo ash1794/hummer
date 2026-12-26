@@ -4,7 +4,7 @@
   color:#fff4d8;background:#0c2d31f0;border:1px solid #ffeeca57;border-radius:19px;
   box-shadow:0 3px 12px #071e2552
 }
-#sharingTitle{display:block;font:400 18px/1.1 'Lilita One',sans-serif;letter-spacing:.016em;color:#ffce6f}
+#sharingTitle{display:block;font:400 18px/1.1 'Atkinson',sans-serif;letter-spacing:.016em;color:#ffce6f}
 #sharingNote{font-size:13px;font-weight:600;line-height:1.3;margin-top:4px;text-wrap:balance}
 .sharing-choices{display:flex;gap:9px;flex:none}
 .sharing-choices button{

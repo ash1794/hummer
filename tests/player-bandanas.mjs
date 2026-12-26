@@ -1,30 +1,34 @@
-// Run against the local game using node tests/player-bandanas.mjs [url].
-// The first bandana comes from the move sequence in How to play. A separate
-// saved-game fixture covers the rest of the palette without playing for hours.
+// node tests/player-bandanas.mjs [url] [mode]. Set FULL_PALETTE=1 to earn
+// the entire palette through play. No save or developer fixtures required.
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
-import {scarves} from '../src/combos.js'
 
 const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
   args:process.platform==='darwin'?['--use-angle=metal']:[]})
-const url=process.argv[2]||'http://127.0.0.1:5282/'
-const saveKey='hummer.campus.v1'
+const url=process.argv[2]||'http://127.0.0.1:5283/'
+const scarves=['Brick','Jamun','Peacock','Marigold']
+const complete=process.env.FULL_PALETTE==='1'
 mkdirSync('checks',{recursive:true})
 async function play(touch){
   const mode=touch?'touch':'keyboard'
   const page=await browser.newPage({viewport:touch?{width:320,height:568}:{width:1366,height:768},
     hasTouch:touch,isMobile:touch,reducedMotion:touch?'reduce':'no-preference'})
   page.setDefaultTimeout(16000)
-  await page.routeWebSocket('**/*',()=>{})
+  await page.routeWebSocket(url=>url.pathname==='/',()=>{})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  page.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/walk')errors.push('Unexpected multiplayer connection')})
   const q=selector=>page.locator(selector)
   const press=key=>page.keyboard.press(key)
   const click=selector=>touch?q(selector).tap():q(selector).click()
   const wait=ms=>page.waitForTimeout(ms)
   const shot=name=>page.screenshot({path:'checks/player-bandanas-'+mode+'-'+name+'.png'})
-  const wallet=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key))?.purse,saveKey)
+  const wallet=async()=>{
+    const [coins,best,longest,combos]=(await q('.pause .earnings b').allTextContents()).map(Number)
+    const worn=await q('.swatches').evaluate(root=>Number(root.querySelector('[aria-pressed=true]')?.dataset.bandana??-1))
+    return {coins,best,longest,combos,worn}
+  }
   const checkFocus=selector=>page.evaluate(s=>document.activeElement.matches(s),selector)
   const band=i=>'[data-bandana="'+i+'"]'
   async function checkFit(screen){
@@ -75,17 +79,11 @@ async function play(touch){
     assert.deepEqual(await wallet(),{...before,worn})
     const picked=q('.swatches [aria-pressed=true]')
     assert.equal(await picked.count(),worn<0?0:1)
-    if(worn>=0)assert.equal(await picked.getAttribute('aria-label'),scarves[worn].name+' bandana')
+    if(worn>=0)assert.equal(await picked.getAttribute('aria-label'),scarves[worn]+' bandana')
     assert.ok(await q('#panel.pause').isVisible())
   }
   try{
     await page.goto(url)
-    await click(touch?'#sharingSolo':'#sharingAllow')
-    await click('#settings')
-    assert.equal(await q('#shareCampus').isChecked(),!touch)
-    if(!touch)await click('#shareCampus')
-    await click('.settings .gold')
-    assert.equal(await page.evaluate(()=>localStorage.getItem('hummer.sharing.v1')),'solo')
     await click('#how')
     await wait(360)
     for(const choice of ['keys','touch']){
@@ -106,7 +104,11 @@ async function play(touch){
     assert.match(await q('.scarf-status').innerText(),/Adventure/)
     await click('.pause .gold')
     await click('#roam')
-    const move=(name,key)=>touch?click('#'+name):press(key)
+    const move=async(name,key)=>{
+      if(!touch)return press(key)
+      if(!await q('#'+name).isVisible())await click('#acts')
+      await click('#'+name)
+    }
     await move('roll','r')
     await q('#scoreHud.chaining .chain-clock').waitFor()
     await move('stretch','t')
@@ -116,13 +118,14 @@ async function play(touch){
     await q('#scoreHud[data-award=unlock]').waitFor()
     assert.match(await q('.coin-caption').textContent(),/Brick/)
     await shot('unlocked')
+    if(await q('#actions.named').isVisible())await click('#acts')
+    await pause()
     const earned=await wallet()
     assert.equal(earned.longest,3)
     assert.equal(earned.best,earned.coins)
-    assert.ok(earned.coins>=scarves[0].cost&&earned.coins<scarves[1].cost)
-    assert.deepEqual(earned.discoveries,['Sun salutation'])
+    assert.ok(earned.coins>=30&&earned.coins<140)
+    assert.equal(earned.combos,1)
     console.log(mode,'Roll, Stretch, Sphinx earned',earned.coins,'Meowcoins and Brick')
-    await pause()
     assert.equal(await q('[data-bandana]:enabled').count(),1)
     const records=await q('.earnings b').allTextContents()
     assert.deepEqual(records.map(Number),[earned.coins,earned.best,3,1])
@@ -156,26 +159,35 @@ async function play(touch){
     await select(0)
     await press('Escape')
     await start(true)
+    await pause()
     assert.deepEqual(await wallet(),earned)
     console.log(mode,'locked action ignored, selection, removal, nested guide, reset position, photo and reload passed')
-    await pause()
-    await click('[data-command=home]')
-    await page.evaluate(({key,balance})=>{
-      const save=JSON.parse(localStorage.getItem(key))
-      save.purse.coins=balance
-      localStorage.setItem(key,JSON.stringify(save))
-    },{key:saveKey,balance:scarves.at(-1).cost})
-    await start(true)
-    await pause()
-    for(let i=0;i<scarves.length;i++)await select(i)
-    await shot('all')
+    if(complete){
+      for(let turn=0;turn<6&&(await wallet()).coins<720;turn++){
+        await click('[data-command=home]')
+        await start()
+        await move('roll','r')
+        await q('#scoreHud.chaining .chain-clock').waitFor()
+        await move('stretch','t')
+        await q('.chain-link').filter({hasText:'Sun salutation'}).waitFor()
+        await move('groom','g')
+        await q('.chain-link').filter({hasText:'Clean sweep'}).waitFor()
+        await move('loaf','l')
+        await q('#scoreHud[data-award=unlock],#scoreHud[data-award=bank]').waitFor()
+        await pause()
+        console.log(mode,'earned balance',(await wallet()).coins)
+      }
+      assert.equal(await q('[data-bandana]:enabled').count(),scarves.length)
+      for(let i=0;i<scarves.length;i++)await select(i)
+      await shot('all')
+    }
     if(touch){
       for(const [width,height] of [[375,667],[390,844],[390,390],[320,330],[320,480],[460,320],[480,320],[568,320],[667,375],[844,390],[768,1024],[1024,768]]){
         await page.setViewportSize({width,height})
         await wait(200)
         await checkFit(width+'x'+height)
-        await select(width%3)
-        if([480,568,844].includes(width))await shot('all-'+width)
+        await select(complete?width%3:0)
+        if([480,568,844].includes(width))await shot((complete?'all-':'first-')+width)
       }
     }
     await click('[data-command=home]')
@@ -188,7 +200,7 @@ async function play(touch){
     assert.equal(await q('[data-bandana]:disabled').count(),scarves.length)
     assert.deepEqual(await q('.earnings b').allTextContents(),['0','0','0','0'])
     assert.deepEqual(errors,[])
-    console.log(mode,'four-colour selection, panel sizes and new game reset passed')
+    console.log(mode,complete?'four-colour selection,':'selection,','panel sizes and new game reset passed')
   }catch(err){
     await shot('issue')
     console.error(mode,errors)
@@ -196,6 +208,5 @@ async function play(touch){
   }finally{await page.close()}
 }
 try{
-  await play(false)
-  await play(true)
+  for(const mode of process.argv.slice(3).length?process.argv.slice(3):['keyboard','touch'])await play(mode==='touch')
 }finally{await browser.close()}

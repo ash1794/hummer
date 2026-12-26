@@ -965,7 +965,7 @@ export function createCat(variant=0) {
   const plants=feet.map(()=>({held:false,phase:0,duty:0,offset:0,x:0,z:0,yaw:0,dx:0,dz:0,twist:0,first:0}))
   const lumbar=mesh.skeleton.getBoneByName('Lumbar'),ribs=mesh.skeleton.getBoneByName('Ribcage')
   const blades=['Scapula R','Scapula L'].map(name=>mesh.skeleton.getBoneByName(name))
-  let strideSpeed=0,previousHeading=0,steering=0,striding=false,lookAhead=0,atRest=false,pivot=0
+  let strideSpeed=0,previousHeading=0,steering=0,striding=false,braking=0,lookAhead=0,atRest=false,pivot=0
   let reachingBank=0
   function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0,pose=null) {
     const dt=min(.055,max(0,delta)), t=time+variant*2.318, u=actionTime
@@ -1079,7 +1079,10 @@ export function createCat(variant=0) {
     const drive=clamp(strideSpeed*scale/9.25),trot=smooth((drive-.19)/.177),gallop=smooth((drive-.465)/.422)
     const pouncing=action==='pounce'
     const mobile=!wading&&!airborne&&!mode&&(!action||action==='meow')
-    const pushOff=atRest&&mobile&&movingRoot
+    // A new direction can interrupt the final step. Take the new origins
+    // from the current paw positions, including a partly lifted foot.
+    const restart=braking>0&&(pose?.turnAim!=null||speed>running)
+    const pushOff=(atRest||restart)&&mobile&&movingRoot
     atRest=mobile&&!movingRoot&&running<.005&&gait>.98&&dt>0
     const activity=pouncing||wading?0:smooth(max(running*7.6,abs(steering)*.182))*floor*gait*(1-airborneWeight)
     // The eyes and muzzle pick up the new line first. The shoulder girdle
@@ -1276,10 +1279,18 @@ export function createCat(variant=0) {
     const bankHeight=hauling?pose.terrain?.base(root.position.x+.51*s,root.position.z+.51*c):null
     const deckY=((bankHeight??root.position.y)-root.position.y)/scale-mesh.position.y
     const pullLength=1.088/scale,travelOnDeck=pullLength*(1-swimming)
-    striding=mobile&&(drive>=.11||striding&&running>.004)
-    const slowing=striding&&drive<.11&&running>speed*1.28+.004&&wanted==null&&abs(steering)<.82
-    const walking=mobile&&(slowing||movingRoot&&(activity>.03||gait>.98&&speed>running))
-    const traction=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
+    // Even a short, tentative step needs time to set down. A speed-only
+    // blend loses that interval at low throttle. Keep the support paws
+    // planted until the free pair has had time to reach the ground.
+    const stepping=drive>=.11||movingRoot&&(wanted!=null||speed>=running)
+    striding=mobile&&(stepping||striding&&(running>.004||braking>0&&braking<1))
+    const released=wanted==null&&(wanted===null||abs(steering)<.82)&&(!movingRoot||running>speed*1.28+.004)
+    const slowing=!pushOff&&striding&&drive<.11&&(released||braking>0)
+    braking=slowing?min(1,braking+dt/.24):0
+    const planted=max(activity,1-smooth((braking-.48)/.52))
+    const walking=mobile&&(slowing||pushOff||movingRoot&&(wanted!=null||activity>.03||gait>.98&&speed>running))
+    const gripWeight=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
+    const traction=slowing?max(gripWeight,1-smooth(braking/.48)):gripWeight
     for(const {front,sign,upper,knee,ankle,heel,paw,chain} of limbs) {
       const base=front?chest:hip, flip=front?1:-1
       const footIndex=(front?0:2)+(sign>0?0:1)
@@ -1464,12 +1475,11 @@ export function createCat(variant=0) {
         const localX=c*dx-s*dz,localZ=s*dx+c*dz
         // A hard reversal releases the old foothold before the leg crosses
         // the other one. Carry the residual correction into toe-off.
-        const weight=slowing?activity:1
         const settle=contactPhase?1:1-smooth(swing*12)
-        pin.dx=mix(pin.dx,(localX-px)*weight,settle)
-        pin.dz=mix(pin.dz,(localZ-pz)*weight,settle)
+        pin.dx=mix(pin.dx,(localX-px)*planted,settle)
+        pin.dz=mix(pin.dz,(localZ-pz)*planted,settle)
         const twist=pin.yaw-heading-paw.rotation.y
-        pin.twist=atan2(sin(twist),cos(twist))*weight
+        pin.twist=atan2(sin(twist),cos(twist))*planted
         pin.held=contactPhase
       }else{
         pin.held=false
@@ -1484,7 +1494,7 @@ export function createCat(variant=0) {
         // lift for their last short steps into the resting stance.
         if(slowing){
           if(pin.held){
-            py=terrain+.26*activity*(1-activity)
+            py=terrain+.26*planted*(1-planted)
             paw.rotation.x=0
           }else{
             const settle=1-traction

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp,surfaces,wrap} from './layout.js'
+import {clamp,readingLedge,surfaces,wrap} from './layout.js'
 import {CAT_SCALE,PLAN} from './scale.js'
 
 const {PI,sin,cos,abs,min,max,exp,tan,atan,atan2,hypot}=Math
@@ -23,24 +23,26 @@ export function createCamera(world,camera){
   let yaw=0,pitch=defaultPitch,scale=1
   let aside=0,view=0,lookCount=0,yawSpeed=0,pitchSpeed=0,sideSpeed=0,focusDistance=0,lensBoost=0,liftTilt=0,liftSpeed=0
   let targetYaw=0,targetPitch=defaultPitch,targetZoom=1
+  let arrival=0,ledgeView=0
   let intro=0,leaving=false,photo=false,photoMix=0,close=false,closeMix=0
   let automatic=false,manual=false,first=true,ending=false,initialized=false
   let air=0,pace=0,posture=0,jumpHeight=0,obstruction=0,grip=0
   let yawAtReset=0,fitDistance=0,fitShift=0,extraFov=0,filmShift=0,filmRise=0
   let rig,tipRoot,tailTip,markers=[]
   let basis=0,inputAngle=0,stick=false,inputAge=0,manualTime=0
-  let approach=null,catchYaw=0,dropYaw=null,swimYaw=null,tracking=false,fall=0,preview=0
+  let approach=null,catchYaw=0,dropYaw=null,swimYaw=null,readingYaw=null,tracking=false,fall=0,preview=0
 
   function reset(p,angle=0,showIntro=false){
     basis=yawAtReset=angle
     inputAge=manualTime=fall=preview=0
     stick=tracking=false
-    approach=dropYaw=swimYaw=null
-    yaw=targetYaw=showIntro?opening+12.8*rad*(1-smoothstep(camera.aspect,.6,1.21)):angle
+    approach=dropYaw=swimYaw=readingYaw=null
+    yaw=targetYaw=showIntro?opening+6*rad*(1-smoothstep(camera.aspect,.6,1.21)):angle
     aside=yawSpeed=pitchSpeed=sideSpeed=focusDistance=lensBoost=liftTilt=liftSpeed=0;view=yaw
     pitch=targetPitch=defaultPitch
     scale=targetZoom=1
     intro=showIntro?1:0
+    arrival=ledgeView=0
     jumpHeight=p.y
     last.copy(p)
     velocity.set(0,0,0)
@@ -201,10 +203,13 @@ export function createCamera(world,camera){
     const delta=wrap(targetYaw-yaw)
     if(!motion){yawSpeed=0;yaw=targetYaw;return}
     if(manual){
-      const response=32,k=exp(-response*dt),gap=delta*response-yawSpeed
-      const turn=delta-(delta+gap*dt)*k
-      yaw=wrap(yaw+clamp(turn,-6*dt,6*dt))
-      yawSpeed=clamp((yawSpeed+gap*response*dt)*k,-6,6)
+      const speed=13.45-7.45*smoothstep(obstruction,.05,.52)
+      const response=41,k=exp(-response*dt)
+      const aim=clamp(delta,-2*speed/response,2*speed/response)
+      const gap=aim*response-yawSpeed
+      const turn=aim-(aim+gap*dt)*k
+      yaw=wrap(yaw+clamp(turn,-speed*dt,speed*dt))
+      yawSpeed=clamp((yawSpeed+gap*response*dt)*k,-speed,speed)
       return
     }
     const response=tracking?max(18.8,rate*3.43):32
@@ -468,8 +473,10 @@ export function createCamera(world,camera){
       leaving=true
       targetYaw=yawAtReset
     }
-    if(leaving)intro=max(0,intro-(motion?step/.57:1))
+    if(intro)arrival+=step
+    if(leaving)intro=max(0,intro-(motion?step/.64:1))
     const shot=smoothstep(intro,0,1)
+    const hello=shot*(1-smoothstep(arrival,1.08,3.16))
     const narrow=1-smoothstep(camera.aspect,.55,1.18)
     const lastView=view
     const phase=state.jump?.phase
@@ -495,10 +502,20 @@ export function createCamera(world,camera){
       swimYaw=waterView(p,state.swimHeading)
       if(first&&motion)yaw=swimYaw
     }
+    if(!state.reading)readingYaw=null
     if(automatic){
       targetYaw=root.rotation.y-PI+(close?.118:.55-.22*narrow)
     }else if(!photo&&motion&&!manualTime){
-      if(swimYaw!==null){
+      if(state.reading&&!manual){
+        // Leave Footnote in view after a corner catch. Stay on the same
+        // side as the hanging shot until the player moves or looks away.
+        if(readingYaw===null){
+          const a=atan2(state.reading.x-p.x,state.reading.z-p.z)
+          readingYaw=a+(.55-.2*narrow)*(wrap(yaw-a)<0?-1:1)
+        }
+        targetYaw=readingYaw
+        tracking=true
+      }else if(swimYaw!==null){
         targetYaw=swimYaw
         tracking=true
       }else if(state.seat){
@@ -580,6 +597,26 @@ export function createCamera(world,camera){
       elevation=lerp(elevation,.147+.53*(pitch-defaultPitch),grip)
       fov=lerp(fov,43.5+8.4*narrow,grip)
     }
+    // Telegraph the library climb before the tall plinth fills the view.
+    // The motor retains the incoming bearing. Only the elevation changes.
+    let approachShot=0
+    if(state.campus&&!manual&&!photo&&!jumping&&!swimming&&!state.reading&&p.y<.26){
+      const rx=readingLedge.x-p.x,rz=readingLedge.z-p.z
+      const edge=hypot(max(0,abs(rx)-readingLedge.w/2),max(0,abs(rz)-readingLedge.d/2))
+      if(edge<7){
+        const front=(rx*sin(yaw)+rz*cos(yaw))/max(.01,hypot(rx,rz))
+        approachShot=(1-smoothstep(edge,2.1,7))*smoothstep(front,.24,.88)
+      }
+    }
+    ledgeView=lerp(ledgeView,approachShot,motion?ease(jumping?8:5.2):1)
+    if(ledgeView>.0001){
+      d=lerp(d,body*(14.95+.68*narrow),ledgeView)
+      elevation=lerp(elevation,.657+.033*narrow,ledgeView)
+      frameCenter.y=lerp(frameCenter.y,p.y+1.35,ledgeView)
+      frameCenter.x+=1.13*ledgeView*sin(yaw)
+      frameCenter.z+=1.13*ledgeView*cos(yaw)
+      fov=lerp(fov,58+5*narrow,ledgeView)
+    }
     if(shot>.0001){
       const introFov=41+10.25*narrow
       const introDist=body*max(4.48,1.986/(max(.3,ratio)*tan(.5*introFov*rad)))
@@ -590,7 +627,16 @@ export function createCamera(world,camera){
       // where it takes up a larger fraction of a phone's short edge.
       const small=1-smoothstep(globalThis.innerHeight??720,340,650)
       frameCenter.y=lerp(frameCenter.y,p.y+body*(1.079-.034*narrow-.168*small),shot)
-      lateral=lerp(lateral,body*(-.197+.737*(1-smoothstep(ratio,.83,1.58))),shot)
+      lateral=lerp(lateral,body*(-.197+.516*(1-smoothstep(ratio,.83,1.58))),shot)
+      // Open on his gaze, then widen to reveal the way to Chai. Player
+      // input interrupts this one-shot without a cut or a change of axis.
+      fov=lerp(fov,26.5+6.2*narrow,hello)
+      d=lerp(d,body*max(2.62,.905/(max(.26,ratio)*.561)),hello)
+      target.copy(head)
+      target.y+=body*(.008+.005*narrow)
+      frameCenter.lerp(target,hello)
+      elevation=lerp(elevation,.021,hello)
+      lateral=lerp(lateral,.09*body*(1-narrow),hello)
     }
     wallView(p,d/scale**.65,elevation,motion&&speed<.45&&!manual&&!manualTime&&!state.jump&&!jumping&&!swimming&&!state.seat&&!shot&&photoMix<=.0001,step)
     if(ratio<1.25&&shot<.0001&&photoMix<=.0001){
@@ -696,11 +742,12 @@ export function createCamera(world,camera){
       }
     }
     filmRise=lerp(filmRise,lift,ease(lift>filmRise?24:8))
-    const focus=probe.copy(torso).lerp(head,.46+.54*closeMix).sub(eye).dot(direction)
+    const focus=probe.copy(torso).lerp(head,.46+.54*max(hello,closeMix)).sub(eye).dot(direction)
     focusDistance=lerp(focusDistance,focus,ease(14))
     first=false
     return lens(fov,focusDistance,aperture)
   }
   return {reset,drag,zoom,face,steer,setPhoto,portrait,frame,
+    get greeting(){return intro>0&&!leaving&&arrival<1.78},
     get view(){return view},get lookCount(){return lookCount}}
 }

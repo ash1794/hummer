@@ -4,26 +4,51 @@ import {existsSync,mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
 const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
   args:process.platform==='darwin'?['--use-angle=metal']:[]})
-const url=process.argv[2]||'http://127.0.0.1:5282/'
+const url=process.argv[2]||'http://127.0.0.1:5283/'
 mkdirSync('checks',{recursive:true})
 const errors=[]
 async function check(touch){
   const page=await browser.newPage({viewport:{width:touch?320:1366,height:touch?568:768},isMobile:touch,hasTouch:touch})
-  page.setDefaultTimeout(6500)
-  await page.routeWebSocket('**/*',()=>{})
+  page.setDefaultTimeout(16000)
+  await page.routeWebSocket(url=>url.pathname==='/',()=>{})
+  page.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/walk')errors.push('Unexpected multiplayer connection')})
   page.on('pageerror',e=>errors.push(e.message))
   const wait=ms=>page.waitForTimeout(ms)
   const el=selector=>page.locator(selector)
   const click=selector=>touch?el(selector).tap():el(selector).click()
   const press=key=>page.keyboard.press(key)
   const shot=id=>page.screenshot({path:'checks/player-'+(touch?'finger':'key')+'-'+id+'.png'})
+  const session=touch?await page.context().newCDPSession(page):null
+  const finger=async(selector,id)=>{
+    const {x,y,width,height}=await el(selector).boundingBox()
+    return {x:x+width/2,y:y+height/2,id}
+  }
+  const dispatchTouch=(type,touchPoints=[])=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
+  async function earlyMovement(){
+    // Try moving during the opening portrait, before using the tracker.
+    if(touch){
+      const stick=await finger('#pad',1)
+      await dispatchTouch('touchStart',[stick])
+      await dispatchTouch('touchMove',[{...stick,y:stick.y-57}])
+    }else await page.keyboard.down('w')
+    try{
+      await el('#near').filter({hasText:/Chai/}).waitFor({timeout:3500})
+    }catch{
+      errors.push((touch?'Joystick':'W')+' did not approach Chai during the opening portrait')
+    }finally{
+      if(touch)await dispatchTouch('touchEnd')
+      else await page.keyboard.up('w')
+    }
+    await wait(250)
+    await shot('early')
+  }
   const layout=async(id,width,height)=>{
     await page.setViewportSize({width,height})
     await wait(200)
     const problems=await page.evaluate(()=>{
       const boxes=[],issues=[]
       for(const node of document.querySelectorAll('button,#pad,#notice,#scoreHud')){
-        if(!node.checkVisibility())continue
+        if(!node.checkVisibility({visibilityProperty:true,opacityProperty:true}))continue
         const {x,y,right,bottom}=node.getBoundingClientRect()
         const id=node.id||node.innerText
         if(x<0||y<0||right>innerWidth+1||bottom>innerHeight+1)issues.push(id+' offscreen')
@@ -50,8 +75,15 @@ async function check(touch){
     await click('#leave-studio')
     await click('#play')
     await el('#hud').waitFor()
-    await wait(580)
+    await el('#meow').waitFor()
+    await wait(250)
     assert.equal(await el('#actions button').count(),9)
+    await shot('opening')
+    await earlyMovement()
+    await click('#roam')
+    await el('#roam[aria-pressed=true]').waitFor()
+    await click('#acts')
+    await el('#actions.named').waitFor()
     for(const action of ['meow','groom','loaf','stretch','sit','roll','purr','nap','pounce']){
       await click('#'+action)
       await el('#'+action+'[aria-pressed=true]').waitFor()
@@ -59,8 +91,8 @@ async function check(touch){
       if(action==='loaf')await shot('loaf')
     }
     await wait(650)
-    await click('#roam')
-    await el('#roam[aria-pressed=true]').waitFor()
+    await click('#acts')
+    await el('#actions:not(.named)').waitFor()
     await page.reload()
     await click('#play')
     await el('#roam[aria-pressed=true]').waitFor()
@@ -69,12 +101,22 @@ async function check(touch){
     await shot('free')
     console.log(touch?'Touch':'Desktop','nine inline actions and free-roam reload passed')
     await press('o')
-    await el('#tracker').waitFor()
+    await el('#roam[aria-pressed=false]').waitFor()
     await click('#pause')
+    await click('[data-command=how]')
+    await click('[data-guide="keys"]')
+    await wait(330)
+    await shot('guide')
+    await press('Escape')
+    await el('#panel.pause').waitFor()
     await click('[data-command="reset"]')
     await wait(260)
-    await page.keyboard.down('w')
-    try{await page.waitForFunction(()=>!document.getElementById('near').hidden,null,{timeout:18000})}finally{await page.keyboard.up('w')}
+    if(!await el('#near').isVisible()){
+      await press('x')
+      await wait(600)
+      await page.keyboard.down('w')
+      try{await page.waitForFunction(()=>!document.getElementById('near').hidden,null,{timeout:18000})}finally{await page.keyboard.up('w')}
+    }
     await wait(600)
     assert.equal(await el('#meow.suggested').count(),1)
     const sizes=touch?[[320,568],[360,720],[375,667],[390,844],[414,896],[430,932],[568,320],[667,375],[720,360],[740,415],[844,390],[932,430],[768,1024],[1024,768]]:[[1366,768],[1280,720],[1140,880],[1024,768],[960,680],[800,600],[360,720]]
@@ -92,6 +134,24 @@ async function check(touch){
     await click('#roam')
     await el('#roam[aria-pressed=false]').waitFor()
     assert.equal(await el('#score').innerText(),'1/5')
+    if(touch){
+      const pad=await finger('#pad',1),leap=await finger('#leap',2)
+      await dispatchTouch('touchStart',[pad,leap])
+      await dispatchTouch('touchMove',[{...pad,y:pad.y-60},leap])
+      await wait(400)
+      await shot('jump')
+      await dispatchTouch('touchEnd')
+      await session.detach()
+    }else{
+      await page.mouse.move(235,330)
+      await page.mouse.down()
+      await page.mouse.move(133,381,{steps:8})
+      await page.mouse.up()
+      await press('Space')
+      await wait(400)
+      await shot('jump')
+    }
+    await wait(860)
     await click('#view')
     await el('#photo').waitFor()
     const download=page.waitForEvent('download')

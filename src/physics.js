@@ -1,5 +1,5 @@
 import {amphitheatreHeight} from './props.js'
-import {blocks,centre,clamp,limit,surfaces,wrap,toward} from './layout.js'
+import {blocks,centre,clamp,limit,readingLedge,surfaces,wrap,toward} from './layout.js'
 import {PLAN,CAT_SCALE,fromMetres} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
 const gravity=fromMetres(9.81),jumpHeight=fromMetres(1.14)
@@ -188,7 +188,7 @@ export function motor(root,terrain){
   let vx,vz,vy,touch,coyote,buffer,stopped,phase,age,grab,launch,flight,impact,cancel,vault
   const events=[]
   let held=false,yawRate=0,pivotX=0,pivotZ=0
-  let swim=null,launched=false
+  let swim=null,launched=false,reading=null
   const state={events}
   function transition(next){
     phase=next;age=0
@@ -202,9 +202,9 @@ export function motor(root,terrain){
     p.set(x,terrain.floor(x,z,ceiling),z)
     root.rotation.y=angle
     vx=vz=vy=buffer=stopped=age=flight=impact=cancel=yawRate=0
-    grab=vault=swim=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y
+    grab=vault=swim=reading=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y
     events.length=0
-    Object.assign(state,{speed:0,jumping:false,gripping:false,holding:false,turn:0,floor:p.y,land:0,idle:0,jump:null,seat:null,
+    Object.assign(state,{speed:0,jumping:false,gripping:false,holding:false,turn:0,floor:p.y,land:0,idle:0,jump:null,seat:null,reading:null,
       swim:0,swimPhase:'',swimAge:0,swimHeading:angle})
     if(terrain.water(p.x,p.z)&&p.y<=pool.deck+.01)enterWater()
   }
@@ -334,12 +334,48 @@ export function motor(root,terrain){
     else {transition('pounce');events.push('takeoff')}
     return true
   }
+  // The reading plinth teaches ledge catches. Guide the jump to the
+  // closest clear face and leave room for both paws at the corners.
+  // Regular perches keep their approach, angle and timing requirements.
+  function readingEdge(){
+    if(terrain.indoor||p.y>terrain.base(p.x,p.z)+.04)return null
+    const {reach}=readingLedge,inset=.478
+    for(const box of terrain.region(p.x-reach,p.z-reach,p.x+reach,p.z+reach)){
+      if(!box.readingLedge)continue
+      const dx=clamp(p.x,box.left,box.right)-p.x,dz=clamp(p.z,box.front,box.back)-p.z
+      const gap=hypot(dx,dz)
+      if(gap<.01||gap>reach+1e-6)continue
+      const mx=abs(dx)>abs(dz)?Math.sign(dx):0,mz=mx?0:Math.sign(dz)
+      const x=mx?(mx>0?box.left:box.right):clamp(p.x,box.left+inset,box.right-inset)
+      const z=mz?(mz>0?box.front:box.back):clamp(p.z,box.front+inset,box.back-inset)
+      const start={x:p.x,y:p.y+.28,z:p.z}
+      const end={x:x-mx*.354,y:start.y,z:z-mz*.354}
+      if(terrain.sight(start,end,radius,0)<1)continue
+      return {box,mx,mz,x,z}
+    }
+    return null
+  }
+  function guideJump(sub,dt){
+    const {x,z,mx,mz}=reading
+    steerBody(sub,dt,mx,mz,1,0)
+    if(phase==='gather'){vx=vz=0;return}
+    // Arrive just as the hind legs tuck. The same swept body contact
+    // and paw reach tests as an unassisted jump decide the actual grip.
+    const left=max(.045,riseTime-flight+sub)
+    const gap=(x-p.x)*mx+(z-p.z)*mz
+    // A diagonal start may put either shoulder beyond the chosen face.
+    // Clear the corner before travelling along it, then tuck in to grip.
+    const normal=flight<.32&&gap<.415?(gap-.415)/.047:max(.3,(gap-.31)/left)
+    vx=mx?mx*normal:(x-p.x)/left
+    vz=mz?mz*normal:(z-p.z)/left
+  }
   // A catch is determined by the arc, facing and actual paw clearance.
   // A glancing approach or a lip just out of reach results in a slip.
   function seek(){
     const fx=sin(root.rotation.y),fz=cos(root.rotation.y)
     let best=null
     for(const box of terrain.near(p.x,p.z)){
+      if(reading&&box!==reading.box)continue
       const y=box.h-p.y
       if(y<.124||y>scale*2.10||box.h<launch+1.54||box.h>ceiling)continue
       const px=clamp(p.x,box.left,box.right),pz=clamp(p.z,box.front,box.back)
@@ -358,7 +394,7 @@ export function motor(root,terrain){
       const above=terrain.floor(px+mx*.24,pz+mz*.24,Infinity,.025)
       if(above>box.h+.2)continue
       const success=approach>.68&&room>=.153*scale&&y<=scale*1.68&&dy<jumpHeight+.60
-      best={px,pz,gx,gz,mx,mz,y,dist,depth,top:box.h,success}
+      best={px,pz,gx,gz,mx,mz,y,dist,depth,top:box.h,success,reading:!!reading}
     }
     return best
   }
@@ -378,7 +414,7 @@ export function motor(root,terrain){
     return clamp(travel/dropTravel,0,1)
   }
   function latch(lip){
-    grab=lip;buffer=0
+    grab=lip;buffer=0;reading=null
     const {mx,mz,top,px,pz}=lip
     // In a miss the forepaws strike the vertical face instead of
     // curling over the lip, so the shoulders stop a paw length sooner.
@@ -414,6 +450,7 @@ export function motor(root,terrain){
       p.x=g.px+mx*d;p.z=g.pz+mz*d
       p.y=min(ceiling,top+sin(Math.PI*u)*.068)
       if(age>=.174){
+        if(g.reading){cancel=.24;state.reading=readingLedge}
         touch=true;grab=null;impact=.46;transition('land')
       }
     }else{
@@ -532,12 +569,13 @@ export function motor(root,terrain){
       else coyote-=sub
       if(buffer>0&&coyote>0&&phase!=='gather'){
         buffer=0;coyote=0
+        reading=touch?readingEdge():null
         transition('gather')
       }
       buffer=max(0,buffer-sub)
       if(phase==='gather'&&age>=.083){
         launched=true
-        if(touch&&!sprint&&(!held||mag<.05))vault=seatAhead(mag>.05?Math.atan2(x,z):root.rotation.y,false)
+        if(!reading&&touch&&!sprint&&(!held||mag<.05))vault=seatAhead(mag>.05?Math.atan2(x,z):root.rotation.y,false)
         vy=launchSpeed;touch=false;launch=p.y;coyote=flight=0;transition('rise')
         if(vault){vaultStep(sub);continue}
         // Push from the hind paws at takeoff. A short approach still
@@ -548,7 +586,8 @@ export function motor(root,terrain){
       }
       if(!touch)flight+=sub
       pivotX=pivotZ=0
-      if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed)
+      if(reading)guideJump(sub,dt)
+      else if(phase!=='pounce'&&cancel<=0)steerBody(sub,dt,x,z,mag,speed)
       const ox=p.x,oz=p.z
       terrain.glide(p,sub*vx+pivotX,sub*vz+pivotZ,radius,height(),root.rotation.y,scale,touch||!launched)
       traveled+=hypot(p.x-ox,p.z-oz)
@@ -568,6 +607,7 @@ export function motor(root,terrain){
           if(lip){latch(lip);continue}
         }
         if(p.y<=floor){
+          reading=null
           if(floor<=pool.deck+.01&&terrain.water(p.x,p.z)){
             enterWater()
             if(swim)continue
@@ -582,6 +622,7 @@ export function motor(root,terrain){
     state.land=phase==='land'?impact*Math.exp(-age*13):0
     state.turn=clamp(state.turn,-1,1)
     state.jumping=!touch&&!swim
+    if(state.reading&&(state.jumping||mag>.05&&cancel<=0))state.reading=null
     state.speed=toward(state.speed,grab?0:clamp(traveled/max(dt,.001)/SPRINT,0,1),18,dt)
     state.idle=stopped
     if(vault)state.seat=vault.seat
