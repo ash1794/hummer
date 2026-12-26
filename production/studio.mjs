@@ -119,7 +119,7 @@ async function run(){
       await runOne(job('reproduced-assets','tests/authoring-bind.mjs',['--reference']))
     }
     if(['verify','play','proof','ship','candidate'].includes(command)){
-      const {serve,compile}=await import('./serve.mjs')
+      const {serve}=await import('./serve.mjs')
       if(command!=='ship')await serve(cwd,null,async url=>{
         if(command!=='proof')await group(suite('play',{...common,url}),Math.min(jobs,2))
         if(full||command==='proof'){
@@ -131,8 +131,10 @@ async function run(){
       })
       if(['verify','ship','candidate'].includes(command)){
         const dir=join(logDir,'site')
-        await compile(cwd,dir)
+        await runOne(job('production-build','production/compile.mjs',[dir]))
         r.build=measure(dir)
+        // Detect a stale or unreproducible package before the long browser runs.
+        await runOne(job('matching-bytes','tests/release.mjs',[dir]))
         await serve(cwd,dir,url=>group(suite('ship',{...common,url,dir}),1))
         unchanged(dir,r.build)
         if(full){

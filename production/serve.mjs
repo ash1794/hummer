@@ -1,4 +1,4 @@
-import {build,createServer,preview} from 'vite'
+import {createServer,preview} from 'vite'
 import {join} from 'node:path'
 
 // Bind a fresh loopback port for each pass. Nothing can silently fall through
@@ -14,8 +14,4 @@ export async function serve(root,dir,run){
     if(address.address!==bind.host)throw Error('Review is local only')
     await run('http://127.0.0.1:'+address.port+'/')
   }finally{await server.close()}
-}
-
-export async function compile(root,outDir){
-  await build({root,mode:'production',envDir:false,logLevel:'error',build:{outDir,emptyOutDir:false}})
 }
