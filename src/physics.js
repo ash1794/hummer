@@ -504,8 +504,12 @@ export function motor(root,terrain){
     const stride=clamp(pace/SPRINT,0,1)
     const turning=touch&&phase!=='gather'
     const previous=yawRate
-    const groundedTurn=turning&&speed===TROT
-    if(groundedTurn&&active){
+    // Blend the steering with the same boost as the forward speed. The
+    // first fraction of a sprint should still turn like a walk.
+    const boost=(speed-TROT)/(SPRINT-TROT)
+    const limitYaw=turning?10.65-4.38*stride:11.9
+    const runningRate=toward(previous,clamp(error*15.3,-limitYaw,limitYaw),active?29:42,sub)
+    if(turning&&active&&boost<1){
       // The eyes and shoulders lead as weight transfers between paws.
       // Brake early enough for the pelvis to settle into the new heading.
       const remaining=max(0,abs(error)-.5*sub*previous*Math.sign(error))
@@ -513,11 +517,9 @@ export function motor(root,terrain){
       const limit=7.63
       const braking=min(Math.sqrt(2*acceleration*remaining),70*remaining)
       const wanted=Math.sign(error)*limit*Math.tanh(.88*braking/limit)
-      yawRate=clamp(wanted,previous-acceleration*sub,previous+acceleration*sub)
-    }else{
-      const limitYaw=turning?10.65-4.38*stride:11.9
-      yawRate=toward(previous,clamp(error*15.3,-limitYaw,limitYaw),active?29:42,sub)
-    }
+      const walkingRate=clamp(wanted,previous-acceleration*sub,previous+acceleration*sub)
+      yawRate=mix(walkingRate,runningRate,boost)
+    }else yawRate=runningRate
     let bend=(previous+yawRate)*.5*sub
     if(active&&bend*error>=0&&(abs(bend)>=abs(error)||abs(error)<.0016)){bend=error;yawRate=0}
     const next=angle+bend
@@ -541,11 +543,11 @@ export function motor(root,terrain){
       return
     }
     const alignment=.5+.5*cos(error)
-    const bendSpeed=groundedTurn?.066+.934*alignment**2.7:.176+.824*alignment
+    const bendSpeed=mix(.066+.934*alignment**2.7,.176+.824*alignment,boost)
     const wanted=speed*min(mag,1)*bendSpeed
     // Ease into the first supporting step even if a thumb goes straight
     // to the rim. Braking and the powered push from a ledge stay immediate.
-    const acceleration=analog&&wanted>pace?Math.min(18,5.2+6.8*pace):groundedTurn?18+14*(1-alignment):18
+    const acceleration=analog&&wanted>pace?Math.min(18,5.2+6.8*pace):18+14*(1-alignment)*(1-boost)
     const forward=toward(pace,wanted,acceleration,sub)
     const mid=angle+.5*bend
     vx=sin(mid)*forward;vz=cos(mid)*forward
