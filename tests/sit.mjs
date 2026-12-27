@@ -1,7 +1,8 @@
 // The sequence is a fit to one projected observation. Test timing and
 // plant order on the actual rig, without treating depth as measured data.
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
+import {PerspectiveCamera,Vector3} from 'three'
+import {createStudio} from '../src/studio.js'
 import {createCat} from '../src/cat.js'
 import {CAT_SCALE,METRES} from '../src/scale.js'
 import {createGround} from '../src/physics.js'
@@ -102,5 +103,38 @@ for(const rate of [30,60,120]){
     for(let i=0;i<rate*stop;i++)step('sit',i*dt)
     for(let i=0;i<rate*.8;i++)step('',i*dt,.483)
     assert(v.setFromMatrixPosition(hip.matrixWorld).y>.207,'Clear the pose while leaving')
+  }
+}
+
+// The studio blends the filmed sweep with the profile curl. Check the
+// actual camera easing in both directions and a coincident idle flick.
+const studio=createStudio(),camera=new PerspectiveCamera(24,16/9,.03,150)
+const cat=createCat(),chain=cat.root.children[0].skeleton.bones.filter(b=>b.name.startsWith('Tail '))
+for(const [from,to,flip,warm] of [
+  ['full','full',0,72],['full','profile',84,72],['profile','full',72,72],
+  ['profile','profile',0,468],['profile','rear',2,72]
+]){
+  studio.enter(cat)
+  studio.view(from)
+  const last=chain.map(b=>b.quaternion.clone()),tip=chain.at(-1).position
+  let bend=0,turn=0,sweep,peak=-Infinity,at
+  for(let n=-warm;n<=156;n++){
+    if(n===flip&&from!==to)to==='rear'?studio.drag(-340,0):studio.view(to)
+    studio.frame(n/60,1/60,camera,cat,n>0?'sit':'',Math.max(0,n/60))
+    if(n>=0){
+      const d=chain.slice(1).map((b,j)=>b.position.clone().sub(chain[j].position))
+      for(let j=1;j<d.length;j++)bend=Math.max(bend,d[j].angleTo(d[j-1]))
+      for(let j=0;j<chain.length;j++)turn=Math.max(turn,last[j].angleTo(chain[j].quaternion))
+      if(tip.y>peak){peak=tip.y;at=n/60}
+      if(n>80&&tip.x>0)sweep??=n/60
+    }
+    chain.forEach((b,j)=>last[j].copy(b.quaternion))
+  }
+  const name=from+' to '+to
+  assert(bend<Math.PI/3,name+' folded the plume through '+(bend*180/Math.PI).toFixed(1)+' degrees')
+  assert(turn<Math.PI/4,name+' spun a tail joint through '+(turn*180/Math.PI).toFixed(1)+' degrees')
+  if(to==='full'&&from==='full'){
+    near(at+26/15,observed.peak,1/15)
+    near(sweep+26/15,observed.sweep,1/15)
   }
 }

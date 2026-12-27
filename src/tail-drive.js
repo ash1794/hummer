@@ -81,7 +81,10 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
     const yaw=lastTurn*.69+.212*curve
     const trailYaw=bearing*limit(yawSpeed,11)*dt
-    const studioRest=clamp(pose?.profileTail||0),aside=clamp(pose?.restAside||0)
+    const studioRest=clamp(pose?.profileTail||0),seating=fitting&&studioRest
+    // Release the rear view's sideways pose before curling around the flank.
+    const aside=clamp(pose?.restAside||0)*(seating?1-smooth(sit/.42):1)
+    const arc=seating?smooth((sit-.39)/.33):0
     const trailAmount=max(smooth(running*1.59),.91*crouch,jump,flying,roll,airborneWeight,stalk?.trail||0)
     const perky=clamp(.24*curiosity+.51*tracking+.43*call+.52*purr)
     const calm=1-max(tracking,purr,call,running,protest)
@@ -137,8 +140,24 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
         target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
         target.lerp(lowPlume[i],studioRest*(1-aside)*.85*gait*(1-trailAmount)).lerp(sweepAside[i],aside*.85*gait*(1-trailAmount))
         if(perched)perch.plume(target,s)
+        // As the tip turns forward, keep a flick from folding it back
+        // through the plume. Let the settled tip move freely again.
+        if(arc&&s>.46&&sit<.9)
+          target.x+=arc*smooth((.9-sit)/.18)*max(0,.27-1.25*abs(target.z)-target.x)
         if(tailStudy>0){
-          target.lerp(sitDirection(sitCue,s,end),tailStudy)
+          sitDirection(sitCue,s,end)
+          if(arc){
+            // The recorded sweep and the studio curl can point in opposite
+            // directions. Travel around the outside of the haunch on a
+            // continuous bearing, keeping the measured rise and fall.
+            const x=target.x,z=target.z
+            const curlAngle=Math.atan2(z,x),back=Math.atan2(min(end.z,-.66),end.x)
+            const angle=curlAngle+tailStudy*(2-tailStudy)*(back-curlAngle)
+            const span=Math.hypot(x,z)*(1-tailStudy)+Math.hypot(end.x,end.z)*tailStudy
+            target.lerp(end,tailStudy)
+            target.x+=arc*(span*cos(angle)-target.x)
+            target.z+=arc*(span*sin(angle)-target.z)
+          }else target.lerp(end,tailStudy)
         }
         if(hero){
           const offAxis=standing*gait*(1-airborneWeight)*(1-studioRest)*(1-aside)*running
