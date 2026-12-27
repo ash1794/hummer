@@ -93,7 +93,7 @@ namespace Hummer.Game
                 // steal a student's outstanding request.
                 if (longJump && Count > 0 && a.Want.Length == 0 && a.InFrame && a.Close(7.15f))
                     a.Won = true;
-                else if (landed && a.Close(5.45f))
+                else if (landed && a.Close(PhotoReach))
                 {
                     if (a.Want.Length == 0 && (lead == null || a.Range < lead.Range)) lead = a;
                 }
@@ -114,6 +114,10 @@ namespace Hummer.Game
             }
             if (landed) flight = false;
 
+            // If two pairs cross during the hop, honour the pose that was on
+            // screen until landing. A wall or an actual miss still breaks it.
+            if (lead != null && target != null && !target.Won && target.Want.Length == 0 && InReach)
+                lead = target;
             int pose = lead == null ? -1 : PoseIndex(lead);
             Student nearest = null, shot = null, fallback = null;
             foreach (Student a in students)
@@ -127,7 +131,10 @@ namespace Hummer.Game
                     // waiting. Leaving the pair clears it at the range check.
                     a.Until = 45;
                 }
-                a.Watch = a.Want.Length > 0 ? 1 : a.Until > elapsed ? .9f : 0;
+                // A student who sees a cat spring up stops mid-step to look.
+                // This does not reserve a shot or extend the landing radius.
+                bool watchingJump = tookOff && !a.Won && a.Close(PhotoReach);
+                a.Watch = a.Want.Length > 0 || watchingJump ? 1 : a.Until > elapsed ? .9f : 0;
                 if (a.Won) continue;
                 if (fallback == null || a.Range < fallback.Range) fallback = a;
                 if (!a.Clear) continue;
@@ -138,14 +145,16 @@ namespace Hummer.Game
                 Say(score == 8 ? "Our prof in AC 02 liked the photo." :
                     landed ? Flying[(score - 1) / 2] : Replies[System.Array.IndexOf(Poses, move)]);
             else if (lead != null) Say(Invitations[pose]);
+            else if (landed && shot == null && nearest != null)
+                Say(nearest.Range < 8.8f ? "A step closer, then jump!" : "Jump beside us, Hummer!");
             else if (noticed) Say("Hummer! Over here!");
 
             Request = "";
             // Don't switch the arrow between two classmates mid-stride.
             // A live pose request always takes priority.
             if (shot == null && nearest != null && target != null && !target.Won &&
-                target.Clear && target.Range <= nearest.Range + .7f &&
-                (nearest.Range > 5.45f || target.Range <= 5.45f))
+                target.Clear && ((tookOff && InReach) || (target.Range <= nearest.Range + .7f &&
+                (nearest.Range > PhotoReach || InReach))))
                 nearest = target;
             target = shot ?? nearest ?? fallback;
             if (nearest == null) Hint = score == 8 ? "Class photo complete" : "Find students on the path";
@@ -165,7 +174,7 @@ namespace Hummer.Game
             else if (shot != null) Hint = "Come closer for the photo";
             else if (flight) Hint = "Land near the students";
             else if (nearest.Range > 8.8f) Hint = "Run to the next students";
-            else if (nearest.Range > 5.45f) Hint = "Move closer to jump";
+            else if (nearest.Range > PhotoReach) Hint = "Move closer to jump";
             else
             {
                 Request = "jump";

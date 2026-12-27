@@ -19,7 +19,9 @@ namespace Hummer.Game
         public string Upcoming => target == null ? "" :
             target.Want.Length > 0 ? target.Want : Poses[PoseIndex(target)];
         public float Progress { get; private set; }
-        public bool Approaching => target != null && target.Want.Length == 0 && target.Range > 5.45f;
+        const float PhotoReach = 5.45f;
+        public bool InReach => target != null && target.Close(PhotoReach);
+        public bool Approaching => target != null && target.Want.Length == 0 && !InReach;
         public bool Holding => Progress > 0 && Progress < 1;
         public bool Correcting => elapsed < correction && Request != "" && Request != "jump";
         double correction;

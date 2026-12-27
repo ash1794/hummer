@@ -266,8 +266,7 @@ namespace Hummer.Game
 
         string landingPose="";
         float poseDeadline;
-        bool CanQueuePose=>round!=null&&round.HasTarget&&motor.Jumping&&
-            AdventureData.Distance(player.position,round.Target)<8;
+        bool CanQueuePose=>round!=null&&motor.Jumping&&round.InReach;
         bool Queued=>landingPose!=""&&time<=poseDeadline;
 
         void Act(string id,bool idle=false)

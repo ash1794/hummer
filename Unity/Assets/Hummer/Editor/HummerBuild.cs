@@ -172,6 +172,25 @@ namespace Hummer.Game.Editor
             {
                 hero.Pose(i<0?"sit":"",(i<0?i+180:i)*dt,0,0,dt);
                 if(i < -1)continue;
+                if(i==-1)
+                {
+                    // A low squat and a true sit can have identical toe contacts.
+                    // Measure the settled inclination between paired joint roots.
+                    Vector3 Joint(Transform paw) => hero.transform.InverseTransformPoint(
+                        paw.parent.GetChild(paw.GetSiblingIndex()-13).position);
+                    Vector3 back=Vector3.zero,front=Vector3.zero;
+                    foreach(var paw in pads)
+                    {
+                        var root=paw.parent.GetChild(paw.GetSiblingIndex()-13);
+                        if(root.name=="Thigh")back+=Joint(paw)*.5f;
+                        else if(root.name=="Shoulder")front+=Joint(paw)*.5f;
+                        else throw new InvalidOperationException("Unexpected support chain");
+                    }
+                    float incline=Mathf.Atan2(front.y-back.y,front.z-back.z)*Mathf.Rad2Deg;
+                    Debug.Log($"HUMMER_SEAT shoulder angle={incline:F1}");
+                    if(!(incline>46f && incline<60f))
+                        throw new InvalidOperationException("The seated chest lost its raised profile.");
+                }
                 int grounded=0;
                 for(int j=0;j<4;j++)
                 {

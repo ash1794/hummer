@@ -111,6 +111,22 @@ namespace Hummer.Game.Editor
                 Stand(r, second, 60, "roll");
                 Check(r.Count == 4 && r.Upcoming == "stretch" && !r.Holding, "Could not recover the second portrait");
             }
+            using (var r = new ClassRound(root, (eye, person) => 1))
+            {
+                // A near miss must never promise a pose that cannot be scored.
+                Vector3 shortOfPair = p - Vector3.forward * 3;
+                Jump(r, shortOfPair);
+                Check(!r.InReach && r.Approaching && r.Request == "" && r.Message.Contains("closer"),
+                    "A short hop needs a recovery cue");
+                var air = p + Vector3.up * .7f;
+                r.Step(Tick, air, 0, false, true, false, "", 0);
+                var still = r.Target;
+                for (int j = 1; j <= 24; j++) r.Step(Tick, air, 0, false, true, false, "", 0);
+                Check(r.InReach && Vector3.Distance(still, r.Target) < .02f && r.Count == 0,
+                    "Students walked out of a visible jump");
+                r.Step(Tick, p, 0, false, false, true, "", 0);
+                Check(r.Request == "sit" && r.Count == 0, "Looking at a jump must not score a pose");
+            }
             using (var r = new ClassRound(root, (eye, person) => .97f))
             {
                 Jump(r, p);

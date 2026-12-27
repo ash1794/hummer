@@ -10,7 +10,7 @@ namespace Hummer.Game
         Font reading, display, headingFont, slant;
         Texture2D cover, veil, fade, chart, portrait, group, card;
         GUIStyle style;
-        Material print;
+        Material printMaterial;
         float Scale=>Mathf.Max(.54f,Mathf.Min(Mathf.Max(1,Screen.height/878f),Screen.width/356f,Screen.height/508f));
         float Width=>Screen.width/Scale;
         float Height=>Screen.height/Scale;
@@ -45,7 +45,7 @@ namespace Hummer.Game
             display=Resources.Load<Font>("Display");
             headingFont=Resources.Load<Font>("Heading");
             slant=Resources.Load<Font>("Slant");
-            print=new Material(Resources.Load<Shader>("Print"));
+            printMaterial=new Material(Resources.Load<Shader>("Print"));
             cover=Plate("Cover");
             chart=Resources.Load<Texture2D>("Journal");
             portrait=Plate("Portrait");
@@ -70,7 +70,7 @@ namespace Hummer.Game
         }
         void ReleaseUI()
         {
-            if(print)Destroy(print);
+            if(printMaterial)Destroy(printMaterial);
             if(studioMesh)Destroy(studioMesh);
             if(shadowMesh)Destroy(shadowMesh);
             if(cover)Destroy(cover);
@@ -96,7 +96,7 @@ namespace Hummer.Game
                 uv.width=Mathf.Min(1,aspect);uv.height=Mathf.Min(1,1/aspect);
                 uv.center=new Vector2(.5f,.5f);
             }
-            Graphics.DrawTexture(r,image,uv,0,0,0,0,Color.white,print);
+            Graphics.DrawTexture(r,image,uv,0,0,0,0,Color.white,printMaterial);
         }
         static void Fill(Rect r,Color color,float radius=0)
         {

@@ -434,6 +434,8 @@ namespace Hummer.Game
                 take.Sample(current,previousAge);
                 pace = steering = 0f;
             }
+            if(name=="sit"||name=="standFromSit"||leadA!=null)
+                footing.BalanceSeat(current.Joints,data.Tail+1);
             // Standing reactions keep the portrait tail behind the body.
             // A baked high tail would pass directly behind the ear mid-blink.
             bool standing = take == null || name == "idle" || name == "meow" || name == "purr";

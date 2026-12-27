@@ -18,6 +18,15 @@ namespace Hummer.Game
         }
 
         readonly Plant[] feet=new Plant[4];
+        int spine,lumbar,ribs,nape,neck,ruff,head,bandana,leftBlade,rightBlade;
+
+        static int Anchor(string[] names,string name)
+        {
+            int i=System.Array.IndexOf(names,name);
+            if(i<0)throw new InvalidDataException("Missing support joint "+name);
+            return i+1;
+        }
+
         Vector3 previous;
         bool ready, walking;
         float settling;
@@ -46,6 +55,16 @@ namespace Hummer.Game
 
         internal void Bind(string[] names)
         {
+            spine=Anchor(names,"Spine");
+            lumbar=Anchor(names,"Lumbar");
+            ribs=Anchor(names,"Ribcage");
+            nape=Anchor(names,"Nape");
+            neck=Anchor(names,"Lower neck");
+            ruff=Anchor(names,"Ruff");
+            head=Anchor(names,"Head");
+            bandana=Anchor(names,"Bandana");
+            leftBlade=Anchor(names,"Scapula L");
+            rightBlade=Anchor(names,"Scapula R");
             int n=0;
             for(int i=0;i<names.Length;i++)
             {
@@ -56,6 +75,57 @@ namespace Hummer.Game
             }
             if(n!=4) throw new InvalidDataException("Expected four leg chains");
         }
+
+        // The take captures the order of the weight transfer. Bring the
+        // pelvis over the folded hocks as the chest rises. The same support
+        // curve runs backwards on the stand and all directional first steps.
+        // Keep the toe pads, the head aim and the length of the tail intact.
+        internal void BalanceSeat(HummerJoint[] pose,int root)
+        {
+            float t=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.675f,.286f,pose[spine].P.y));
+            if(t<.0001f)return;
+            var pelvis=new Vector3(0,-.009f,.146f)*t;
+            var shoulder=new Vector3(0,.043f,-.053f)*t;
+            var gaze=new Vector3(0,.073f,-.057f)*t;
+            var sternum=(shoulder+gaze)*.5f;
+            var delta=pose[feet[2].paw-13].P+pose[feet[3].paw-13].P-
+                pose[feet[0].paw-13].P-pose[feet[1].paw-13].P;
+            var lift=Quaternion.FromToRotation(delta,delta+2f*(shoulder-pelvis));
+            pose[spine].P+=pelvis;
+            pose[spine].Q=lift*pose[spine].Q;
+            pose[lumbar].P+=new Vector3(0,.054f,.056f)*t;
+            pose[lumbar].Q=lift*pose[lumbar].Q;
+            pose[ribs].P+=new Vector3(0,.052f,-.017f)*t;
+            pose[ribs].Q=Quaternion.SlerpUnclamped(Quaternion.identity,lift,.73f)*pose[ribs].Q;
+            pose[nape].P+=gaze;
+            pose[neck].P+=sternum;
+            pose[ruff].P+=sternum;
+            pose[bandana].P+=sternum;
+            pose[head].P+=gaze;
+            pose[leftBlade].P+=shoulder;
+            pose[rightBlade].P+=shoulder;
+            for(int k=0;k<4;k++)
+            {
+                // Start the offset at the shoulder or hip. Return to the
+                // original leg before the wrist so all four pads stay planted.
+                int start=feet[k].paw-13;
+                Vector3 move=k<2?pelvis:shoulder;
+                Vector3 last=pose[start].P;
+                for(int i=0;i<9;i++)
+                {
+                    int j=start+i;
+                    Vector3 axis=pose[j+1].P-last;
+                    last=pose[j].P;
+                    float slope=SeatWeight(i+1)-SeatWeight(i-1);
+                    if(axis.sqrMagnitude>1e-8f)
+                        pose[j].Q=Quaternion.FromToRotation(axis,axis+slope*move)*pose[j].Q;
+                    pose[j].P+=SeatWeight(i)*move;
+                }
+            }
+            for(int j=root;j<=root+28;j++)pose[j].P.z+=pelvis.z;
+        }
+
+        static float SeatWeight(int i)=>Mathf.SmoothStep(1,0,Mathf.InverseLerp(1f,9f,i));
 
         // Follow the blend through the hip, knee and hock (or shoulder,
         // elbow and wrist). The source is a smoothed chain of 13 sections.

@@ -32,8 +32,8 @@ namespace Hummer.Game
                 if(round.Count>=4&&string.IsNullOrEmpty(msg))
                     msg="For a flying shot, run and hold Jump. Release to leap.";
             }
-            else if(motor.Jumping&&round.Upcoming!="")
-                hint="On landing   "+next;
+            else if(motor.Jumping&&!round.InReach)
+                hint="Land near the pair";
         }
 
         void PoseFeedback(Rect cue)
@@ -175,7 +175,9 @@ namespace Hummer.Game
                 float mw=late?(preview?144:82):Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
                 bool offLeft=pos<x, offRight=pos>right;
                 string arrow=offLeft?"<   ":offRight?"   >":"";
-                if(m>1.45f&&(!late||m>3.85f||centre.z<=0||pos<x||pos>right))
+                // Keep the direction visible until the jump cue can replace
+                // it. A close pair can also be just behind the portrait lens.
+                if(late ? round.Approaching||m>3.6f||centre.z<=0||offLeft||offRight : m>1.45f)
                 {
                     float left=Mathf.Clamp(pos-mw/2,x,right-mw);
                     // A waypoint can sweep through either top HUD stack, even
