@@ -66,11 +66,27 @@ for(const rate of [30,60,120]){
     // Toggling sit off at rest needs two distinct hind steps. A straight
     // blend to standing used to drag the trailing paw 126 mm on the floor.
     lifts.clear()
+    let prevHeight=lower,halfRise,peakSpeed=0,tipSpeed=0
+    const previousTip=v.setFromMatrixPosition(tip.matrixWorld).clone()
     for(let i=0;i<rate;i++){
       step('',i*dt,walk?.3:0)
-      if(!walk)checkFeet(i*dt)
+      if(!walk){
+        checkFeet(i*dt)
+        const height=v.setFromMatrixPosition(hip.matrixWorld).y
+        const speed=(height-prevHeight)*METRES*rate
+        // He needs a beat to start lifting his weight off the hocks.
+        if(i===0)assert(Math.abs(speed)<.21,`Hip launched at ${speed.toFixed(3)} m/s at ${rate} Hz`)
+        if(height>half)halfRise??=(i+1)*dt
+        peakSpeed=Math.max(speed,peakSpeed)
+        prevHeight=height
+        v.setFromMatrixPosition(tip.matrixWorld)
+        tipSpeed=Math.max(tipSpeed,v.distanceTo(previousTip)*METRES*rate)
+        previousTip.copy(v)
+      }
     }
     if(!walk){
+      assert(tipSpeed<1.48,'The tip should trail the hips through the rise')
+      assert(halfRise>=.115&&halfRise<=.25&&peakSpeed<.565,'Lift with the first hind step')
       assert(lifts.get(paws[1])<lifts.get(paws[0]),'Trailing hind paw steps back first')
       assert.equal(plants.size,4)
     }

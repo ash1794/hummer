@@ -40,7 +40,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
   function update({t,dt,pose,hip,torso,curve,lastTurn,bearing,yawSpeed,running,crouch,jump,flying,roll,
     airborneWeight,stalk,curiosity,tracking,call,purr,protest,refuse,replyAge,fitting,u,sitCue,
     idle,floor,reach,press,vy,mode,sit,nap,loaf,recline,wading,suspension,gait,beat,
-    perched,swimming,theta,fur}){
+    perched,swimming,theta,fur,uncurl}){
     const steps=max(1,Math.ceil(dt*80)), springDt=dt/steps
     const yaw=lastTurn*.69+.212*curve
     const trailYaw=bearing*limit(yawSpeed,11)*dt
@@ -74,6 +74,9 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     // Reserve that half millimetre as the tail sweeps across the floor.
     const margin=.0025*floorRest*smooth(fold*4)
     const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
+    // Unwind the curl from the saddle outwards. Reversing all the
+    // links at once whips the black tip past the shoulder.
+    const unwrap=uncurl?1-smooth((uncurl-.32)/.36):0
     radial.copy(up)
     for (let i=0;i<=count;i++) {
       if (i<count) {
@@ -130,7 +133,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
             link.applyAxisAngle(up,angle)
             vel.applyAxisAngle(up,angle)
           }
-          const freq=34-22*s
+          const freq=(34-22*s)*(1-unwrap*(.4+.18*s))
           for(let step=0;step<steps;step++) {
             vel.addScaledVector(axis.subVectors(target,link),freq*freq*springDt)
             vel.multiplyScalar(1/(1+1.52*freq*springDt))

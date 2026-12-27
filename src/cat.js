@@ -1483,7 +1483,24 @@ export function createCat(variant=0) {
     const holdSit=action==='groom'&&(pose?.fullWash||lastWash)&&!prepareRest
     const settleWash=pose?.fullWash&&prepareRest
     const sitTarget=action==='sit'?sinking:holdSit?1:settlingWash
-    seated=mix(seated,sitTarget,response(fitting?23:7))
+    // Measure the travel that survived collisions. In a stationary preview
+    // the caller's speed still drives a complete stride on the spot.
+    footfalls.length=0
+    const scale=max(.001,root.scale.x)
+    const prevX=previousRoot.x,prevZ=previousRoot.z,prevYaw=previousHeading
+    const travel=hypot(root.position.x-prevX,root.position.z-prevZ)
+    previousRoot.copy(root.position)
+    const movingRoot=dt>0 && travel>1e-6 && travel<max(.12,delta*14)
+    const mobile=!wading&&!airborne&&!mode&&(!action||action==='meow')
+    const fromSeat=riseTime<1
+    const rising=fromSeat&&mobile&&!movingRoot
+    // A parked rise starts with both hocks loaded. Use the ratio of
+    // successive critically damped samples, so the first beat starts
+    // at rest at any refresh rate. A walking departure can still interrupt.
+    const release=10.5*dt
+    const lift=rising&&speed===0
+      ?1-exp(-release)*(1+release/(1+10.5*riseTime)):response(fitting?23:7)
+    seated=mix(seated,sitTarget,lift)
     weightShift=mix(weightShift,fitting?(1-sitCue.chest)*smooth(u/.38):0,response(11))
     // Sphinx rest. Keep a reversible clock so he can stand back up halfway
     // through a reach. The paws arrive separately before the sternum settles.
@@ -1511,14 +1528,6 @@ export function createCat(variant=0) {
     }
     const side=care.side
     const breath=sin(t*2.61)*.011*idle+purr*(sin(t*31)*.0026+.009*sin(t*3.8))
-    // Measure the travel that survived collisions. In a stationary preview
-    // the caller's speed still drives a complete stride on the spot.
-    footfalls.length=0
-    const scale=max(.001,root.scale.x)
-    const prevX=previousRoot.x,prevZ=previousRoot.z,prevYaw=previousHeading
-    const travel=hypot(root.position.x-prevX,root.position.z-prevZ)
-    previousRoot.copy(root.position)
-    const movingRoot=dt>0 && travel>1e-6 && travel<max(.12,delta*14)
     const yawChange=root.rotation.y-previousHeading
     previousHeading=root.rotation.y
     const yawSpeed=movingRoot?atan2(sin(yawChange),cos(yawChange))/delta:0
@@ -1530,14 +1539,11 @@ export function createCat(variant=0) {
     strideSpeed=mix(strideSpeed,min(26,pace),response(26))
     const drive=clamp(strideSpeed*scale/9.25),trot=smooth((drive-.19)/.177),gallop=smooth((drive-.465)/.422)
     const pouncing=action==='pounce'
-    const mobile=!wading&&!airborne&&!mode&&(!action||action==='meow')
     // A new direction can interrupt the final step. Take the new origins
     // from the current paw positions, including a partly lifted foot.
     const restart=braking>0&&(pose?.turnAim!=null||speed>running)
     // A walking start takes over every current footprint. Otherwise keep
     // the seated placements until the pads step back under the rising hips.
-    const fromSeat=riseTime<1
-    const rising=fromSeat&&mobile&&!movingRoot
     const startPlacement=fitting?riseTime>0:rising&&riseTime===0
     const pushOff=(atRest||restart||fromSeat)&&mobile&&movingRoot
     riseTime=fitting?0:rising?min(1,riseTime+dt):1
@@ -2301,7 +2307,7 @@ export function createCat(variant=0) {
     tailMotion.update({t,dt,pose,hip,torso,curve,lastTurn,bearing,yawSpeed,running,crouch,jump,flying,roll,
       airborneWeight,stalk,curiosity,tracking,call,purr,protest,refuse,replyAge,fitting,u,sitCue,
       idle,floor,reach,press,vy,mode,sit,nap,loaf,recline,wading,suspension,gait,beat,
-      perched,swimming,theta,fur})
+      perched,swimming,theta,fur,uncurl:rising&&speed===0?riseTime:0})
     initialized=true
   }
   update(0,0)
