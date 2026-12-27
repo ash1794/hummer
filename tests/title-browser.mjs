@@ -144,17 +144,41 @@ try{
     assert.deepEqual(await page.evaluate(()=>testCopy.writes),['ash1794@icici'])
     await page.keyboard.press('Escape')
     await q('#shade').waitFor({state:'hidden'})
+  }
+  let guideViews=0
+  for(const [width,height,left=0,right=0,top=0,bottom=0] of views){
+    await page.setViewportSize({width,height})
+    await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{left,right,top,bottom}})
     await q('#how').tap()
-    const guide=await q('.guide-modes').innerText()
+    const guide=(await q('.guide-modes').innerText()).replace(/\s+/g,' ')
     assert.match(guide,/Late to class.*45 seconds.*first pair.*sit.*photo/)
     assert.match(guide,/Adventure.*gold moves.*5 cats.*sunset nap/)
     assert.match(guide,/Free roam.*No timer.*butterflies.*coins.*bandanas/)
     assert(await q('.guide-modes').evaluate(n=>n.getBoundingClientRect().bottom<=n.closest('#panel').getBoundingClientRect().bottom))
-    await page.screenshot({path:out+'/how-'+w+'.png'})
+    for(const view of ['modes','keys','touch']){
+      const button=q('[data-guide="'+view+'"]')
+      if(view!=='modes')await button.tap()
+      assert.equal(await button.getAttribute('aria-pressed'),'true')
+      assert.equal(await q('[data-sheet]:visible').getAttribute('data-sheet'),view)
+      const faults=await q('#panel').evaluate(panel=>{
+        const errors=[]
+        if(panel.scrollHeight>panel.clientHeight||panel.scrollWidth>panel.clientWidth)errors.push('panel needs scrolling')
+        for(const b of panel.querySelectorAll('button')){
+          const {x,y,width,height}=b.getBoundingClientRect()
+          if(!b.contains(document.elementFromPoint(x+width/2,y+height/2)))errors.push(b.innerText+' covered')
+          if(b.scrollWidth>b.clientWidth+2)errors.push(b.innerText+' clipped')
+        }
+        return errors
+      })
+      if(faults.length)errors.push('guide '+width+'×'+height+' '+view+' '+faults.join(', '))
+      if(faults.length||[320,390,480,568,1440].includes(width))
+        await page.screenshot({path:out+'/how-'+width+'x'+height+'-'+view+'.png'})
+      guideViews++
+    }
     await page.keyboard.press('Escape')
   }
   await page.close()
   for(const touch of [true,false])for(const id of ['roamStart','play','late'])await firstPress(touch,id)
   assert.deepEqual(errors,[])
-  console.log(checked+' menu layouts, guide, local ID, denied clipboard, close and six first presses passed')
+  console.log(checked+' menu layouts, '+guideViews+' guide views, local ID, denied clipboard, close and six first presses passed')
 }finally{await browser.close()}
