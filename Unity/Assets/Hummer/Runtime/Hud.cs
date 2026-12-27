@@ -91,10 +91,20 @@ namespace Hummer.Game
                     if(walk.FreeRoam&&!walk.HasTarget)hint="Find butterflies. Earn coins for bandanas.";
                     else if(!walk.FreeRoam&&walk.TargetType=="cat" && walk.Friends==0)hint=touch?"Walk up to Chai, then meow.":"Walk up to Chai. Press E to meow.";
                 }
-                if(Button(R(x,y,span,58),""))Open(Panel.Journal);
+                bool guide=walk.HasTarget;
+                if(Button(R(x,y,span,58),""))
+                {
+                    if(guide)FaceGoal();
+                    else Open(Panel.Journal);
+                }
                 string mission=walk.Friends<5?"INVITE 5 CATS     "+walk.Friends+" / 5":"SUNSET CATNAP";
                 Label(R(x+14,y+3,span-25,20),walk.FreeRoam?"FREE ROAM":mission,13,Gold,display,TextAnchor.MiddleLeft);
-                Head(R(x+14,y+24,span-26,34),task,22,Milk);
+                Head(R(x+14,y+24,span-(guide?54:26),34),task,22,Milk);
+                if(guide)
+                {
+                    Fill(R(x+span-35,y+18,25,25),new Color(1,.94f,.79f,.18f),7);
+                    Label(R(x+span-35,y+18,25,25),touch?"›":"X",touch?20:14,Gold,display);
+                }
                 if(Button(R(x,y+65,75,39),touch?"Map":"Map   M",false,15))Open(Panel.Journal);
                 Chip(R(x+82,y+65,105,39),walk.Coins+" coins",15);
                 if(Button(R(right-77,y+50,77,40),touch?"Photo":"Photo   V",false,15))ShowPhoto(true);
@@ -116,7 +126,9 @@ namespace Hummer.Game
                 if(!string.IsNullOrEmpty(walk.DoorSlug)||motor.InRoom)
                 {
                     bool exit=motor.InRoom;
-                    if(Button(R(w/2-108,h-(touch?205:147),216,43),exit?"Return to campus":"Enter "+walk.DoorName,true,16))Door();
+                    float dw=Mathf.Min(w-x-Right,touch?222:290);
+                    string title=exit?"Return to campus":"Enter "+walk.DoorName;
+                    if(Button(R(w/2-dw/2,h-(touch?205:147),dw,43),touch?title:"[B]    "+title,true,16))Door();
                 }
             }
             float middle=x+(Slim?183:240)+12;
@@ -130,24 +142,37 @@ namespace Hummer.Game
                 float m=Vector3.Distance(player.position,late?round.Target:walk.Target)*.6f;
                 float pos=centre.x/Scale;
                 if(centre.z<0)pos=pos>Width*.5f?0:w;
-                float mw=late?82:walk.TargetType=="cat"?152:113;
+                float mw=late?82:Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
                 bool offLeft=pos<x, offRight=pos>right;
                 string arrow=offLeft?"<   ":offRight?"   >":"";
                 if(m>1.45f&&(!late||m>3.85f||centre.z<=0||pos<x||pos>right))
                 {
-                    float minY=late?y+57:Slim?y+132:y+78;
-                    if(!late&&walk.Score.Length>0)minY=Mathf.Max(minY,y+162);
+                    float left=Mathf.Clamp(pos-mw/2,x,right-mw);
+                    // A waypoint can sweep through either top HUD stack, even
+                    // on desktop. Measure its whole width against both stacks.
+                    float minY=y+(late?57:68);
+                    if(!late)
+                    {
+                        if(left<x+195)minY=y+112;
+                        if(left+mw>right-85)minY=Mathf.Max(minY,y+98);
+                        if(walk.Score.Length>0)minY=Mathf.Max(minY,y+164);
+                    }
                     if(!string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
                     // Keep the touch target above Moves, hints and the door prompt.
                     float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
                     // Anchor the bottom edge above the cat. A marker rooted at
                     // its top edge covered Chai completely on the opening lawn.
                     float lift=!late && walk.TargetType=="cat" && centre.z>0 && !offLeft && !offRight ? 44 : 0;
-                    float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,h-reserve);
-                    var bounds=R(Mathf.Clamp(pos-mw/2,x,right-mw),baseY,mw,34);
-                    if(!expanded&&!photo)goalCue=bounds;
-                    Chip(bounds,
-                        (offLeft?arrow:"")+(late?"":walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
+                    float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,h-reserve));
+                    var bounds=R(left,baseY,mw,34);
+                    // Prioritize Hummer's silhouette over a central guide while
+                    // he leaps. Edge arrows remain usable throughout the jump.
+                    bool crossing=motor.Jumping&&bounds.x<w*.65f&&bounds.xMax>w*.35f;
+                    if(!crossing&&baseY+34<h-93)
+                    {
+                        if(!expanded&&!photo)goalCue=bounds;
+                        Chip(bounds,(offLeft?arrow:"")+(late?"":walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
+                    }
                 }
             }
             if(!string.IsNullOrEmpty(msg))
@@ -334,7 +359,7 @@ namespace Hummer.Game
                     Stat(0,walk.Coins,"Meowcoins");
                     Stat(1,walk.Best,"Best chain");
                     Stat(2,walk.Longest,"Most moves");
-                    Stat(3,walk.Combos,"Combos");
+                    Stat(3,walk.Combos,walk.Combos==1?"Combo":"Combos");
                     Label(R(x,Row(7).y,width,step*.44f),"Bandanas   ·   "+(walk.BandanaName==""?"Off":walk.BandanaName),14,Rust,display);
                     Bandanas(R(x,Row(7).y+step*.5f,width,step-7));
                     float last=Row(8).y+step*.5f;
@@ -370,8 +395,13 @@ namespace Hummer.Game
             }
             float inset=span<370?12:21;
             x+=inset;span-=x-baseX+inset;
-            Head(R(x,y+13,span-77,50),"Field journal",35,Ink);
-            if(Button(R(x+span-70,y+15,70,40),"Close",false,14))Open(Panel.None);
+            Head(R(x,y+13,span-(touch?77:96),50),"Field journal",35,Ink);
+            float closeWidth=touch?70:89;
+            if(Button(R(x+span-closeWidth,y+15,closeWidth,40),touch?"Close":"Close   M",false,14))
+            {
+                Open(Panel.None);
+                return;
+            }
             string[] titles={"Friends","Wings","Perches","Places"};
             for(int i=0;i<4;i++)
             {

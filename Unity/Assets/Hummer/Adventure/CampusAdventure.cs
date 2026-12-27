@@ -80,7 +80,9 @@ namespace Hummer.Game
 #if HUMMER_REVIEW
         internal CampusFriends Residents => friends;
 #endif
-        public string TrailLabel => TargetType=="cat" ? map.friends[TargetIndex].name : "Paws";
+        // Keep the actual destination on the guide even when the next step
+        // of the trail is around a corner.
+        public string TrailLabel { get; private set; }="";
         public bool FreeRoam
         {
             get => free;
@@ -206,6 +208,7 @@ namespace Hummer.Game
                 case "room": Target=map.rooms[i].at; objective="Find "+map.rooms[i].name; break;
                 default: Target=default; objective="Explore campus"; break;
             }
+            TrailLabel=TargetType=="cat"?map.friends[i].name:TargetType=="room"?map.rooms[i].name:objective;
             trail.Invalidate();
             journal=null;
         }

@@ -13,6 +13,9 @@ namespace Hummer.Game
             Enter(Place.Adventure,true,false);
             yield return WaitScene();
             int passed=0, wallTicks=0, retracted=0;
+            float wallAngle=0, minReach=100, fastest=0;
+            float maxRay=0, edgeMargin=1, closePitch=0, sprintEdge=1, sprintStep=0;
+            Vector3 MidRay()=>eye.ViewportPointToRay(new Vector3(.5f,.5f,0)).direction;
             ClearInput();
             Advance(4);
             var route=AdventureData.Bearing(player.position,walk.Waypoint)*Mathf.Rad2Deg;
@@ -43,23 +46,119 @@ namespace Hummer.Game
                     // Test beside the opening. Many street markers are farther
                     // from the wall than the full length of the camera boom.
                     Vector3 outward=new Vector3(d.nx,0,d.nz);
-                    var side=new Vector3(-d.nz,0,d.nx)*(pass==0?4.5f:-4.5f);
-                    Settle(d.door+side+outward*1.05f);
-                    // Sweep behind the facade, left to right and back in both modes.
-                    // Use a tighter radius for the independent visibility check.
-                    float start=inputAngle;
-                    for(int i=0;i<=120;i++)
+                    var side=new Vector3(-d.nz,0,d.nx)*(pass==0?1:-1);
+                    // Door meshes can be inset, including under projecting roofs.
+                    // Find pavement with a real, tall wall behind it.
+                    bool Wall(out Vector3 pavement)
                     {
-                        inputAngle=start+(pass==0?3:-3)*i;
-                        UpdateCamera(Tick,false);
-                        if(cameraLift>.001f)retracted++;
-                        if(motor.Sight(pivot,eye.transform.position,.03f,.015f)<.998f)
+                        for(int j=0;j<9;j++)
+                        for(int k=-8;k<44;k++)
                         {
-                            Debug.LogError($"Camera crossed {d.slug} at {heading} degrees, tick {i}, pivot {pivot}, eye {eye.transform.position}, cat {player.position}");
+                            var p=d.door+side*(4.5f+j*.65f)+outward*(k*.25f);
+                            var behind=p-outward*1.12f;
+                            float floor=motor.BaseHeight(p.x,p.z);
+                            if(motor.Height(behind.x,behind.z)<floor+1.7f ||
+                               motor.Height(p.x,p.z,float.PositiveInfinity,.63f)>floor+.27f)continue;
+                            pavement=p;
+                            return true;
+                        }
+                        pavement=d.at;
+                        return false;
+                    }
+                    if(!Wall(out var nearWall))Debug.LogError("No nearby wall "+d.slug);
+                    // Include flush contact and the narrow lens, the two worst half-planes.
+                    for(int sweep=0;sweep<4;sweep++)
+                    {
+                        float aspect=eye.aspect;
+                        if(sweep>=2)eye.aspect=390f/750;
+                        var atWall=nearWall;
+                        if(sweep%2==1)
+                        {
+                            for(int j=0;j<16;j++)
+                            {
+                                var q=atWall-.048f*outward;
+                                if(motor.Height(q.x,q.z,float.PositiveInfinity,.361f)>motor.BaseHeight(q.x,q.z)+.25f)break;
+                                atWall=q;
+                            }
+                        }
+                        Settle(atWall);
+                        float minEdge=1,rayMax=0,rayRise=0;
+                        Vector3 worst=Vector3.zero;
+                        float pitchMax=0;
+                        // Sweep behind the facade, left to right and back in both modes.
+                        // Use a tighter radius for the independent visibility check.
+                        float start=inputAngle;
+                        for(int i=0;i<=120;i++)
+                        {
+                            var beforeView=eye.transform.forward;
+                            var beforeRay=MidRay();
+                            inputAngle=start+(pass==0?3:-3)*i;
+                            UpdateCamera(Tick,false);
+                            rayMax=Mathf.Max(rayMax,Vector3.Angle(beforeRay,MidRay()));
+                            rayRise=Mathf.Max(rayRise,Mathf.Asin(-MidRay().y)*Mathf.Rad2Deg);
+                            if(cameraLift>.001f)retracted++;
+                            pitchMax=Mathf.Max(pitchMax,Mathf.Asin(-eye.transform.forward.y)*Mathf.Rad2Deg);
+                            minReach=Mathf.Min(minReach,Vector3.Distance(eye.transform.position,pivot));
+                            fastest=Mathf.Max(fastest,Vector3.Angle(beforeView,eye.transform.forward));
+                            // Check the visible animal as well as the sightline to the pivot.
+                            void Landmark(Vector3 at)
+                            {
+                                var uv=eye.WorldToViewportPoint(at);
+                                float edge=Mathf.Min(Mathf.Min(uv.x,1-uv.x),Mathf.Min(uv.y-.087f,.974f-uv.y));
+                                if(uv.z<=eye.nearClipPlane)edge=-1;
+                                if(edge<minEdge){minEdge=edge;worst=uv;}
+                            }
+                            Landmark(hummer.EarLine);
+                            Landmark(hummer.Joint(3).position+player.forward*.132f-Vector3.up*.035f);
+                            Landmark(player.position+Vector3.up*.236f);
+                            if(pass==0&&sweep<2&&i==69&&(d.slug=="library"||d.slug=="dining"))yield return Snap((sweep==0?"wall-":"flush-")+d.slug);
+                            if(motor.Sight(pivot,eye.transform.position,.03f,.015f)<.998f)
+                            {
+                                Debug.LogError($"Camera crossed {d.slug} at {heading} degrees, tick {i}, pivot {pivot}, eye {eye.transform.position}, cat {player.position}");
+                                break;
+                            }
+                            wallTicks++;
+                        }
+                        // The standard sweep keeps its original 37-degree bound.
+                        // At physical contact the cat's face is closer to the wall
+                        // than the camera's minimum standoff, so look down the wall.
+                        bool flush=(sweep&1)!=0;
+                        if(flush)closePitch=Mathf.Max(closePitch,pitchMax);
+                        else wallAngle=Mathf.Max(wallAngle,pitchMax);
+                        maxRay=Mathf.Max(maxRay,rayMax);
+                        edgeMargin=Mathf.Min(edgeMargin,minEdge);
+                        if(minEdge<.025f||rayMax>6||rayRise>(flush?80.5f:59f))
+                            Debug.LogError($"Unsafe framing at {d.slug} sweep {sweep}, margin {minEdge:F3} at {worst:F3}, centre step {rayMax:F2}°, centre pitch {rayRise:F1}°.");
+                        eye.aspect=aspect;
+                    }
+                    // Approach the same face at a sprint. Turning in place
+                    // cannot expose a follow arm that lags the cat into a wall.
+                    Settle(nearWall+outward*2.45f);
+                    inputAngle+=180;
+                    bearing=heading=inputAngle;
+                    UpdateCamera(0,true);
+                    running=true;
+                    stick=Vector2.down;
+                    float fastestApproach=0,lowestMargin=1;
+                    var launch=player.position;
+                    for(int i=0;i<74;i++)
+                    {
+                        var prior=MidRay();
+                        Advance(1);
+                        var face=eye.WorldToViewportPoint(hummer.Joint(3).position+player.forward*.132f-Vector3.up*.035f);
+                        fastestApproach=Mathf.Max(fastestApproach,Vector3.Angle(prior,MidRay()));
+                        lowestMargin=Mathf.Min(lowestMargin,Mathf.Min(face.y,1-face.y));
+                        if(face.z<=eye.nearClipPlane||motor.Sight(pivot,eye.transform.position,.03f,.015f)<.998f)
+                        {
+                            Debug.LogError($"Blocked at {d.slug} while running on frame {i}.");
                             break;
                         }
-                        wallTicks++;
                     }
+                    sprintEdge=Mathf.Min(sprintEdge,lowestMargin);
+                    sprintStep=Mathf.Max(sprintStep,fastestApproach);
+                    if(fastestApproach>6||lowestMargin<.11f||Vector3.Distance(player.position,launch)<2.25f)
+                        Debug.LogError($"Failed approach to {d.slug} centre step {fastestApproach:F2}° edge margin {lowestMargin:F2}.");
+                    ClearInput();
                     Settle(d.at);
                     if(walk.DoorSlug!=d.slug)
                     {
@@ -67,6 +166,7 @@ namespace Hummer.Game
                         continue;
                     }
                     var key=pass==0?KeyCode.B:KeyCode.X;
+                    if(d.slug=="lecture"&&pass==0)yield return Snap("door-badge");
                     int before=walk.Coins;
                     AdventureShortcut(key);
                     if(!motor.InRoom||walk.Coins!=before||!awaitingRoom)
@@ -84,8 +184,12 @@ namespace Hummer.Game
                     else passed++;
                 }
             }
+            if(wallTicks!=rooms.Length*2*4*121||passed!=rooms.Length*2)
+                Debug.LogError("Incomplete room or camera coverage.");
             if(retracted==0)Debug.LogError("Camera sweep never encountered a wall.");
-            Debug.Log($"HUMMER_DOORS passed={passed}/12 wallTicks={wallTicks} lifted={retracted}");
+            if(wallAngle>37||fastest>6||closePitch>81)Debug.LogError("Wall avoidance caused a camera snap.");
+            Debug.Log($"HUMMER_APPROACH worstStep={sprintStep:F2} margin={sprintEdge:F3}");
+            Debug.Log($"HUMMER_DOORS passed={passed}/12 wallTicks={wallTicks} lifted={retracted} maxPitch={wallAngle:F1} minReach={minReach:F2} maxStep={fastest:F1} maxRay={maxRay:F1} margin={edgeMargin:F3} contactPitch={closePitch:F1}");
         }
 
         IEnumerator ReviewTag()

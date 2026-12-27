@@ -91,6 +91,8 @@ namespace Hummer.Game
             yield return ReviewAdventure();
             yield return ReviewTurn();
             yield return ReviewDoors();
+            yield return ReviewHighJump(false);
+            yield return ReviewHighJump(true);
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
@@ -149,8 +151,9 @@ namespace Hummer.Game
             for(int i=0;i<3;i++)yield return null;
             yield return Snap("share");
             if(card)File.WriteAllBytes(Path.Combine(folder,"card.png"),card.EncodeToPNG());
-            Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+(group&&card));
-            Application.Quit(runtimeErrors==0&&group&&card&&round.Count==8?0:1);
+            bool passed=runtimeErrors==0&&group&&card&&round.Count==8;
+            Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
+            Application.Quit(passed?0:1);
         }
         IEnumerator WaitScene()
         {
@@ -279,6 +282,49 @@ namespace Hummer.Game
             if(!motor.Grounded||motor.Phase=="gather")Debug.LogError("A cancelled charge launched.");
             touch=false;ClearInput();ResetView();UpdateCamera(0,true);
         }
+        // Exercise the two actual starting views. The profile rig test also
+        // covers an orbit, but that cannot certify a rear-facing HUD.
+        IEnumerator ReviewHighJump(bool late)
+        {
+            string name=late?"lane":"story";
+            if(late)Enter(Place.Class);else Enter(Place.Adventure,true,false);
+            yield return WaitScene();
+            ClearInput();
+            touch=false;
+            Advance(30);
+            if(!BeginJump(Keyboard,default))Debug.LogError("Space did not charge");
+            Advance(138);
+            if(!motor.Grounded||motor.Phase!="gather")Debug.LogError("Space launched before release");
+            EndJump(Keyboard);
+            float floor=1,top=0;
+            int high=0;
+            for(int tick=1;tick<=82;tick++)
+            {
+                Advance(1);
+                var ground=eye.WorldToViewportPoint(contact.transform.position);
+                var ear=eye.WorldToViewportPoint(hummer.EarLine);
+                if(player.position.y-contact.transform.position.y>1.55f)
+                {
+                    floor=Mathf.Min(floor,ground.y);
+                    top=Mathf.Max(top,ear.y);
+                    high++;
+                    if(!contact.activeSelf||ground.z<=0||ear.z<=0)
+                        Debug.LogError("Missing contact or subject behind camera");
+                }
+                if(tick==28)
+                {
+                    Debug.Log($"HUMMER_CONTACT {name} x={ground.x:F4} y={ground.y:F4}");
+                    yield return Snap(name+"-apex");
+                    contact.SetActive(false);
+                    yield return Snap(name+"-reference");
+                    contact.SetActive(true);
+                }
+            }
+            Debug.Log($"HUMMER_LEAP {name} high={high} floor={floor:F3} top={top:F3}");
+            if(high<4||floor<.144f||top>.96f)Debug.LogError("Check high leap framing for "+name);
+            ClearInput();
+        }
+
         void Advance(int n)
         {
             for(int i=0;i<n;i++){Simulate();UpdateCamera(Tick,false);}

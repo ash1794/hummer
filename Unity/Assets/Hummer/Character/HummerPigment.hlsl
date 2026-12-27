@@ -114,13 +114,21 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
     // Hummer's left foreleg is striped above a clean white sock.
     // Anchor the darker guard hairs to the unskinned leg so the
     // colour travels with that paw through the face wash.
-    if(P.x>.06 && P.y<.452 && P.z>.274){
-      float edge=P.y+.019*sin(38.*P.z)+.051*(tufts-.5)+.031*(fibres-.5);
-      float sock=smoothstep(.158,.22,edge)*(1.-smoothstep(.332,.43,edge));
-      sock*=smoothstep(.092,.182,P.x+.012*(fibres-.5));
-      sock*=1.-smoothstep(.023,.081,abs(P.z-.463-.31*(P.y-.289)));
-      float bars=.5+.5*sin(139.*edge-33.*P.z+2.2*undercoat);
-      albedo=lerp(albedo,float3(.153,.101,.072)*(.54+.87*bars),sock*.81);
+    if(P.x>.06 && P.y<.47 && P.z>.274){
+      // The baked pigment already includes a dark wrist. Replace its outer
+      // edge instead of layering a second stripe all the way round the leg.
+      float fleck=.037*(tufts-.5)+.026*(fibres-.5)+.014*(undercoat-.5);
+      float edge=P.y+fleck+.009*sin(41.*P.z+19.*P.x);
+      float fore=smoothstep(.08,.139,P.x)*smoothstep(.115,.204,edge)*
+                 (1.-smoothstep(.377,.466,edge))*smoothstep(.315,.39,P.z);
+      float2 spot=float2((P.z-.468-.23*(edge-.297)+.46*fleck)/.068,
+                         (edge-.296+.22*(P.x-.184))/.111);
+      float patch=(1.-smoothstep(.42,1.47,dot(spot,spot)))*
+                  smoothstep(.131,.196,P.x+.57*fleck+.21*(P.z-.45));
+      float bars=.5+.5*sin(132.*edge-46.*P.z+2.6*undercoat);
+      float3 white=float3(.84,.79,.725);
+      float3 tabby=float3(.156,.098,.066)*(.65+.81*bars);
+      albedo=lerp(albedo,lerp(white,tabby,patch),fore*.91);
     }
     return FurTint(albedo)*response;
 }

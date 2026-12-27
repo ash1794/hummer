@@ -11,8 +11,9 @@ namespace Hummer.Game
         float bearing, pitch, zoom, inputAngle, heading, distance, altitude, fov, cameraLift;
         float previousSun=-1, coat=1;
         int view;
-        Vector3 pivot, wallSlide;
-        float classSide, leapSpace;
+        Vector3 pivot, wallSlide, lastFocus, travel;
+        float classSide, leapSpace, boomLength;
+        Vector2 wallFraming;
 
         static Color Pigment(int rgb)
         {
@@ -119,7 +120,7 @@ namespace Hummer.Game
         {
             ResetPresentation();
             bearing=inputAngle=heading=LookYaw;
-            zoom=1; pitch=0; cameraLift=classSide=leapSpace=0; wallSlide=Vector3.zero;
+            zoom=1; pitch=0; cameraLift=classSide=leapSpace=boomLength=0; wallFraming=Vector2.zero; wallSlide=Vector3.zero;
             if(place==Place.Studio)FramePortrait(0);
         }
         void Orbit(Vector2 pixels)
@@ -136,6 +137,32 @@ namespace Hummer.Game
             hummer.FineCoat(value);
             sound.GameScene(value?"photo":"game");
             if(!value){dimmed=false;ResetView();}
+        }
+
+        // A navigation ray returns the previous sample, in steps of 18 cm.
+        // That quantization is visible as shudder when orbiting by a wall.
+        // Refine only the last interval and leave room for the near plane.
+        float BoomLimit(Vector3 direction)
+        {
+            float step=distance/Mathf.Max(1,Mathf.CeilToInt(distance/.15f));
+            bool Blocked(float t)
+            {
+                Vector3 at=pivot-direction*t;
+                return motor.Height(at.x,at.z,float.PositiveInfinity,.098f)>at.y-.065f;
+            }
+            for(float near=0;near<distance;near+=step)
+            {
+                float far=Mathf.Min(distance,near+step);
+                if(!Blocked(far))continue;
+                for(int i=0;i<5;i++)
+                {
+                    float mid=.5f*(far+near);
+                    if(Blocked(mid))far=mid;
+                    else near=mid;
+                }
+                return Mathf.Max(.055f,near-.012f);
+            }
+            return distance;
         }
 
         void UpdateCamera(float dt,bool snap)
@@ -157,7 +184,8 @@ namespace Hummer.Game
             root.SetPositionAndRotation(new Vector3(p.x,ground+.008f,p.z),Quaternion.Euler(90,LookYaw,0));
             // A high leap must still cast a soft locator at its landing point.
             float heightAbove=Mathf.Max(0,p.y-ground);
-            root.localScale=new Vector3(.49f,1.06f,1)*Mathf.Lerp(1,1.10f,Mathf.Clamp01(heightAbove*.53f));
+            float airborne=Mathf.SmoothStep(0,1,Mathf.Clamp01(heightAbove*.71f));
+            root.localScale=Vector3.Lerp(new Vector3(.49f,1.06f,1),new Vector3(.84f,1.34f,1),airborne);
             shade.SetFloat("_Airborne",heightAbove);
             if(fitting)
             {
@@ -242,7 +270,7 @@ namespace Hummer.Game
                 // extra depth. A tap, charging in place and poses keep the lens.
                 float open=motor.Jumping&&!motor.Hanging?
                     Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,1.52f,heightAbove)):0;
-                float room=Mathf.Max(0,3.07f-dst*zoom);
+                float room=Mathf.Max(0,3.24f-dst*zoom);
                 leapSpace=Mathf.Lerp(leapSpace,room*open,blend(open*room>leapSpace?12:4));
                 if(motor.Hanging)point.y+=.14f;
             }
@@ -250,44 +278,88 @@ namespace Hummer.Game
             if(!fitting&&!late&&!end)dst+=leapSpace;
             float followRate=fitting?7.5f:late?13:9;
             fov=Mathf.Lerp(fov,lens,blend(followRate));
+            float previousHeading=heading;
             heading=Mathf.LerpAngle(heading,az,blend(followRate));
             altitude=Mathf.Lerp(altitude,angle,blend(13));
-            pivot=Vector3.Lerp(pivot,point,blend(late?13:19));
+            float smoothing=blend(late?13:19);
+            // Use the focal point itself. The boom deliberately sheds follow
+            // lag when crowded, so its residual error cannot measure speed.
+            travel=snap?Vector3.zero:Vector3.Lerp(travel,(point-lastFocus)/Mathf.Max(dt,.001f),blend(29));
+            lastFocus=point;
+            pivot=Vector3.Lerp(pivot,point,smoothing);
+            float previousDistance=distance;
             distance=Mathf.Lerp(distance,dst,blend(9));
             var dir=Quaternion.Euler(altitude,heading,0)*Vector3.forward;
+            float gap=distance;
             if(fitting)
             {
                 // Keep the broad key at the side of the face throughout an orbit.
                 float theta=heading*Mathf.Deg2Rad-1.057f;
                 sun.transform.rotation=Quaternion.LookRotation(new Vector3(Mathf.Sin(theta),-1.07f,Mathf.Cos(theta)));
             }
-            if(!fitting&&!end)
+            else if(!end)
             {
-                float tilt=0;
-                for(;tilt<.82f&&motor.Sight(pivot,pivot-dir*distance,.085f,.06f)<.998f;tilt+=.125f)
-                    dir=Quaternion.Euler(Mathf.Lerp(altitude,74,tilt+.125f),heading,0)*Vector3.forward;
-                cameraLift=Mathf.Max(tilt,Mathf.Lerp(cameraLift,tilt,blend(5)));
-                dir=Quaternion.Euler(Mathf.Lerp(altitude,74,cameraLift),heading,0)*Vector3.forward;
+                // A wall shortens the boom immediately. Pitch only helps frame
+                // the cat, so it can ease in, independently of collision safety.
+                float flat=BoomLimit(dir);
+                bool avoid=!late&&!motor.Hanging&&!motor.InRoom&&!photo;
+                float planned=avoid?motor.FacadePitch(point,Quaternion.Euler(0,heading,0)*Vector3.forward,travel,narrow):0;
+                float lift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.94f,.23f,flat/distance));
+                float wantedAngle=Mathf.Max(planned>0?planned:altitude,Mathf.Lerp(altitude,Mathf.Max(altitude,reduced?28:36),lift));
+                float raise=Mathf.Max(0,wantedAngle-altitude);
+                float incoming=Mathf.Max(0,-travel.x*dir.x-travel.z*dir.z);
+                cameraLift=snap?raise:Mathf.MoveTowards(cameraLift,raise,dt*(raise>cameraLift?185+69*Mathf.Clamp01(incoming/3):126));
+                if(avoid)
+                {
+                    float track=Mathf.SmoothStep(0,1,Mathf.InverseLerp(20,54,cameraLift));
+                    pivot.x=Mathf.Lerp(pivot.x,point.x,track);
+                    pivot.z=Mathf.Lerp(pivot.z,point.z,track);
+                }
+                float tilt=Mathf.Min(82,altitude+cameraLift);
+                dir=Quaternion.Euler(tilt,heading,0)*Vector3.forward;
+                float limit=cameraLift<.001f?flat:BoomLimit(dir);
+                // Look a fraction of a second into a turn before a wall reaches
+                // the lens. Ease the boom back out after passing the corner.
+                float yawRate=Mathf.DeltaAngle(previousHeading,heading)/Mathf.Max(.001f,dt);
+                float ahead=snap?0:Mathf.Clamp(yawRate*.09f,-24,24);
+                float dome=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,52,cameraLift));
+                float desired=Mathf.Min(limit,Mathf.Lerp(distance,1.55f+.57f*narrow,dome));
+                if(Mathf.Abs(ahead)>1)
+                {
+                    float predicted=BoomLimit(Quaternion.Euler(tilt,heading+ahead,0)*Vector3.forward);
+                    desired=Mathf.Min(desired,predicted+.08f);
+                }
+                // Distance already eases through jumps. Apply a second spring
+                // only while recovering from a physical obstruction.
+                if(snap||boomLength<=0)boomLength=desired;
+                else if(boomLength>=previousDistance-.002f)boomLength=distance;
+                float speed=desired<boomLength?20:6;
+                boomLength=Mathf.Min(limit,Mathf.Lerp(boomLength,desired,1-Mathf.Exp(-speed*dt)));
+                gap=boomLength;
             }
-            float clearance=fitting||end?1:motor.Sight(pivot,pivot-dir*distance,.085f,.06f);
-            float gap=Mathf.Clamp(distance*clearance,.18f,distance);
             eye.ResetProjectionMatrix();
             eye.fieldOfView=fov;
             var rotation=Quaternion.LookRotation(dir);
             var origin=pivot-dir*gap;
-            var offset=new Vector2(0,shift*(1-cameraLift));
+            var offset=new Vector2(0,shift*Mathf.Clamp01(1-cameraLift/24f));
             if(fitting||late||end||photo||motor.InRoom||motor.Hanging||motor.Swimming)
+            {
                 wallSlide=Vector3.zero;
+                wallFraming=offset;
+            }
             else
             {
                 var right=rotation*Vector3.right;
                 float slope=Mathf.Tan(fov*.5f*Mathf.Deg2Rad);
-                var wanted=motor.WallOffset(origin,dir,right,eye.aspect,slope,gap);
+                float space=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.08f,2.00f,gap));
+                var wanted=motor.WallOffset(origin,dir,right,eye.aspect,slope,gap)*space*
+                    Mathf.SmoothStep(0,1,Mathf.InverseLerp(32,4,cameraLift));
                 wallSlide=snap||reduced?wanted:wallSlide+Vector3.ClampMagnitude((wanted-wallSlide)*blend(20),3.35f*dt);
                 if(wallSlide.sqrMagnitude>1e-8f)
                 {
                     bool ClearView(Vector3 target)=>motor.Sight(origin,target,.105f,.072f)>=1&&
                         motor.Sight(pivot,target,.105f,.072f)>=1;
+                    wallSlide=Vector3.ClampMagnitude(wallSlide,space*.55f);
                     if(!ClearView(origin+wallSlide))
                     {
                         float lo=0,hi=1;
@@ -307,6 +379,25 @@ namespace Hummer.Game
                     offset.y-=(Vector3.Dot(wallSlide,rotation*Vector3.up)+slope*Mathf.Max(0,advance))/span;
                 }
                 else wallSlide=Vector3.zero;
+                // Keep the cat's back inside the frame as the camera rises.
+                float framed=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,30,cameraLift));
+                offset.y-=.31f*framed*Mathf.SmoothStep(0,1,Mathf.InverseLerp(66,40,cameraLift));
+                offset.y+=.06f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(54,69,cameraLift));
+                if(gap<2.2f)
+                {
+                    var face=p+player.forward*.385f+Vector3.up*.405f;
+                    var up=rotation*Vector3.up;
+                    float Frustum(Vector3 q,Vector3 axis)=>Vector3.Dot(q-origin,axis)/
+                        (Mathf.Max(.12f,Vector3.Dot(q-origin,dir))*slope);
+                    float safe=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.2f,1.43f,gap));
+                    offset.x+=Mathf.Clamp((Frustum(face,right)/eye.aspect-offset.x)*.50f,-.74f,.74f)*safe;
+                    float lower=Frustum(face,up)+.40f;
+                    offset.y-=Mathf.Clamp(offset.y-lower,0,.59f)*safe;
+                }
+                if(!snap)
+                    offset=Vector2.MoveTowards(wallFraming,offset,(1.85f+1.1f*narrow)*dt);
+                if(dir.y<-.73f)offset.y=Mathf.Max(offset.y,Mathf.Tan(Mathf.Asin(-dir.y)-80*Mathf.Deg2Rad)/slope);
+                wallFraming=offset;
             }
             if(!fitting&&!end&&!photo&&motor.Jumping&&!motor.Hanging&&cameraLift<.1f)
             {
@@ -319,8 +410,11 @@ namespace Hummer.Game
                 }
                 float floorLine=Projection(root.position);
                 float ears=Projection(hummer.EarLine);
-                float lower=ears-.89f,upper=floorLine+.75f;
-                float aim=lower<=upper?Mathf.Clamp(offset.y,lower,upper):lower;
+                // Allow for the controls as well as the viewport. A shadow
+                // under the move bar is invisible even though it projects in-frame.
+                float footMargin=Mathf.Max(.18f,((late?76:66)+24)/Height);
+                float lower=ears-.846f,upper=floorLine+1-2*footMargin;
+                float aim=lower<=upper?Mathf.Clamp(offset.y,lower,upper):Mathf.Lerp(lower,upper,.43f);
                 offset.y+=Mathf.Clamp(aim-offset.y,-.62f,.62f)*Mathf.SmoothStep(0,1,Mathf.Clamp01(heightAbove*3));
             }
             if(offset!=Vector2.zero)

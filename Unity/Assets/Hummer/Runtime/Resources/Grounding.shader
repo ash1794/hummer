@@ -27,7 +27,11 @@ Shader "Hummer/Grounding"
                 float r=dot(v.uv,v.uv);
                 // Keep the darker centre under the chest, clear of the toes.
                 float air=saturate(_Airborne*.79);
-                float contact=lerp(.41,.346,air)*(1.-smoothstep(0.,.78+.12*air,r))*(1.-saturate(r)*(.99-.29*air));
+                // A wider falloff keeps the shadow legible against high-frequency
+                // pavers and grass when it is foreshortened by the low camera.
+                float seated=.41*(1.-smoothstep(0.,.78,r))*(1.-saturate(r)*.99);
+                float inFlight=.54*exp(-2.24*r)*(1.-smoothstep(.52,1.,r));
+                float contact=lerp(seated,inFlight,air);
                 // Core contact softens and disappears when the paw lifts.
                 [unroll] for(int i=0;i<4;i++){
                     float3 pad=_PawContact[i].xyz;

@@ -1,36 +1,45 @@
 # Hummer on Campus
 
-[Play Hummer on Campus](https://hummer.ash1794.me/). There’s also a [Unity Web edition](https://hummer.ash1794.me/unity/). Each edition keeps a separate local save.
+[Play Hummer on Campus](https://hummer.ash1794.me/). The public game runs in the browser with Unity Web. Progress stays in the current browser and is separate from the earlier Three.js save.
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
-**Late to class** starts with your first input. Jump near each pair, then hold the requested pose. For a flying shot, run and hold Jump before releasing. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+**Late to class** starts the clock when you move, jump or pose. Jump near each pair, then hold the requested pose. For a flying shot, run and hold Jump before releasing. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
 **Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
-**Free roam** lets you explore without a timer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the compass or the O key. They share one journal and wallet.
+**Free roam** lets you explore without a timer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
 
-An independent, unofficial fan game by [Ashwin](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The browser game runs on desktop and touch devices.
+An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The browser game runs on desktop and touch devices.
 
-## Play locally
+## Run Unity locally
 
-Use a current Node.js release, npm and a browser with WebGL 2. The committed model and groom are ready to play.
+Use the editor release in [ProjectVersion.txt](Unity/ProjectSettings/ProjectVersion.txt) with Web Build Support. Run `npm ci` and `node Unity/sync.mjs` from this directory, then open the `Unity` folder as the editor project. Use `node Unity/cli.mjs check` and `node Unity/cli.mjs web` with that project closed in the editor. [Build, package and test](Unity/Web/README.md) the Web player before distributing it. See the [distribution plan](ops/UNITY-DISTRIBUTION.md) for the portable builds.
+
+### Earlier browser implementation
+
+The following command starts the frozen Three.js implementation for reference. It also supplies the shared campus, motion and artwork used in the Unity export.
 
 ```sh
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the address Vite prints. Choose a mode to play or **Meet Hummer** for a closer look. **Adventure** resumes the story even after a session in **Free roam**. Progress belongs to this browser and origin. When storage fails the game can still continue for the session.
+Open the address Vite prints.
+
+## Playing the game
+
+Choose a mode to play or **Meet Hummer** for a closer look. **Adventure** resumes the story even after a session in **Free roam**. Progress belongs to this browser and origin. When storage fails the game can still continue for the session.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
 | Walk or run | WASD or arrows, hold Shift to run | Push the stick further to run |
 | Look or face the goal | Drag the view or press X | Drag the view or tap the marker |
-| Reach a ledge | Hold Space to hang, release to climb | Hold Jump to hang, release to climb |
-| Find every move | Q opens All moves | Tap All beside the shortcuts |
+| Jump in Unity | Tap Space for a hop or hold and release to leap | Tap Jump or hold and release it |
+| Enter or leave a room in Unity | B at a doorway | Tap the door prompt |
+| Find every move | Q shows move names | Tap Moves |
 | Invite a friend | Use the move in gold | Tap the nearby invitation |
-| Explore | M for the journal, O for free roam | Map or compass |
+| Explore | M for the journal, O to switch modes | Map or the mode button |
 | Review a photo | V, then Space | Camera, then shutter |
 
 Choose **Save** to keep the full frame as a JPEG or **Retake** to return to the camera.
@@ -43,7 +52,7 @@ The default game is single player. It does not require a sign-in, a relay or an 
 
 ## Character pipeline
 
-The hosted game and the Unity build use the same Hummer. For a fresh bake, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the skin, coat, guard hairs and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
+Both implementations use the same authored Hummer. For a fresh bake, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the skin, coat, guard hairs and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
 
 ## Check a build
 

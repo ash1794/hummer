@@ -65,6 +65,9 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Shared walk, consent, multiplayer, offline fallback | `server/README.md#Client contract` · `src/visitors.js#visitors` | `tests/visitors-browser.mjs` |
 | Git privacy, license, credit, public source | `ops/SOURCE-RELEASE.md#Review the candidate` · `ops/source-scope.json#modules` | `tests/source-audit.mjs` |
 | Rebuild the coat, Blender installation and stale material inputs | `production/blender.mjs` · `model/build.sh` | `tests/blender.mjs` |
+| Unity wall framing, obstruction or sudden rotation | `Unity/Assets/Hummer/Runtime/FollowView.cs` · `Unity/Assets/Hummer/Movement/CampusCollision.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
+| Unity held jump, HUD or missing landing shadow | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` · `tests/unity-shadow.py` |
+| Unity release, game ZIPs, mobile and iframe tests | `Unity/Web/README.md` · `ops/UNITY-DISTRIBUTION.md` | `tests/unity-play.mjs` · `Unity/Web/package.test.mjs` |
 | Unity editor, imports or cached build | `Unity/cli.mjs` · `Unity/sync.mjs` | `tests/unity-cli.mjs` |
 | Unity paw placement, rising from sit or sliding on a turn | `Unity/Assets/Hummer/Character/HummerFooting.cs` · `Unity/Assets/Hummer/Character/HummerRig.cs` | `Unity/Assets/Hummer/Editor/HummerBuild.cs` |
 | Unity portrait match, bones, hair or pose transfer | `Unity/Export/hero.mjs` · `Unity/Assets/Hummer/Character/README.md` | `Unity/Export/hero-check.mjs` |

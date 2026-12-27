@@ -13,6 +13,66 @@ namespace Hummer.Game
         public float Sight(Vector3 a, Vector3 b, float margin, float extra) =>
             (float)SightLine(-a.x, a.y, a.z, -b.x, b.y, b.z, margin, extra);
 
+        // A centre ray can switch from clear to blocked in one tick when it
+        // passes a corner. Give nearby wall faces a continuous angular footprint
+        // so the arm can climb before it reaches the edge and unwind after it.
+        public float FacadePitch(Vector3 point,Vector3 forward,Vector3 velocity,float narrow)
+        {
+            float desired=0;
+            float far=1.82f+.31f*narrow;
+            float search=far+Mathf.Min(3.3f,.49f*new Vector2(velocity.x,velocity.z).magnitude);
+            float x=-point.x,z=point.z;
+            float dx=forward.x,dz=-forward.z;
+            void Sample(float a,float b)
+            {
+                float d2=a*a+b*b,dot=dx*a+dz*b;
+                if(d2>search*search||d2<1e-5f)return;
+                float angle=Mathf.Atan2(Mathf.Abs(a*dz-b*dx),dot)*Mathf.Rad2Deg;
+                float range=Mathf.Sqrt(d2);
+                float arm=Mathf.Max(Mathf.Min(36,35*(far-range)),36+185*(.63f-range));
+                float closing=(b*velocity.z-a*velocity.x)/range;
+                if(closing>0)
+                {
+                    float advance=Mathf.Clamp01(1-(range-.37f)/(.56f*closing));
+                    arm=Mathf.Max(arm,78*advance);
+                }
+                float bound=Mathf.Min(78+2*narrow,arm)-angle*(.55f-.12f*narrow);
+                desired=Mathf.Max(desired,bound);
+            }
+            // Closest point, two ends and two intermediate pairs. The maximum
+            // of these continuous bounds stays continuous as each corner turns.
+            void Edge(float normal,float lo,float hi,bool vertical)
+            {
+                if(Mathf.Abs(normal)>search)return;
+                float near=Mathf.Clamp(0,lo,hi);
+                void At(float t)
+                {
+                    if(vertical)Sample(normal,t);else Sample(t,normal);
+                }
+                At(near);
+                if(near>lo){At(Mathf.Max(lo,near-.22f));At(Mathf.Max(lo,near-.57f));At(Mathf.Max(lo,near-1.23f));}
+                if(near<hi){At(Mathf.Min(hi,near+.22f));At(Mathf.Min(hi,near+.57f));At(Mathf.Min(hi,near+1.23f));}
+            }
+            // The movement grid pads boxes by one unit. A running camera sees
+            // farther than that, including the far side of a grid boundary.
+            void Scan(CampusGround.Box[] boxes)
+            {
+                foreach(var box in boxes)
+                {
+                    if(box.H<point.y+.38f||box.Seat!=null)continue;
+                    float l=(float)box.Left-x,r=(float)box.Right-x,f=(float)box.Front-z,b=(float)box.Back-z;
+                    if(l>search||r< -search||f>search||b< -search)continue;
+                    if(l>0||r<0)Edge(l>0?l:r,f,b,true);
+                    if(f>0||b<0)Edge(f>0?f:b,l,r,false);
+                }
+            }
+            var here=level.Near(x,z);
+            var ahead=level.Near(x+dx*(search-1),z+dz*(search-1));
+            Scan(here);
+            if(!ReferenceEquals(here,ahead))Scan(ahead);
+            return desired;
+        }
+
         // Slide a wide lens away from a facade even when its centre ray is clear.
         // Unity's +X mirrors the exported plan. Use the same boxes as movement.
         public Vector3 WallOffset(Vector3 origin, Vector3 forward, Vector3 right, float aspect, float lens, float depth)

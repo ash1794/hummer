@@ -114,6 +114,7 @@ namespace Hummer.Game
             // The route may turn around a building before reaching the goal.
             var p=player.position;
             var target=round?.HasTarget==true?round.Target:walk?.HasTarget==true?walk.Waypoint:p;
+            pitch=0;
             inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
         }
 
@@ -141,7 +142,7 @@ namespace Hummer.Game
             if(!portal&&down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(panel!=Panel.None)
             {
-                if(down(KeyCode.M)&&panel==Panel.Journal)Back();
+                if(down(KeyCode.M)&&panel==Panel.Journal){Open(Panel.None);return;}
                 if(down(KeyCode.Return)||down(KeyCode.KeypadEnter))
                 {
                     if(panel==Panel.End)ContinueAfter();
