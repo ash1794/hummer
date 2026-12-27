@@ -9,7 +9,8 @@ function capture(renderer,optics,scene,camera,sun,params,low){
   canvas.width=w
   canvas.height=h
   const previous=renderer.getRenderTarget()
-  const size=renderer.getDrawingBufferSize(new Vector2())
+  // A high-DPI canvas can be larger than the scene it displays.
+  const size=optics.getSize(new Vector2())
   const target=new WebGLRenderTarget(w,h,{depthBuffer:false,colorSpace:SRGBColorSpace})
   try{
     optics.resize(w,h)

@@ -85,9 +85,15 @@ try{
       renderer.setPixelRatio(1.25)
       renderer.setSize(390,844)
       const size=renderer.getDrawingBufferSize(new T.Vector2())
-      optics.resize(size.x,size.y)
+      // The live scene is smaller than its canvas when FSR is active.
+      // Neither a successful photograph nor an interrupted capture can
+      // increase this budget or leave a different framebuffer current.
+      optics.resize(390,844)
+      check(size.x>390&&size.y>844,'missing scale test')
+      const parked=new T.WebGLRenderTarget(13,9)
       renderer.setClearColor(0x52862c);renderer.clear()
-      const state=()=>JSON.stringify([renderer.getRenderTarget()?.uuid,renderer.getViewport(new T.Vector4()),
+      renderer.setRenderTarget(parked)
+      const state=()=>JSON.stringify([renderer.getRenderTarget()===parked,optics.getSize(new T.Vector2()),renderer.getViewport(new T.Vector4()),
         renderer.getPixelRatio(),camera.projectionMatrix,camera.matrixWorld,world.scene.getObjectByName('Campus life').visible,
         renderer.domElement.toDataURL()])
       const before=state()
@@ -100,6 +106,8 @@ try{
       const fault={...optics,draw(...args){optics.draw(...args);throw stop}}
       try{classShot({...args,optics:fault})}catch(e){if(e!==stop)throw e;failed=true}
       check(failed&&state()===before,'renderer leaked on failure')
+      renderer.setRenderTarget(null)
+      parked.dispose()
       cast.dispose()
       check(!stage.parent&&!stage.children.length,'cast retained')
       optics.dispose();renderer.dispose();renderer.forceContextLoss()

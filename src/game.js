@@ -94,7 +94,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   const camera=new T.PerspectiveCamera(48,1,.026,735)
-  const optics=lens(renderer,low),pixels=new T.Vector2()
+  const optics=lens(renderer,low)
   const cat=await makeHummer(low),peers=visitors(audio,camera)
   peers.share(sharing?.allowed()===true)
   const p=cat.root.position,aim=new V(),marker=trackedMarker(cat)
@@ -128,10 +128,15 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const width=max(1,innerWidth),height=max(1,innerHeight)
     const budget=low?1100000:2950000
     const scale=min(low?1.44:1.92,max(low?1:1.18,devicePixelRatio||1),sqrt(budget/(width*height)))
-    renderer.setPixelRatio(scale)
-    renderer.setSize(width,height,false)
-    renderer.getDrawingBufferSize(pixels)
-    optics.resize(pixels.x,pixels.y)
+    // Preserve the scene, MSAA and depth budgets. Spend extra pixels on
+    // reconstruction only when the display can show a meaningful increase.
+    const output=min(devicePixelRatio||1,scale*1.3,renderer.capabilities.maxTextureSize/max(width,height))
+    const upscale=output>=scale*1.15
+    renderer.setDrawingBufferSize(width,height,upscale?output:scale)
+    // Three rounds the viewport but floors the backing store. Align both
+    // so the last 1:1 sharpening pass cannot repeat a row or column.
+    if(upscale)renderer.setViewport(0,0,canvas.width/output,canvas.height/output)
+    optics.resize(max(1,Math.floor(width*scale)),max(1,Math.floor(height*scale)))
     camera.aspect=width/height
     camera.updateProjectionMatrix()
   }

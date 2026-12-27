@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {existsSync,mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
+import {UnsignedByteType,NoColorSpace} from 'three'
 import {PLAN} from '../src/scale.js'
 import {readingLedge} from '../src/layout.js'
 const base=process.env.URL||process.argv[2]||'http://127.0.0.1:5283/'
@@ -131,7 +132,76 @@ for(const touch of [false,true]){
   },[PLAN,readingLedge])
   assert(supports[0].ground>.7&&supports[0].ground<.8&&supports[1].ground===readingLedge.h)
   assert(supports.every(s=>s.count>=3&&s.gap<.0015),JSON.stringify(supports))
+  await checkDisplay(page,initial.low,width,height)
   assert.deepEqual(errors,[])
   await page.close()
 }
 }finally{await browser.close()}
+
+// Inspect the real pass destinations at a fixed simulation tick. Include
+// fractional DPR where WebGLRenderer rounds a viewport up by one pixel.
+async function checkDisplay(page,low,width,height){
+  const scale=Math.min(low?1.44:1.92,Math.sqrt((low?1100000:2950000)/(width*height)))
+  async function frame(dpr,ratio){
+    const report=await page.evaluate(dpr=>{
+      Object.defineProperty(window,'devicePixelRatio',{value:dpr,configurable:true})
+      dispatchEvent(new Event('resize'))
+      const h=__hummer,r=h.renderer,g=r.getContext(),render=r.render
+      const passes=[]
+      r.render=function(scene,camera){
+        const t=r.getRenderTarget(),m=scene.children[0]?.material
+        passes.push({dest:t?[t.width,t.height]:null,type:t?.texture.type,color:t?.texture.colorSpace,
+          samples:t?.samples,prepare:m?.defines?.FSR_PREPARE,
+          input:m?.uniforms?.inputSize?.value.toArray(),output:m?.uniforms?.outputSize?.value.toArray(),
+          sharp:m?.uniforms?.sharpness?.value})
+        return render.call(r,scene,camera)
+      }
+      try{h.render()}finally{r.render=render}
+      return {passes,viewport:Array.from(g.getParameter(g.VIEWPORT)),textures:r.info.memory.textures,
+        canvas:[g.drawingBufferWidth,g.drawingBufferHeight],error:g.getError()}
+    },dpr)
+    const {passes,canvas,viewport,textures,error}=report
+    const pixels=s=>[Math.floor(width*s),Math.floor(height*s)]
+    assert.equal(error,0)
+    assert.deepEqual(passes[0].dest,pixels(scale))
+    assert.deepEqual(canvas,pixels(scale*ratio))
+    assert.equal(passes.at(-1).dest,null)
+    assert.equal(passes.length,ratio>1?7:5)
+    if(ratio>1){
+      assert.deepEqual(viewport,[0,0,...canvas])
+      const [film,easu,rcas]=passes.slice(-3)
+      assert.equal(film.prepare,1)
+      assert.deepEqual(film.dest,pixels(scale))
+      for(const t of [film,easu])assert.deepEqual([t.type,t.color,t.samples],[UnsignedByteType,NoColorSpace,0])
+      assert.deepEqual(easu.input,film.dest)
+      assert.deepEqual(easu.output,canvas)
+      assert.deepEqual(easu.dest,canvas)
+      assert.ok(Number.isFinite(rcas.sharp))
+    }
+    return {textures,canvas}
+  }
+  const base=await frame(scale*1.12,1)
+  const active=await frame(scale*1.20,1.20)
+  const capped=await frame(3,1.30)
+  assert.equal(active.textures,base.textures+2)
+  assert.equal(capped.textures,active.textures)
+  const photo=await page.evaluate(async()=>{
+    const {game}=__hummer
+    const click=HTMLAnchorElement.prototype.click
+    let download
+    HTMLAnchorElement.prototype.click=function(){download=fetch(this.href).then(r=>r.blob()).then(blob=>createImageBitmap(blob))}
+    try{
+      game.setPhoto(true)
+      await game.capture()
+      const bmp=await download
+      const size=[bmp.width,bmp.height]
+      bmp.close()
+      return size
+    }finally{
+      HTMLAnchorElement.prototype.click=click
+      game.setPhoto(false)
+    }
+  })
+  assert.deepEqual(photo,capped.canvas)
+  assert.deepEqual(await frame(scale*1.12,1),base,'native switch retained extra buffers')
+}

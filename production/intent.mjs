@@ -7,7 +7,7 @@ const area=(title,files,stop,review,unit,play='',ship='')=>({
 })
 export const promises={
   likeness:area('A small adult Hummer, recognisable on a phone',
-    'model/ src/cat src/hummer src/tail src/plume src/skull src/nose src/coat src/studio src/lens src/atmosphere src/feline/',
+    'model/ src/cat src/hummer src/tail src/plume src/skull src/nose src/coat src/studio src/lens src/fsr src/atmosphere src/feline/',
     'Stop a mismatched bind, missing ink, oversized head, tucked hock or a permanently puffed tail before replacing the asset.',
     'Match the front, both profiles and pressed coat to the private references. Check eyes, lips, nose depth, ruff direction and ears in light and shade.',
     'authoring-bind identity face-registration tail-silhouette mandible haunches shoulders hummer-motion sit actors','lighting','coat-cache'),

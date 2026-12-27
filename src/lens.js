@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {easuFragment,rcasKernel} from './fsr.js'
 const vertexShader=`
 varying vec2 st;
 void main(){
@@ -48,6 +49,13 @@ void main(){
     result+=texture2D(image,st+dir*5.15)*.023;
   }
   gl_FragColor=result;
+}`
+const grain=`float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;`
+const sharpenFragment=rcasKernel+`
+void main(){
+  gl_FragColor=fsrRcas();
+  ${grain}
+  gl_FragColor.rgb+=grain*.0045;
 }`
 const finishFragment=`
 varying vec2 st;
@@ -129,10 +137,16 @@ void main(){
   float vignette=dot(p-.5,p-.5);
   c*=exposure*(1.-.37*vignette-.35*vignette*vignette);
   c=film(c);
-  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
-  c+=grain*.0045;
-  gl_FragColor=vec4(c,1.);
-  #include <colorspace_fragment>
+  #ifdef FSR_PREPARE
+    // Store display-encoded bytes. An sRGB texture would undo this
+    // transfer when sampled by the following reconstruction pass.
+    gl_FragColor=sRGBTransferOETF(vec4(c,1.));
+  #else
+    ${grain}
+    c+=grain*.0045;
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+  #endif
 }`
 
 export function lens(renderer,lite=false){
@@ -164,6 +178,31 @@ export function lens(renderer,lite=false){
     glow.setSize(w4,h4);soft.setSize(w4,h4)
     u.px.value.set(1/w,1/h)
   }
+  // Allocate extra surfaces only for a display larger than the scene.
+  // Native frames and offscreen photographs use the original film pass.
+  let upscale
+  function createUpscale(){
+    const bytes={type:T.UnsignedByteType,colorSpace:T.NoColorSpace,depthBuffer:false,
+      minFilter:T.NearestFilter,magFilter:T.NearestFilter}
+    const encoded=new T.WebGLRenderTarget(1,1,bytes),expanded=new T.WebGLRenderTarget(1,1,bytes)
+    const prepare=pass(finishFragment)
+    prepare.defines.FSR_PREPARE=1
+    const inputSize={value:new T.Vector2()}
+    const easu=pass(easuFragment,{image:{value:encoded.texture},inputSize,outputSize:{value:size}})
+    // A gentle setting keeps the fine guard hairs and whiskers soft.
+    const rcas=pass(sharpenFragment,{image:{value:expanded.texture},sharpness:{value:1.75}})
+    return {
+      draw(paint){
+        encoded.setSize(source.width,source.height)
+        expanded.setSize(size.x,size.y)
+        inputSize.value.set(source.width,source.height)
+        paint(encoded,prepare)
+        paint(expanded,easu)
+        paint(null,rcas)
+      },
+      dispose(){for(const item of [encoded,expanded,prepare,easu,rcas])item.dispose()}
+    }
+  }
   const size=renderer.getDrawingBufferSize(new T.Vector2())
   resize(size.x,size.y)
   renderer.info.autoReset=false
@@ -182,9 +221,19 @@ export function lens(renderer,lite=false){
     paint(glow,highlight)
     direction.value.set(1.18/glow.width,0);paint(soft,horizontal)
     direction.value.set(0,1.18/glow.height);paint(glow,vertical)
+    if(!target){
+      renderer.getDrawingBufferSize(size)
+      if(size.x>source.width&&size.y>source.height){
+        upscale??=createUpscale()
+        return upscale.draw(paint)
+      }
+      upscale?.dispose()
+      upscale=null
+    }
     paint(target,finish)
   }
-  return {draw,resize,dispose(){
+  return {draw,resize,getSize:size=>size.set(source.width,source.height),dispose(){
+    upscale?.dispose()
     for(const item of [source,glow,soft,highlight,horizontal,vertical,finish,quad.geometry])item.dispose()
   }}
 }
