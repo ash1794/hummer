@@ -7,7 +7,7 @@ import {makeHummer,prepareHummer} from './hummer.js'
 import {actions,advanceIdle,interrupted,requestAction,washPasses} from './actions.js'
 import {visitors} from './visitors.js'
 import {clamp,centre,getArea,spawn,toward} from './layout.js'
-import {readProgress,saveProgress,resolve} from './progress.js'
+import {readProgress,saveProgress,resolve,explorationTarget} from './progress.js'
 import {motor} from './physics.js'
 import {perchDuration,perchSite} from './perch-rest.js'
 import {fieldRoll} from './field-roll.js'
@@ -113,10 +113,10 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   try{preferredRoam=localStorage.getItem('hummer.roam')==='on'}catch{}
   function roam(on){
     if(practice)return false
-    if(on&&!free)run?.finish()
-    // Keep the pose and momentum, but resume Adventure with no move in
-    // progress. Both the compass and journal tracking come through here.
-    if(free&&!on){
+    // Bank earned points once and drop pending moves in either direction.
+    // Preserve movement and animation without replaying a pose as an invite.
+    if(free!==!!on){
+      run?.finish()
       carriedAction=!!action&&!automatic
       carriedJump=true
     }
@@ -176,12 +176,13 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(request==='stop'){setAction();return true}
     if(next==='pounce'){
       if(playing&&!move.pounce())return false
+      carriedJump=false
       audio.effect('takeoff')
     }else if(next==='meow'){
       const reply=voice(time,greeting,actions[action]?.rest)
       if(reply===callReply.cooldown)return true
       cat.react?.(reply)
-      if(playing&&!free&&(reply===callReply.ignored||reply===callReply.protest))run.declined()
+      if(playing&&!photo&&!round&&(reply===callReply.ignored||reply===callReply.protest))run.declined()
       if(reply===callReply.ignored)return true
       if(playing)peers.call(reply)
       audio.effect('meow',0,1,reply)
@@ -191,18 +192,18 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(next==='roll'&&playing&&!entry&&!photo&&allowMotion&&!quest.near&&
        !move.state.jump&&move.state.speed<.01&&underFoot(p,move.state.floor)==='grass')
       bank=fieldRoll(cat.root,world.terrain)
-    if(playing&&!free&&!photo&&!round)run.start(next,prompt?quest.near:null)
+    if(playing&&!photo&&!round)run.start(next,prompt?quest.near:null)
     return true
   }
   function jump(holding=false){
     if(mode!=='game'||paused||photo||finishing)return
     setAction()
-    if(move.state.jump?.phase!=='gather')carriedJump=free
+    if(move.state.jump?.phase!=='gather')carriedJump=false
     move.jump(holding)
   }
   function face(){
     if(mode!=='game'||!rig||finishing)return
-    const target=round?round.nearest():entry||(free&&quest.state.target?.type!=='room')?null:quest.bearing()
+    const target=round?round.nearest():entry||(free&&!explorationTarget(quest.state.target))?null:quest.bearing()
     rig.face(target?atan2(target.x-p.x,target.z-p.z):cat.root.rotation.y)
   }
   function place(x,z,angle,intro=false){
@@ -259,6 +260,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     cat.contactPlane.value.set(0,0,0,1)
     cat.setFur(1)
     input();setAction()
+    carriedJump=false
     paused=photo=finishing=sunset=false
     dusk=age=time=manualGrooms=0
     nextIdle=8.7
@@ -283,7 +285,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(slot)saveProgress({...slot,purse:current})
     return dress(cat,current)
   }
-  async function start(fresh=false,soloLine=false,first=false,late=false){
+  async function start(fresh=false,soloLine=false,first=false,late=false,explore){
     const kit=late?classKit??await classFiles():null
     if(!campus){
       const [{createWorld},{createAdventure},{doorways}]=await campusFiles()
@@ -307,6 +309,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
       if(kind==='move')audio.effect('coin',0,.58)
     })
+    if(explore!==undefined)roam(explore)
     if(round)place(round.start.x,round.start.z,round.start.angle)
     else if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)
     else if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
@@ -403,7 +406,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     finishing=ending
     dusk=toward(dusk,(sunset||ending)?1:0,allowMotion?2.35:20,dt)
     pose.feet=contact.sample(m.jumping||!!m.swimPhase)
-    pose.blink=free?0:run.frame.blink
+    pose.blink=run.frame.blink
     pose.jump=m.jump
     pose.turnAim=moving&&!m.swimPhase?atan2(dx,dz)-cat.root.rotation.y:null
     pose.swim=m.swim||0
@@ -463,10 +466,10 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     world.frameShot?.(camera,params,p,action,age,dt,rig.lookCount,photo,allowMotion,automatic)
     const area=entry?.name||getArea(p.x,p.z),surface=entry?'terrace':underFoot(p,world.terrain.base(p.x,p.z))
     const result=run.frame
-    result.hidden=free||ending||photo||!!round
+    result.hidden=ending||photo||!!round
     if(!result.hidden){
-      // Space gathers before takeoff. A press in Free roam can launch
-      // after resuming, so omit that event from the scorer only.
+      // A jump can be buffered before the compass switches modes. The
+      // original movement is valid, but its takeoff belongs to neither score.
       const motion=carriedJump&&m.events.includes('takeoff')?
         {...m,events:m.events.filter(e=>e!=='takeoff')}:m
       run.update(dt,deliberate,age,motion,scoreContext(world,p,area,entry?.slug,surface,peer))
@@ -492,7 +495,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     world.update(time,dt,camera,p,action,age,dusk,m)
     round?.frame(time,dt)
     draw({round:round?.f,state:quest.state,near:entry?world.nearby(p):quest.near,
-      marker:practice||entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
+      marker:practice||entry||rig.greeting||m.gripping||(free&&!explorationTarget(quest.state.target))||
         (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt,rig.resting),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
   }
@@ -532,7 +535,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       stage(campus)
       place(x,z,angle)
     }
-    if(target.type!=='room')roam(false)
+    if(!explorationTarget(target))roam(false)
     face()
   }
   addEventListener('pagehide',()=>{if(mode==='game')quest.save()})
@@ -560,7 +563,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     view:name=>room?.view(name),portrait:()=>rig?.portrait(),snapshot:()=>{
       const state=quest.snapshot()
       state.roaming=free
-      if(free&&state.target?.type!=='room')state.route=[]
+      if(free&&!explorationTarget(state.target))state.route=[]
       return state
     },
     resetPosition:()=>{if(entry){entry=null;stage(campus)}place(spawn.x,spawn.z,spawn.angle)},

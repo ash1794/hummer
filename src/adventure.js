@@ -3,7 +3,8 @@ import {panInView} from './audio.js'
 import {bodyRadius,CAT_SCALE} from './scale.js'
 import {actions} from './actions.js'
 import {cats,centre,spawn,wrap,readingLedge} from './layout.js'
-import {advance,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
+import {discover} from './combos.js'
+import {advance,explorationTarget,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
 import {createFriends} from './friends.js'
 import {createTrails} from './trails.js'
 
@@ -154,7 +155,7 @@ export function createAdventure(world,audio,notify,win,camera) {
   }
 
   function track(mark) {
-    if(mark===null&&state?.target?.type==='room'&&endingTime<0){
+    if(mark===null&&explorationTarget(state?.target)&&endingTime<0){
       state.target=objective(state)
       destination()
       save()
@@ -168,8 +169,12 @@ export function createAdventure(world,audio,notify,win,camera) {
   }
 
   function visit(index){
-    if(!validTarget(state,{type:'room',index}))return false
-    if(!state.visits.includes(index))state.visits.push(index)
+    const mark={type:'room',index}
+    if(temporary||!validTarget(state,mark))return false
+    if(!state.visits.includes(index)){
+      state.visits.push(index)
+      notify(discover(state.purse,'room',resolve(state,mark).name))
+    }
     if(state.target?.type==='room'&&state.target.index===index){
       state.target=objective(state)
       destination()
@@ -225,19 +230,20 @@ export function createAdventure(world,audio,notify,win,camera) {
     }
   }
 
-  function reward(point,kind,text) {
-    trails.burst(point,kind)
+  function reward(point,kind,text,linger=0) {
+    trails.burst(point,kind,linger)
     audio.effect(kind==='perch'?'confirm':kind,panInView(camera,position,point,2.4,.72),kind==='perch'?.82:1)
     if(kind!=='perch')interest={point:point.clone(),kind,age:0}
+    if(kind==='butterfly'||kind==='perch')text=discover(state.purse,kind,text)
     destination()
     save()
     notify(text)
   }
-  function collect(wing,airborne) {
+  function collect(wing,airborne,watching) {
     if(wing && wing.distance<1.46 && position.y>wing.point.y-.93 && position.y<wing.point.y+2.26 && !state.found.includes(wing.index)) {
       state.found.push(wing.index)
       reward(wing.point,'butterfly',state.found.length===butterflies.length?
-        'All '+butterflies.length+' butterflies found!':'Butterfly found · '+state.found.length+'/'+butterflies.length)
+        'All '+butterflies.length+' butterflies found!':'Butterfly found · '+state.found.length+'/'+butterflies.length,watching?.88:0)
     }
     if(airborne)return
     const index=perchAt(position)
@@ -328,19 +334,19 @@ export function createAdventure(world,audio,notify,win,camera) {
       saveAge+=dt
       if(interest && (interest.age+=dt)>1.32)interest=null
       const wing=trails.nearest(position),friend=friends.nearest(position)
-      if(roam)near=null
-      else {
-        collect(wing,airborne)
-        interact(friend,action,actionTime,airborne,holding)
-      }
+      // Collect once across both walks. The two timed/practice modes use a
+      // temporary journal and must never touch discoveries or invitations.
+      if(!temporary)collect(wing,airborne,!moving&&!action&&!airborne)
+      if(roam||temporary)near=null
+      else interact(friend,action,actionTime,airborne,holding)
       if(endingTime<0) {
         attention(friend,wing,t,moving,airborne)
-        if((!roam||state.target?.type==='room') && target && grounded.distanceToSquared(routeStart)>.52)navigate()
+        if((!roam||explorationTarget(state.target)) && target && grounded.distanceToSquared(routeStart)>.52)navigate()
         if(!temporary && dirty && !airborne && saveAge>=4)save()
       }
     }
     friends.update(t,dt,position,action,actionTime,endingTime)
-    trails.update(t,dt,position,state.found,roam&&state.target?.type!=='room'?[]:route)
+    trails.update(t,dt,position,state.found,roam&&!explorationTarget(state.target)?[]:route)
     // The invitation is complete even if the player closes this tab.
     // Leave the family in the last shot until they choose to move on.
     if(!state.finished && endingTime>=finaleLength-1e-7) {

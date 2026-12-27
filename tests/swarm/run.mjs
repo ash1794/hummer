@@ -52,7 +52,7 @@ function runBatch({start,end,seed,dir,saved,smoke}){
     perches:world.perches.length,digest:hash([g.solids,world.perches])}
   if(map.solids<600||map.benches<26||map.occupied<8||map.perches<6)throw Error('Incomplete campus')
   const stats={frames:0,metres:0,moves:0,banks:0,repeatBanks:0,catches:0,landings:0,splashes:0,wins:0,escapes:0,
-    invitations:0,perches:0,wings:0,writes:0,coins:0,areas:new Set()}
+    invitations:0,perches:0,wings:0,writes:0,coins:0,explorerEvents:0,discoveryCoins:0,areas:new Set()}
   const modes={},failures=[],results=[],inputs=[],sites={bench:new Set(),crossing:new Set(),route:new Set(),collision:new Set()}
   // Every short check includes each previously observed snap and overlap.
   const repro=[879,6989,7109,5179,7829]

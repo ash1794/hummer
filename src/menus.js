@@ -49,8 +49,8 @@ function controls(touch){
 function guide(touch){
   const move=id=>`<span>${actions[id].label}<kbd>${actions[id].key}</kbd></span>`
   return title('How to play')+
-    `<p><strong>Late to class</strong> · Jump near students, then strike their pose. Get all eight in 45 seconds.
-        <span class="guide-adventure"><strong>Adventure</strong> · Invite five friends with the gold moves. Tap the compass to roam free.</span></p>
+    `<p><strong>Late to class</strong> · Jump, pose and get eight students in 45 seconds.
+        <span class="guide-adventure"><strong>Adventure</strong> · Use gold moves to invite five cats. Roam free for coins.</span></p>
       <div class="guide-note">${icon('scarf')}<span><strong>Try a combo.</strong> ${move('roll')}, then ${move('stretch')} when the bar fills. Finish with ${move('loaf')} or ${move('nap')}. Meowcoins unlock bandanas in Pause.</span></div>
       <div class="segments" role="group" aria-label="Control guide">
         <button data-guide="keys" aria-pressed="${!touch}">Keyboard</button>
@@ -89,7 +89,7 @@ export function updateBandanas(panel,purse){
 
 function bandanaStatus({coins,worn},roaming){
   if(scarves[worn])return 'Select again to remove'
-  if(roaming&&coins<scarves[0].cost)return 'Earn coins in Adventure'
+  if(roaming&&coins<scarves[0].cost)return 'New room or perch +15 · Butterfly +5'
   if(coins<scarves[0].cost)return scarves[0].cost-coins+' more for '+scarves[0].name
   return 'Choose one to wear'
 }

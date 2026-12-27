@@ -228,9 +228,10 @@ for(const [i,p] of butterflies.entries()) {
 }
 assert.equal(quest.state.found.length,30)
 assert.equal(audio.filter(s=>s==='butterfly').length,30)
-assert.equal(messages.at(-1),'All 30 butterflies found!')
+assert.equal(messages.at(-1),'All 30 butterflies found! · +5')
 for(const p of perches)tick(p)
 assert.equal(quest.state.climbs.length,6)
+assert.equal(quest.state.purse.coins,30*5+6*15+quest.state.visits.length*15,'Every landmark pays exactly once')
 assert.equal(audio.filter(s=>s==='confirm').length,6)
 assert.deepEqual(quest.snapshot().route,[])
 assert.equal(readProgress().finished,true)

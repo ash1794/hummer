@@ -26,14 +26,16 @@ try{
   const expected={l:'loaf',z:'nap',g:'groom',f:'pounce'}
   let headStep=0,pawStep=0
   for(const time of [.48,1.032])for(const key of [...Object.keys(expected),'Space','w','v','reduced']){
-    const ready=await page.evaluate(({spot,time})=>{
+    const ready=await page.evaluate(async({spot,time})=>{
       const h=__hummer
+      // Each independent pose test needs its own uncollected butterfly.
+      await h.game.start(true)
       h.game.motion(true)
       h.teleport(spot.x,spot.z-.85,0)
       h.simulate(time)
       return {low:h.cat.head.position.y,high:Math.max(h.cat.feet[0].y,h.cat.feet[1].y),free:h.game.roaming()}
     },{spot:butterflies[0],time})
-    assert(ready.free&&(time<1?ready.low<.95:ready.high>1.2),JSON.stringify(ready))
+    assert(ready.free&&(time<1?ready.low<.95:ready.high>1.2),JSON.stringify({time,key,ready}))
     if(key==='w')await page.keyboard.down(key)
     else if(key==='reduced')await page.evaluate(()=>__hummer.game.motion(false))
     else await page.keyboard.press(key)
@@ -65,7 +67,7 @@ try{
       await page.keyboard.press(key)
     }
     if(key==='reduced')assert.equal(result.first.motion,false)
-    assert.deepEqual([result.found,result.friends,result.coins],[[],[],0])
+    assert.deepEqual([result.found,result.friends,result.coins],[[0],[],5])
     headStep=Math.max(headStep,result.peak[0])
     pawStep=Math.max(pawStep,...result.peak.slice(1))
     assert(headStep<.15&&pawStep<.31,JSON.stringify({time,key,result}))

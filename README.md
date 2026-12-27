@@ -1,8 +1,12 @@
 # Hummer on Campus
 
-A little cat with a very big tail has plans for sunset. Hummer wants to nap with five friends at the amphitheatre. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
+[Play Hummer on Campus](https://hummer.ash1794.me/). Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
-An independent, unofficial fan game by [Ashwin](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. This repository contains a private, playable build.
+**Late to class** starts with your first input. Jump near the first students and hold the pose they ask for. Try a running jump past the next pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+
+**Adventure** ends with a sunset nap at the amphitheatre. Bring five friends. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
+
+An independent, unofficial fan game by [Ashwin](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The browser game runs on desktop and touch devices.
 
 ## Play locally
 
@@ -24,7 +28,7 @@ Open the address Vite prints. Choose **Play** to meet Chai, **Meet Hummer** for 
 | Explore | M for the journal, O for free roam | Map or compass |
 | Take a picture | V, then Space | Camera, then shutter |
 
-The journal tracks friends, six perches and thirty butterflies. Link moves in the right places to earn Meowcoins and unlock bandanas. For a quieter walk, try free roam, go inside one of the six rooms or leave Hummer in the sun to wash. After sunset you can save a group photograph, review your best line or keep exploring.
+**Free roam** pauses invitations and the ending. Link cat moves, visit six rooms, find thirty butterflies and climb six perches. Each new butterfly earns 5 Meowcoins. A first climb or room visit earns 15. The journal and wallet carry between Free roam and Adventure, so each discovery pays once. Equip Brick at 30 coins in Pause. Take a picture or leave Hummer in the sun to wash. After sunset, save a group photograph, review your best line or keep exploring.
 
 The Dhaba has one spare stool. Try a meow and a sit there. In the library, see if anyone minds when you fall asleep on an open book.
 

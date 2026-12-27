@@ -36,6 +36,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Touch poses, saved control labels, round timeout | `src/class-ui.js#classHud` · `src/class.css` | `tests/class-browser.mjs` |
 | Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
+| Free roam, first visits, perches, butterflies | `src/adventure.js#collect` · `src/combos.js#discover` | `tests/save-boundaries.mjs` |
+| Free roam, journal, return from a photo | `src/game.js#roam` · `src/main.js#begin` | `tests/roam-moves.mjs` |
 | Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
 | Bandana disappears, outfit, studio, Meet Hummer | `src/wardrobe.js#dress` · `src/game.js#toggleCloth` | `tests/wardrobe-browser.mjs` |
 | Save, progress, resume, migration, storage | `src/progress.js#readProgress` · `src/progress.js#saveProgress` | `tests/storage-browser.mjs` |

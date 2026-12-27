@@ -1,7 +1,7 @@
 import {icon} from './icons.js'
 import {actions,quietMoves} from './actions.js'
 import {cats,flutterSpots,clamp} from './layout.js'
-import {resolve} from './progress.js'
+import {explorationTarget,resolve} from './progress.js'
 import {metres} from './scale.js'
 
 const symbols={cat:'cat',butterfly:'butterfly',stage:'sunset',perch:'flag',room:'door'}
@@ -143,7 +143,7 @@ export function createHud(){
 
   function setRoaming(free,indoors){
     const initial=roaming===undefined
-    if(!initial&&free!==roaming)announcement.textContent=free?'Free roam on. Mission paused.':'Adventure resumed.'
+    if(!initial&&free!==roaming)announcement.textContent=free?'Free roam. Find butterflies, climb perches and visit rooms for Meowcoins.':'Adventure resumed.'
     roaming=free
     inside=indoors
     roam.setAttribute('aria-pressed',String(free))
@@ -278,8 +278,8 @@ export function createHud(){
     showMoves()
     showDoor(entryPoint)
     // At the right door the entry button takes the place of both labels.
-    // Free roam can show a single requested visit while the quest is paused.
-    const hidden=inside||atEntrance||(free&&!room)
+    // Show an explorer's own destination while invitations stay paused.
+    const hidden=inside||atEntrance||(free&&!explorationTarget(state.target))
     if(quest.hidden!==hidden)quest.hidden=hidden
     if((name||'')!==location)showArea(name||'')
     const perch=type==='perch'
@@ -298,7 +298,7 @@ export function createHud(){
     if(mission!==destination||progressChanged){
       score.hidden=type==='butterfly'||room
       const status=complete+' of '+count+(perch?' perches climbed.':' friends invited.')
-      quest.setAttribute('aria-label','Field journal. '+mission+(room?'':'. '+status))
+      quest.setAttribute('aria-label','Field journal. '+mission+(room||type==='butterfly'?'':'. '+status))
       quest.dataset.target=type||''
       destination=mission
       text(task,mission)

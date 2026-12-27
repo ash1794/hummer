@@ -101,7 +101,7 @@ async function play(touch){
     await click('.pause .gold')
     await click('#roam')
     await pause()
-    assert.match(await q('.scarf-status').innerText(),/Adventure/)
+    assert.match(await q('.scarf-status').innerText(),/room or perch \+15.*Butterfly \+5/)
     await click('.pause .gold')
     await click('#roam')
     const move=async(name,key)=>{

@@ -3,6 +3,7 @@ import {planBlocks,planStreets,planSurfaces,cats,centre,flutterSpots,getArea,ran
 import {PLAN,metres} from './scale.js'
 import {icon} from './icons.js'
 import {destinations} from './doors.js'
+import {explorationTarget} from './progress.js'
 
 const view = '-87 -130 174 250'
 const toPlan=point=>({...point,x:point.x/PLAN,z:point.z/PLAN})
@@ -356,7 +357,7 @@ function journalRow(p) {
 
 export function showJournal(panel,state,onSelect,onClose) {
   const {player,perches=[],route=[],visits=[],finished,roaming}=state
-  const target=roaming&&state.target?.type!=='room'?null:state.target
+  const target=roaming&&!explorationTarget(state.target)?null:state.target
   const status={cat:new Set(state.friends),butterfly:new Set(state.found),perch:new Set(state.climbs)}
   function place(p,type,index) {
     const done=type==='stage'?!!finished:!!status[type]?.has(index)
@@ -377,7 +378,7 @@ export function showJournal(panel,state,onSelect,onClose) {
   const lookup=new Map(items.map(p=>[keyOf(p),p]))
   const active=items.find(p=>p.current)
   const allInvited=tabs[0].places.every(p=>p.done)
-  let chosen=tabs.find(tab=>tab.type===(roaming?'room':active?.type)) || tabs[0]
+  let chosen=tabs.find(tab=>tab.type===(active?.type??(roaming?'room':null))) || tabs[0]
   panel.classList.add('journal')
   panel.innerHTML=`<div class="j-sheet">
     <header class="j-head">
@@ -435,10 +436,10 @@ export function showJournal(panel,state,onSelect,onClose) {
     rows=rooms||type==='butterfly'?[...places].sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.current)-Number(a.current)||a.meters-b.meters):places
     list.setAttribute('aria-label',label)
     drawList()
-    if(rooms){
+    if(rooms||(roaming&&trail?.type===type)){
       footer.innerHTML=trail?
         `<button class="j-stop" type="button">${icon('close')} Stop tracking</button>`:
-        `<div class="j-tip">${icon('door')} Choose a room for directions.</div>`
+        `<div class="j-tip">${icon('door')} ${roaming?'First visit · +15 Meowcoins':'Choose a room for directions.'}</div>`
       return
     }
     const next=type==='cat' ? places.find(p=>p.current)||nearest||stage : nearest

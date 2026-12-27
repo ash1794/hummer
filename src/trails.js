@@ -439,12 +439,14 @@ export function createTrails(scene,terrain,low=false){
     }
     return best?{index:best.index,point:best.point.clone(),distance:Math.sqrt(distance)}:null
   }
-  function burst(point,kind='butterfly'){
+  function burst(point,kind='butterfly',linger=0){
     if(!Object.hasOwn(duration,kind))return
     if(bursts.length>=6)bursts.shift()
     const spot=kind==='butterfly'?spots.find(s=>hypot(s.point.x-point.x,s.point.z-point.z)<.01):null
     const origin=new T.Vector3(point.x,point.y??terrain.floor(point.x,point.z),point.z)
-    bursts.push({point:origin,kind,age:0,phase:rng()*tau,spot})
+    // A stationary cat watches for .83s before he swats. Let the butterfly
+    // stay in reach until the paw starts up, even after crediting the find.
+    bursts.push({point:origin,kind,age:spot?-linger:0,phase:rng()*tau,spot})
   }
   // A collection continues the exact same wingbeat into a rising spiral.
   function wing(s,t,size,rise=0){
@@ -489,6 +491,7 @@ export function createTrails(scene,terrain,low=false){
   }
   function celebrate(event,t){
     const {age,point,kind,phase,spot}=event
+    if(age<0){wing(spot,t,.229);return}
     const u=age/duration[kind]
     const finale=kind==='finale',love=kind==='heart',stone=kind==='perch'
     if(spot)flight(spot,t-age,point)

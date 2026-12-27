@@ -48,7 +48,7 @@ function pass(hz,throttle,sprint,phase){
   assert.equal(swats,1)
   assert.deepEqual(quest.state.found,[0])
   assert.deepEqual(quest.state.friends,[])
-  assert.equal(quest.state.purse.coins,0)
+  assert.equal(quest.state.purse.coins,5,'The swipe animation cannot add a second reward')
   assert.equal(calls.filter(k=>k==='butterfly').length,1)
 }
 

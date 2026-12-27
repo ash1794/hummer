@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Group} from 'three'
-import {combos,lineName,scarves,scoreContext,wallet} from '../src/combos.js'
+import {combos,discover,lineName,scarves,scoreContext,wallet} from '../src/combos.js'
 import {actions,cats,readingLedge} from '../src/layout.js'
 import {createGround,motor} from '../src/physics.js'
 import {restore} from '../src/progress.js'
@@ -179,6 +179,22 @@ test('Base coins save immediately and only the unbanked bonus is paid at the fin
   s.advance(3.8)
   assert.deepEqual(s.frame.labels,[])
   assert.equal(s.frame.kind,'')
+})
+
+test('A discovery during a combo earns one unmultiplied credit and one bandana',()=>{
+  const s=session({coins:22})
+  s.act('roll')
+  assert.match(discover(s.purse,'butterfly','Found'),/Brick/)
+  s.advance(.1)
+  assert.equal(s.frame.coins,31)
+  assert.equal(s.frame.total,4)
+  s.act('stretch')
+  s.act('loaf')
+  assert.deepEqual([s.purse.coins,s.purse.best,s.frame.kind,s.frame.unlock],[78,51,'bank',''])
+  const capped=wallet({coins:999999998})
+  assert.match(discover(capped,'perch','Library'),/\+1$/)
+  assert.equal(discover(capped,'room','Mess'),'Mess')
+  assert.equal(capped.coins,999999999)
 })
 
 test('The multiplier caps at five, the HUD shows three labels and the best line keeps eight IDs',()=>{

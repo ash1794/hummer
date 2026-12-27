@@ -223,6 +223,25 @@ async function play(touch){
     assert.equal(await q('#late small').textContent(),'Best '+(best.ticks/10).toFixed(1)+'s')
     assert.equal(await q('#play span').textContent(),'Continue')
     await saved(best)
+    // Both exits should leave the timed round and open the player's actual
+    // walk, in the requested mode, even when its last setting was different.
+    for(const commandName of ['adventure','roam']){
+      await click('#late')
+      await fresh()
+      await press('Space')
+      await step(46)
+      await q('#panel.classResult').waitFor()
+      await command(commandName)
+      await q('#roam[aria-pressed='+(commandName==='roam')+']').waitFor()
+      assert.equal(await q('#quest').isVisible(),commandName==='adventure')
+      assert.equal(await q('#lateMove').isVisible(),false)
+      assert.deepEqual(await page.evaluate(()=>__hummer.quest.state.friends),[0,1])
+      assert.equal(await page.evaluate(()=>__hummer.quest.state.purse.coins),83)
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('hummer.late.v1'))),best)
+      await click('#pause')
+      await command('home')
+      await q('#late').waitFor()
+    }
     assert.deepEqual(errors,[])
     console.log(name,actions.join(' '),best.ticks/10,'s. Pauses, both restarts, timeout, best and journal passed.')
   }catch(error){

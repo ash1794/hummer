@@ -48,8 +48,9 @@ export function results(panel,photo,run){
         <button data-export="story" disabled>${icon('download')}Story</button>
         ${navigator.share?'<button id="late-copy">'+icon('link')+'Link</button>':''}</div>
       <small role="status">${run.best&&!run.saved?'Best saved for this tab only.':!total?'Jump near the first pair, then sit for a photo.':total===8?'Send a friend your time to beat.':'Try a running jump after your first pose.'}</small>
-      <div class="late-links"><button data-command="adventure">${icon('sunset')}Adventure</button>
-        <button data-command="home">${icon('home')}Title menu</button></div>
+      <div class="late-links"><button data-command="roam">${icon('compass')}Free roam</button>
+        <button data-command="adventure">${icon('sunset')}Adventure</button>
+        <button data-command="home">${icon('home')}Home</button></div>
     </section>`
   const $=s=>panel.querySelector(s)
   if(photo){

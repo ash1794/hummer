@@ -46,7 +46,11 @@ const cases=[
   ['partial-target','challenge.js','save-boundaries',
     '[0-9]{0,3}$/.test(hash)','[0-9]{0,3}/.test(hash)','Accepted a malformed score target'],
   ['free-roam-reward','adventure.js','save-boundaries',
-    'if(roam)near=null','if(roam){near=null;collect(wing,airborne)}','Free roam collected a butterfly']
+    'if(!temporary)collect(wing,airborne,','if(!temporary&&!roam)collect(wing,airborne,','Free roam missed a discovery'],
+  ['repeat-room','adventure.js','save-boundaries',
+    'if(!state.visits.includes(index)){','if(true){','Reload paid a second time'],
+  ['free-roam-invite','adventure.js','save-boundaries',
+    'if(roam||temporary)near=null','if(temporary)near=null','Free roam accepted an invitation']
 ].map(([id,source,test,before,after,expected])=>({id,source,test,before,after,expected}))
 
 // Only direct ESM tests that finish their assertions on import belong here.

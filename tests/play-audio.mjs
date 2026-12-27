@@ -9,7 +9,18 @@ import {cats,spawn,surfaces} from '../src/layout.js'
 import {createGround,motor,navigatorFor} from '../src/physics.js'
 import {CAT_SCALE,mapPoint} from '../src/scale.js'
 
-test('Chai and the heart follow the camera, independently of Hummer’s heading',()=>{
+test('Chai and the heart follow the camera, independently of Hummer’s heading',t=>{
+  // Use a real adventure in a private in-memory slot. Practice is silent
+  // around friends and must not trigger an invitation or the heart cue.
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  t.after(()=>{
+    if(prior)Object.defineProperty(globalThis,'localStorage',prior)
+    else delete globalThis.localStorage
+  })
+  let disk=null
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:()=>disk,setItem:(_,value)=>{disk=value}
+  }})
   const camera=new PerspectiveCamera(48,1.5,.01,500)
   const terrain=createGround(),world={scene:new Scene(),terrain,route:navigatorFor(terrain),perches:[],low:true}
   const heard=[],audio={effect:(...args)=>heard.push(args)}
@@ -25,7 +36,7 @@ test('Chai and the heart follow the camera, independently of Hummer’s heading'
     camera.updateMatrixWorld()
     const side=Math.sign(source.clone().project(camera).x-p.clone().project(camera).x)
     assert.ok(side)
-    quest.reset(true,true)
+    quest.reset(true)
     for(let k=0;k<135;k++)quest.update(k/60,1/60,p,'meow',k/60,false,false,0)
     assert.deepEqual(heard.splice(0),[
       ['heart',side*.625,1],['meow',side*.5,.78*(1-1.5/14)]

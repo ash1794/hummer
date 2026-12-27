@@ -271,13 +271,13 @@ function changeMode(next){
   focus(next==='home'?($('#beat')||$('#late')):canvas)
 }
 
-async function begin(next,fresh=false,target=0,round=null){
+async function begin(next,fresh=false,target=0,round=null,explore){
   if(loading)return
   if(dialog)dismiss(false)
   controls.clear()
   loading=true
   openingFrame=null
-  lastStart={next,fresh,target,round}
+  lastStart={next,fresh,target,round,explore}
   notify('')
   lockBackground()
   // An immediate retry must clear the old attempt before the next frame.
@@ -298,7 +298,7 @@ async function begin(next,fresh=false,target=0,round=null){
     }else{
       challenge=target?attempt(target):null
       late=round?{friend:round.friend}:null
-      await game.start(fresh,!!challenge,prefs.starter===true,!!late)
+      await game.start(fresh,!!challenge,prefs.starter===true,!!late,explore)
       if(fresh){
         delete prefs.starter
         hinted.clear()
@@ -316,6 +316,7 @@ async function begin(next,fresh=false,target=0,round=null){
     else if(late)bellHud.update(game.classState,late.friend)
     openingFrame=null
     if(document.hidden&&next==='game')openPanel('pause')
+    else if(explore&&prefs.hints!==false&&toast.hidden)notify('Find butterflies or climb a perch to earn a bandana')
   }catch(error){
     openingFrame=null
     const cancelled=launch?.cancelled
@@ -481,9 +482,9 @@ onClick('#panel',event=>{
   else if(command==='bandana'){
     if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
   }
-  else if(command==='adventure')begin('game')
+  else if(command==='adventure'||command==='roam')begin('game',false,0,null,command==='roam')
   else if(command==='new')begin('game',true)
-  else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target,lastStart.round)
+  else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target,lastStart.round,lastStart.explore)
   else if(command==='reset'){
     dismiss(false)
     game.resetPosition()

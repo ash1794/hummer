@@ -68,6 +68,18 @@ async function check(touch){
       }
     }
 
+    await toggle()
+    await perform('roll')
+    await advance(2.31)
+    await perform('stretch')
+    await advance(3.7)
+    await perform('loaf')
+    const settled=await advance(1.6)
+    assert.ok(settled.coins>=30,'Free roam should unlock Brick through a three-move combo')
+    assert.equal(await page.isVisible('#scoreHud'),true)
+    assert.equal((await advance(15)).coins,settled.coins,'Idle income in Free roam')
+    await perform('loaf')
+    await toggle()
     const invited=[]
     for(const [i,cat] of cats.entries()){
       const approach=cat.ledge??cat

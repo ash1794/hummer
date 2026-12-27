@@ -7,6 +7,21 @@ export {scarves}
 const values={meow:2,purr:3,sit:2,roll:4,groom:5,stretch:5,nap:2,loaf:2}
 const windowSeconds=6
 const money=n=>Number.isSafeInteger(n)?clamp(n,0,999999999):0
+// Discoveries and combos share a balance. Only the credit that crosses a
+// bandana threshold can announce it, even in the middle of another chain.
+function credit(purse,points){
+  const before=purse.coins
+  purse.coins=money(before+points)
+  const item=scarves.findLast(s=>s.cost>before&&s.cost<=purse.coins)
+  return {added:purse.coins-before,item}
+}
+const finds={butterfly:5,perch:15,room:15}
+export function discover(purse,kind,message){
+  const {added,item}=credit(purse,finds[kind]??0)
+  if(!added)return message
+  if(item)return '+'+added+' · '+item.name+' bandana unlocked in Pause'
+  return message+' · +'+added
+}
 // Save a short replay caption as action IDs. Never trust saved display text.
 const landingNames={landing:'Jump',climb:'Ledge catch'}
 const validMove=id=>typeof id==='string'&&(Object.hasOwn(actions,id)||Object.hasOwn(landingNames,id))
@@ -115,7 +130,7 @@ export function combos(purse,save,play){
     total:0,base:0,multiplier:1,count:0,move:'',labels:[],link:'',hint:'',hintAction:'',kind:'',event:0,amount:0,hidden:false,
     newBest:false,unlock:'',closer:'',blink:0}
   const cooled=new Map(),seen=new Set(),line=[]
-  let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint,startCoins=0,blinkAt=-99
+  let time=0,seconds=0,grace=0,receipt=0,pending,flight,previous,nextHint,prize,blinkAt=-99
   function emit(kind,amount){
     frame.event++
     frame.kind=kind
@@ -136,14 +151,13 @@ export function combos(purse,save,play){
     showHint(frame,null)
     frame.newBest=!miss&&total>purse.best&&count>1
     if(!miss){
-      purse.coins=money(purse.coins+total-base)
+      prize=credit(purse,total-base).item??prize
       if(total>purse.best||(total===purse.best&&(!purse.bestLine?.length||line.length>purse.bestLine.length))){
         purse.bestLine=line.slice()
       }
       purse.best=Math.max(purse.best,total)
       purse.longest=Math.max(purse.longest,count)
     }
-    const prize=scarves.findLast(s=>s.cost>startCoins&&s.cost<=purse.coins)
     frame.unlock=prize?prize.name+' bandana':''
     emit(miss?'miss':prize?'unlock':'bank',miss?base:total)
     previous=null
@@ -159,7 +173,7 @@ export function combos(purse,save,play){
     if(seen.has(key)||(cooled.get(key)??-1)>time||previous?.move===move&&previous?.id===id&&previous?.site===f.site)return false
     if(!frame.active){
       frame.base=frame.count=line.length=0
-      startCoins=purse.coins
+      prize=null
       frame.labels=[]
       frame.active=true
     }
@@ -168,7 +182,7 @@ export function combos(purse,save,play){
     if(item.link&&!purse.discoveries.includes(item.link))purse.discoveries.push(item.link)
     const points=item.points+(item.link?5:0)
     frame.base+=points
-    purse.coins=money(purse.coins+points)
+    prize=credit(purse,points).item??prize
     frame.count++
     frame.multiplier=Math.min(5,frame.count)
     frame.total=frame.multiplier*frame.base
@@ -206,6 +220,7 @@ export function combos(purse,save,play){
   function declined(){grace=Math.max(grace,1.15)}
   function update(dt,action,age,m,f){
     time+=dt
+    frame.coins=purse.coins
     frame.holding=false
     frame.blink=0
     if((receipt-=dt)<=0&&frame.kind){

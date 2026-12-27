@@ -29,6 +29,11 @@ export function validTarget(state,mark){
   const list=mark.type==='perch'?state.perches:mark.type==='cat'?cats:butterflies
   return Boolean(list[mark.index])&&!state[ends[mark.type]].includes(mark.index)
 }
+// Only invitations and the finale require Adventure. Explorers may set
+// their own destination without unpausing the story.
+export function explorationTarget(mark){
+  return mark?.type==='room'||mark?.type==='butterfly'||mark?.type==='perch'
+}
 export function resolve(state,mark=state.target){
   if(!mark)return null
   if(mark.type==='room')return destinations[mark.index]

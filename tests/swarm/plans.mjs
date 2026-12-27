@@ -170,9 +170,9 @@ export function plan(world,index,seed){
     const i=k%flutterSpots.length,[x,z]=flutterSpots[i]
     start({x:x+between(-.46,.46),z:z+between(-.46,.46)})
     spec.free=true
-    frames(.28);expect('found',0)
+    frames(.28);expect('wing',i);expect('coinsAdded',5)
     push('free',false);frames(.4);expect('wing',i)
-    push('resume');frames(.33);expect('wing',i)
+    push('resume');frames(.33);expect('wing',i);expect('coinsAdded',5)
   }else if(mode==='sunset'){
     spec.friends=cats.map((_,i)=>i)
     start({x:centre.x+between(-.58,.58),z:centre.z+between(-.58,.58)})

@@ -1,6 +1,6 @@
 // One route from a player promise to the work and evidence that protect it.
 // Every executable test has a home. A cross-cutting test may serve several promises.
-export const vision='Recognise Hummer in his first few steps. Make a class late in 45 seconds, send a friend the photo and leave time for a sunset walk at Ashoka.'
+export const vision='Recognise Hummer in his first few steps. Make a class late in 45 seconds, share the photo and earn a bandana by exploring Ashoka at your own pace.'
 const words=s=>s.trim()?s.trim().split(/\s+/):[]
 const area=(title,files,stop,review,unit,play='',ship='')=>({
   title,files:words(files),stop,review,unit:words(unit),play:words(play),ship:words(ship)
@@ -33,10 +33,10 @@ export const promises={
     'Stop an automatic clock start, repeated-input win, mismatched guest, clipped portrait, lost record or change to the adventure.',
     'Try first with no instructions on a small phone. Land, pose, sprint to the next pair and share the exact group that stopped. Open a friend’s link.',
     'bell-cast class-camera class-score class-shot class-step','class-browser','class-share'),
-  evening:area('A first greeting, five friends and a sunset worth replaying',
+  evening:area('Five friends at sunset and a campus that rewards exploring at your own pace',
     'src/actions src/adventure src/combos src/wardrobe src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
-    'Stop lost progress, free-roam or challenge contamination, a skipped catch, truncated credits, a wrong best line or an automatic share.',
-    'Finish without dev controls. From a fresh browser try a shared challenge, then check the saved walk, best line, both crops and the invitation link.',
+    'Stop repeated discovery payouts, passive income, unasked invitations in Free roam, lost saves, a skipped catch, challenge spillover or automatic sharing.',
+    'Try the timed challenge, then Free roam. Visit two rooms, equip Brick and reload. Check the saved walk, best line, both crops and the invitation link. Reach sunset using ordinary controls.',
     'adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves wardrobe-browser','player-bandanas player-butterflies scorecard storage-browser sunset player'),
   delivery:area('A private source workspace and a self-contained, playable build',
     'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ index.html vite.config.js package ops/ production/ tools/ .gitignore',

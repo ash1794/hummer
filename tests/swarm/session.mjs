@@ -48,7 +48,7 @@ export function simulator(world){
     // Account for each move once at recognition. Settling pays only the
     // outstanding multiplier. An interrupted chain never pays that bonus.
     function receipt(kind,amount){
-      check(!free,'reward in free roam')
+      if(free)stats.explorerEvents++
       if(kind==='move'){
         if(run.frame.move==='landing'){
           check(flight!==landed,'duplicate landing reward')
@@ -103,20 +103,21 @@ export function simulator(world){
       if(request!=='start')return
       if(next==='pounce'){
         if(!move.pounce())return
+        carriedJump=false
         flight++
       }
       if(next==='meow'){
         const reply=voice(time,greeting,actions[action]?.rest)
         if(reply===callReply.cooldown)return
         if(reply===callReply.ignored||reply===callReply.protest){
-          if(!free)run.declined()
+          run.declined()
           return
         }
       }
       token++;set(next)
       if(next==='roll'&&!quest.near&&!m.jump&&m.speed<.01&&underFoot(p,m.floor)==='grass')
         roll=fieldRoll(root,g)
-      if(!free)run.start(next,prompt?quest.near:null)
+      run.start(next,prompt?quest.near:null)
     }
     function physical(m,seconds,ox,oz){
       const step=hypot(p.x-ox,p.z-oz)
@@ -163,7 +164,15 @@ export function simulator(world){
       const invites=state.friends.length,wings=state.found.length,caps=state.climbs.length
       quest.update(time,seconds,p,deliberate,age,moving,m.jumping||!!m.swimPhase,root.rotation.y,free||practice,m.holding)
       if(invites!==state.friends.length||wings!==state.found.length||caps!==state.climbs.length){
-        check(!free&&!practice,'quest reward outside adventure')
+        check(!practice,'practice discovered a landmark')
+        check(!free||invites===state.friends.length,'invitation in free roam')
+        const finds=(state.found.length-wings)*5+(state.climbs.length-caps)*15
+        expected+=finds
+        if(finds){
+          stats.discoveryCoins+=finds
+          check(state.purse.coins===expected,'first discovery paid the wrong amount')
+          check(readProgress()?.purse.coins===expected,'discovery missing from checkpoint')
+        }
         unique(state)
         stats.invitations+=state.friends.length-invites
         stats.wings+=state.found.length-wings
@@ -173,7 +182,7 @@ export function simulator(world){
         run.finish();move.reset(centre.x,centre.z,2.274)
         ending=true
       }
-      if(!free&&!ending){
+      if(!ending){
         const motion=carriedJump&&m.events.includes('takeoff')?
           {...m,events:m.events.filter(event=>event!=='takeoff')}:m
         const surface=underFoot(p,g.base(p.x,p.z)),area=getArea(p.x,p.z)
@@ -205,6 +214,7 @@ export function simulator(world){
         case 'wing':return state.found.length===1&&state.found[0]===value
         case 'cap':return state.climbs.includes(value)&&p.y===world.perches[value].y
         case 'unpaid':return expected===spec.coins
+        case 'coinsAdded':return expected===spec.coins+value
         case 'paid':return expected>0
         case 'won':return wins===1&&state.finished&&state.friends.length===cats.length
         default:throw Error('Unknown assertion '+key)
@@ -237,7 +247,7 @@ export function simulator(world){
         case 'act':return act(a)
         case 'jump':
           set()
-          if(move.state.jump?.phase!=='gather')carriedJump=free
+          if(move.state.jump?.phase!=='gather')carriedJump=false
           return move.jump(a)
         case 'release':return move.releaseJump()
         case 'frames':for(let i=0;i<a;i++)tick(dt,b,c,d);return
@@ -253,8 +263,12 @@ export function simulator(world){
             'duplicate bank')
         }
         case 'free':
-          if(a&&!free){run.finish();reserved=expected}
-          if(free&&!a){carried=!!action;carriedJump=true}
+          if(free!==a){
+            run.finish()
+            carried=!!action
+            carriedJump=true
+            reserved=expected
+          }
           free=a;return
         case 'leave':
           check(quest.leaveSunset()&&!quest.leaveSunset(),'sunset did not release')
