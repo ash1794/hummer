@@ -312,7 +312,8 @@ export function createWorld(low){
     woods.update(t,dt,player,camera.position,camera)
     garden.update(t,camera,player)
     climbs.update(t,camera,player)
-    life.update(t,dt,player,action,age);drift(t,player)
+    if(life.root.visible)life.update(t,dt,player,action,age)
+    drift(t,player)
   }
-  return {scene,terrain,lights,route,update,lawnSpot,perches:climbs.perches,listeners:life.listeners}
+  return {scene,terrain,lights,route,update,lawnSpot,perches:climbs.perches,listeners:life.listeners,life:life.root}
 }

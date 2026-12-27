@@ -167,7 +167,7 @@ export function lens(renderer,lite=false){
   const size=renderer.getDrawingBufferSize(new T.Vector2())
   resize(size.x,size.y)
   renderer.info.autoReset=false
-  function draw(scene,camera,sun,{focus=4,aperture=1.85,dusk=0,studio=false,exposure=1.07,indoor=false}={}){
+  function draw(scene,camera,sun,{focus=4,aperture=1.85,dusk=0,studio=false,exposure=1.07,indoor=false,target=null}={}){
     renderer.info.reset()
     renderer.setRenderTarget(source);renderer.render(scene,camera)
     const c=camera.getWorldDirection(forward).dot(sun)
@@ -182,7 +182,7 @@ export function lens(renderer,lite=false){
     paint(glow,highlight)
     direction.value.set(1.18/glow.width,0);paint(soft,horizontal)
     direction.value.set(0,1.18/glow.height);paint(glow,vertical)
-    paint(null,finish)
+    paint(target,finish)
   }
   return {draw,resize,dispose(){
     for(const item of [source,glow,soft,highlight,horizontal,vertical,finish,quad.geometry])item.dispose()

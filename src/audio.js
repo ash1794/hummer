@@ -27,6 +27,8 @@ const cues = {
   slide:     {duration:.34,  peak:.12,  cooldown:.16},
   miss:      {duration:.31,  peak:.122, cooldown:.16},
   hover:     {duration:.078, peak:.061, cooldown:.06},
+  shutter:   {duration:.245, peak:.21,  cooldown:.10},
+  bell:      {duration:1.45, peak:.18,  cooldown:.46},
   coin:      {duration:.19,  peak:.11,  cooldown:.11},
   wallet:    {duration:.51,  peak:.15,  cooldown:.19},
   splash:    {duration:.68,  peak:.21,  cooldown:.48},
@@ -144,6 +146,21 @@ function foley(ctx) {
       case 'hover':
         layer(0,.072,584,747,.46,.005)
         brush(0,.038,750,4750,.36,.0017)
+        break
+      case 'shutter':
+        for(const t of [0,.072]){
+          brush(t,.039,1460,7410,.9,.001)
+          layer(t,.055,618,212,.24,.001)
+          brush(t+.015,.075,380,3730,.38,.002)
+        }
+        break
+      case 'bell':
+        // The clapper bounces twice on a thin steel bell.
+        for(const [t,energy] of [[0,1],[.106,.39],[.198,.15]]){
+          brush(t,.022,830,6730,.45*energy,.001)
+          for(const [hz,level,len] of [[756,.34,1.22],[762,.14,.94],[1486,.26,1.03],[2412,.21,.79],[3521,.12,.38]])
+            layer(t,len,hz+3,hz,level*energy,.002)
+        }
         break
       case 'coin':
       case 'wallet':{

@@ -25,6 +25,12 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Collision swarm, replay seeds, double banking, escapes | `tests/swarm/README.md` · `tests/swarm/session.mjs#simulator` | `tests/swarm/run.mjs` |
 | Bench clipping, shelf, perch, collision | `src/campus-props.js#bench` · `src/physics.js#createGround` | `tests/campus-props.mjs` |
 | Interiors, room, entrance, door | `src/doors.js#destinations` · `src/rooms/kit.js#makeRoom` | `tests/player-journal.mjs` |
+| Make students late, pose timing, flying shots | `src/late.js#createRules` · `src/bell.js#field` | `tests/late/cases.mjs` |
+| Students, phone camera, jump frame, hand gestures | `src/bell-cast.js#createBellCast` · `src/class-camera.js#createClassCamera` | `tests/class-camera.mjs` |
+| Class picture, photo framing, crop and size | `src/class-shot.js#classShot` · `src/class-photo.js#classPhoto` | `tests/class-shot.mjs` |
+| Class challenge, time to beat, personal best | `src/class-score.js#recordRun` · `src/class-panel.js#results` | `tests/class-score.mjs` |
+| Touch poses, saved control labels, round timeout | `src/class-ui.js#classHud` · `src/class.css` | `tests/class-browser.mjs` |
+| Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
 | Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
 | Bandana disappears, outfit, studio, Meet Hummer | `src/wardrobe.js#dress` · `src/game.js#toggleCloth` | `tests/wardrobe-browser.mjs` |

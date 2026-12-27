@@ -5,6 +5,9 @@ import {shareCue} from './share-cue.js'
 import {showCard} from './scorecard.js'
 import {attempt,invite,showAttempt} from './challenge.js'
 import './challenge.css'
+import {classHud} from './class-ui.js'
+import {intermission,results} from './class-panel.js'
+import {recordRun} from './class-score.js'
 import {icon,drawIcons} from './icons.js'
 import {actions,actionForKey,quietMoves} from './actions.js'
 import {cats,randomSeed} from './layout.js'
@@ -31,6 +34,10 @@ const moves=[...document.querySelectorAll('#actions button')]
 const moods=[...document.querySelectorAll('#moods button')]
 const hud=createHud()
 const score=scoreHud($('#hud'))
+const bellHud=classHud($('#hud'),friend=>begin('game',false,0,{friend}),trigger,()=>{
+  active()?.face()
+  focus(canvas)
+})
 const rng=randomSeed()
 drawIcons()
 for(let i=0;i<24;i++){
@@ -38,7 +45,7 @@ for(let i=0;i<24;i++){
   glint.style.cssText='--r:'+(1.5+rng()*4)+'px;--duration:'+(6+rng()*11)+'s;--delay:'+(-rng()*9)+'s;--x:'+(rng()*100-8)+'%;--y:'+(rng()*110)+'%'
   $('.pollen').append(glint)
 }
-let game,mode='home',dialog='',returnTo,stack=[],lastStart,challenge
+let game,mode='home',dialog='',returnTo,stack=[],lastStart,challenge,late
 const sharing=setupSharing(allowed=>game?.share?.(allowed))
 let loading=false,ending=false,capturing=false,paused=false,sunset=false
 let near=null,action='',toastTimer,invited=-1,pendingHint,lastArea
@@ -178,6 +185,17 @@ function draw(frame){
   if(loading||dialog)return
   setAction(frame.action||'')
   if(mode!=='game')return
+  if(late&&frame.round){
+    const f=frame.round
+    bellHud.update(f,late.friend)
+    if(f.done&&!late.result){
+      const session=late
+      session.result=recordRun(f,session.friend)
+      // Let the last game frame finish before moving the cast into the photo.
+      queueMicrotask(()=>{if(late===session&&!dialog)openPanel('classResult')})
+    }
+    return
+  }
   if(challenge){
     const result=frame.result
     if(!result.active&&result.amount>0)return openPanel('lineResult',{result})
@@ -218,6 +236,7 @@ onClick('#explore-again',()=>leaveSunset(false))
 onClick('#save-sunset',()=>capture(true))
 
 function updateHome(){
+  bellHud.updateTitle()
   $('#play span').textContent=readProgress()?'Continue':'Play'
 }
 updateHome()
@@ -229,9 +248,10 @@ function lockBackground(){
 function changeMode(next){
   controls.clear()
   mode=body.dataset.mode=next
-  if(next!=='game')challenge=null
+  if(next!=='game'){challenge=null;late=null}
+  body.toggleAttribute('data-late',!!late)
   body.toggleAttribute('data-line',!!challenge)
-  cueScreen(challenge?'line':next)
+  cueScreen(challenge||late?'line':next)
   audio.setScene(mode)
   $('#hud').hidden=next!=='game'
   $('#studio').hidden=next!=='studio'
@@ -245,20 +265,20 @@ function changeMode(next){
   near=null
   action=null
   setEnding(false)
-  focus(next==='home'?$('#play'):canvas)
+  focus(next==='home'?($('#beat')||$('#late')):canvas)
 }
 
-async function begin(next,fresh=false,target=0){
+async function begin(next,fresh=false,target=0,round=null){
   if(loading)return
   if(dialog)dismiss(false)
   controls.clear()
   loading=true
-  lastStart={next,fresh,target}
+  lastStart={next,fresh,target,round}
   notify('')
   lockBackground()
   // An immediate retry must clear the old attempt before the next frame.
   const launch=game?.hasScene(next)?null:
-    showLoading(loader,next,next==='game'&&!target&&!fresh&&!!readProgress(),target)
+    showLoading(loader,next,next==='game'&&!round&&!target&&!fresh&&!!readProgress(),target,!!round)
   try{
     if(launch){
       const createGame=await launch.prepare(!game)
@@ -273,7 +293,8 @@ async function begin(next,fresh=false,target=0){
       updateCoat()
     }else{
       challenge=target?attempt(target):null
-      await game.start(fresh,!!challenge,prefs.starter===true)
+      late=round?{friend:round.friend}:null
+      await game.start(fresh,!!challenge,prefs.starter===true,!!late)
       if(fresh){
         delete prefs.starter
         hinted.clear()
@@ -287,6 +308,7 @@ async function begin(next,fresh=false,target=0){
     launch?.close()
     lockBackground()
     changeMode(next)
+    if(late)bellHud.update(game.classState,late.friend)
     if(document.hidden&&next==='game')openPanel('pause')
   }catch(error){
     const cancelled=launch?.cancelled
@@ -317,6 +339,7 @@ onClick('#leave-studio',home)
 function openPanel(name,options={}){
   if(loading||ending)return
   if(challenge&&name!=='lineResult')name='linePause'
+  if(late)name=late.result?'classResult':'classPause'
   notify('')
   controls.clear()
   if(!dialog)returnTo=document.activeElement
@@ -326,12 +349,16 @@ function openPanel(name,options={}){
   if(!paused&&mode==='game'){
     paused=true
     game.pause(true)
-    audio.setPaused(true)
+    if(name==='classResult')audio.setScene('home')
+    else audio.setPaused(true)
   }
   lockBackground()
   panel.className='panel '+name
   panel.replaceChildren()
-  if(challenge)showAttempt(panel,challenge.target,options.result,game.purse.bestLine)
+  if(late){
+    if(late.result)results(panel,game.groupPhoto(),late.result)
+    else intermission(panel,game.classState)
+  }else if(challenge)showAttempt(panel,challenge.target,options.result,game.purse.bestLine)
   else if(name==='journal'){
     showJournal(panel,game.snapshot(),target=>{
       dismiss(false)
@@ -359,7 +386,7 @@ function openPanel(name,options={}){
 function dismiss(restore=true){
   stack=[]
   dialog=''
-  cueScreen(challenge?'line':mode)
+  cueScreen(challenge||late?'line':mode)
   shade.hidden=true
   panel.replaceChildren()
   lockBackground()
@@ -371,7 +398,7 @@ function dismiss(restore=true){
   if(restore)focus(returnTo?.isConnected&&returnTo!==body?returnTo:mode==='home'?$('#play'):canvas)
 }
 function back(){
-  if(dialog==='lineResult')return home()
+  if(dialog==='lineResult'||dialog==='classResult')return home()
   const previous=stack.pop()
   if(!previous)return dismiss()
   dialog=''
@@ -379,12 +406,19 @@ function back(){
   openPanel(previous.name,previous)
   returnTo=origin
 }
+function trigger(name){
+  if(!active()||!late)return
+  if(name==='jump'){game.jump(false);focus(canvas)}
+  else act(name)
+}
 function act(name){
+  if(late&&action===name&&game.classState?.lead?.want===name)return
   if(challenge&&action===name&&near?.action===name)return
   if(!active()?.act(name)||mode!=='game')return
   // Stop for a stationary move or invitation even with a thumb still
   // on the stick. A plain meow or pounce can happen on the run.
   if(near?.action===name||!actions[name].mobile)controls.clear()
+  if(late){focus(canvas);return}
   if(!challenge&&!tried.has(name)){
     tried.add(name)
     prefs.tried=[...tried]
@@ -421,8 +455,9 @@ onClick('#panel',event=>{
   else if(command==='bandana'){
     if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
   }
+  else if(command==='adventure')begin('game')
   else if(command==='new')begin('game',true)
-  else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target)
+  else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target,lastStart.round)
   else if(command==='reset'){
     dismiss(false)
     game.resetPosition()
@@ -576,7 +611,7 @@ window.addEventListener('keydown',event=>{
     else return
   }else if(action)act(action)
   else if(mode==='game'){
-    if(challenge&&code!=='Space')return
+    if((challenge||late&&code!=='KeyX')&&code!=='Space')return
     if(code==='Space')game.jump(true)
     else if(code==='KeyQ')$('#acts').click()
     else if(code==='KeyO')toggleRoam()

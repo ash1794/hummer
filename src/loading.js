@@ -1,11 +1,11 @@
 import {coatBytes} from './coat-cache.js'
 import './loading.css'
 
-export function showLoading(root,next,resuming,target){
+export function showLoading(root,next,resuming,target,late=false){
   const studio=next==='studio',controller=new AbortController(),{signal}=controller
   const stage=root.querySelector('#load-stage'),note=root.querySelector('small')
   const bar=root.querySelector('progress'),percent=root.querySelector('b'),back=root.querySelector('button')
-  root.querySelector('h2').textContent=studio?'Meet Hummer':target?'Beat '+target+' pts':resuming?'Welcome back':'Waking Hummer'
+  root.querySelector('h2').textContent=studio?'Meet Hummer':late?'Late to class':target?'Beat '+target+' pts':resuming?'Welcome back':'Waking Hummer'
   let delay
   function stalled(){
     note.textContent=navigator.onLine?'Still waiting for game files. You can go back and try again.':

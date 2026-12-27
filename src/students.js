@@ -263,7 +263,7 @@ function hairstyle(g,p,id){
     }
     return
   }
-  if(style==='crop'){
+  if(style==='crop'&&p.frame){
     shape(head,0x3a4254,[[.026,.178,.204,-.021],[.089,.193,.233,-.015],
       [.19,.163,.218,-.019],[.244,.114,.149,-.012],[.26,0]],14)
     shape(head,trim,[[.05,.187,.222,-.016],[.076,.195,.233,-.015]],14)
@@ -536,7 +536,7 @@ function clothes(g,p,id,shoulder){
 function limbs(g,p,id,reading,lawn){
   const {near,shape,tube,block,oval,panel}=g
   const [skin,shirt,trim,pants,,sole,,look]=cast[id]
-  const kurta=look==='kurta',hood=look==='hoodie',bike=look==='cycle'
+  const kurta=look==='kurta',hood=look==='hoodie',bike=!!p.frame
   const rolled=look==='shirt'||look==='books'
   const width=id===2||id===5?1.12:kurta?.93:1
   const cuff=shade(pants,.85)
@@ -744,7 +744,9 @@ const outfits=[]
 export function studentFigure(id,pose){
   const shoulder=widths[id],hip=cast[id][7]==='kurta'?.125:.119
   const reading=pose==='read',lawn=pose==='lawn'||pose==='phone'
-  const bike=id===3
+  // The teal-shirted student also walks to class, without helmet or bike.
+  const onFoot=id===3&&pose==='pedestrian'
+  const bike=id===3&&!onFoot
   const {joints,part,bone}=skeleton(shoulder,hip)
   if(bike){
     bone('frame')
@@ -763,14 +765,15 @@ export function studentFigure(id,pose){
   }
   // Swapping only the geometry avoids an extra skeleton, draw or animation
   // for the distant silhouette. Hysteresis keeps the threshold quiet.
-  const {near,far}=outfits[id+(pose==='phone'?3:lawn?2:reading?1:0)*cast.length]??={near:build(true),far:build(false)}
+  const variant=onFoot?4:pose==='phone'?3:lawn?2:reading?1:0
+  const {near,far}=outfits[id+variant*cast.length]??={near:build(true),far:build(false)}
   const mesh=new T.SkinnedMesh(far,fabric)
   for(const b of joints)if(!b.parent)mesh.add(b)
   mesh.name='Student '+(id+1)
   mesh.bind(new T.Skeleton(joints))
   mesh.boundingSphere=new T.Sphere(new V(0,1.41,0),bike?2.01:1.76)
   mesh.receiveShadow=true
-  return {part,mesh,near,far,hip,scale:cast[id][8]}
+  return {part,mesh,near,far,hip,scale:cast[id][8],stride:cast[id][9]}
 }
 
 export function student(parent,id,lane,paired,listener={}){

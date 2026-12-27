@@ -1,6 +1,6 @@
 // One route from a player promise to the work and evidence that protect it.
 // Every executable test has a home. A cross-cutting test may serve several promises.
-export const vision='Recognise Hummer before the first input. Feel his weight in every step. Make an evening at Ashoka worth remembering and sharing.'
+export const vision='Recognise Hummer in his first few steps. Make a class late in 45 seconds, send a friend the photo and leave time for a sunset walk at Ashoka.'
 const words=s=>s.trim()?s.trim().split(/\s+/):[]
 const area=(title,files,stop,review,unit,play='',ship='')=>({
   title,files:words(files),stop,review,unit:words(unit),play:words(play),ship:words(ship)
@@ -28,6 +28,11 @@ export const promises={
     'Block a broken route, invisible obstacle, decorative perch without a landing, or ledge that cannot be left.',
     'Follow a normal route through Mess Lawns, the Dhaba, library and amphitheatre. Ask a campus player what they recognise and which path feels false.',
     'campus-props lawn dhaba toofan approach player-perches required-catch camera-benches camera-reading','campus-routes campus-memories lawn-browser player-journal player-perches required-catch'),
+  class:area('Eight students and a class photo in 45 seconds',
+    'src/bell src/class src/late src/audio src/students src/controls src/game src/main index.html tests/late/',
+    'Stop an automatic clock start, repeated-input win, mismatched guest, clipped portrait, lost record or change to the adventure.',
+    'Try first with no instructions on a small phone. Land, pose, sprint to the next pair and share the exact group that stopped. Open a friend’s link.',
+    'bell-cast class-camera class-score class-shot class-step','class-browser','class-share'),
   evening:area('A first greeting, five friends and a sunset worth replaying',
     'src/actions src/adventure src/combos src/wardrobe src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
     'Stop lost progress, free-roam or challenge contamination, a skipped catch, truncated credits, a wrong best line or an automatic share.',

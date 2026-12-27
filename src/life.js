@@ -184,7 +184,7 @@ function parakeet() {
 }
 
 // A soft radial gradient, drawn in one batch underneath all the characters.
-function contactShadows(parent, count) {
+export function contactShadows(parent, count) {
   const n = 16, pos = [], rgb = [], indices = []
   for (const [size,alpha] of [[0,.32],[.47,.185],[1,0]]) {
     for (let j = 0; j < n; j++) {
@@ -212,7 +212,13 @@ function contactShadows(parent, count) {
       matrix.set(c*w,0,s*d,x, 0,1,0,y, -s*w,0,c*d,z, 0,0,0,1)
       shadows.setMatrixAt(shadows.count++,matrix)
     },
-    finish() { shadows.instanceMatrix.needsUpdate = true }
+    finish() { shadows.instanceMatrix.needsUpdate = true },
+    dispose() {
+      shadows.removeFromParent()
+      shadows.dispose()
+      geometry.dispose()
+      material.dispose()
+    }
   }
 }
 
@@ -493,5 +499,5 @@ export function createLife(scene,terrain) {
     shadows.finish()
   }
   update(0,0,spawn)
-  return {update,listeners}
+  return {update,listeners,root}
 }

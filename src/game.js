@@ -104,7 +104,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   let carriedAction=false,carriedJump=false
   let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
   let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
-  let practice=false,preferredRoam=false
+  let practice=false,preferredRoam=false,round
   try{preferredRoam=localStorage.getItem('hummer.roam')==='on'}catch{}
   function roam(on){
     if(practice)return false
@@ -155,8 +155,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   function act(next){
     if(paused||finishing||mode==='home')return false
     const playing=mode==='game'
-    const prompt=playing&&!entry&&!free&&quest.near?.action===next
-    const greeting=prompt&&next==='meow'
+    const prompt=playing&&!round&&!entry&&!free&&quest.near?.action===next
+    const greeting=(prompt||!!round)&&next==='meow'
     const request=requestAction(action,next,age,{
       retry:carriedAction&&prompt,greeting,
       blocked:playing&&(move.state.gripping||move.state.jumping||move.state.swimPhase)
@@ -181,7 +181,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(next==='roll'&&playing&&!entry&&!photo&&allowMotion&&!quest.near&&
        !move.state.jump&&move.state.speed<.01&&underFoot(p,move.state.floor)==='grass')
       bank=fieldRoll(cat.root,world.terrain)
-    if(playing&&!free&&!photo)run.start(next,prompt?quest.near:null)
+    if(playing&&!free&&!photo&&!round)run.start(next,prompt?quest.near:null)
     return true
   }
   function jump(holding=false){
@@ -192,7 +192,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   }
   function face(){
     if(mode!=='game'||!rig||finishing)return
-    const target=entry||(free&&quest.state.target?.type!=='room')?null:quest.bearing()
+    const target=round?round.nearest():entry||(free&&quest.state.target?.type!=='room')?null:quest.bearing()
     rig.face(target?atan2(target.x-p.x,target.z-p.z):cat.root.rotation.y)
   }
   function place(x,z,angle,intro=false){
@@ -209,7 +209,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     cat.root.scale.setScalar(playerScale)
     move=motor(cat.root,world.terrain)
     contact=world.contact??=contactRig(cat,area)
-    active=rig=world.rig??=createCamera(area,camera)
+    active=rig=round?.rig??(world.rig??=createCamera(area,camera))
     pose.terrain=world.terrain
     if(allowMotion&&mode==='game'&&!manual){
       canvas.animate([{opacity:.13},{opacity:1}],{duration:235,easing:'ease-out'})
@@ -273,7 +273,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(slot)saveProgress({...slot,purse:current})
     return dress(cat,current)
   }
-  async function start(fresh=false,soloLine=false,first=false){
+  async function start(fresh=false,soloLine=false,first=false,late=false){
+    const kit=late?await import('./class-round.js'):null
     if(!campus){
       const [{createWorld},{createAdventure},{doorways}]=await campusFiles()
       campus=createWorld(low)
@@ -283,8 +284,10 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     }
     restore()
     entry=null
+    round?.dispose()
+    round=kit?.createRound({world:campus,camera,cat,renderer,optics,low,audio})
     stage(campus)
-    practice=soloLine
+    practice=soloLine||late
     free=preferredRoam&&!practice
     const resume=!practice&&!fresh&&!!readProgress()
     const {player,purse}=quest.reset(fresh,practice)
@@ -294,7 +297,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
       if(kind==='move')audio.effect('coin',0,.58)
     })
-    if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)
+    if(round)place(round.start.x,round.start.z,round.start.angle)
+    else if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)
     else if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
     else place(spawn.x,spawn.z,154*PI/180,true)
     active=rig
@@ -305,6 +309,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   async function studio(first=false){
     peers.play(false)
     if(mode==='game'){run.finish();quest.save()}
+    round?.dispose();round=null
     if(!room)room=(await studioFiles()).createStudio(low)
     restore()
     fitting=savedFit(first)
@@ -318,6 +323,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   function home(){
     peers.play(false)
     if(mode==='game'){run.finish();quest.save()}
+    round?.dispose();round=null
     mode='home'
     cancelAnimationFrame(animation)
     animation=0
@@ -325,7 +331,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     audio.update(0)
   }
   function setPhoto(on){
-    if(mode!=='game'||finishing)return
+    if(round||mode!=='game'||finishing)return
     input()
     move.releaseJump()
     rig.setPhoto(on)
@@ -375,7 +381,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     pose.relaxedSit=automatic&&action==='sit'
     pose.fullWash=automatic&&action==='groom'
     const deliberate=automatic||carriedAction?'':action
-    if(!entry)quest.update(time,dt,p,deliberate,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free||practice,m.holding)
+    if(round)round.tick(dt,deliberate,age,m,moving)
+    else if(!entry)quest.update(time,dt,p,deliberate,age,moving,m.jumping||!!m.swimPhase,cat.root.rotation.y,free||practice,m.holding)
     const ending=quest.endingTime>=0
     if(ending&&!finishing){
       run.finish()
@@ -402,7 +409,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     }
     pose.shadow=.105+.66*dusk
     pose.aim=null
-    const playful=allowMotion&&!entry&&!ending&&!photo&&!action&&!m.swimPhase&&!m.jumping&&!m.jump&&!quest.near&&!rig.greeting
+    const playful=!round&&allowMotion&&!entry&&!ending&&!photo&&!action&&!m.swimPhase&&!m.jumping&&!m.jump&&!quest.near&&!rig.greeting
     const wing=playful&&quest.butterfly
     if(!entry&&quest.aim&&!ending&&!photo){
       aim.copy(wing||quest.aim).sub(p).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
@@ -411,11 +418,12 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     pose.stalk=play.frame(dt,wing&&pose.aim,m.speed,playful)
     if(!entry&&!ending&&!photo&&!moving&&!m.swimPhase&&!m.jumping&&!pose.aim){
       let nearest=5.75
-      for(const listener of world.listeners??[]){
-        if(listener.attention<.12)continue
+      for(const listener of (round?round.f.actors:world.listeners)??[]){
+        const attention=listener.attention??listener.watch
+        if(attention<.12)continue
         const dx=listener.x-p.x,dz=listener.z-p.z,d=hypot(dx,dz)
         if(d>=nearest||dx*sin(cat.root.rotation.y)+dz*cos(cat.root.rotation.y)<-.24*d)continue
-        const y=listener.y+(listener.eye??2.37-.84*listener.attention)
+        const y=listener.y+(listener.eye??2.37-.84*attention)
         if(world.terrain.sight({x:p.x,y:p.y+.39,z:p.z},{x:listener.x,y,z:listener.z},.03,.04)<.98)continue
         pose.aim=aim.set(dx,y-p.y,dz).applyAxisAngle(T.Object3D.DEFAULT_UP,-cat.root.rotation.y).divideScalar(playerScale)
         nearest=d
@@ -438,14 +446,14 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     m.campus=!entry
     m.perch=pose.perch
     m.greeting=!!quest.near?.name&&['meow','purr'].includes(action)
-    const params=rig.frame(time,dt,cat,m,quest.endingTime)
+    const params=rig.frame(time,dt,cat,m,quest.endingTime,round?.f)
     params.indoor=!!entry
     params.exposure=entry?1.09:1.07
     params.dusk=entry?.1*dusk:dusk
     world.frameShot?.(camera,params,p,action,age,dt,rig.lookCount,photo,allowMotion,automatic)
     const area=entry?.name||getArea(p.x,p.z),surface=entry?'terrace':underFoot(p,world.terrain.base(p.x,p.z))
     const result=run.frame
-    result.hidden=free||ending||photo
+    result.hidden=free||ending||photo||!!round
     if(!result.hidden){
       // Space gathers before takeoff. A press in Free roam can launch
       // after resuming, so omit that event from the scorer only.
@@ -472,7 +480,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(steps.length){cat.steps.length=0;cat.steps.push(...steps);steps.length=0}
     contact.place(m.floor,pose.swim,bank,pose.perch)
     world.update(time,dt,camera,p,action,age,dusk,m)
-    draw({state:quest.state,near:entry?world.nearby(p):quest.near,
+    round?.frame(time,dt)
+    draw({round:round?.f,state:quest.state,near:entry?world.nearby(p):quest.near,
       marker:practice||entry||rig.greeting||m.gripping||(free&&quest.state.target?.type!=='room')||
         (portal&&quest.state.target?.type==='room'&&portal.index===quest.state.target.index)?null:marker(camera,quest,p,dt,rig.resting),
       place:m.jumping||m.gripping?(entry?.exit??null):portal,area,action,ending,result})
@@ -533,6 +542,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       }
     },
     hasScene:next=>!!(next==='studio'?room:campus),
+    get classState(){return round?.f},
+    groupPhoto:()=>paused&&round?.capture(time),
     get purse(){return quest?.state.purse},cycleBandana,
     releaseJump:()=>move?.releaseJump(),
     light:()=>sunset=!sunset,
@@ -549,7 +560,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   // Only the developer server can advance the actual world for repeatable
   // frame captures, checkpoint traversal and input latency tests.
   if(import.meta.env.DEV)window.__hummer={game,cat,camera,renderer,peers,
-    get world(){return world},get entry(){return entry},get doors(){return places?.doors},get quest(){return quest},get rig(){return rig},
+    get round(){return round?.f},get world(){return world},get entry(){return entry},get doors(){return places?.doors},get quest(){return quest},get rig(){return rig},
     get mode(){return mode},get move(){return move},get time(){return time},
     get score(){return run?.frame},get action(){return action},get age(){return age},get automatic(){return automatic},get paused(){return paused},
     teleport:place,render:paint,

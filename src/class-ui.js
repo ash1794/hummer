@@ -1,0 +1,98 @@
+import {icon} from './icons.js'
+import {actions} from './actions.js'
+import {metres} from './scale.js'
+import {readClass,goalText,bestRun} from './class-score.js'
+import './class.css'
+
+const label=(node,text)=>{if(node.textContent!==text)node.textContent=text}
+export function classHud(hud,start,trigger,aim){
+  const title=document.querySelector('#late')
+  function updateTitle(){
+    const friend=readClass(location.hash)
+    const best=bestRun()
+    label(title.querySelector('small'),friend?goalText(friend):best?
+      (best.count===8?('Best '+(best.ticks/10).toFixed(1)+'s'):'Best '+best.count+'/8'):'45s')
+    title.setAttribute('aria-label','Late to class · '+(friend?'From a friend · ':'')+title.querySelector('small').textContent)
+  }
+  title.addEventListener('click',()=>start(readClass(location.hash)))
+  window.addEventListener('hashchange',updateTitle)
+  updateTitle()
+  const root=document.createElement('div')
+  root.id='lateHud'
+  root.innerHTML=`
+    <div class="late-board">
+      ${icon('camera')}<b>0/8</b><span>late</span><time>0:45</time>
+      <i></i>
+    </div>
+    <div class="late-note" role="status"></div>
+    <button type="button" id="latePin" aria-label="Face the next student">
+      <i></i><span></span>
+    </button>
+    <div class="late-guide">
+      <div></div>
+      <button type="button" class="gold" id="lateMove"></button>
+      <small class="desktop"><kbd>WASD</kbd> Move · <kbd>Shift</kbd> Run · <kbd>Space</kbd> Jump</small>
+    </div>`
+  hud.append(root)
+  const $=s=>root.querySelector(s)
+  const total=$('b'),time=$('time'),meter=$('.late-board i'),note=$('.late-note'),button=$('#lateMove')
+  const guide=$('.late-guide div'),pin=$('#latePin'),arrow=pin.firstElementChild
+  let token='',command='',which='',scored=0
+  button.addEventListener('click',()=>{if(command)trigger(command)})
+  pin.addEventListener('click',aim)
+  function point(p){
+    pin.hidden=!p||(!p.behind&&p.d<6.42&&Math.abs(p.x)<.85)
+    if(pin.hidden)return
+    const side=p.behind||Math.abs(p.x)>.88
+    const code=side?'arrow':p.want||'camera'
+    if(code!==which){arrow.innerHTML=icon(code);which=code}
+    const h=innerHeight,w=innerWidth
+    const px=side?(Math.sin(p.angle)>0?43:w-43):(.5+.5*p.x)*w
+    const py=side?h*.42:h*(.5-.5*p.y)-16
+    const minY=note.hidden?(h<430?53:88):w<=910&&h>525?146:h<430?82:111
+    pin.style.left=Math.round(Math.min(w-43,Math.max(43,px)))+'px'
+    pin.style.top=Math.round(Math.min(h*.51,Math.max(minY,py)))+'px'
+    arrow.style.transform=side?'rotate('+(p.angle* -1-Math.PI/2)+'rad)':''
+    pin.classList.toggle('aside',side)
+    pin.classList.toggle('requested',!!p.want)
+    label(pin.lastElementChild,p.d>7?Math.max(1,Math.round(metres(p.d)))+' m':'')
+  }
+  function update(f,friend){
+    const seconds=Math.max(0,Math.ceil(45-f.t))
+    label(total,f.count+'/8')
+    label(time,'0:'+String(seconds).padStart(2,'0'))
+    root.classList.toggle('urgent',seconds<=8)
+    meter.style.transform='scaleX('+Math.max(0,1-f.t/45).toFixed(4)+')'
+    if(f.count>scored&&document.body.dataset.motion!=='off')
+      total.animate([{transform:'scale(1.32) rotate(-5deg)'},{transform:'none'}],{duration:300})
+    scored=f.count
+    const cue=f.t<f.notice?f.message:!f.started?'Make eight students late for class.':
+      !f.count&&f.t>8?'Land near a student. Stop to pose.':friend?goalText(friend):''
+    label(note,cue)
+    note.hidden=!cue
+    point(f.pin)
+    const key=f.key
+    command=key
+    const next=key+'|'+f.hint
+    if(token!==next){
+      token=next
+      button.hidden=!key
+      guide.hidden=!!key
+      if(key){
+        const shortcut=key==='jump'?'Space':actions[key]?.key
+        button.innerHTML=icon(key)+'<span></span>'+(shortcut?'<kbd class="desktop">'+shortcut+'</kbd>':'')
+        const span=button.querySelector('span')
+        label(span,f.hint)
+        const quick=document.createElement('span')
+        quick.className='quick-key'
+        quick.textContent=key==='jump'?'Jump near them':actions[key]?.label+' for photo'
+        button.insertBefore(quick,span.nextSibling)
+        button.setAttribute('aria-keyshortcuts',shortcut||'')
+      }else label(guide,f.hint)
+      button.classList.toggle('asking',!!key&&key!=='jump')
+    }
+    const remain=f.pin?.until-f.t
+    button.style.setProperty('--left',((remain>0?Math.min(remain/(key==='stretch'?7:5.5),1):0)*100).toFixed(1)+'%')
+  }
+  return {update,updateTitle}
+}

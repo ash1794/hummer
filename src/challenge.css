@@ -11,7 +11,7 @@
   #home .title-group nav:has(#beat) .menu-button{font-size:clamp(14px,3.8vw,18px)}
   #home .title-group nav:has(#beat) #play{grid-column:auto;width:100%}
   #home .title-group nav #beat{grid-column:auto;font-size:clamp(15px,4.1vw,19px);min-height:49px}
-  #beat .icon:last-child,#beat+#play i:last-child{display:none}
+  #beat .icon:last-child,#beat+#play .adventure-label{display:none}
 }
 @media(max-height:565px) and (orientation:landscape){
   #home:has(#beat) .title-group{gap:1.3dvh;width:min(42vw,48dvh)}

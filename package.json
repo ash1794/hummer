@@ -11,6 +11,7 @@
     "studio": "node production/studio.mjs",
     "preflight": "node production/preflight.mjs",
     "test": "node production/studio.mjs test",
+    "test:matches": "node tests/late/run.mjs",
     "test:swarm": "node tests/swarm/run.mjs",
     "test:staged": "node production/studio.mjs staged",
     "save": "node production/studio.mjs save",

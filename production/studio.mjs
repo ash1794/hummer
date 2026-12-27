@@ -114,6 +114,9 @@ async function run(){
       if(focus.some(x=>['motion','control','campus','evening'].includes(x)))
         await runOne(job('campus-swarm','tests/swarm/run.mjs',
           [...(full?['--count','10000']:['--smoke']),'--out',join(logDir,'swarm')],{},300))
+      if(focus.includes('class'))
+        await runOne(job('class-matches','tests/late/run.mjs',
+          ['--count',full?'1000':'40','--out',join(logDir,'matches')],{},180))
     }
     if(full||index||['mutate','verify'].includes(command))
       await runOne(job('counterexamples','production/mutations.mjs'))
