@@ -37,6 +37,43 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
   const velocity=upright.map(()=>new V()), tangents=upright.map(p=>p.clone())
   const axis=new V(), radial=new V(), other=new V(), goal=new V(), matrix=new Matrix4()
 
+  function orient(i){
+    if(i>0&&i<count)axis.add(end.subVectors(tail[i].position,tail[i-1].position).normalize()).normalize()
+    if(abs(radial.dot(axis))>.998) radial.set(1,0,0)
+    radial.addScaledVector(axis,-radial.dot(axis)).normalize()
+    other.crossVectors(radial,axis).normalize()
+    tail[i].quaternion.setFromRotationMatrix(matrix.makeBasis(other,radial,axis))
+  }
+
+  // In profile the low plume meets a flat floor as the haunches drop.
+  // Spread that corner over the three links a guard hair can span on
+  // either side. Retain each bearing and length, lifting only above the
+  // supported curve with a little room for the tips as the coat turns.
+  const heights=hero?new Float64Array(count+1):null
+  function roundContact(amount){
+    for(let i=0;i<=count;i++)heights[i]=tail[i].position.y
+    const step=length/count
+    radial.copy(up)
+    goal.copy(tail[0].position)
+    for(let j=1;j<=count;j++){
+      const start=tail[j-1].position,tip=tail[j].position
+      let y=heights[j]
+      if(j>=3&&j<=count-3){
+        let sum=0
+        for(let d=-3;d<=3;d++)sum+=heights[j+d]*(4-abs(d))
+        y+=amount*max(0,sum/16+.001-y)
+      }
+      const rise=limit(y-start.y,step)
+      axis.subVectors(tip,goal).setY(0).setLength(sqrt(step*step-rise*rise))
+      axis.y=rise
+      goal.copy(tip)
+      tip.copy(start).add(axis)
+      axis.normalize()
+      orient(j-1)
+    }
+    orient(count)
+  }
+
   function update({t,dt,pose,hip,torso,curve,lastTurn,bearing,yawSpeed,running,crouch,jump,flying,roll,
     airborneWeight,stalk,curiosity,tracking,call,purr,protest,refuse,replyAge,fitting,u,sitCue,
     idle,floor,reach,press,vy,mode,sit,nap,loaf,recline,wading,suspension,gait,beat,
@@ -77,6 +114,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     // Unwind the curl from the saddle outwards. Reversing all the
     // links at once whips the black tip past the shoulder.
     const unwrap=uncurl?1-smooth((uncurl-.32)/.36):0
+    let touched=false
     radial.copy(up)
     for (let i=0;i<=count;i++) {
       if (i<count) {
@@ -146,6 +184,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
         const vertical=link.x*sin(theta)+link.y*cos(theta)
         if(avoid)collision.fit(start,axis.copy(link),tip,radius)
         else if(!wading && !inFlight && floorDelta>vertical*length/count) {
+          touched=true
           // Preserve link length on contact, even while the body rolls.
           const rise=min(1,floorDelta*count/length)
           const slide=sqrt(max(0,1-rise*rise)/max(1e-6,1-vertical*vertical))
@@ -156,13 +195,13 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
         }
         axis.subVectors(tip,start).normalize()
       }
-      if(i>0&&i<count)axis.add(end.subVectors(tail[i].position,tail[i-1].position).normalize()).normalize()
-      if(abs(radial.dot(axis))>.998) radial.set(1,0,0)
-      radial.addScaledVector(axis,-radial.dot(axis)).normalize()
-      other.crossVectors(radial,axis).normalize()
-      tail[i].quaternion.setFromRotationMatrix(matrix.makeBasis(other,radial,axis))
+      orient(i)
     }
     plume?.update(root,dt,alert)
+    // Let the springs read the original support so this adjustment
+    // cannot propagate into the wash or a subsequent rise.
+    if(touched&&studioRest&&fitting&&!roll&&sit<.99&&sitCue.wrap<1)
+      roundContact(studioRest*(1-sitCue.wrap)*smooth((.99-sit)/.06))
     previous=mode
     initialized=true
   }

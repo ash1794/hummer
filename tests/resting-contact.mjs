@@ -160,3 +160,32 @@ for(const action of ['sit','loaf','nap']){
 }
 assert.deepEqual(crossings,[],'Curled tail crossed the body during a hiss or refusal')
 console.log('Curled tip cleared his flank during the seated hiss and two refusals')
+
+// The profile starts low. As the haunches descend, a single joint used
+// to take a 43 degree turn where the tail met the floor. Measure the
+// centreline itself because each skin frame averages two neighbours.
+for(const hz of [24,30,60,120]){
+  walk.reset(16,-35,0)
+  const profile={profileTail:1,feet:[0,0,0,0]},link=new Vector3(),last=new Vector3()
+  let peak=0,turn=0,gap=Infinity
+  for(let i=-2*hz;i<1.7*hz;i++){
+    const age=i/hz
+    cat.update(4.1+age,1/hz,0,false,i<0?'':'sit',Math.max(0,age),0,profile)
+    if(age<.75)continue
+    root.updateMatrixWorld(true)
+    for(let j=1;j<tail.length;j++){
+      link.subVectors(tail[j].position,tail[j-1].position)
+      assert(Math.abs(link.length()-1.495/28)<1e-6,'Profile stretched the tail')
+      if(j>1){
+        const bend=link.angleTo(last)*180/Math.PI
+        peak=Math.max(peak,bend)
+        if(age<1.14)turn=Math.max(turn,bend)
+      }
+      last.copy(link)
+    }
+    for(const k of tips)gap=Math.min(gap,tipHeight(k))
+  }
+  console.log(hz+' Hz profile, first contact '+turn.toFixed(2)+'°, peak '+peak.toFixed(2)+'°, clearance '+gap.toFixed(3)+' mm')
+  assert(turn<20&&peak<33,'Profile tail kink at '+hz+' Hz')
+  assert(gap>=0&&gap<3,'Profile tail lost floor contact at '+hz+' Hz')
+}
