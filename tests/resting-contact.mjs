@@ -31,6 +31,28 @@ function low(points){
   for(const i of points)y=Math.min(y,body.getVertexPosition(i,v).applyMatrix4(local).y)
   return y*unit
 }
+// In profile the thigh should fill the space above the rear pad, even
+// with the coat pressed. Sample the skin from the hip down to the hock.
+const thighs=bones.filter(b=>b.name==='Thigh').map(b=>({
+  hip:b,
+  skin:skin.filter(i=>a.skinIndex.getX(i)>=b.index&&a.skinIndex.getX(i)<b.index+8),
+  hock:skin.filter(i=>a.skinIndex.getX(i)===b.index+8)
+}))
+assert.equal(thighs.length,2)
+function assertThigh(id){
+  for(const leg of thighs){
+    const pad=cat.feet[leg.hip.position.x>0?2:3]
+    let bottom=Infinity,top=-Infinity
+    for(const i of leg.skin){
+      body.getVertexPosition(i,v)
+      if(v.z<pad.z||v.y<.24)continue
+      bottom=Math.min(bottom,v.y)
+      top=Math.max(top,v.y)
+    }
+    assert((top-bottom)*unit>18,id+' missing fold above the hind pad')
+    assert(low(leg.hock)<11,id+' raised hock')
+  }
+}
 function assertSeat(){
   for(const depth of [1,.5,0]){
     cat.setFur(depth)
@@ -45,6 +67,7 @@ function assertSeat(){
         if(n<150)continue
         const seat=low(areas.Spine)
         assert(seat<17,id+' rump floating '+seat+' mm')
+        if(action==='sit'||action==='groom')assertThigh(id)
         if(action==='loaf'||action==='nap'){
           const chest=low(areas.Ribcage),waist=low(areas.Lumbar)
           assert(chest<9&&waist<13,id+' ribs and belly floating '+chest+' / '+waist+' mm')

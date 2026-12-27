@@ -2178,6 +2178,20 @@ export function createCat(variant=0) {
         chain[i].rotation.set(atan2(dz,dy)*blend,0,atan2(-dx,hypot(dy,dz))*blend)
         if(recline)sideCare.orient(chain[i],dx,dy,dz)
       }
+      // The seated thigh rolls over the shin and up against the ribs.
+      // Shape the interior sections after solving their tangents so the
+      // hip and planted hock keep their frames. The left leg trails in bind.
+      if(!front&&restFloor&&sit>.001){
+        const support=restFloor*smooth(sit),rise=.128+.028*fur+.016*sign
+        for(let i=1;i<2*subdivisions;i++){
+          const f=i/subdivisions,w=support*smooth(1-abs(f-1))
+          const thigh=(2-f)*w,bone=chain[i]
+          bone.position.x+=.024*sign*thigh
+          bone.position.y+=rise*(w+2*thigh)/3
+          bone.position.z+=(.19-.012*sign)*thigh
+          bone.rotateY(.28*sign*w)
+        }
+      }
     }
     care.flatten=.56*protest+.142*flank+.325*swimming
     // Hummer only needs the protruding tongue for grooming.
