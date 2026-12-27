@@ -11,6 +11,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Jaw, tongue, chin movement and cheek stripes | `model/contour.mjs#weightChin` · `model/cheeks.mjs` | `tests/mandible.mjs` |
 | Fur hair, guard strands, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `model/validate.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
+| Licking, paw wipe, muzzle collision, grooming | `src/grooming.js#seatedWash` · `src/cat.js#update` | `tests/grooming-rig.mjs` |
+| Shoulder folds, armpit, hair fall, elbow | `model/fall.mjs#fall` · `model/shoulders.mjs#shoulders` | `tests/shoulders.mjs` |
 | Puffed coat, narrower tip, rump, tail carriage | `src/tail-profile.js#startle` · `src/tail-drive.js#tailDrive` | `tests/tail-silhouette.mjs` |
 | Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |
 | Landscape cutout, notches, rotation, focus, HUD overlap | `src/play.css` · `src/hud.js#createHud` | `tests/reach-browser.mjs` |

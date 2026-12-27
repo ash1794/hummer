@@ -35,6 +35,7 @@
     "src/friends.js",
     "src/game.js",
     "src/garden.js",
+    "src/grooming.js",
     "src/grounding.js",
     "src/hud.js",
     "src/hummer.js",
@@ -96,7 +97,7 @@
   ],
   "assets": {
     "model/coat-atlas.webp": "4f1b77b5bb5348470bceedf4eb47b8325b98eec6f8737b3d9270aca5471d2517",
-    "model/hummer-coat.glb": "e669c4ec1df90e1ce93d09bcc1e937756de1368496bff0ed0fae1a7c445b25a2",
+    "model/hummer-coat.glb": "6843e793f317544bac05a237ec58b166ea353e44e29192129ade76ba84d0dedf",
     "public/garden.mp3": "0e6e05271737afe863bdc88478585a65f45329414117ed7d0b79e1991aa5c29c",
     "public/golden-hour.mp3": "beb515da4aa66492eb4df7a59f172716733d4bcd0c4742b3ec0aa71fa33f1139",
     "public/hummer.svg": "6c07fd8ba8a0b120f14511b08a49ea5c946d84763dd8bcaae448a7576a1c648d",

@@ -35,6 +35,8 @@ node tests/identity.mjs --staged
 node tests/face-registration.mjs --staged
 node tests/mandible.mjs --staged
 node tests/haunches.mjs --staged
+node tests/shoulders.mjs --staged
+node tests/grooming-rig.mjs --staged
 node tests/tail-silhouette.mjs --staged
 if "$install"; then
   cp model/build/hummer-coat.glb model/build/coat-atlas.webp model/

@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Color} from 'three'
-import {actions,washPasses} from './actions.js'
+import {actions} from './actions.js'
+export {groomingAt,washDuration} from './grooming.js'
 
 const {sin,cos,max,min,PI}=Math
 const V=Vector3
@@ -7,49 +8,6 @@ const clamp=x=>max(0,min(1,x))
 const smooth=x=>(x=clamp(x),x*x*(3-2*x))
 const ramp=(t,a,b)=>smooth((t-a)/(b-a))
 const pulse=(t,a,b,c,d)=>ramp(t,a,b)*(1-ramp(t,c,d))
-
-// A forepaw wash has two different passes over the face. The second
-// barely reaches the ear and finishes with small, quick strokes. Automatic
-// grooming alternates sides, then moves on to the bib and the flanks.
-export const washDuration=actions.groom.duration
-const wet=[.661,1.18,2.856,3.36,3.97,5.67,6.115]
-const clean=[.852,1.363,1.882,2.55,3.103,4.236,4.81,5.417,6.12]
-export function groomingAt(age,weight,out,side=1,variant=0){
-  const phase=(Math.floor(age/washDuration)+variant)%washPasses
-  const t=age%washDuration
-  const dir=phase%2===1?-side:side
-  const face=phase<2
-  const hold=face?weight*pulse(t,.155,.63,6.375,6.893):0
-  const sweep=hold*(pulse(t,1.58,1.936,2.481,2.783)+pulse(t,4.338,4.658,5.109,5.476))
-  const duck=hold*(pulse(t,1.513,1.932,2.283,2.759)+.85*pulse(t,4.276,4.617,4.939,5.366))
-  const rub=hold*(pulse(t,1.71,2.038,2.142,2.634)+.78*pulse(t,4.464,4.745,4.866,5.251))
-  const ear=hold*(pulse(t,1.87,2.022,2.23,2.406)+.56*pulse(t,4.606,4.76,4.896,5.113))
-  const release=hold*(pulse(t,2.29,2.452,2.463,2.692)+pulse(t,4.957,5.125,5.158,5.395))
-  let tongue=0,nod=0,stroke=0
-  for(const start of face?wet:clean){
-    const offset=t-start
-    const tr=weight*pulse(offset,-.058,.077,.173,.277)
-    tongue+=tr
-    nod+=weight*pulse(offset,-.169,.029,.136,.366)
-    stroke+=tr*ramp(offset,-.027,.247)
-  }
-  out.side=dir
-  out.face=face?weight*pulse(t,0,.5,6.69,washDuration):0
-  out.chest=phase===2?weight*pulse(t,.14,.777,6.42,7.038):0
-  out.flank=phase===3?weight*pulse(t,.27,.843,6.366,6.918):0
-  out.shift=weight*pulse(t,3.17,3.97,6.343,6.864)
-  out.hold=hold
-  out.curl=rub
-  out.nod=nod
-  out.duck=duck
-  out.wipe=sweep
-  out.tongue=tongue
-  out.stroke=stroke
-  out.fold=ear-.173*release
-  out.forward=sweep*(t<3.3?ramp(t,1.99,2.595):ramp(t,4.739,5.218))
-  out.blink=clamp(.35*hold+.8*nod+.92*duck+.49*sweep+.23*(out.chest+out.flank))
-  return out
-}
 
 const rollKeys=[
   [0,0],[.34,5],[.49,18],[.725,77],[.936,99],[1.33,106],[1.91,184],
@@ -151,7 +109,7 @@ export function secondaryRig(api,head,ears,hero){
     bone.scale.set(spine.scale.x,spine.scale.y,spine.scale.z)
   }
   function pose(hip,shoulder,neck,body,limbs,wash,turn,arch,sit,down,step,aerial,call,time){
-    const curve=.016+.022*sit+.042*wash.duck+.021*wash.nod+.032*down
+    const curve=.016+.022*sit+.042*wash.duck+.021*wash.nod+.032*down+.041*wash.flank+.029*wash.chest
     neckAt(nape,.766,turn,curve,shoulder,head,neck)
     neckAt(throat,.287,turn,curve*.78,shoulder,head,neck)
     const ridge=.026*sit-.011*step+.019*aerial+.035*wash.duck+.061*arch

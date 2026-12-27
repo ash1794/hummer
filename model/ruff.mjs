@@ -1,13 +1,16 @@
-// Final offline groom, after the profile sculpt. Comb only white locks
-// rooted on the lower cheeks, throat or breast. Keep both root corners.
+// Final offline groom after the profile sculpt. Comb the white ruff,
+// apply cheek pigment, then settle the body locks against the skin.
 import {Vector3} from 'three'
+import {shoulders} from './shoulders.mjs'
+import {fall} from './fall.mjs'
 import {paintCheeks} from './cheeks.mjs'
 import {openCoat,smooth,bell} from './coat-file.mjs'
 import assert from 'node:assert/strict'
 
 const [input,output]=process.argv.slice(2)
 assert(input&&output,'Pass the input and output GLB paths')
-const {doc,prim,a,pos,nor,wet,joints,array,save}=openCoat(input,'ruff','contour')
+const coat=openCoat(input,'ruff','contour')
+const {doc,prim,a,pos,nor,wet,joints,array,save}=coat
 const f=array(prim.indices),surface=array(a._SURFACE),color=array(a.COLOR_0)
 const allowed=doc.skins[0].joints.map(i=>/^(Head|Ruff|Nape|Lower neck|Ribcage)(_|$)/.test(doc.nodes[i].name))
 const at=(i,source=pos)=>new Vector3().fromArray(source,i*3)
@@ -66,5 +69,7 @@ for(let i=0;i<f.length;i+=3){
 }
 assert(count>1000)
 paintCheeks({doc,a,pos,joints,array})
+fall(coat)
+shoulders(coat)
 save(output)
 console.log('Combed',count,'throat, cheek and breast locks')
