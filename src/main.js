@@ -180,9 +180,12 @@ function suggestMove({state,area,place},free){
   pendingHint=null
 }
 const storageNotice='Progress is temporary. Reloading will lose this run.'
-let warned=false
+let warned=false,openingFrame
 function draw(frame){
-  if(loading||dialog)return
+  // present() finishes while the loader still owns focus. Publish that
+  // frame after resetting the controls, before revealing a stale mission.
+  if(loading){openingFrame=frame;return}
+  if(dialog)return
   setAction(frame.action||'')
   if(mode!=='game')return
   if(late&&frame.round){
@@ -273,11 +276,12 @@ async function begin(next,fresh=false,target=0,round=null){
   if(dialog)dismiss(false)
   controls.clear()
   loading=true
+  openingFrame=null
   lastStart={next,fresh,target,round}
   notify('')
   lockBackground()
   // An immediate retry must clear the old attempt before the next frame.
-  const launch=game?.hasScene(next)?null:
+  const launch=game?.hasScene(next,!!round)?null:
     showLoading(loader,next,next==='game'&&!round&&!target&&!fresh&&!!readProgress(),target,!!round)
   try{
     if(launch){
@@ -308,16 +312,23 @@ async function begin(next,fresh=false,target=0,round=null){
     launch?.close()
     lockBackground()
     changeMode(next)
-    if(late)bellHud.update(game.classState,late.friend)
+    if(openingFrame)draw(openingFrame)
+    else if(late)bellHud.update(game.classState,late.friend)
+    openingFrame=null
     if(document.hidden&&next==='game')openPanel('pause')
   }catch(error){
+    openingFrame=null
     const cancelled=launch?.cancelled
     loading=false
     launch?.close()
     game?.home()
     lockBackground()
     changeMode('home')
-    if(cancelled)return
+    if(cancelled){
+      const source=next==='studio'?$('#meet'):round?$('#late'):target&&$('#beat')||$('#play')
+      focus(source?.getClientRects().length?source:$('#play'))
+      return
+    }
     console.error('Unable to load Hummer',error)
     openPanel('error',{offline:!navigator.onLine})
   }

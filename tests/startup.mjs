@@ -122,5 +122,53 @@ async function test(mode){
   await context.close()
   console.log(mode,'passed')
 }
-try{for(const mode of ['new','saved','studio','challenge','offline','failed'])await test(mode)}
+async function stalledRound(warm){
+  const context=await browser.newContext({viewport:{width:375,height:667},hasTouch:true,isMobile:true,serviceWorkers:'block'})
+  const page=await context.newPage()
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  let resume,started=false
+  const gate=new Promise(resolve=>resume=resolve)
+  try{
+    await context.route('**/*',async route=>{
+      const url=new URL(route.request().url())
+      if(url.origin!==origin.origin)throw Error('Unexpected external request')
+      if(/\/class-round-[\w-]+\.js$/.test(url.pathname)){
+        started=true
+        await gate
+      }
+      await route.continue()
+    })
+    await page.goto(origin.href+'#late=4')
+    if(warm){
+      await page.tap('#play')
+      await page.tap('#pause')
+      await page.tap('#panel [data-command=home]')
+      await page.waitForSelector('#late')
+      assert(!started,'The adventure should not fetch the class round')
+    }
+    const request=page.waitForRequest(r=>r.url().includes('/class-round-'))
+    await page.tap('#late')
+    await request
+    await page.waitForSelector('#loading')
+    if(!warm)await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.endsWith('.glb')))
+    const back=page.locator('#load-back')
+    assert(await back.isVisible()&&await back.isEnabled(),'Cannot cancel class setup')
+    if(warm)await page.keyboard.press('Escape')
+    else await back.tap()
+    await page.waitForSelector('#loading',{state:'hidden'})
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'late')
+    resume()
+    await page.tap('#late')
+    await page.waitForSelector('#lateMove')
+    assert.equal(await page.locator('.late-board time').textContent(),'0:45')
+    assert.deepEqual(errors,[])
+    console.log('Cancellable class import after',warm?'adventure':'cold start','passed')
+  }finally{resume();await context.close()}
+}
+try{
+  for(const mode of ['new','saved','studio','challenge','offline','failed'])await test(mode)
+  await stalledRound(false)
+  await stalledRound(true)
+}
 finally{await browser.close()}

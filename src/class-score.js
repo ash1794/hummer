@@ -1,7 +1,7 @@
 // The link describes a challenge, never an award or a player's identity.
 // Full classes race the clock. Partial groups compare head counts only.
 const key='hummer.late.v1'
-let memory=null
+let memory=null,pending=false
 function valid(value){
   return Number.isInteger(value?.count)&&value.count>=0&&value.count<=8&&
     Number.isInteger(value.ticks)&&value.ticks>0&&value.ticks<=450&&
@@ -20,7 +20,10 @@ export const goalText=run=>run.count===8?'Beat '+(run.ticks/10).toFixed(1)+'s':'
 export function bestRun(){
   try{
     const saved=JSON.parse(localStorage.getItem(key))
-    if(valid(saved)&&(!memory||compareRuns(saved,memory)>0))memory=saved
+    if(valid(saved)&&(!memory||compareRuns(saved,memory)>=0)){
+      memory={count:saved.count,ticks:saved.ticks}
+      pending=false
+    }
   }catch{}
   return memory
 }
@@ -32,11 +35,14 @@ export function recordRun(f,friend=null){
   const record=!!count&&(!past||compareRuns(run,past)>0)
   const best=record?run:past??run
   let saved=false
-  if(record)memory=run
+  if(record){memory=run;pending=true}
+  // A transient storage failure should not require beating the same score
+  // again. bestRun() also discards a pending write superseded by another tab.
   try{
-    if(record)localStorage.setItem(key,JSON.stringify(run))
+    if(pending)localStorage.setItem(key,JSON.stringify(best))
     const disk=JSON.parse(localStorage.getItem(key))
     saved=valid(disk)&&compareRuns(disk,best)>=0
+    if(saved)pending=false
   }catch{}
   return {...run,time:ticks/10,best:best.count,fastest:best.ticks/10,record,saved,
     target:friend?.count??0,friend,outcome:friend?compareRuns(run,friend):null}

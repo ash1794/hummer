@@ -63,15 +63,17 @@ async function play(touch){
   }
   async function touchLayout(){
     if(!touch)return
-    for(const [width,height] of [[320,568],[375,667],[568,320],[844,390],[390,844]]){
+    for(const [width,height] of [[320,568],[375,667],[480,320],[568,320],[844,390],[390,844]]){
       await page.setViewportSize({width,height})
       await page.evaluate(()=>window.__hummer.render())
       const overlap=await page.evaluate(()=>{
         const boxes=[]
-        for(const id of ['pad','leap','lateMove']){
-          const button=document.getElementById(id),r=button.getBoundingClientRect()
-          if(r.width<44||r.height<42||r.top<0||r.left<0||r.right>innerWidth||r.bottom>innerHeight)return id+' bounds'
-          if(!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return id+' blocked'
+        for(const id of ['#pad','#leap','#lateMove','#audio','#expand','#pause','.late-note','.late-board']){
+          const button=document.querySelector(id),r=button.getBoundingClientRect()
+          if(!r.height)continue
+          if(r.top<0||r.left<0||r.right>innerWidth||r.bottom>innerHeight)return id+' bounds'
+          if(['#pad','#leap','#lateMove'].includes(id)&&(r.width<44||r.height<42))return id+' target too small'
+          if(id[0]==='#'&&!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return id+' blocked'
           for(const b of boxes)if(r.left<b.right&&b.left<r.right&&r.top<b.bottom&&b.top<r.bottom)return id+' overlaps'
           boxes.push(r)
         }
@@ -84,7 +86,7 @@ async function play(touch){
     assert(await q('#lateMove').isVisible(),'Missing prompted action')
     assert.equal(await q('#lateMove').getAttribute('aria-keyshortcuts'),action)
     if(touch){
-      if(action==='C')await touchLayout()
+      if(action==='C'||action==='Space'&&(await q('.late-board b').textContent())==='0/8')await touchLayout()
       await click('#lateMove')
     }
     else await page.keyboard.press(action==='Space'?action:action.toLowerCase())

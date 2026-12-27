@@ -47,7 +47,7 @@ export function results(panel,photo,run){
       <div class="late-sizes"><button data-export="post" disabled>${icon('download')}Post</button>
         <button data-export="story" disabled>${icon('download')}Story</button>
         ${navigator.share?'<button id="late-copy">'+icon('link')+'Link</button>':''}</div>
-      <small role="status">${run.record&&!run.saved?'Best saved for this tab only.':!total?'Jump near the first pair, then sit for a photo.':total===8?'Send a friend your time to beat.':'Try a running jump after your first pose.'}</small>
+      <small role="status">${run.best&&!run.saved?'Best saved for this tab only.':!total?'Jump near the first pair, then sit for a photo.':total===8?'Send a friend your time to beat.':'Try a running jump after your first pose.'}</small>
       <div class="late-links"><button data-command="adventure">${icon('sunset')}Adventure</button>
         <button data-command="home">${icon('home')}Title menu</button></div>
     </section>`
@@ -94,7 +94,13 @@ export function results(panel,photo,run){
   // Prepare before the share gesture. A native share sheet can reject calls
   // that wait for asynchronous canvas encoding after a tap.
   const buttons=[...panel.querySelectorAll('[data-export]')]
-  prepare(buttons[0]).then(()=>{if(buttons[1].isConnected)prepare(buttons[1])})
+  // File-capable browsers must not silently lose the photo on a fast tap.
+  // Copy Link remains available throughout. Failures still allow text sharing.
+  share.disabled=!!(navigator.share&&navigator.canShare&&typeof File!=='undefined')
+  prepare(buttons[0]).then(()=>{
+    share.disabled=false
+    if(buttons[1].isConnected)prepare(buttons[1])
+  })
   $('#late-copy')?.addEventListener('click',copy)
   share.addEventListener('click',async()=>{
     if(!navigator.share)return copy()

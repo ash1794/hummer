@@ -75,6 +75,20 @@ body[data-late][data-touch=true] #hud #pad{bottom:calc(var(--bottom) + 4px)}
   .late-guide small{font-size:12px;padding:6px 10px}
   .late-guide>div{font-size:14px;max-width:40vw;white-space:normal;padding:8px 12px}
 }
+@media(orientation:landscape) and (max-width:650px){
+  .late-board span{display:none}
+  .late-note{max-width:calc(100vw - 315px);padding-inline:8px;text-wrap:balance}
+  body[data-touch=true] .late-guide{
+    left:max(166px,calc(env(safe-area-inset-left) + 148px));
+    right:calc(max(var(--edge),env(safe-area-inset-right)) + 77px);
+    transform:none
+  }
+  body[data-touch=true] :is(#lateMove,.late-guide>div){max-width:100%;text-wrap:balance}
+}
+@media(max-width:480px) and (orientation:landscape){
+  .late-board svg{display:none}
+  .late-note{left:calc(50% - 16px);max-width:calc(100vw - 284px)}
+}
 #panel.classPause{width:min(94vw,395px);text-align:center}
 #panel.classPause p{margin:.8em 0;font-size:16px}
 #panel.classPause .gold{margin:12px auto}
@@ -141,11 +155,16 @@ body[data-touch=false] .late-guide small{position:fixed;right:calc(50% + 211px);
 }
 /* Short portrait viewports have no spare row above the two thumbs.
    Fit the current prompt between them and keep Hummer unobscured. */
-@media(max-width:630px) and (max-height:730px) and (orientation:portrait){
+@media(min-width:315px) and (max-width:630px) and (max-height:730px) and (orientation:portrait){
   body[data-touch=true][data-late] .late-guide{
     left:max(149px,calc(26vw + 65px));right:calc(max(var(--edge),env(safe-area-inset-right)) + 76px);
     max-width:none;bottom:calc(var(--bottom) + 9px);justify-items:stretch
   }
   #lateMove,.late-guide>div{padding:7px 5px;font-size:15px;text-wrap:balance}
+  #lateMove svg{display:none}
+}
+@media(max-width:314px) and (orientation:portrait){
+  #late{font-size:17px;padding-inline:.5em}
+  body[data-touch=true][data-late] .late-guide{max-width:45vw}
   #lateMove svg{display:none}
 }

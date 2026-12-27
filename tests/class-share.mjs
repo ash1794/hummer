@@ -49,6 +49,11 @@ function observe(){
       frame=pixels.slice()
     return result
   }
+  const canvas=HTMLCanvasElement.prototype,encode=canvas.toBlob
+  canvas.toBlob=function(callback,...args){
+    if(this.width!==1080||this.height!==1350)return encode.call(this,callback,...args)
+    return encode.call(this,blob=>{share.finishPost=()=>callback(blob)},...args)
+  }
   const ctx=CanvasRenderingContext2D.prototype,draw=ctx.drawImage,print=ctx.fillText
   const cards=new Map()
   const isCard=c=>c.width===1080&&[1350,1920].includes(c.height)
@@ -128,6 +133,11 @@ try{
   await page.screenshot({path:folder+'/playing.png'})
   await q('#panel.classResult:visible').waitFor({timeout:100000})
   assert(Date.now()-start>=44000,'The partial run ended early')
+  await page.waitForFunction(()=>navigator.share.finishPost!==undefined)
+  assert(await q('#late-invite').isDisabled(),'A fast tap could share without its photo')
+  assert(await q('#late-copy').isEnabled(),'Copy remains immediate during PNG encoding')
+  await page.evaluate(()=>navigator.share.finishPost())
+  await q('#late-invite:enabled').waitFor()
   await q('[data-export=story]:enabled').waitFor()
   assert.equal(await text('#panel-name'),'2 late to class.')
   assert.equal(await text('.late-caption span'),'45.0s')

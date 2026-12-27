@@ -50,7 +50,7 @@ export function showLoading(root,next,resuming,target,late=false){
     const bytes=first?coatBytes(progress,signal):null
     const modules=import('./game.js').then(async module=>{
       if(signal.aborted)throw signal.reason
-      await module.prepareScene(next,bytes,progress)
+      await module.prepareScene(next,bytes,progress,late)
       return module.createGame
     })
     const [createGame]=await Promise.race([Promise.all([modules,bytes]),cancelled])

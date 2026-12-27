@@ -75,11 +75,16 @@ function trackedMarker(cat){
 
 const campusFiles=()=>Promise.all([import('./world.js'),import('./adventure.js'),import('./rooms/index.js')])
 const studioFiles=()=>import('./studio.js')
+let classKit
+async function classFiles(){
+  if(!classKit)classKit=await import('./class-round.js')
+  return classKit
+}
 
 // Start only the selected scene. Both it and Hummer's markings can load
 // while the coat is in flight. Module imports are reused by start and studio.
-export function prepareScene(next,bytes,progress){
-  return Promise.all([next==='studio'?studioFiles():campusFiles(),bytes&&prepareHummer(bytes,progress)])
+export function prepareScene(next,bytes,progress,late=false){
+  return Promise.all([next==='studio'?studioFiles():campusFiles(),late&&classFiles(),bytes&&prepareHummer(bytes,progress)])
 }
 
 export async function createGame({canvas,audio,notify,win,draw,sharing}){
@@ -274,7 +279,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     return dress(cat,current)
   }
   async function start(fresh=false,soloLine=false,first=false,late=false){
-    const kit=late?await import('./class-round.js'):null
+    const kit=late?classKit??await classFiles():null
     if(!campus){
       const [{createWorld},{createAdventure},{doorways}]=await campusFiles()
       campus=createWorld(low)
@@ -541,7 +546,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
         else if(paused)paint()
       }
     },
-    hasScene:next=>!!(next==='studio'?room:campus),
+    hasScene:(next,late=false)=>!!(next==='studio'?room:campus&&(!late||classKit)),
     get classState(){return round?.f},
     groupPhoto:()=>paused&&round?.capture(time),
     get purse(){return quest?.state.purse},cycleBandana,
