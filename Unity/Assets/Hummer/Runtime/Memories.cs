@@ -129,8 +129,7 @@ namespace Hummer.Game
             int split=line.LastIndexOf('›',middle),next=line.IndexOf('›',middle);
             if(split<0||next>=0&&next-middle<middle-split)split=next;
             if(split<0)return line;
-            split--;
-            return line.Substring(0,split+2)+"\n"+line.Substring(split+3);
+            return line.Substring(0,split+1)+"\n"+line.Substring(split+2);
         }
 
         void EndPage()
@@ -208,7 +207,7 @@ namespace Hummer.Game
                 string line=MoveCaption(walk.BestLine);
                 if(walk.Finished)
                 {
-                    Label(at(22,88,356,28),AdventureHighlights(),18*u,Rust,display,TextAnchor.MiddleLeft);
+                    Label(at(22,88,356,28),AdventureHighlights(),Mathf.RoundToInt(18*u),Rust,display,TextAnchor.MiddleLeft);
                     if(line.Length>0)Label(at(22,116,356,28),"Same time tomorrow?",19*u,Ink,reading,TextAnchor.MiddleLeft);
                 }
                 else
@@ -228,7 +227,7 @@ namespace Hummer.Game
                 if(line.Length>0)
                 {
                     Label(at(21,382,357,19),"Best line",14*u,Rust,display,TextAnchor.MiddleLeft);
-                    Label(at(21,401,357,35),line,13*u,Ink,reading,TextAnchor.MiddleLeft);
+                    Label(at(21,401,357,35),line,Mathf.RoundToInt(13*u),Ink,reading,TextAnchor.MiddleLeft);
                 }
                 else Label(at(21,395,351,38),walk.Finished?"Same time tomorrow?":"Can you find all five cats?",23*u,Ink,display,TextAnchor.MiddleLeft);
             }

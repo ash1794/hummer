@@ -255,7 +255,7 @@ namespace Hummer.Game
                 {
                     var block=Row(index,2);
                     float line=block.height/4;
-                    Label(R(x,block.y,width,line),mode,18,Rust,display,TextAnchor.MiddleLeft);
+                    Label(R(x,block.y,width,line),mode,Mathf.Min(18,line*.76f),Rust,display,TextAnchor.MiddleLeft);
                     Label(R(x,block.y+line,width,line),first,16,Ink,reading,TextAnchor.MiddleLeft);
                     Label(R(x,block.y+2*line,width,line),next,16,Ink,reading,TextAnchor.MiddleLeft);
                     Label(R(x,block.y+3*line,width,line),tip,16,Ink,reading,TextAnchor.MiddleLeft);
