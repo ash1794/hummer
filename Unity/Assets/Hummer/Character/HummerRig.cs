@@ -12,6 +12,8 @@ namespace Hummer.Game
         static readonly int Lift = Shader.PropertyToID("_Lift");
         static readonly int Eye = Shader.PropertyToID("_Gaze");
         static readonly int Floor = Shader.PropertyToID("_Whiskers");
+        static readonly int PriorFloor = Shader.PropertyToID("_OldWhiskers");
+        Vector4 previousFloor;
         HummerData data;
         Transform[] nodes, lidFrames;
         readonly SkinnedMeshRenderer[] renderers = new SkinnedMeshRenderer[3];
@@ -309,7 +311,9 @@ namespace Hummer.Game
                 else nodes[i].SetLocalPositionAndRotation(joint.P,joint.Q);
                 nodes[i].localScale = joint.S;
             }
+            blocks[0].SetVector(PriorFloor,initialized ? previousFloor : current.Whiskers);
             blocks[0].SetVector(Floor,current.Whiskers);
+            previousFloor=current.Whiskers;
             renderers[0].SetPropertyBlock(blocks[0]);
             if(hair && hair.enabled)hair.SetPropertyBlock(blocks[0]);
             blocks[1].SetVector(Eye,current.Gaze);

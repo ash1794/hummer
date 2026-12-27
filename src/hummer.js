@@ -271,7 +271,18 @@ function peltMaterial(ink,contactPlane){
         // The support ends at the lip. A hanging wrist is in open air.
         vec3 worldPoint=(modelMatrix*vec4(transformed,1.)).xyz;
         float pastLip=dot(worldPoint.xz,contactPlane.yz)-contactPlane.w;
-        vClearance=max(worldPoint.y-contactPlane.x,pastLip)/length(modelMatrix[1].xyz);
+        float scaleY=length(modelMatrix[1].xyz);
+        vClearance=max(worldPoint.y-contactPlane.x,pastLip)/scaleY;
+        // Bend only the free ends. Spread their lost height across the
+        // contact patch, tangent to the floor even midway through a roll.
+        // The quadratic meets a flat tip and a free hair with equal slopes.
+        if(_surface>1.001 && vClearance<.014){
+          vec3 up=vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y)/scaleY;
+          float push=vClearance<-.010?.002-vClearance:pow(.014-vClearance,2.)/.048;
+          vec3 lay=vec3(.43*clamp(transformed.x*8.,-1.,1.),0.,-.29);
+          transformed+=push*(up+lay-up*dot(up,lay));
+          vClearance+=push;
+        }
       `)
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>

@@ -22,7 +22,10 @@ export function supportRadius(s,dry,alert){
   // Cover the outside of a hanging tuft, including the flare of guard
   // hairs during a roll. The roots have already started to diverge here.
   const normal=(shaft(s)+.014+.011*smooth(s*4.7)+.014*drapeAt(s))*tipSweep(s)
-  return pressed+dry*(normal-pressed)+alert*hairLift(s,1)
+  // A raised lock rooted in the first bend sweeps beneath the next
+  // joint as the hindquarters settle. Reserve its arc near the rump.
+  const underSweep=.012*(1-smooth(s/.48))
+  return pressed+dry*(normal-pressed)+alert*(hairLift(s,1)+underSweep)
 }
 
 // Piloerection is a transient event. Tail carriage, gesture and moisture

@@ -67,6 +67,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     impact=min(3,impact+dt)
     // The flank stays settled while the side wash trades a sit for a loaf.
     const settled=max(.82*sit+.98*nap+.91*loaf,.86*recline)
+    const resting=hero?smooth((sit+nap+loaf-.21)/.78)*(1-recline)*(1-perched):0
     const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
     radial.copy(up)
     for (let i=0;i<=count;i++) {
@@ -98,6 +99,9 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
           target.y+=offAxis*(.082+.34*smooth((s-.706)*3.39)*cos(2.29*t-.52*s))+.64*standing*s*recoil
           target.z-=(.26+.29*running)*standing*(1-smooth(s*4.7))
         }
+        // Gravity loads the first few joints when he lies down. The
+        // curve can still flick sideways and the tip follows a ledge.
+        target.y-=resting*(.18+.12*(1-fur))*(1-smooth(s*2.5))
         target.normalize()
         const radius=hero?supportRadius(s,fur,alert*fur*fur)+plume.clearance(i,dt):dryRadius(s)
         if(swimming){

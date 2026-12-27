@@ -32,6 +32,15 @@ namespace Hummer.Game
             FramePortrait(1);
             Advance(60);
             yield return Snap("profile");
+            // Match the same side camera and ground plane through each
+            // support change. All four states use the actual export.
+            foreach(string gesture in new[]{"sit","groom","loaf","nap"})
+            {
+                int frames=gesture=="groom" ? 96 : 192;
+                for(int i=0;i<frames;i++)hummer.Pose(gesture,i*Tick,0,0,Tick);
+                yield return Snap("profile-"+gesture);
+            }
+            Advance(60);
             FramePortrait(2);
             yield return Snap("face");
             // Exercise the native lid deformation at the same portrait

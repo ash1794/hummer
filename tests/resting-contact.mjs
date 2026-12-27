@@ -1,0 +1,106 @@
+// Ground contact belongs to the body, paws and loose coat independently.
+// Run with node tests/resting-contact.mjs or pass --staged after a bake.
+import assert from 'node:assert/strict'
+import {Matrix4,Vector3,ShaderLib} from 'three'
+import {loadCharacter} from '../model/identity.mjs'
+import {CAT_SCALE,METRES} from '../src/scale.js'
+import {createGround,motor} from '../src/physics.js'
+import {callReply} from '../src/temperament.js'
+
+const cat=await loadCharacter({staged:process.argv.includes('--staged')})
+const {root,body}=cat,mesh=body.parent,bones=mesh.skeleton.bones
+const ground=createGround(true),walk=motor(root,ground),unit=CAT_SCALE*METRES*1000
+root.scale.setScalar(CAT_SCALE)
+const dt=1/60,pose={terrain:ground,feet:[0,0,0,0]}
+const v=new Vector3(),local=new Matrix4()
+const a=body.geometry.attributes, skin=[],areas={Spine:[],Ribcage:[],Lumbar:[]}
+for(let i=0;i<a.position.count;i++){
+  if(a._surface.getX(i)>.95)continue
+  skin.push(i)
+  areas[bones[a.skinIndex.getX(i)].name]?.push(i)
+}
+const tail=bones.filter(b=>b.name.startsWith('Tail '))
+function tick(t,action){
+  const s=walk.frame(dt,0,0)
+  cat.update(t,dt,s.speed,s.jumping,action,Math.max(0,t),s.turn,pose)
+  root.updateMatrixWorld(true)
+  local.copy(root.matrixWorld).invert().multiply(body.matrixWorld)
+}
+function low(points){
+  let y=Infinity
+  for(const i of points)y=Math.min(y,body.getVertexPosition(i,v).applyMatrix4(local).y)
+  return y*unit
+}
+function assertSeat(){
+  for(const depth of [1,.5,0]){
+    cat.setFur(depth)
+    for(const action of ['sit','groom','loaf','nap']){
+      walk.reset(16,-35,0)
+      for(let n=-90;n<=234;n++){
+        tick(n*dt,n>0?action:'')
+        if(n<1||n%6)continue
+        const id=action+' with coat '+depth+' at frame '+n
+        const min=low(skin)
+        assert(min>=-1.15&&min<2.2,id+' ground contact '+min+' mm')
+        if(n<150)continue
+        const seat=low(areas.Spine)
+        assert(seat<17,id+' rump floating '+seat+' mm')
+        if(action==='loaf'||action==='nap'){
+          const chest=low(areas.Ribcage),waist=low(areas.Lumbar)
+          assert(chest<9&&waist<13,id+' ribs and belly floating '+chest+' / '+waist+' mm')
+          const mid=v.setFromMatrixPosition(tail[18].matrixWorld).applyMatrix4(local).y*unit
+          assert(mid<15+22*depth,id+' middle of tail suspended '+mid+' mm')
+        }
+      }
+    }
+  }
+  console.log('Skin, chest, hips and middle of the tail checked at three coat lengths')
+}
+assertSeat()
+cat.setFur(1)
+const shader={...ShaderLib.lambert,uniforms:{}}
+mesh.material.onBeforeCompile(shader)
+const {plumeFlow,plumeLift,alertCoat}=shader.uniforms
+const {normal,position,pilo,plumeHair,skinIndex}=mesh.geometry.attributes
+const band=mesh.userData.parts.find(p=>p.name==='tailFur')
+const tips=[],start=bones.indexOf(tail[0])
+for(let i=band.vertexStart;i<band.vertexStart+band.vertexCount;i++){
+  if(plumeHair.getX(i)>0&&skinIndex.getX(i)-start<9)tips.push(i)
+}
+assert(tips.length>200)
+const offset=new Vector3(),N=new Vector3(),g=new Vector3(),d=new Vector3(),wind=new Vector3(),swing=new Vector3()
+// Mirror the vertex path in the coat shader. The undeformed bones clear the
+// floor, but raised hair can sweep past the next joint at the first bend.
+function tipHeight(i){
+  v.fromBufferAttribute(position,i).addScaledVector(offset.fromBufferAttribute(pilo,i),alertCoat.value/1024)
+  N.fromBufferAttribute(normal,i)
+  g.set(plumeHair.getY(i),plumeHair.getZ(i),plumeHair.getW(i)).multiplyScalar(1/512)
+  const span=Math.max(.001,g.length()),id=plumeHair.getX(i)-1
+  d.copy(g).multiplyScalar(1/span)
+  wind.fromArray(plumeFlow.value,3*id).multiplyScalar(Math.min(1.18,Math.max(.43,9.6*span)))
+  const k=Math.min(1,Math.max(0,(N.z-.25)/.52)),tip=k*k*(3-2*k)
+  wind.x*=1+.5*tip
+  wind.y*=1+.5*tip
+  swing.copy(wind).addScaledVector(d,-d.dot(wind))
+  offset.copy(g).addScaledVector(swing,span).multiplyScalar(1/Math.sqrt(1+swing.lengthSq())).sub(g)
+  offset.addScaledVector(N,-.97*Math.min(0,offset.dot(N)))
+  v.addScaledVector(offset,plumeLift.value/Math.sqrt(1+(470-206*tip)*offset.lengthSq()))
+  return mesh.applyBoneTransform(i,v).applyMatrix4(mesh.matrixWorld).y*METRES*1000
+}
+let clearance=Infinity
+for(const phase of [0,1.5,3.7]){
+  walk.reset(-11,47,0)
+  for(let i=-240;i<0;i++)tick(i*dt,'')
+  for(const act of ['sit','groom']){
+    cat.react(callReply.protest)
+    for(let i=0;i<104;i++){
+      const s=walk.frame(dt,0,0)
+      cat.update(phase+(act==='groom'?104*dt:0)+i*dt,dt,s.speed,s.jumping,act,i*dt,s.turn,pose)
+      root.updateMatrixWorld(true)
+      if(i%2)continue
+      for(const j of tips)clearance=Math.min(clearance,tipHeight(j))
+    }
+  }
+}
+assert(clearance>=0&&clearance<6,'Raised plume, minimum clearance '+clearance+' mm')
+console.log(tips.length+' mobile tips, closest '+clearance.toFixed(3)+' mm')

@@ -33,6 +33,7 @@ fi
 node model/validate.mjs --staged
 node tests/identity.mjs --staged
 node tests/stance.mjs --staged
+node tests/resting-contact.mjs --staged
 node tests/paws.mjs --staged
 node tests/guard-hair.mjs --staged
 node tests/ruff-fit.mjs --staged

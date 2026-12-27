@@ -1553,6 +1553,16 @@ export function createCat(variant=0) {
     hip.y+=.45*(loaf-foldHip)-.052*foldHip
     chest.y+=.487*(loaf-foldChest)+.004*foldChest-.011*settling
     chest.z+=.021*foldChest
+    // Settle the pelvis between the folded hocks before the ribs take
+    // weight. Short, pressed fur leaves less depth under the sternum.
+    const restFloor=hero?(1-recline)*(1-perched):0
+    const folded=restFloor*(sit+nap+loaf)
+    const kneeling=restFloor*(foldChest+nap)
+    if(restFloor){
+      const damp=1-fur
+      hip.y-=restFloor*((.116+.066*damp)*sit+(.080+.063*damp)*nap+(.016+.078*damp)*foldHip)
+      chest.y-=restFloor*((.038+.057*damp)*foldChest+(.079+.041*damp)*nap+.024*sit)
+    }
     chest.x+=.029*(sin(tau*loafing)-.36*sin(2*tau*loafing))*restWeight
     hip.x+=.039*lag-.03*roll+.054*roll*bellyUp
     chest.x-=.056*lead+.049*flank
@@ -1634,6 +1644,11 @@ export function createCat(variant=0) {
     // Settle the poll between the scapulae. The sternum carries his
     // weight while the two white forepaws stay extended on the ground.
     head.position.y+=(hero?.047:.122)*loaf-.043*settling
+    const doze=nap*restFloor
+    if(doze){
+      head.position.y-=.073*doze
+      head.position.z-=.059*doze
+    }
     if(!hero)head.position.y-=.065*nap+.047*loaf
     head.position.z+=(hero?.057:.019)*loaf+.035*settling
     head.position.y+=swimming*(.085+.071*reachingBank)+.238*purchase+.049*heave
@@ -1874,11 +1889,15 @@ export function createCat(variant=0) {
       const placePaw=front?smooth((loafing-(sign>0?.08:.298))/.422):0
       const bracePaw=placePaw*restWeight
       const reachArc=sin(PI*placePaw)*restWeight
+      if(front&&doze){
+        px-=sign*.082*doze
+        pz+=doze*(sign<0?.162:.048)
+      }
       if(bracePaw){
         // Long parallel forearms. Leave a finger's width between his paws,
         // with a slight offset to avoid mirror symmetry.
         px=mix(px,sign*.132,bracePaw)
-        pz=mix(pz,.91+sign*.018,bracePaw)
+        pz=mix(pz,.91+sign*.018-.038*restFloor,bracePaw)
         py+=.087*reachArc
       }
       py+=terrain
@@ -2066,8 +2085,12 @@ export function createCat(variant=0) {
       if(groom)washCare.arm(upper,knee,ankle,paw,care)
       if(front && bracePaw){
         const settle=bracePaw*(.22+.78*foldChest)
-        knee.lerp(end.set(sign*.169,.078,z-.053),settle)
+        knee.lerp(end.set(sign*(.169+.016*restFloor),.078,z-.053),settle)
         ankle.lerp(end.set(px+sign*.009,.055,pz-.127),settle)
+      }
+      if(front&&doze){
+        ankle.lerp(end.set(px+.014*sign,.070,pz-.108),doze)
+        knee.lerp(end.set(.167*sign,.097,z-.056),doze)
       }
       if(front && suspension) {
         knee.lerp(end.set(upper.x+sign*.038,mix(upper.y,ankle.y,.39)-.135,
@@ -2077,6 +2100,11 @@ export function createCat(variant=0) {
         // Fold the hind legs alongside the belly when sitting or asleep.
         knee.lerp(end.set(x*1.10,.207-.053*(nap+loaf),z+.248),sit+nap+loaf)
         ankle.lerp(end.set(x,.082,z+.038),sit+nap+loaf)
+        if(folded){
+          ankle.y-=.014*folded
+          ankle.z-=.052*folded
+          knee.x+=.018*sign*folded
+        }
       }
       if(roll>0) {
         // Keep the hind knee outboard of the hock as his side takes
@@ -2141,6 +2169,8 @@ export function createCat(variant=0) {
     // The thorax rests on the floor. Compress the loose belly fur between
     // ribs and hocks while keeping the spine long and the paws independent.
     lumbar.position.y-=mix(.046*loaf,.086,recline)
+    lumbar.position.y-=(.056+(1-fur)*.022)*nap*restFloor
+    ribs.position.y-=.008*kneeling
     if(recline)ribs.rotateZ(-hipTurn*.38)
     if(roll)mesh.position.y=groundRoll(theta,roll,bankRoll?.align(roll,heading))*(1-airborneWeight*flying)
     whiskerFloor.set(sin(theta),cos(theta),mesh.position.y)

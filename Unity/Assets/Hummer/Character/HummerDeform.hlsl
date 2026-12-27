@@ -20,8 +20,23 @@ float3 RotateLock(float4 q,float3 offset)
 
 float3 SkinDetail(FurVertex v, float3 p, bool previous)
 {
-    if (_Part < .5 || _Part > 1.5) return p;
     float4 floorData = previous ? _OldWhiskers : _Whiskers;
+    if (_Part < .5)
+    {
+        // Same short contact curve as the browser groom, including the
+        // previous pose for the motion vectors. Reflect X into rig space.
+        float3 up=float3(-floorData.x,floorData.y,0.);
+        float height=dot(up,p)+floorData.z;
+        if (v.growth.w>1.001 && height<.014)
+        {
+            float d=.014-height;
+            float push=height<-.010 ? .002-height : d*d/.048;
+            float3 lay=float3(.43*clamp(p.x*8.,-1.,1.),0.,-.29);
+            p+=push*(up+lay-up*dot(up,lay));
+        }
+        return p;
+    }
+    if (_Part > 1.5) return p;
     if (abs(v.growth.w-1.16)<.001 || abs(v.growth.w-.94)<.001)
     {
         float d=.004-dot(floorData.xyz,float3(-p.x,p.y,1.));
