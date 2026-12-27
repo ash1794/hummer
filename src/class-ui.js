@@ -37,6 +37,16 @@ export function classHud(hud,start,trigger,aim){
   const $=s=>root.querySelector(s)
   const total=$('b'),time=$('time'),meter=$('.late-board i'),note=$('.late-note'),button=$('#lateMove')
   const guide=$('.late-guide div'),pin=$('#latePin'),arrow=pin.firstElementChild
+  const board=$('.late-board'),tools=document.querySelector('.tools')
+  // Reserve the full button beside a cutout and below a wrapped cue.
+  // Only remeasure when the HUD changes size, never on each camera frame.
+  const bounds=new ResizeObserver(()=>{
+    if(!pin.offsetHeight)return
+    const header=Math.max(board.offsetHeight,tools.offsetHeight,note.offsetTop-board.offsetTop+note.offsetHeight)
+    pin.style.setProperty('--gap',Math.max(43,Math.ceil(pin.offsetWidth/2)+9)+'px')
+    pin.style.setProperty('--clear',header+Math.ceil(pin.offsetHeight/2)+8+'px')
+  })
+  for(const node of [root,board,tools,note,pin])bounds.observe(node)
   let token='',command='',which='',scored=0
   button.addEventListener('click',()=>{if(command)trigger(command)})
   pin.addEventListener('click',aim)
@@ -47,11 +57,10 @@ export function classHud(hud,start,trigger,aim){
     const code=side?'arrow':p.want||'camera'
     if(code!==which){arrow.innerHTML=icon(code);which=code}
     const h=innerHeight,w=innerWidth
-    const px=side?(Math.sin(p.angle)>0?43:w-43):(.5+.5*p.x)*w
+    const px=side?(Math.sin(p.angle)>0?0:w):(.5+.5*p.x)*w
     const py=side?h*.42:h*(.5-.5*p.y)-16
-    const minY=note.hidden?(h<430?53:88):w<=910&&h>525?146:h<430?82:111
-    pin.style.left=Math.round(Math.min(w-43,Math.max(43,px)))+'px'
-    pin.style.top=Math.round(Math.min(h*.51,Math.max(minY,py)))+'px'
+    pin.style.setProperty('--x',Math.round(px)+'px')
+    pin.style.setProperty('--y',Math.round(py)+'px')
     arrow.style.transform=side?'rotate('+(p.angle* -1-Math.PI/2)+'rad)':''
     pin.classList.toggle('aside',side)
     pin.classList.toggle('requested',!!p.want)

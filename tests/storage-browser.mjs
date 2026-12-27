@@ -96,7 +96,7 @@ async function scenario(name, { record, consent, fault } = {}, check) {
       const text = s => document.querySelector(s)?.innerText.trim()
       const { calls, failures, claims, temporary, record } = storageAudit
       return {
-        title: text('#play'), task: text('#task'), score: text('#score'),
+        title: text('#play span'), task: text('#task'), score: text('#score'),
         butterflies: text('#butterflies'), coins: text('#scoreHud')?.split('\n')[0],
         warning: document.body.innerText.split('\n').find(t => /temporary|reloading will lose/i.test(t)),
         temporary, claims, calls, failures, raw: record(),
@@ -107,7 +107,7 @@ async function scenario(name, { record, consent, fault } = {}, check) {
   }
   async function play(heading, friends, found = 0, coins = 0) {
     await el('#play').waitFor()
-    assert.equal(await el('#play').innerText(), heading)
+    assert.equal((await el('#play').innerText()).replace(/\s+/g, ' '), heading + ' adventure')
     await el('#play').click()
     await el('#hud').waitFor()
     const hud = await mark(heading)

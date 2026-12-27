@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d2c31">
-<meta name="description" content="Be Hummer, a little cat with a very big tail. Explore a campus, chase butterflies and gather five friends for a sunset catnap. A free, independent 3D browser game.">
+<meta name="description" content="You’re Hummer. You have 45 seconds to make eight students late to class. Get them in your photo, challenge a friend or explore campus at sunset.">
 <meta property="og:title" content="Hummer on Campus">
-<meta property="og:description" content="A little cat, a very big tail and five friends to find before sunset. Play a free 3D adventure in your browser.">
+<meta property="og:description" content="One cat. Eight students. Can you make them all late to class in 45 seconds? Play free in your browser and share your class photo.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://hummer.ash1794.me/postcard.jpg">
 <meta property="og:image:width" content="1200">
@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/hummer.svg" type="image/svg+xml">
 <link rel="preload" href="/hummer.webp" as="image">
-<title>Hummer on Campus · A sunset adventure on four paws</title>
+<title>Hummer on Campus · Late to class</title>
 </head>
 <body data-mode="home">
 <main id="app">
@@ -43,13 +43,17 @@
           </svg></span></span>
       </h1>
       <nav aria-label="Game options">
-        <button id="late" class="gold"><i data-icon="play"></i><span>Late to class</span><small>45s</small></button>
+        <button id="late" class="gold"><i data-icon="play"></i><b class="late-title"><span>Late to class</span><em>Get all 8 in the photo</em></b><small>45s</small></button>
         <button id="play" class="menu-button main-play"><i data-icon="sunset"></i><span>Play</span> <b class="adventure-label">adventure</b></button>
         <button id="meet" class="menu-button"><i data-icon="cat"></i>Meet Hummer</button>
         <button id="how" class="menu-button" aria-haspopup="dialog"><i data-icon="controller"></i>How to play</button>
       </nav>
     </div>
-    <div class="home-foot"><button id="settings" class="link-button" aria-haspopup="dialog"><i data-icon="settings"></i>Settings</button>
+    <div class="home-foot">
+      <div class="home-extras">
+        <button id="settings" class="link-button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><i data-icon="settings"></i><span>Settings</span></button>
+        <button id="coffee" class="link-button" aria-label="Buy me a coffee" title="Buy me a coffee" aria-haspopup="dialog"><i data-icon="coffee"></i><span>Buy me a coffee</span></button>
+      </div>
       <span class="location"><i data-icon="pin"></i><span>Ashoka University<span class="locrest">, Sonipat</span><small>Unofficial fan game</small></span></span>
     </div>
   </section>

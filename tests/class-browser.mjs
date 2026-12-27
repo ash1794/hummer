@@ -61,24 +61,49 @@ async function play(touch){
     assert.deepEqual(await step(3),ready,'Clock ran before the first input')
     return ready
   }
-  async function touchLayout(){
+  async function touchLayout(tracking=false){
     if(!touch)return
-    for(const [width,height] of [[320,568],[375,667],[480,320],[568,320],[844,390],[390,844]]){
+    const sizes=tracking?[[390,844,0,0,59,34],[844,390,59,0,0,21],[844,390,0,59,0,21],[390,844]]:
+      [[320,568],[375,667],[480,320],[568,320],[568,320,44,0,0,21],[568,320,0,44,0,21],[844,390],[390,844]]
+    for(const [width,height,left=0,right=0,top=0,bottom=0] of sizes){
+      const insets={left,right,top,bottom}
       await page.setViewportSize({width,height})
-      await page.evaluate(()=>window.__hummer.render())
-      const overlap=await page.evaluate(()=>{
+      await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets})
+      if(tracking){
+        // Centre the next pair under the speech banner, then turn the camera
+        // far enough to send the bearing to each side of a landscape phone.
+        await click('#latePin')
+        if(left||right){
+          const drag=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+          const point={x:width/2,y:height/2,id:1}
+          await drag('touchStart',point)
+          await drag('touchMove',{...point,x:point.x+(left?310:-310)})
+          await drag('touchEnd')
+        }
+        await step(.25)
+      }
+      await page.evaluate(()=>new Promise(done=>{
+        window.__hummer.render()
+        requestAnimationFrame(()=>requestAnimationFrame(done))
+      }))
+      const overlap=await page.evaluate(({left,right,top,bottom,tracking})=>{
         const boxes=[]
-        for(const id of ['#pad','#leap','#lateMove','#audio','#expand','#pause','.late-note','.late-board']){
+        for(const id of ['#pad','#leap','#lateMove','#audio','#expand','#pause','.late-note','.late-board','.late-guide>div','#latePin']){
           const button=document.querySelector(id),r=button.getBoundingClientRect()
+          if(tracking&&id==='#latePin'){
+            if(!r.width||left&&r.left>innerWidth*.2||right&&r.right<innerWidth*.8)return 'missing bearing'
+            if(r.left<left+7||r.right>innerWidth-right-7)return 'bearing at cutout'
+          }
           if(!r.height)continue
-          if(r.top<0||r.left<0||r.right>innerWidth||r.bottom>innerHeight)return id+' bounds'
+          if(r.top<top||r.left<left||r.right>innerWidth-right||r.bottom>innerHeight-bottom)return id+' bounds'
           if(['#pad','#leap','#lateMove'].includes(id)&&(r.width<44||r.height<42))return id+' target too small'
           if(id[0]==='#'&&!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return id+' blocked'
-          for(const b of boxes)if(r.left<b.right&&b.left<r.right&&r.top<b.bottom&&b.top<r.bottom)return id+' overlaps'
-          boxes.push(r)
+          for(const [name,b] of boxes)if(r.left<b.right&&b.left<r.right&&r.top<b.bottom&&b.top<r.bottom)return id+' overlaps '+name
+          boxes.push([id,r])
         }
         return ''
-      })
+      },{...insets,tracking})
+      if(tracking&&top+left+right)await proof('bearing-'+(left?'left':right?'right':'portrait'))
       assert.equal(overlap,'',width+'×'+height+' '+overlap)
     }
   }
@@ -149,7 +174,8 @@ async function play(touch){
     await press('C')
     const first=await step(1)
     assert.equal(first.count,2)
-    await pause(first)
+    await touchLayout(true)
+    await pause(await step())
     await saved()
     await command('retry')
     let state=await fresh()

@@ -49,7 +49,8 @@ function controls(touch){
 function guide(touch){
   const move=id=>`<span>${actions[id].label}<kbd>${actions[id].key}</kbd></span>`
   return title('How to play')+
-    `<p><strong>Invite five friends to the amphitheatre.</strong> Try the gold move at each marker. Tap the compass for free roam.</p>
+    `<p><strong>Late to class</strong> · Jump near students, then strike their pose. Get all eight in 45 seconds.
+        <span class="guide-adventure"><strong>Adventure</strong> · Invite five friends with the gold moves. Tap the compass to roam free.</span></p>
       <div class="guide-note">${icon('scarf')}<span><strong>Try a combo.</strong> ${move('roll')}, then ${move('stretch')} when the bar fills. Finish with ${move('loaf')} or ${move('nap')}. Meowcoins unlock bandanas in Pause.</span></div>
       <div class="segments" role="group" aria-label="Control guide">
         <button data-guide="keys" aria-pressed="${!touch}">Keyboard</button>
@@ -156,6 +157,13 @@ function finish(state,purse=state.purse){
 export function menu(name,options){
   const screens={
     card:()=>title('Your run','Hummer on Campus')+'<div id="scorecard" aria-busy="true"></div>',
+    coffee:()=>title('Buy me a coffee','Game by Ashwin')+
+      `<div class="upi-address">
+        <label for="upi">UPI ID</label>
+        <input id="upi" value="ash1794@icici" readonly autocomplete="off" spellcheck="false">
+      </div>`+
+      main('copy-upi','Copy UPI ID','link')+
+      '<p class="copy-status" role="status"></p>',
     how:()=>guide(options.touch),
     settings:()=>settings(options),
     pause:()=>pause(options),

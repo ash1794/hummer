@@ -1,0 +1,104 @@
+// Input, layout and support must work before a visitor downloads the 3D scene.
+import assert from 'node:assert/strict'
+import {mkdirSync,existsSync} from 'node:fs'
+import {chromium} from 'playwright'
+
+const base=new URL(process.argv[2]||'http://127.0.0.1:5283/')
+assert(['127.0.0.1','localhost','[::1]'].includes(base.hostname)&&base.href===base.origin+'/')
+const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined})
+const out='checks/title'
+mkdirSync(out,{recursive:true})
+const errors=[]
+try{
+  const page=await browser.newPage({hasTouch:true,isMobile:true,reducedMotion:'reduce',serviceWorkers:'block'})
+  const cdp=await page.context().newCDPSession(page)
+  await page.route('**/*',async route=>{
+    const request=route.request()
+    if(new URL(request.url()).origin!==base.origin||!['GET','HEAD'].includes(request.method())){
+      errors.push('unexpected request')
+      return route.abort()
+    }
+    return route.continue()
+  })
+  page.setDefaultTimeout(5500)
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.addInitScript(()=>{
+    window.testCopy={allow:true,writes:[]}
+    Object.defineProperty(navigator,'clipboard',{value:{async writeText(value){
+      if(!testCopy.allow)throw new DOMException('Denied','NotAllowedError')
+      testCopy.writes.push(value)
+    }}})
+  })
+  await page.goto(base.href)
+  const q=s=>page.locator(s)
+  await q('#late .late-title').waitFor()
+  await page.evaluate(()=>document.fonts.ready)
+  const views=[
+    [320,480],[320,568],[360,640],[375,667],[390,844,0,0,47,34],[430,932,0,0,59,34],
+    [480,320],[568,320],[667,375],[844,390,59,0,0,21],[844,390,0,59,0,21],
+    [768,1024],[1024,768],[1440,900],[1920,1080],[812,375,44,44,0,21],[520,520],[600,600],[820,820],[390,600,0,0,47,34],[932,430,59,59,0,21],[360,540,0,0,24,24]
+  ]
+  let checked=0
+  for(const hash of ['','#late=8-309','#beat=9999']){
+    await page.evaluate(hash=>{location.hash=hash},hash)
+    for(const [width,height,left=0,right=0,top=0,bottom=0] of views){
+      const inset={left,right,top,bottom}
+      await page.setViewportSize({width,height})
+      await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:inset})
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+      const issues=await page.evaluate(i=>{
+        const list=[...document.querySelectorAll('#home button,#home .maker,.tools button,#home .location,#home h1')].filter(n=>n.offsetWidth)
+        const id=n=>n.id||n.className||n.tagName
+        const faults=[]
+        for(const [k,n] of list.entries()){
+          const a=n.getBoundingClientRect()
+          if(a.left<i.left-1||a.right>innerWidth-i.right+1||a.top<i.top-1||a.bottom>innerHeight-i.bottom+1)faults.push(id(n)+' cropped')
+          if(n.matches('button,a')){
+            if(a.width<32||a.height<29)faults.push(id(n)+' target too small')
+            if(n.scrollWidth>n.clientWidth+1)faults.push(id(n)+' overflow')
+            const el=document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)
+            if(!n.contains(el))faults.push(id(n)+' obscured')
+          }
+          for(const m of list.slice(k+1)){
+            const b=m.getBoundingClientRect()
+            if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)
+              faults.push(id(n)+' overlaps '+id(m))
+          }
+        }
+        return faults
+      },inset)
+      const mark=(hash.split('=')[0].slice(1)||'new')+'-'+width+'x'+height+'-'+left
+      if(issues.length||[320,390,844,1440].includes(width))await page.screenshot({path:out+'/'+mark+'.png'})
+      if(issues.length)errors.push(mark+' '+issues.join(', '))
+      checked++
+    }
+  }
+  await page.evaluate(()=>{location.hash=''})
+  for(const [w,h] of [[320,568],[568,320],[390,844],[1440,900]]){
+    await page.setViewportSize({width:w,height:h})
+    await q('#coffee').tap()
+    const field=q('#upi')
+    assert.equal(await field.inputValue(),'ash1794@icici')
+    assert(await field.evaluate(n=>n.readOnly))
+    assert.equal(await q('.coffee a,.coffee form').count(),0)
+    await page.screenshot({path:out+'/coffee-'+w+'.png'})
+    const copy=q('[data-command=copy-upi]')
+    await page.evaluate(()=>{testCopy.writes=[];testCopy.allow=true})
+    await copy.tap()
+    await q('.copy-status').filter({hasText:'copied'}).waitFor()
+    assert.deepEqual(await page.evaluate(()=>testCopy.writes),['ash1794@icici'])
+    await page.evaluate(()=>{testCopy.allow=false})
+    await copy.tap()
+    await q('.copy-status').filter({hasText:'Select'}).waitFor()
+    assert.equal(await field.evaluate(n=>n.value.slice(n.selectionStart,n.selectionEnd)),'ash1794@icici')
+    assert.deepEqual(await page.evaluate(()=>testCopy.writes),['ash1794@icici'])
+    await page.keyboard.press('Escape')
+    await q('#shade').waitFor({state:'hidden'})
+    await q('#how').tap()
+    assert.match(await q('#panel').innerText(),/Late to class[\s\S]*45 seconds[\s\S]*Adventure/)
+    await page.screenshot({path:out+'/how-'+w+'.png'})
+    await page.keyboard.press('Escape')
+  }
+  assert.deepEqual(errors,[])
+  console.log(checked+' menu layouts, guide, local ID, denied clipboard and close passed')
+}finally{await browser.close()}

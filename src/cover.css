@@ -90,7 +90,7 @@
   #home>.maker{font-size:12.5px;gap:.42em}
   .location{font-size:12.5px}
 }
-@media(max-height:565px) and (min-aspect-ratio:1/1){
+@media(max-height:565px) and (orientation:landscape){
   .title-group{left:max(6vw,env(safe-area-inset-left));top:49.4%;width:min(43vw,55dvh);gap:3.45dvh}
   .title-group nav{width:min(39vw,max(157px,50dvh));gap:1.7dvh}
   .title-group nav button{font-size:clamp(13px,3.85dvh,18px);min-height:clamp(30px,9.8dvh,42px);border-radius:8px}
@@ -100,7 +100,7 @@
   .home-foot .link-button{min-height:32px}
   .location{font-size:12px}
 }
-@media(max-height:380px) and (min-aspect-ratio:1/1){
+@media(max-height:380px) and (orientation:landscape){
   #home>.maker{top:5px}
   .title-group{width:min(40vw,51dvh)}
 }
@@ -109,4 +109,50 @@
   .title-group nav{width:min(92vw,66dvh);grid-template-columns:1fr 1fr;gap:5px}
   .title-group nav button{font-size:12px;justify-content:center;gap:.25em;padding:0 6px}
   #play{grid-column:1/-1;min-height:34px;font-size:16px;padding:0 12px}
+}
+
+/* Keep support alongside the maker's small controls, outside the play menu. */
+.home-extras{display:flex;gap:9px;align-items:center;flex:none}
+.home-extras .link-button{white-space:nowrap;min-height:44px}
+#coffee .icon{color:#ffdb80}
+.guide-adventure{display:block;margin-top:.5em}
+.panel.coffee{max-width:430px;padding-block:clamp(17px,4.5dvh,36px)}
+.panel.coffee h2{font-size:clamp(27px,7.5vw,39px);margin-block:10px 20px}
+.panel.coffee .gold{max-width:none;font-size:19px;min-height:48px;margin:12px 0 0}
+.upi-address{display:grid;gap:4px;padding:12px 18px;border:1px solid #bda27b;border-radius:12px;background:#fff9e7}
+.upi-address label{font-size:12px;letter-spacing:.12em;color:#8d3c28}
+#upi{width:100%;min-width:0;color:var(--ink);font-size:clamp(20px,6vw,26px);font-weight:655;border:none;background:none;cursor:text;padding:0;user-select:text;-webkit-user-select:text;outline-color:var(--rust)}
+.panel .copy-status{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
+@media(max-width:520px){
+  .home-foot{gap:6px}
+  .home-extras{gap:6px}
+  .home-extras #settings span{display:none}
+  .home-extras #settings{min-width:42px;padding:0}
+  .home-extras #coffee{padding-inline:10px;gap:6px}
+  .home-extras .link-button{min-height:42px}
+  .home-foot .locrest{display:none}
+}
+@media(max-width:365px){
+  .home-foot .location i{display:none}
+  .home-foot #coffee{padding-inline:8px}
+  .home-foot #coffee i{display:none}
+}
+@media(max-width:317px){
+  .home-foot #coffee{min-width:42px}
+  .home-foot #coffee span{display:none}
+  .home-foot #coffee i{display:inline-flex}
+}
+@media(max-height:430px){
+  .panel.coffee{padding:14px 20px;max-height:calc(100dvh - 38px)}
+  .panel.coffee h2{font-size:28px;margin-block:4px 12px}
+  .panel.coffee .gold{min-height:41px;font-size:17px;padding:8px}
+  .upi-address{padding:8px 14px}
+  #upi{font-size:20px}
+}
+
+@media(min-width:460px) and (max-height:365px){
+  #panel.how{padding-block:10px;max-height:calc(100dvh - 32px)}
+  #panel.how h2{margin-bottom:7px}
+  #panel.how .gold{margin-top:7px}
+  #panel.how .guide-adventure{margin-top:4px}
 }

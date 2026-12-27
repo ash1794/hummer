@@ -455,6 +455,19 @@ function useDoor(){
   focus(canvas)
 }
 onClick('#shade',event=>{if(event.target===shade)back()})
+async function copyUpi(){
+  const field=$('#upi'),message=$('.copy-status')
+  try{
+    await navigator.clipboard.writeText(field.value)
+    message.textContent='UPI ID copied.'
+  }catch{
+    if(!field.isConnected)return
+    field.focus()
+    field.select()
+    field.setSelectionRange(0,field.value.length)
+    message.textContent='Select the ID above and copy it.'
+  }
+}
 onClick('#panel',event=>{
   const button=event.target.closest('button')
   if(!button)return
@@ -462,6 +475,7 @@ onClick('#panel',event=>{
   if(guide)return switchGuide(panel,button)
   if(!command)return
   if(command==='close')back()
+  else if(command==='copy-upi')copyUpi()
   else if(command==='home')home()
   else if(command==='bandana'){
     if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
@@ -479,7 +493,7 @@ panel.addEventListener('change',event=>{
   const {setting}=event.target.dataset
   if(setting)setPreference(setting,setting==='motion'?!event.target.checked:event.target.checked)
 })
-for(const [selector,name] of [['#how','how'],['#settings','settings'],['#pause','pause'],['#quest','journal'],
+for(const [selector,name] of [['#how','how'],['#settings','settings'],['#coffee','coffee'],['#pause','pause'],['#quest','journal'],
   ['#mapBtn','journal'],['#moves','how']])onClick(selector,()=>openPanel(name))
 onClick('#butterflies',()=>openPanel('journal',{butterflies:true}))
 onClick('#idleCard',()=>{

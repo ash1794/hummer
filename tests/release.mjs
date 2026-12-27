@@ -302,6 +302,7 @@ async function exercisePreview(browser,base,names,out,touch,trace){
         og:Object.fromEntries(Array.from(document.querySelectorAll('meta[property^="og:"]'),m=>[m.getAttribute('property'),m.content])),
         card:content('meta[name="twitter:card"]'),canonical:get('link[rel="canonical"]')?.href,
         csp:content('meta[http-equiv="Content-Security-Policy" i]'),button:get('#play')?.textContent.trim(),
+        timed:get('#late span')?.textContent.trim(),clock:get('#late small')?.textContent.trim(),
         viewport:[innerWidth,innerHeight],signedOut:!get('input[type=password],#sharingAsk,#shareCampus'),
         debug:'__hummer' in window,initial:[window.releaseAudit.local,window.releaseAudit.session]}
     })
@@ -310,7 +311,9 @@ async function exercisePreview(browser,base,names,out,touch,trace){
     assert.deepEqual(meta.initial,[0,0])
     assert.deepEqual(meta.viewport,[viewport.width,viewport.height])
     assert(meta.signedOut&&!meta.debug)
-    assert.equal(meta.button,'Play')
+    assert.equal(meta.button,'Play adventure')
+    assert.equal(meta.timed,'Late to class')
+    assert.equal(meta.clock,'45s')
     assert(meta.title.includes('Hummer on Campus')&&meta.description)
     assert.equal(meta.og['og:title'],'Hummer on Campus')
     assert.equal(meta.og['og:type'],'website')

@@ -15,6 +15,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Shoulder folds, armpit, hair fall, elbow | `model/fall.mjs#fall` · `model/shoulders.mjs#shoulders` | `tests/shoulders.mjs` |
 | Puffed coat, narrower tip, rump, tail carriage | `src/tail-profile.js#startle` · `src/tail-drive.js#tailDrive` | `tests/tail-silhouette.mjs` |
 | Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |
+| First visit, help, title buttons, support, copy UPI ID | `src/menus.js#menu` · `src/main.js#copyUpi` | `tests/title-browser.mjs` |
 | Landscape cutout, notches, rotation, focus, HUD overlap | `src/play.css` · `src/hud.js#createHud` | `tests/reach-browser.mjs` |
 | Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
 | Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
