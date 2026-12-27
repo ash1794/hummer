@@ -1352,11 +1352,14 @@ export function createCat(variant=0) {
   let tracking=0, gazeYaw=0, gazePitch=0, focus=0, lastMode, origin
   let stride=0, running=0, flying=0, seated=0, sleeping=0, loafing=0, purr=0, lastTurn=0, initialized=false
   const footfalls=[],previousRoot=new V()
-  const plants=feet.map(()=>({held:false,phase:0,duty:0,offset:0,x:0,z:0,yaw:0,dx:0,dz:0,twist:0,first:0}))
+  const plants=feet.map(()=>({
+    held:false,phase:0,duty:0,offset:0,x:0,z:0,yaw:0,dx:0,dz:0,twist:0,first:0,
+    seat:0,seatStart:null,exitLift:null
+  }))
   const lumbar=mesh.skeleton.getBoneByName('Lumbar'),ribs=mesh.skeleton.getBoneByName('Ribcage')
   const blades=['Scapula R','Scapula L'].map(name=>mesh.skeleton.getBoneByName(name))
   let strideSpeed=0,previousHeading=0,steering=0,striding=false,braking=0,lookAhead=0,atRest=false,pivot=0
-  let reachingBank=0,weightShift=0,placing=0
+  let reachingBank=0,weightShift=0,placing=0,riseTime=1
   function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0,pose=null) {
     const dt=min(.055,max(0,delta)), t=time+variant*2.318, u=actionTime
     const response=hz=>initialized?1-exp(-dt*hz):1
@@ -1510,7 +1513,14 @@ export function createCat(variant=0) {
     // A new direction can interrupt the final step. Take the new origins
     // from the current paw positions, including a partly lifted foot.
     const restart=braking>0&&(pose?.turnAim!=null||speed>running)
-    const pushOff=(atRest||restart)&&mobile&&movingRoot
+    // A walking start takes over every current footprint. Otherwise keep
+    // the seated placements until the pads step back under the rising hips.
+    const fromSeat=riseTime<1
+    const rising=fromSeat&&mobile&&!movingRoot
+    const startPlacement=fitting?riseTime>0:rising&&riseTime===0
+    const pushOff=(atRest||restart||fromSeat)&&mobile&&movingRoot
+    riseTime=fitting?0:rising?min(1,riseTime+dt):1
+    if(rising)placing=1
     atRest=mobile&&!movingRoot&&running<.005&&gait>.98&&dt>0
     const activity=pouncing||wading?0:smooth(max(running*7.6,abs(steering)*.182))*floor*gait*(1-airborneWeight)
     // The eyes and muzzle pick up the new line first. The shoulder girdle
@@ -1818,7 +1828,8 @@ export function createCat(variant=0) {
     // A released stick can leave one or two coasting frames below the
     // motion threshold. Keep the same footprints until braking takes over.
     const coasting=striding&&speed<running
-    const walking=mobile&&(slowing||pushOff||movingRoot&&(coasting||wanted!=null||activity>.03||gait>.98&&speed>running))
+    const leavingSeat=striding&&placing>.001
+    const walking=mobile&&(slowing||pushOff||movingRoot&&(coasting||leavingSeat||wanted!=null||activity>.03||gait>.98&&speed>running))
     const gripWeight=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
     const traction=slowing?max(gripWeight,1-smooth(braking/.48)):gripWeight
     for(const {front,sign,upper,knee,ankle,heel,paw,chain} of limbs) {
@@ -1847,9 +1858,13 @@ export function createCat(variant=0) {
         pin.first=pin.held?0:1-phase+advance
         pin.x=pin.held?prevX+scale*(a*x+b*z):x
         pin.z=pin.held?prevZ+scale*(a*z-b*x):z
+        pin.exitLift=fromSeat?max(0,paw.position.y-terrain):null
         pin.yaw=prevYaw+paw.rotation.y
         pin.dx=pin.dz=pin.twist=0
-      }else if(landing||!walking)pin.first=0
+      }else if(landing||!walking){
+        pin.first=0
+        pin.exitLift=null
+      }
       // A braking cat finishes the step already in the air. Extending its
       // contact phase mid-swing would pull the foot back onto the ground.
       if(landing||!walking||!initialized)pin.duty=legDuty
@@ -1900,17 +1915,46 @@ export function createCat(variant=0) {
       const gather=front&&hero?.051*sign:0
       px-=gather*settled*(1-placingFeet)
       pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-placingFeet)*restZ
-      if(placing>.001){
+      let seatLift=0
+      if(fitting||placing>.001){
         // The trailing hind paw has a longer trip than the other three.
         // Bring it forward under the hip while the chest carries the load.
         // The lead forepaw waits until the hocks begin to take weight.
         const since=sitCue.frame-(front?(sign>0?41:46):(sign>0?31:37))
-        const plant=smooth(since/(front?4.8:sign>0?6.4:4.2))
-        const share=placing*idle*floor*(1-activity)*(1-roll)
+        let plant=fitting?smooth(since/(front?4.8:sign>0?6.4:4.2)):pin.seat
+        // A second press can reverse a half-finished step in either
+        // direction. Resume each paw from its own point on the arc.
+        if(startPlacement)pin.seatStart=fromSeat?pin.seat:null
+        const returning=pin.seatStart!=null
+        if(returning&&(rising||fitting)){
+          const span=front?.161:sign>0?.258:.192
+          if(rising){
+            // The trailing hind foot leads. Each forepaw follows the
+            // opposite hock. A pad already off the floor needn't wait.
+            const delay=front?(sign>0?.365:.113):(sign>0?.023:.291)
+            const start=delay*smooth((pin.seatStart-.92)/.08)
+            plant=pin.seatStart*(1-smooth((riseTime-start)/span))
+          }else if(pin.seatStart)plant=mix(pin.seatStart,1,smooth(u/span))
+        }
+        pin.seat=plant
+        const weight=returning?(rising||fitting?1:smooth(placing)):placing
+        const share=weight*idle*floor*(1-activity)*(1-roll)
         const travel=(front?-.069:.369)-restZ
+        // Keep the wrists narrow until their own lift, then let the
+        // fitted chest motion carry them once both pads have landed.
+        const spread=returning&&!fitting?1:1-smooth((sitCue.frame-51)/3)
+        px+=share*gather*(plant-sit)*spread
         pz+=share*(travel*(plant-sit)-(front?.041*weightShift:0))
-        py+=share*(front?.061:sign>0?.133:.071)*sin(PI*plant)
+        if(!walking&&plant<1)seatLift=share*(front?.061:sign>0?.133:.071)*sin(PI*plant)
       }
+      // If movement interrupts a lift, put the free paw down at the
+      // same speed as the other settling steps before it takes weight.
+      if(walking&&pin.exitLift){
+        pin.exitLift=max(0,pin.exitLift-1.14*dt)
+        seatLift=max(0,pin.exitLift-py)
+      }
+      px+=sign*.122*seatLift
+      py+=seatLift
       // Keep the arch in the back and draw the free paw beneath the body.
       pz+=(front?.078:-.084)*arch-flip*.122*max(0,arch)*sq(arc)
       if(front&&(extended||reach)){
@@ -1941,7 +1985,7 @@ export function createCat(variant=0) {
       }
       py+=terrain
       paw.position.set(px,py,pz)
-      paw.rotation.set(.386*fold+(.303+.073*gallop)*sin(tau*swing)*arc*activity-.248*flying*extension*flip+.319*knead-.59*bellyUp+.047*wiggle-.326*reachArc
+      paw.rotation.set(1.59*seatLift+.386*fold+(.303+.073*gallop)*sin(tau*swing)*arc*activity-.248*flying*extension*flip+.319*knead-.59*bellyUp+.047*wiggle-.326*reachArc
           -.842*sin(PI*extended)-.208*flexToe+(front?.484*roll+.239*rub:-.31*kick),
         sign*(.078+.184*nap+.28*roll-.054*bracePaw),sign*(.16*roll))
       if(airborneWeight) {
@@ -1980,11 +2024,13 @@ export function createCat(variant=0) {
         // Keep the outer reach under the chin as the head looks inwards.
         if(front)pz-=max(0,step)*(.074+.181*crouch+.077*outside)
         paw.rotation.y+=ahead*sweep+swivel
+        const open=pin.first?smooth(1-(1-phase)/pin.first):1
         if(pin.first){
-          const open=smooth(1-(1-phase)/pin.first)
           px=mix(pin.x,px,open)
           pz=mix(pin.z,pz,open)
         }
+        // Even a slow start must clear the floor on the first swing.
+        if(pin.exitLift!=null)py+=.069*(1-activity)*(pin.first?sin(PI*open):arc)
       }
       // Save each landing in world space. Undo the root's translation and
       // yaw for as long as this foot supports the cat. The vertical solve

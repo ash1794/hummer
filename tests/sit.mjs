@@ -29,10 +29,20 @@ for(const rate of [30,60,120]){
     for(const bone of [hip,tip,...paws])
       assert(bone.matrixWorld.elements.every(Number.isFinite))
   }
-  function measure(relaxed){
+  function measure(relaxed,walk=false){
     pose.relaxedSit=relaxed
     const delay=relaxed?0:26/15
-    const rows=[],lifts=new Map()
+    const rows=[],lifts=new Map(),plants=new Map()
+    function checkFeet(at){
+      for(const paw of paws){
+        const rise=v.setFromMatrixPosition(paw.matrixWorld).y*METRES
+        if(rise>.004&&!lifts.has(paw))lifts.set(paw,at)
+        if(rise>.0005)plants.delete(paw)
+        else if(!plants.has(paw))plants.set(paw,v.clone())
+        else assert(v.distanceTo(plants.get(paw))*METRES<.003,'Planted paw slid at '+rate+' Hz')
+      }
+      assert(plants.size>=2,'Must remain supported by at least two paws')
+    }
     for(let i=-2*rate;i<=4.33*rate-delay*rate;i++){
       const age=i*dt
       step(i<0?'':'sit',Math.max(0,age))
@@ -40,15 +50,7 @@ for(const rate of [30,60,120]){
       const at=age+delay
       const {x,y}=v.setFromMatrixPosition(tip.matrixWorld)
       rows.push({at,x,y,hip:v.setFromMatrixPosition(hip.matrixWorld).y})
-      let off=0
-      for(const paw of paws){
-        const rise=v.setFromMatrixPosition(paw.matrixWorld).y*METRES
-        if(rise>.004){
-          if(!lifts.has(paw))lifts.set(paw,at)
-          off++
-        }
-      }
-      assert(off<=2,'Must remain supported by at least two paws')
+      checkFeet(at)
     }
     const half=(rows[0].hip+rows.at(-1).hip)*.5
     const peak=rows.reduce((a,b)=>a.y>b.y?a:b).at
@@ -61,13 +63,23 @@ for(const rate of [30,60,120]){
     assert(lifts.get(paws[0])<lifts.get(paws[2]),'Hind step precedes first front step')
     const lower=rows.at(-1).hip
     assert((rows[0].hip-lower)*METRES>.074)
-    step('',0,.3)
-    for(let i=1;i<rate;i++)step('',i*dt,.3)
+    // Toggling sit off at rest needs two distinct hind steps. A straight
+    // blend to standing used to drag the trailing paw 126 mm on the floor.
+    lifts.clear()
+    for(let i=0;i<rate;i++){
+      step('',i*dt,walk?.3:0)
+      if(!walk)checkFeet(i*dt)
+    }
+    if(!walk){
+      assert(lifts.get(paws[1])<lifts.get(paws[0]),'Trailing hind paw steps back first')
+      assert.equal(plants.size,4)
+    }
     assert(v.setFromMatrixPosition(hip.matrixWorld).y>lower+.087)
-    console.log({rate,relaxed,peak,drop,sweep})
+    console.log({rate,relaxed,walk,peak,drop,sweep})
   }
   measure(true)
   measure(false)
+  measure(false,true)
   for(const stop of [1.81,2.18,2.6,2.764,3.37,3.64]){
     pose.relaxedSit=true
     for(let i=0;i<rate;i++)step('',i*dt)
