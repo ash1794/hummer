@@ -227,7 +227,8 @@ namespace Hummer.Game
             CoverText(R(campus,y,cap*3.65f,cap*1.12f),"Campus",cap,Milk,headingFont);
             float line=y+cap*1.02f;
             var matrix=GUI.matrix;
-            GUIUtility.RotateAroundPivot(-2,new Vector2(campus,line));
+            var anchor=new Vector3(campus,line,0);
+            GUI.matrix=matrix*Matrix4x4.Translate(anchor)*Matrix4x4.Rotate(Quaternion.Euler(0,0,-2))*Matrix4x4.Translate(-anchor);
             Fill(R(campus,line,cap*3.5f,Mathf.Max(2,cap*.061f)),Gold,3);
             GUI.matrix=matrix;
         }
@@ -236,35 +237,31 @@ namespace Hummer.Game
         bool ClassFirst => challenge.IsClass;
         void ModeMark(float x,float y,string key,Color ink)
         {
-            void Stroke(float dx,float dy,float angle,float length)
-            {
-                var matrix=GUI.matrix;
-                GUIUtility.RotateAroundPivot(angle,new Vector2(x+dx,y+dy));
-                Fill(R(x+dx-length*.5f,y+dy-1.3f,length,2.6f),ink,1.3f);
-                GUI.matrix=matrix;
-            }
+            // All marks live in menu coordinates. Rotating screen-space
+            // strokes under a scaled IMGUI matrix displaced them on phones.
+            Color paper=key=="Enter"?Gold:Ink;
+            void Dot(float dx,float dy,float diameter)
+                =>Fill(R(x+dx-diameter/2,y+dy-diameter/2,diameter,diameter),ink,diameter/2);
             if(key=="T"||key=="Enter"&&ClassFirst)
             {
-                Stroke(-6,0,90,21);
-                Stroke(2,-5,32,21);
-                Stroke(2,5,-32,21);
+                // Stopwatch with a solid crown and bent hand.
+                Dot(0,1,22);
+                Fill(R(x-8.5f,y-7.5f,17,17),paper,8.5f);
+                Fill(R(x-4,y-13,8,3),ink,1.5f);
+                Fill(R(x-1.25f,y-5,2.5f,7),ink,1.2f);
+                Fill(R(x-1,y-.25f,6,2.5f),ink,1.2f);
             }
             else if(key=="A"||key=="Enter")
             {
-                Fill(R(x-7,y-3,14,14),ink,7);
-                Fill(R(x-9,y+3,18,10),Ink);
-                Stroke(0,3,0,25);
-                Stroke(0,8,0,17);
-                Stroke(-9,-6,45,5);
-                Stroke(9,-6,-45,5);
-                Stroke(0,-9,90,5);
+                Dot(-9,-2,5); Dot(-3.5f,-7,6);
+                Dot(3.5f,-7,6); Dot(9,-2,5);
+                Dot(0,3,9); Dot(-3.5f,6,8); Dot(3.5f,6,8);
             }
             else
             {
-                Fill(R(x-12,y-12,24,24),ink,12);
-                Fill(R(x-9.5f,y-9.5f,19,19),Ink,10);
-                Stroke(0,0,-45,16);
-                Fill(R(x-3,y-3,6,6),ink,3);
+                Dot(0,0,24);
+                Fill(R(x-9.5f,y-9.5f,19,19),paper,9.5f);
+                for(int i=-4;i<=4;i++)Dot(i,-i,6-Mathf.Abs(i)*1.15f);
             }
         }
 

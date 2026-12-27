@@ -2,6 +2,16 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## The first two photographs · 27 December
+
+A repeat player could finish Late to Class while a new player twice stopped at two of eight. The second pair moved out of line and the screen taught the optional flying shot at the same time the required pose changed. Repeating Sit looked like a broken control. An automated player that reads the internal target and request never has to discover either.
+
+The route now bends down the same avenue. The marker names the next pose, the landing asks for it again, a wrong tap gets a correction, and the shutter bar covers the brief wait. One landing requests one pair. Movement still interrupts a pose. Repeated taps while the photo is exposing cannot undo it. Keep the 45-second time limit and first portrait requirement when comparing scores. A held jump still needs a release.
+
+The next blind run found that reading a prompt early could lose the pose. Queue only the requested pose in the approach, consume it only when that pair accepts the landing and clear it on interruption. A pair waits while the cat remains nearby, even if the player needs more time to read. The 45-second clock still runs. Replay the first two pairs from flight through exposure. A sweep over movement and class rules alone cannot verify the browser input path.
+
+The camera checks now measure the ray through the centre of the screen as well as the orbit angle. Testing at a wall revealed a sudden change in where that ray pointed even though the angle alone looked stable. The sprint test crosses cell boundaries at every entrance. Photo mode chooses a side once from the live plume and the walls, then checks the front paws against its bottom controls. A seated reader's reaction uses a second ray above table height. Scoring continues to require its own line of sight.
+
 ## Origin
 
 Ash brought two creative starting points, [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park) and [rea](https://github.com/morluto/rea). The brief became a clean-room project immediately. The team wrote its own game code, models, routes, animation and encounters. The original proposal featured a raccoon. Ash then chose Hummer, his small five-year-old half-Persian, and supplied photographs, an illustrated turnaround and videos. Cubbon Park deserves explicit credit for the initial inspiration of an animal roaming a familiar place. This game’s particular story is arranging a sunset nap by greeting five cats on their terms.

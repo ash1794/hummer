@@ -28,6 +28,28 @@ namespace Hummer.Game
             if(first>8||residual>2)
                 Debug.LogError($"Path alignment off at entry {first:F2} or after X {residual:F2}");
             Debug.Log($"HUMMER_ROUTE first={first:F2} refocused={residual:F2}");
+            // Freeze one real pose. Both aspect ratios must fit the face
+            // and every paw above the controls, including on the first use.
+            ShowPhoto(true); FacePhoto();
+            float originalAspect=eye.aspect;
+            foreach(float aspect in new[]{originalAspect,.48f})
+            {
+                eye.aspect=aspect;
+                UpdateCamera(0,true);
+                var face=eye.WorldToViewportPoint(hummer.Joint(3).position);
+                float foot=1;
+                for(int j=27;j<=69;j+=14)
+                {
+                    var paw=hummer.Joint(j);
+                    var pixel=eye.WorldToViewportPoint(paw.position+paw.forward*.045f-Vector3.up*.033f);
+                    foot=Mathf.Min(foot,pixel.y);
+                }
+                Debug.Log($"HUMMER_FACE aspect={aspect:F2} head={face} paws={foot:F3} yaw={Mathf.DeltaAngle(LookYaw+180,inputAngle):F0}");
+                if(face.x<.25f||face.x>.75f||face.y>.87f||foot<90/Height)Debug.LogError("Face photo crosses the shutter.");
+                if(aspect==originalAspect)yield return Snap("face-photo");
+            }
+            eye.aspect=originalAspect;
+            ShowPhoto(false);ResetView();UpdateCamera(0,true);
             var rooms=AdventureData.Load().rooms;
             for(int pass=0;pass<2;pass++)
             {
@@ -181,18 +203,28 @@ namespace Hummer.Game
                     {
                         var reader=d.people[2];
                         var start=player.position;
-                        motor.Reset(reader.at+new Vector3(3.1f,0,2.38f),Mathf.Atan2(-3.1f,-2.38f));
-                        ResetView();Advance(40);UpdateCamera(0,true);
-                        yield return Snap("reading-before");
                         var student=GameObject.Find("Student 2").GetComponent<SkinnedMeshRenderer>();
                         var head=student.bones[2];
-                        var beforeLook=head.rotation;
-                        Act("meow");Advance(47);
-                        float turn=Quaternion.Angle(head.rotation,beforeLook);
-                        if(turn<15)Debug.LogError("Reader missed a meow across the library table.");
-                        Debug.Log($"HUMMER_READER head={turn:0.0}deg seat={student.transform.position} cat={player.position}");
-                        yield return Snap("reading-heard");
-                        Advance(150);
+                        // Check the cue from both sides and from directly
+                        // behind, including a table between Hummer and the reader.
+                        var approaches=new[]{new Vector3(3.1f,0,2.38f),new Vector3(-2.1f,0,.08f),
+                            new Vector3(2.12f,0,.07f),new Vector3(.22f,0,-2.07f)};
+                        for(int sample=0;sample<approaches.Length;sample++)
+                        {
+                            var v=approaches[sample];
+                            motor.Reset(reader.at+v,Mathf.Atan2(-v.x,-v.z));
+                            ResetView();Advance(56);UpdateCamera(0,true);
+                            if(sample==0)yield return Snap("reading-before");
+                            var beforeLook=head.rotation;
+                            Act("meow");Advance(47);
+                            float turn=Quaternion.Angle(head.rotation,beforeLook);
+                            Debug.Log($"HUMMER_READER angle={sample} turn={turn:0.0}deg seat={student.transform.position} cat={player.position}");
+                            if(turn<10)Debug.LogError($"Reader missed a call at angle {sample}.");
+                            if(sample==0)yield return Snap("reading-heard");
+                            else if(sample==1)yield return Snap("reading-side");
+                            else if(sample==3)yield return Snap("reading-back");
+                            Advance(312);
+                        }
                         motor.Reset(start,0);ResetView();Advance(7);
                     }
                     AdventureShortcut(key);

@@ -15,7 +15,7 @@ const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const limit=32*1024*1024
 // Unity skips folders ending with a tilde during imports. Allow this only for the replay tests.
-const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh)$/
+const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh|Rounds\.cs|rounds\.sh)$/
 const pathRules=[
   motorTest,
   /^Unity\/Web\/(?:index\.html|package(?:\.test)?\.mjs|README\.md|terms\.txt)$/,

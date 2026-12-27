@@ -465,6 +465,11 @@ namespace Hummer.Game
             {
                 ClearPrompt();
                 if (context.spot!=null) Prompt(context.spot.action,context.spot.text);
+                if (messageTime<=0 && listeners!=null)
+                {
+                    string reply=listeners.TakeReply();
+                    if(reply!=""){Message=reply;messageTime=2.65f;}
+                }
             }
             if (!Ending)
                 combo.Step(dt,action,age,speed,airborne && !wasAir && !ignoreJump,airborne,landed,caught,missed || splash,context);

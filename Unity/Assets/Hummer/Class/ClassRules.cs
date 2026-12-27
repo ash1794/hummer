@@ -123,7 +123,9 @@ namespace Hummer.Game
                 if (lead != null && a.Id / 2 == lead.Id / 2 && !a.Won && a.Want.Length == 0 && a.Close(7.65f))
                 {
                     a.Want = Poses[pose];
-                    a.Until = elapsed + (pose == 2 ? 8.5 : 7);
+                    // Someone still framing a shot at arm’s length keeps
+                    // waiting. Leaving the pair clears it at the range check.
+                    a.Until = 45;
                 }
                 a.Watch = a.Want.Length > 0 ? 1 : a.Until > elapsed ? .9f : 0;
                 if (a.Won) continue;

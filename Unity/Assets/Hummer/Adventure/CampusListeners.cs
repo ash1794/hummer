@@ -36,6 +36,18 @@ namespace Hummer.Game
         float time,lastAge;
         string lastAction;
         Room inside;
+        string whisper;
+        float replyAt, quietUntil;
+
+        // A reader waits for the meow to finish. Avoid interrupting a
+        // discovery notice or stacking lines if the player taps repeatedly.
+        internal string TakeReply()
+        {
+            if(whisper==null||time<replyAt)return "";
+            var text=time-replyAt<3.7f?whisper:"";
+            whisper=null;
+            return text;
+        }
 
         public CampusListeners(Transform parent,AdventureData map,Func<Vector3,Vector3,float> sight)
         {
@@ -50,7 +62,8 @@ namespace Hummer.Game
             people.Clear();
             walks.Clear();
             time=lastAge=0;
-            lastAction=null;
+            lastAction=whisper=null;
+            replyAt=quietUntil=0;
             inside=room;
             if (room==null)
             {
@@ -164,7 +177,7 @@ namespace Hummer.Game
         // Send a call down the nearest pair in earshot, with a short delay
         // between them. This ray is to the head, above desk height. The
         // reward ray and distance test below remain independent.
-        void Alert(Vector3 p)
+        void Alert(Vector3 p,bool calling)
         {
             float best=6.9f, next=best;
             Listener first=null, second=null;
@@ -174,7 +187,7 @@ namespace Hummer.Game
                 var delta=p-a.at;
                 float d=Distance(p,a.at);
                 if (d>=next||Mathf.Abs(delta.y)>2.7f)continue;
-                if(a.person!=null&&delta.x*Mathf.Sin(a.yaw)+delta.z*Mathf.Cos(a.yaw)<-.68f*d)continue;
+                if(a.person!=null&&a.person.seat!="chair"&&delta.x*Mathf.Sin(a.yaw)+delta.z*Mathf.Cos(a.yaw)<-.68f*d)continue;
                 delta.y=0;
                 var head=a.at+Vector3.up*(a.lawn?1.34f:a.person?.seat=="chair"?1.86f:2.28f);
                 var ear=head+delta*(.32f/Mathf.Max(.32f,d));
@@ -191,12 +204,19 @@ namespace Hummer.Game
             }
             first?.replyToCat?.Invoke("glance");
             if(next<best+2.6f)second?.replyToCat?.Invoke("follow");
+            if(calling&&first!=null&&inside?.slug=="library"&&time>=quietUntil)
+            {
+                whisper=first.style==0?"“Shh, Hummer. Library voice.”":
+                    first.style==4?"“You can stay. Just leave my page open.”":"“You did the reading, right?”";
+                replyAt=time+.53f;
+                quietUntil=time+6.5f;
+            }
         }
 
         public void Step(float dt,Vector3 p,string action,float age,ref AdventureCombo.Context context)
         {
             time+=dt;
-            if ((action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p);
+            if ((action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p,action=="meow");
             lastAge=age; lastAction=action;
             bool meow=action=="meow" && age<.72f,purr=action=="purr";
             foreach (var walk in walks) Stroll(walk,dt,p,meow,purr);

@@ -130,10 +130,39 @@ namespace Hummer.Game
             bool studioView=place==Place.Studio;
             pitch=Mathf.Clamp(pitch+pixels.y/h*.47f,studioView?0:photo?-22:-12,studioView?65:photo?53:37);
         }
+        bool facePreset;
+        void FacePhoto()
+        {
+            // Pick an unobstructed cheek once, from the frozen pose. The
+            // plume should read beside the face instead of sprouting between
+            // the ears. Never orbit in response to a moving tail during play.
+            var head=hummer.FaceCentre;
+            float best=float.NegativeInfinity;
+            for(int i=-3;i<=3;i++)
+            {
+                float yaw=LookYaw+180+10*i;
+                var candidate=Quaternion.Euler(5,yaw,0);
+                var across=candidate*Vector3.right;
+                var centre=player.position+Vector3.up*.43f;
+                var lens=centre-candidate*Vector3.forward*1.92f;
+                float clear=motor.Sight(centre,lens,.08f,.035f);
+                float gap=.41f;
+                for(int joint=3;joint<=28;joint+=5)
+                {
+                    var delta=hummer.PlumePoint(joint)-head;
+                    float separation=Mathf.Abs(Vector3.Dot(delta,across));
+                    gap=Mathf.Min(gap,separation+Mathf.Max(0,-delta.y-.13f));
+                }
+                float score=2*clear+gap-.031f*Mathf.Abs(i)+.017f*Mathf.Min(2,Mathf.Abs(i));
+                if(score>best){inputAngle=yaw;best=score;}
+            }
+            pitch=0;zoom=.79f;facePreset=true;
+        }
+
         void ShowPhoto(bool value)
         {
             if(place!=Place.Adventure||walk.Ending||working||takingPicture)return;
-            ClearInput();ResetPresentation();photo=value;
+            ClearInput();ResetPresentation();photo=value;facePreset=false;
             hummer.FineCoat(value);
             sound.GameScene(value?"photo":"game");
             if(!value){dimmed=false;ResetView();}
@@ -262,6 +291,13 @@ namespace Hummer.Game
                 angle=10+pitch;
                 shift=.126f*(1-phone);
                 point=p+Vector3.up*(body*(1.5f+.03f*phone));
+                if(photo&&facePreset)
+                {
+                    angle=5+pitch;
+                    lens=44+7*phone;
+                    point.y=p.y+.43f;
+                    shift=0;
+                }
                 // Keep a short hop readable. During a full leap let the cat rise
                 // through the frame rather than lifting the floor out of it.
                 if(motor.Jumping&&!motor.Hanging)
@@ -406,9 +442,11 @@ namespace Hummer.Game
                 float Vertical(Vector3 v)=>Vector3.Dot(v-origin,rotation*Vector3.up)/
                     (Mathf.Max(.1f,Vector3.Dot(v-origin,dir))*Mathf.Tan(fov*.5f*Mathf.Deg2Rad));
                 float feet=Vertical(root.position+player.forward*.36f);
+                for(int i=0;i<4;i++)
+                    feet=Mathf.Min(feet,Vertical(hummer.PawPoint(i)-Vector3.up*.033f));
                 float margin=Mathf.Clamp(104/Height,.15f,.30f);
                 float aim=Mathf.Max(Vertical(hummer.EarLine)-.85f,Mathf.Min(offset.y,feet+1-2*margin));
-                float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.94f,.70f,zoom))*
+                float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.94f,.80f,zoom))*
                     (1-Mathf.SmoothStep(0,1,Mathf.Abs(pitch)/10));
                 offset.y=Mathf.Lerp(offset.y,aim,weight);
             }

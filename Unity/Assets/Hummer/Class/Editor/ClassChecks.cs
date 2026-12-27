@@ -85,6 +85,8 @@ namespace Hummer.Game.Editor
                 Check(!r.Started && r.Elapsed == 0 && r.Request == "jump", "Clock ran before the first move");
                 Jump(r, p);
                 Check(r.Count == 0 && r.Request == "sit", "First portrait");
+                Stand(r, p, 663);
+                Check(r.Request == "sit" && r.Count == 0, "First request vanished while reading it");
                 Stand(r, p, 24, "meow");
                 Stand(r, p, 30, "sit");
                 Stand(r, p, 1);

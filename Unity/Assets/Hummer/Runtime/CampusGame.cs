@@ -264,9 +264,23 @@ namespace Hummer.Game
             jumpRequested=true;
         }
 
+        string landingPose="";
+        float poseDeadline;
+        bool CanQueuePose=>round!=null&&round.HasTarget&&motor.Jumping&&
+            AdventureData.Distance(player.position,round.Target)<8;
+        bool Queued=>landingPose!=""&&time<=poseDeadline;
+
         void Act(string id,bool idle=false)
         {
             if(frozen||place==Place.Home||walk?.Ending==true)return;
+            if(!idle&&CanQueuePose&&id!=""&&id==round.Upcoming)
+            {
+                // Only buffer the advertised photo pose for this flight.
+                // The landing still has to earn that same request.
+                landingPose=id;
+                poseDeadline=time+.76f;
+                return;
+            }
             if(playing&&(motor.Jumping||motor.Swimming||motor.Phase=="gather"))return;
             if(id=="jump"){Jump();return;}
             // A second tap cannot spoil a shot that's already being exposed.
@@ -430,6 +444,12 @@ namespace Hummer.Game
             {
                 int before=round.Count;
                 round.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,action,poseTime);
+                if(motor.Landed)
+                {
+                    if(Queued&&round.Request==landingPose)Act(landingPose);
+                    landingPose="";
+                }
+                else if(!motor.Jumping||time>poseDeadline)landingPose="";
                 if(round.Count>before){photoAt=round.Elapsed;sound.Cue("shutter");}
                 if(round.Done){StartCoroutine(FinishRound());return;}
             }

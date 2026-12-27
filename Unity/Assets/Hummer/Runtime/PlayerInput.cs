@@ -91,6 +91,7 @@ namespace Hummer.Game
             StopSteering();
             dragging=jumpRequested=held=expanded=false;
             lastRunAt=runThrough=-1;
+            landingPose="";
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
             jumpCue=jumpPad=goalCue=default;
@@ -299,7 +300,6 @@ namespace Hummer.Game
         void ToggleNames(){names=!names; SaveSetting("campus.names",names);}
         void ToggleAudio(){sound.Muted=!sound.Muted; SaveSetting("campus.mute",sound.Muted);}
         void ToggleStudioCloth(){CampusAdventure.ToggleCloth(CampusAdventure.SavedBandana==-2); Outfit(); }
-        void FacePhoto(){ inputAngle=LookYaw+180;pitch=0;zoom=.69f; }
         void ContinueAfter()
         {
             if(round!=null){Enter(Place.Class);return;}

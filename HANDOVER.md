@@ -2,19 +2,17 @@
 
 ## Current goal · Unity Web
 
-Make Hummer feel like a small adult cat on a phone from the first touch. Keep the public game working for desktop and mobile, then prepare tested packages and a submission plan. The owner reviews the list before any third-party upload, listing or submission. Keep the source private, the trailer paused and the earlier browser implementation frozen.
+Make Hummer feel like a small adult cat on a phone from the first touch. First earn 9.5 from the independent director on an exact Unity release and launch that build on the existing website. Verify public play before resuming any third-party work. Keep the source private, the trailer paused and the earlier browser implementation frozen.
 
-### Current tasks in order
+### Release order
 
-1. Reproduce the real Android run. Measure irregular motion, steering response, missed first encounters and camera changes. Start calmly in Adventure with Chai and keep the 45-second round one choice away.
-2. Improve frame pacing, touch acceleration and camera tracking. Keep Hummer’s paw contacts, gaze and tail movement. Test on both touch engines and desktop. Record the remaining physical-device check separately.
-3. Correct the Unity runtime notices in the player and on the web. Verify shared scores and the optional support control. Preserve the one-line credit and local saves.
-4. Publish the verified update to the approved Hummer site with a rollback copy, then test the public bytes. Keep private footage and accounts out of the release.
-5. Inspect the uncompressed and portable builds, check all 13 publishing destinations and other practical hosts, validate packages from a clean directory, and give Ash the release choices and any remaining prerequisites.
+The public build of record is `80cfa5da811b5a5a69881c49`. Keep it available until a fresh independent director review reaches the owner's 9.5 target for the candidate. Don't infer a rating from a passing test count. After an 8.7 cut that left two first-time runs stuck at the second pair, the 8.8 director review found a dropped midair pose and a broken mobile clock. The blind player rated that version 8.0. Keep these scores separate. See [the production history](ARCHAEOLOGY.md) for the reproducer.
 
-Already live from December 27 is build `80cfa5da811b5a5a69881c49`. Desktop, simulated touch, a 5-cat ending, the 8-person photo loop, tag with Chai, doors, a JPEG export and a saved invitation were exercised. The owner’s Android report supersedes the earlier touch sign-off.
-
-**27 December 2026.** Ash approved the single-player game on its existing public site. Keep the source private. A public repository, social post or contest entry still needs a separate decision. Verify the exact public build against its release receipt.
+1. Work in the Unity project. Check the commit and local changes. Regenerate only changed inputs with `node Unity/sync.mjs`. Run `node Unity/cli.mjs check`, the offline round sweep and the isolated player review. Include the real first minute, entrances, sightlines, posture, the five invitations, sunset and both ways of finishing the timed round.
+2. Make a clean Unity Web export and a new immutable package. Rehearse the exact bytes. Follow [the web checks](Unity/Web/README.md) for Chrome, embedded HTML5, touch WebKit, export, share, save and motion. Record the ID. An earlier preview can have the same title but different rules.
+3. Keep real phone evidence separate. Replay the owner's Android case with a thumb held to the left, walk to Chai, say hello, charge and release a jump, finish the round, then resume from a backgrounded browser. Check heat and frame pacing after several minutes. The last physical report predates these changes.
+4. After sign-off, switch only the approved Unity version on the existing site, keep the rollback build and exercise the public player signed out. Test the non-payment and opt-in Indian settings separately. Never switch to the frozen game or publish the code without the owner's decision.
+5. Follow [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the two portable formats. An archive that fits is only a technical candidate. The owner approved free listings on itch.io and Unity Play and a non-exclusive CrazyGames Basic Launch submission after website sign-off. Leave advertising, payouts and tips off. Pause for any login, identity check, new contract or charge. All other channels, social posts and contests need a separate decision.
 
 ### Previous paired build checks
 
@@ -37,7 +35,7 @@ The browser build comes from a frozen commit. Generated Unity and Blender assets
 
 **Done means a stranger on a phone can start the game, see Hummer’s face, find all five friends, catch and climb a ledge and finish the sunset catnap without a blocker.** The public check also requires a clean HTTPS load on an actual phone off the developer network.
 
-## Resume here
+## Historical browser workflow
 
 1. Work in the folder containing this file and `package.json`. Check `git status -sb`, `git log -6 --oneline --decorate` and the diff before editing. Changes can coexist with the checkpoint. Never reset the tree to the checkpoint over somebody’s work.
 2. Use a recent Node.js and npm. The reference machine uses Node 26.8.1, Chrome, WebGL 2 and an optional local Blender install. A fresh clone needs `npm ci`. The committed coat is playable without Blender. Avoid reinstalling dependencies under running servers.
@@ -45,7 +43,7 @@ The browser build comes from a frozen commit. Generated Unity and Blender assets
 4. The review address is [localhost on 5274](http://127.0.0.1:5274/). That listener serves a separate snapshot in ignored `checks/preview-06/`. Start it with `npm run preview -- --outDir checks/preview-06 --host 127.0.0.1 --port 5274 --strictPort` only if the folder still exists. Local-only query shortcuts `?view=play` and `?view=meet` are available there. A new clone can instead preview `dist/` on that port and press Play. Keep the host and port for a returning player. Use a fresh browser context for new-game testing.
 5. Read [Archaeology](ARCHAEOLOGY.md) for the rationale, [campus audit](design/CAMPUS-AUDIT.md) for accuracy and [production notes](design/PRODUCTION.md) for older measurements. Use the current tests and actual build over dated notes.
 
-## What to resume
+## Earlier browser checks
 
 - The solo candidate is `3d53a19`. The local static directory is `checks/freeze-3d53a19/`, with a sibling SHA-256 manifest. A second build from clean production settings matched byte for byte. The verified private ZIP is `checks/distribution/hummer-on-campus-3d53a19.zip`. Its adjacent checksum file uses the ZIP filename relative to that folder. The ZIP has 32 files and opens at `index.html` on a web server. The localhost shortcut on 5274 uses its assets plus a shortcut in the HTML. It kept the existing origin. It was tested with a fresh start, Meet Hummer and an isolated 3/5 save near AC 04. An already-open tab needs a reload.
 - Use `dist/` from a fresh matching production build for distribution after approval. Keep the local shortcut on 5274 and the development directory private. Default Play is solo. The shared mode requires an explicit build choice and stays outside this package. `d6012ab` only fixed a test which assumed a particular random room.

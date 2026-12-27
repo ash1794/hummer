@@ -96,6 +96,11 @@ namespace Hummer.Game
                     }
                 }
                 ClassGuide(ref hint,ref msg);
+                if(CanQueuePose)
+                {
+                    wanted=round.Upcoming;
+                    hint=Queued?KeyHint(landingPose,false)+" queued":KeyHint(wanted,!touch)+" on landing";
+                }
                 string clock="0:"+Mathf.CeilToInt(Mathf.Max(0,45-round.Elapsed)).ToString("00");
                 Chip(R(x,y,Slim?183:240,48),round.Count+" / 8    Late      "+clock,20);
                 if(!Slim&&Button(R(right-157,y,72,42),sound.Muted?"Unmute":"Mute",false,14))ToggleAudio();
@@ -132,16 +137,22 @@ namespace Hummer.Game
                 {
                     // Give the calculation its own line, with a live six-second clock.
                     float wide=Mathf.Min(right-x,Mathf.Clamp(walk.Score.Length*6+28,180,314));
-                    float start=right-wide;
-                    Fill(R(start,y+110,wide,46),Gold,13);
-                    Label(R(start+12,y+110,wide-24,walk.Combo>0?40:46),walk.Score,15,Ink,display);
+                    float start=right-wide, bank=y+(motor.InRoom?141:110);
+                    Fill(R(start,bank,wide,46),Gold,13);
+                    Label(R(start+12,bank,wide-24,walk.Combo>0?40:46),walk.Score,15,Ink,display);
                     if(walk.Combo>0)
                     {
-                        Fill(R(start+12,y+150,wide-24,3),Milk,2);
-                        Fill(R(start+12,y+150,(wide-24)*walk.Remaining,3),Rust,2);
+                        Fill(R(start+12,bank+40,wide-24,3),Milk,2);
+                        Fill(R(start+12,bank+40,(wide-24)*walk.Remaining,3),Rust,2);
                     }
                 }
-                if(!string.IsNullOrEmpty(walk.DoorSlug)||motor.InRoom)
+                // Keep the prominent prompt at the threshold. A compact exit
+                // remains reachable on touch even at the back of the stacks.
+                if(motor.InRoom&&Vector3.Distance(player.position,motor.RoomExit)>3.6f)
+                {
+                    if(Button(R(right-77,y+98,77,37),touch?"Exit":"Exit   B",false,15))Door();
+                }
+                else if(!string.IsNullOrEmpty(walk.DoorSlug)||motor.InRoom)
                 {
                     bool exit=motor.InRoom;
                     float dw=Mathf.Min(w-x-Right,touch?222:290);
@@ -151,7 +162,7 @@ namespace Hummer.Game
             }
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
-            float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(walk.Score.Length>0?162:112):y);
+            float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
             bool mark=late?round.HasTarget&&(round.Count==0||round.Elapsed-photoAt>=.62f||wanted!=""&&wanted!="jump"):walk.HasTarget;
             if(mark)
             {
@@ -251,7 +262,7 @@ namespace Hummer.Game
                 if(cue.x>x+246)Chip(R(x,h-71,238,46),"WASD   Move     Shift   Run",16);
                 if(cue.xMax+180<right)Chip(R(right-172,h-71,172,46),"Drag to look",16);
                 if(!prompt)Chip(cue,hint,18);
-                else MoveButton(cue,wanted,wanted=="jump"?"Space    "+hint:KeyHint(wanted)+" for the photo",true,19);
+                else MoveButton(cue,wanted,CanQueuePose?hint:wanted=="jump"?"Space    "+hint:KeyHint(wanted)+" for the photo",true,19);
                 PoseFeedback(cue);
             }
             else

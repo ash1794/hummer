@@ -93,6 +93,8 @@ namespace Hummer.Game
             yield return ReviewDoors();
             yield return ReviewHighJump(false);
             yield return ReviewHighJump(true);
+            yield return ReviewReleaseOrder();
+            yield return ReviewShutter();
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
@@ -154,6 +156,58 @@ namespace Hummer.Game
             bool passed=runtimeErrors==0&&group&&card&&round.Count==8;
             Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
             Application.Quit(passed?0:1);
+        }
+        IEnumerator ReviewShutter()
+        {
+            Enter(Place.Class);
+            yield return WaitScene();
+            Advance(90);
+            for(int pair=0;pair<2;pair++)
+            {
+                if(pair==1)
+                {
+                    stick=Vector2.up;running=true;
+                    Advance(76);
+                    stick=Vector2.zero;running=false;Advance(27);
+                }
+                BeginJump(Keyboard,default);Advance(7);EndJump(Keyboard);
+                Advance(13);
+                string wanted=pair==0?"sit":"roll";
+                if(!CanQueuePose||round.Upcoming!=wanted)Debug.LogError($"Missing in-flight {wanted}.");
+                Act(wanted);
+                if(!Queued||pose==wanted||round.Count!=pair*2)Debug.LogError("Early pose should wait for landing.");
+                if(pair==1)yield return Snap("lounge-queued");
+                Advance(30);
+                if(pair==1)yield return Snap("lounge-exposure");
+                Advance(63);
+                Debug.Log($"HUMMER_BUFFER {pair} score={round.Count}");
+                if(round.Count!=pair*2+2)Debug.LogError("Pose pressed 333 ms after jump was dropped.");
+            }
+        }
+
+        IEnumerator ReviewReleaseOrder()
+        {
+            // Releasing the thumb or W slightly before the jump button should
+            // preserve a sprint. Waiting in a planted crouch must not.
+            foreach(int lead in new[]{0,2,12})
+            {
+                Enter(Place.Class);
+                yield return WaitScene();
+                stick=Vector2.up;running=true;
+                Advance(17);
+                BeginJump(Keyboard,default);
+                Advance(32-lead);
+                stick=Vector2.zero;running=false;
+                Advance(lead);
+                var origin=player.position;
+                if(motor.Phase!="gather")Debug.LogError("Sprint launched before jump release.");
+                EndJump(Keyboard);
+                bool landed=false;
+                for(int i=0;i<100&&!landed;i++){Advance(1);landed=motor.Landed;}
+                float gap=AdventureData.Distance(origin,player.position);
+                Debug.Log($"HUMMER_RELEASE lead={lead} distance={gap:F2} landed={landed}");
+                if(!landed||(lead<6?gap<=3.6f:gap>.08f))Debug.LogError("Incorrect sprint carry on release.");
+            }
         }
         IEnumerator WaitScene()
         {

@@ -67,7 +67,17 @@ namespace Hummer.Game
             for(int i=0;i<20;i++)hummer.Pose(shutter,0,0,0,Tick);
             hummer.Contact(shade);
             yield return new WaitForEndOfFrame();
-            try { group=Read(eye.pixelRect); }
+            try
+            {
+                // A centred 16:9 viewport often starts at a fractional
+                // pixel. Read inside the rendered area on every edge.
+                var bounds=eye.pixelRect;
+                bounds.xMin=Mathf.Ceil(bounds.xMin)+1;
+                bounds.yMin=Mathf.Ceil(bounds.yMin)+1;
+                bounds.xMax=Mathf.Floor(bounds.xMax)-1;
+                bounds.yMax=Mathf.Floor(bounds.yMax)-1;
+                group=Read(bounds);
+            }
             finally
             {
                 eye.rect=R(0,0,1,1);eye.ResetAspect();
@@ -80,7 +90,7 @@ namespace Hummer.Game
         {
             int width=Mathf.Clamp(Mathf.FloorToInt(rect.width),1,Screen.width);
             int height=Mathf.Clamp(Mathf.FloorToInt(rect.height),1,Screen.height);
-            var image=new Texture2D(width,height,TextureFormat.RGB24,false);
+            var image=new Texture2D(width,height,TextureFormat.RGB24,false){wrapMode=TextureWrapMode.Clamp};
             image.ReadPixels(new Rect(Mathf.Clamp(Mathf.Floor(rect.x),0,Screen.width-width),
                 Mathf.Clamp(Mathf.Floor(rect.y),0,Screen.height-height),width,height),0,0,false);
             image.Apply(false);
@@ -160,6 +170,9 @@ namespace Hummer.Game
             string result=late?(record?"New best   ·   ":"")+"Best  "+PlayerPrefs.GetInt(CountKey,0)+" / 8"+
                     (PlayerPrefs.GetInt(CountKey,0)==8?"   ·   "+Seconds(PlayerPrefs.GetInt(RecordKey,450)):""):
                     AdventureHighlights();
+            if(late&&round.Count==8)
+                result="8 / 8    ·    "+Seconds(runTicks)+"    ·    "+
+                    (record?"New best":"Best  "+Seconds(PlayerPrefs.GetInt(RecordKey,450)));
             if(late&&challenge.IsClass)
                 result=challenge.Compare(round.Count,runTicks)+"   ·   "+
                     (round.Count==8?Seconds(runTicks)+"  /  "+Seconds(challenge.Tenths):
@@ -218,7 +231,7 @@ namespace Hummer.Game
             {
                 Head(at(21,49,361,63),round.Count+" of 8 late",44*u,Ink);
                 Label(at(22,108,354,28),"Class photo   ·   "+Seconds(runTicks),19*u,Rust,display,TextAnchor.MiddleLeft);
-                Label(at(21,395,351,38),"Can you get the whole class?",23*u,Ink,display,TextAnchor.MiddleLeft);
+                Label(at(21,395,351,38),round.Count==8?"Can you beat my time?":"Can you get the whole class?",23*u,Ink,display,TextAnchor.MiddleLeft);
             }
             else
             {

@@ -7,7 +7,7 @@ namespace Hummer.Game
     // rooms. The seat is anchored to its floor, with no sidestep.
     internal sealed partial class StudentMotion
     {
-        float tiltToCat, phoneTrack, lowered, helloWave;
+        float tiltToCat, phoneTrack, lowered, helloWave, shoulder;
         float glanceAt=-10,blinkAt=-2,trustAt=-2,glanceLift,carry;
 
         internal void ReplyToCat(string reply)
@@ -16,6 +16,7 @@ namespace Hummer.Game
             {
                 glanceAt = last + (reply == "follow" ? .31f : .04f);
                 carry = glanceLift;
+                shoulder = 0;
             }
             else if (reply == "blink") blinkAt = last;
             else if (reply == "trust") trustAt = last;
@@ -34,11 +35,14 @@ namespace Hummer.Game
             if (seated && a >= 0 && lift > 0)
             {
                 float lean = Beat(a,.14f,.64f,1.46f,2.59f);
-                float turn = Clamp(angle,-1.57f,1.57f);
+                // An approach from behind chooses one shoulder for the
+                // whole glance instead of flipping at the yaw seam.
+                if(shoulder==0)shoulder=angle<0?-1:1;
+                float turn=Abs(angle)>2.21f?shoulder*1.9f:Clamp(angle,-1.9f,1.9f);
                 float side = turn < 0 ? -1 : 1;
                 float pitch = Atan2((1.94f*scale+Root.y)-(cat.y+.37f), Max(.6f,Range-.32f));
                 float nodToCat = Beat(a,.45f,.72f,.81f,1.07f);
-                Q[Body] *= Yaw(.29f*turn*lean) * Pitch(.115f*lean) * Roll(-.088f*side*lean);
+                Q[Body] *= Yaw(.36f*turn*lean) * Pitch(.115f*lean) * Roll(-.088f*side*lean);
                 Quaternion look = YXZ(Clamp(pitch+.18f*nodToCat,-.25f,1.06f),turn,.17f*side);
                 Q[Head] = Quaternion.Slerp(Q[Head], Quaternion.Inverse(Q[Body])*look, lift);
                 // Lift the free forearm, keeping a cup or phone in the other hand.

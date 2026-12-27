@@ -34,15 +34,15 @@ namespace Hummer.Game
         // These are the same points the browser uses for paw plants. Keep
         // world coordinates, since the camera rotates around the portrait.
         internal Vector3 Interest { get; set; }
-        internal Vector3 EarLine => nodes[3].position + Vector3.up * .21f;
+        internal Vector3 FaceCentre => nodes[3].position;
+        internal Vector3 EarLine => FaceCentre + Vector3.up * .21f;
+        internal Vector3 PlumePoint(int sample) => nodes[data.Tail+1+sample].position;
+        internal Vector3 PawPoint(int index) => pads[index].position +
+            pads[index].forward*(.045f*transform.lossyScale.y);
         public void Contact(Material material)
         {
             for(int i=0;i<4;i++)
-            {
-                var pad=pads[i];
-                var axis=pad.forward;
-                padPositions[i]=pad.position+axis*(.045f*transform.lossyScale.y);
-            }
+                padPositions[i]=PawPoint(i);
             material.SetVectorArray(PawContact,padPositions);
         }
         HummerTake previous;

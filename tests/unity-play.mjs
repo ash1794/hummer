@@ -2,6 +2,7 @@
 // node tests/unity-play.mjs <url or portable folder> <run name> [desktop|touch|webkit]
 import { chromium, webkit, devices } from 'playwright'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { servePackage } from './unity-host.mjs'
@@ -62,7 +63,17 @@ try {
   }
   const key=async (k,ms=120)=>{await page.keyboard.down(k);await wait(ms);await page.keyboard.up(k)}
   await ready()
-  await shot('home',2050)
+  // The loader used to report readiness about 2.8 s before the menu
+  // appeared. Test the actual pixels in both the embed and the stand-alone page.
+  const loaderClosed=performance.now()
+  await shot('home',390)
+  const homeMs=Math.round(performance.now()-loaderClosed)
+  const pixels=await sharp(join(out,'home.png')).resize(128).removeAlpha().raw().toBuffer()
+  let warm=0
+  for(let i=0;i<pixels.length;i+=3)
+    if(pixels[i]>126 && pixels[i]>pixels[i+2]+25)warm++
+  const coverPercent=Math.round(300*warm/pixels.length)
+  assert(coverPercent>=6,'The loader vanished before the title was visible')
   const dims=await canvas.evaluate(c=>[c.width,c.height])
   const [bx,by]=dims
   const scale=Math.max(.54,Math.min(Math.max(1,by/878),bx/356,by/508))
@@ -86,6 +97,7 @@ try {
   if(mobile)await tap(w-52,87)
   else {await key('x');await key('e');await wait(320);await key('v')}
   await shot('preview',450)
+  if(!mobile){await key('1');await shot('face',1220)}
   const snap=async()=>{if(mobile)await tap(w/2,h-54);else await key('Space');await wait(680)}
   await snap()
   await shot('confirm',90)
@@ -116,7 +128,7 @@ try {
     await wait(1000);await key('Tab');await shot('pause')
   }
   const audio=await canvas.evaluate(()=>window.audioProof)
-  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,dims,audio,downloads,jpeg:data.length,errors}
+  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,downloads,jpeg:data.length,errors}
   writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))
   console.log(proof)
   assert(audio>0,'No non-silent sound scheduled')

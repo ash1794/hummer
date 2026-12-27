@@ -32,6 +32,12 @@ node Unity/Web/package.test.mjs checks/engine/Web/Build "$MAIN_FREEZE"
 
 The test uses temporary terms and two fresh directories. It compares both releases after changing the input font filenames, checks every decompressed file and rejects missing terms, unexpected files, symlinks, source maps, private paths, malformed WebAssembly, missing or ambiguous fonts and existing output directories. It never starts Unity or publishes anything.
 
+## Replay a round
+
+After `node Unity/sync.mjs`, run `sh Unity/Assets/Hummer/Movement/Tests~/rounds.sh 10000` from the project root. The test uses the Unity scripting tools, the actual campus ground, motor and photo rules. Set `UNITY_SCRIPTING` to the editor’s Scripting directory if it is installed elsewhere. The two arguments are the number of rounds and the starting seed. To isolate seed 71, pass `1 71`. Read the tab-separated results in `checks/engine/rounds`.
+
+Profiles include complying, correcting a wrong pose, waiting, never releasing and mashing input. A passing run means the checked invariants held. Most strategies should never finish. Rendering, input dispatch, camera composition and a newcomer’s ability to find the next pair require the player checks below.
+
 ## Play the exact build
 
 Keep the preview root, the Unity player and the release hash together. The preview needs the shared cover and icon at its root. Use an empty output path for each command.

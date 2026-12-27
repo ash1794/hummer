@@ -40,6 +40,9 @@ namespace Hummer.Game.Editor
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = false;
+            // The web shell already shows Hummer and real loading progress.
+            // Avoid a second multi-second splash after reporting "ready".
+            PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, Review?"me.ash1794.hummer.review":"me.ash1794.hummer");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.WebGL, "me.ash1794.hummer.web");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);

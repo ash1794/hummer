@@ -1,12 +1,14 @@
 # Hummer on Campus · Private launch notes
 
-This is a draft for Ash to review. Keep the game and repository private until Ash approves a release. Treat sharing the code, posting a clip and submitting to a contest as separate decisions.
+This draft is for the owner to review. The existing self-hosted game is public. Keep the source and unapproved cuts private. Treat sharing the code, posting a clip and submitting to a contest as separate decisions.
 
 ## Working description
 
-Hummer is a small, five-year-old cat with a very big tail. He wants five campus cats to join him for a sunset nap. Pull up a stool at the Dhaba, roll down the bank at Sunken Field and find the cat who sleeps through library hours. Or wander off halfway through. Hummer would.
+Eight students. Forty-five seconds to class. One cat in the middle of the path.
 
-An independent, unofficial fan game by [Ashwin](https://ash1794.me/), set on an imagined day at Ashoka University in Sonipat. Inspired by [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park). The places are condensed and the encounters are fictional.
+Jump beside a pair and give them a photo worth being late for. Hummer might sit, lounge or stretch. Send the group shot to a friend to beat your time. For a slower afternoon, find five campus cats and take a sunset nap together, or wander into the library and meow.
+
+Game by [ash1794](https://ash1794.me/). An unofficial fan game set on an imagined day at Ashoka University in Sonipat. Inspired by [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park). The places are condensed and the encounters are fictional.
 
 ## Edited prompt history
 

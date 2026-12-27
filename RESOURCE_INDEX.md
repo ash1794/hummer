@@ -67,6 +67,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Rebuild the coat, Blender installation and stale material inputs | `production/blender.mjs` · `model/build.sh` | `tests/blender.mjs` |
 | Unity wall framing, obstruction or sudden rotation | `Unity/Assets/Hummer/Runtime/FollowView.cs` · `Unity/Assets/Hummer/Movement/CampusCollision.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity missed photo, pair spacing or pose cue | `Unity/Assets/Hummer/Class/ClassRules.cs` · `Unity/Assets/Hummer/Runtime/Hud.cs` | `Unity/Assets/Hummer/Class/Editor/ClassChecks.cs` |
+| Unity round pressure, retry or invalid scoring | `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs` · `Unity/Web/README.md` | `sh Unity/Assets/Hummer/Movement/Tests~/rounds.sh 10000` |
 | Students miss Hummer's call or float at a stop | `Unity/Assets/Hummer/Adventure/CampusListeners.cs` · `Unity/Assets/Hummer/Class/StudentSeats.cs` · `Unity/Assets/Hummer/Class/StudentMotion.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity held jump, HUD or missing landing shadow | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` · `tests/unity-shadow.py` |
 | Unity release, game ZIPs, mobile and iframe tests | `Unity/Web/README.md` · `ops/UNITY-DISTRIBUTION.md` | `tests/unity-play.mjs` · `Unity/Web/package.test.mjs` |
