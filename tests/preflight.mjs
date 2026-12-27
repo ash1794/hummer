@@ -176,3 +176,19 @@ test('Oversized input is rejected before a full read',t=>{
   assert.deepEqual(reasons(check()),['size'])
   assert.equal(check(true).ok,true)
 })
+
+test('Unity character, shaders and export sources pass but baked copies and machine state stay local',t=>{
+  const {write,git,check}=fixture(t)
+  for(const file of ['Assets/Hummer/Character/Coat.cs','Assets/Hummer/Character/Coat.shader',
+    'Assets/Hummer/Character/Lib.hlsl','Assets/Hummer/Movement/Tests~/verify.sh',
+    'Packages/manifest.json','Export/hero.mjs','cli.mjs','ProjectSettings/ProjectVersion.txt'])
+    write('Unity/'+file,'reviewed')
+  git('add','--','Unity')
+  assert.equal(check(true).ok,true)
+  for(const file of ['Assets/Hummer/Generated/Coat.cs','Assets/Hummer/Character/Hair.bytes',
+    'Assets/Hummer/Character/Coat.cs.meta','Data/Plugins/lib_burst_generated.cpp',
+    'Library/Settings.cs','UserSettings/EditorUserSettings.asset'])
+    write('Unity/'+file,'generated')
+  git('add','--','Unity')
+  assert.deepEqual(reasons(check(true)),Array(6).fill('unexpected'))
+})

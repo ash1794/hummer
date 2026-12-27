@@ -36,6 +36,10 @@ The Dhaba has one spare stool. Try a meow and a sit there. In the library, see i
 
 The default game is single player. It does not require a sign-in, a relay or an external asset host. Scorecards are made locally and the player chooses whether to save or share one. [Shared walks](server/README.md) are a separate opt-in development experiment.
 
+## Character pipeline
+
+The hosted game and the Unity build use the same Hummer. For a fresh bake, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the skin, coat, guard hairs and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
+
 ## Check a build
 
 ```sh

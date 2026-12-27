@@ -14,7 +14,12 @@ const shared=['src/sharing.css','src/sharing.js','src/visitors.js','src/walk.js'
 const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434'
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const limit=32*1024*1024
+// Unity skips folders ending with a tilde during imports. Allow this only for the replay tests.
+const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh)$/
 const pathRules=[
+  motorTest,
+  /^Unity\/(?:Packages\/manifest\.json|ProjectSettings\/ProjectVersion\.txt|(?:cli|sync)\.mjs|Export\/[\w.-]+\.(?:mjs|py))$/,
+  /^Unity\/Assets\/Hummer\/(?!Generated\/)[\w./-]+\.(?:cs|hlsl|shader|jslib|md|sh)$/,
   /^(?:index\.html|vite\.config\.js|package(?:-lock)?\.json|\.gitignore|\.vercelignore|\.env\.example)$/,
   /^[\w.-]+\.md$/,
   /^(?:design|docs)\/[\w./-]+\.(?:md|txt|json)$/,
@@ -202,7 +207,7 @@ export function preflight({cwd=process.cwd(),staged=false}={}){
     const {path,stage,mode}=file
     if(stage&&stage!=='0')add(file,'conflict')
     else if(mode&&mode!=='100644'&&mode!=='100755')add(file,'link')
-    else if(!/^[\w./-]+$/.test(path)||path.split('/').some(p=>!p||p==='.'||p==='..')||
+    else if((!/^[\w./-]+$/.test(path)&&!motorTest.test(path))||path.split('/').some(p=>!p||p==='.'||p==='..')||
       path!=='.env.example'&&privatePath.test(path)||personalMedia.test(path)||credential.test(path))add(file,'path')
   }
   const candidates=files.filter(f=>!f.issue)

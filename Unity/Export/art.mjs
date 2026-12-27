@@ -1,0 +1,20 @@
+// Only the reviewed public assets are eligible for the standalone editions.
+import {mkdirSync,copyFileSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import sharp from 'sharp'
+import {actions} from '../../src/actions.js'
+
+const root=join(process.argv[3],'Generated','Resources')
+mkdirSync(root,{recursive:true})
+for(const [asset,name] of [['hummer.webp','Cover'],['tea.webp','Portrait'],['postcard.jpg','Postcard']])
+  await sharp('public/'+asset).rotate().png().toFile(join(root,name+'.png'))
+for(const name of ['garden','golden-hour','purr',...Array.from({length:10},(_,i)=>'mew'+i)]){
+  copyFileSync('public/'+name+'.mp3',join(root,name+'.mp3'))
+}
+copyFileSync('public/licenses.txt',join(root,'ThirdPartyNotices.txt'))
+const moves=Object.entries(actions).map(([id,m])=>({id,label:m.label,key:m.key,
+  duration:Number.isFinite(m.duration)?m.duration:-1}))
+writeFileSync(join(root,'CatActions.json'),JSON.stringify({moves})+'\n')
+execFileSync(process.env.HUMMER_PYTHON||'checks/engine/font-tools/bin/python',
+  ['Unity/Export/font.py',root],{stdio:'inherit'})

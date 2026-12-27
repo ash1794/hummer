@@ -1,0 +1,146 @@
+using System;
+using UnityEngine;
+
+namespace Hummer.Game
+{
+    // The native round owns the eight students and their photo. The host
+    // owns the player's motor, pose, HUD, camera during play and best time.
+    public sealed partial class ClassRound : IDisposable
+    {
+        public static Vector3 Spawn => new Vector3(27.89719626f, 0, 131.8f);
+        public int Count { get; private set; }
+        public bool Started { get; private set; }
+        public bool Done { get; private set; }
+        public float Elapsed => (float)elapsed;
+        public float FinishTime => (float)finish;
+        public string Request { get; private set; } = "jump";
+        public string Hint { get; private set; } = "Jump near them, then pose";
+        public string Message => elapsed < notice ? message : "";
+        public bool HasTarget => target != null;
+        public Vector3 Target => target == null ? Vector3.zero : target.Position;
+
+        readonly Func<Vector3, Vector3, float> sight;
+        readonly Student[] students = new Student[8];
+        readonly StudentCast cast;
+        Student target;
+        double elapsed, finish, notice;
+        float animationTime;
+        string message = "";
+        bool disposed;
+
+        // Keep the original route and pose arithmetic in the author's frame.
+        // The boundary to Unity mirrors X for both positions and sight lines.
+        internal static Vector3 Mirror(Vector3 p) => new Vector3(-p.x, p.y, p.z);
+        internal static float Angle(float value) => Mathf.Atan2(Mathf.Sin(value), Mathf.Cos(value));
+        internal static float Length(float x, float z) => Mathf.Sqrt(x * x + z * z);
+
+        internal sealed class Student
+        {
+            public readonly int Id;
+            public readonly float Lane, Radius, Pace;
+            public float X, Z, Phase, Yaw, Gait, Speed, Watch, Since, Range, LastRange;
+            public bool Won, Clear, InFrame;
+            public double Until;
+            public string Want = "";
+            public Vector3 Position => new Vector3(-X, 0, Z);
+
+            public Student(int id, float centre, float offset, float radius, float phase, float pace)
+            {
+                Id = id;
+                int side = (id & 1) == 0 ? -1 : 1;
+                Lane = -Spawn.x + centre + side * .42f;
+                Radius = radius;
+                Phase = phase;
+                Pace = pace;
+                X = Lane + Radius * Mathf.Sin(phase);
+                Z = Spawn.z + offset + side * .92f;
+                Yaw = (Mathf.Cos(phase) > 0 ? .5f : -.5f) * Mathf.PI;
+                Speed = Mathf.Abs(Mathf.Cos(phase));
+            }
+
+            public void Walk(float dt, Vector3 cat)
+            {
+                float before = X;
+                if (!Won)
+                {
+                    Phase += dt * Pace / Radius * (1 - Mathf.Clamp01(Watch));
+                    X = Lane + Radius * Mathf.Sin(Phase);
+                }
+                float distance = Mathf.Abs(X - before);
+                Range = Length(cat.x - X, cat.z - Z);
+                float yaw = distance > .0003f ? Mathf.Atan2(X - before, 0) : Yaw;
+                if ((Won && Range < 5) || (Watch > .16f && distance < dt * .56f))
+                    yaw = Mathf.Atan2(cat.x - X, cat.z - Z);
+                Yaw += Angle(yaw - Yaw) * (1 - Mathf.Exp(-dt * 6.9f));
+                Gait += distance;
+                Speed += (Mathf.Min(1, distance / (dt * Pace)) - Speed) * (1 - Mathf.Exp(-dt * 12));
+            }
+
+            public bool Close(float radius) => Clear && Range <= radius;
+        }
+
+        public ClassRound(Transform parent, Func<Vector3, Vector3, float> sight)
+        {
+            this.sight = sight;
+            for (int i = 0; i < 2; i++)
+            {
+                students[i] = new Student(i, 0, 4, 4.3f, -.12f, 1.30f);
+                students[i + 2] = new Student(i + 2, -3.7f, 12.7f, 5.2f, -.62f, 1.6f);
+                students[i + 4] = new Student(i + 4, 3.75f, 21.9f, 4.5f, 1.22f, 1.57f);
+                students[i + 6] = new Student(i + 6, -1.4f, 30.6f, 6.1f, 2.1f, 1.72f);
+            }
+            target = students[1];
+            cast = new StudentCast(parent, 0, 1, 2, 3, 4, 5, 6, 7);
+            cast.Draw(0, 0, Mirror(Spawn), students);
+        }
+
+        public void Step(float dt, Vector3 player, float speed, bool moving, bool airborne,
+            bool landed, string action, float age)
+        {
+            if (disposed || Done || !(dt > 0) || float.IsInfinity(dt)) return;
+            action = action ?? "";
+            Vector3 cat = Mirror(player);
+            animationTime += dt;
+            Started |= moving || airborne || action.Length > 0;
+            if (Started)
+            {
+                // The reference clock uses a double 60 Hz interval. Accumulating
+                // the rounded float here would close prompts one frame early.
+                double delta = Math.Min(dt == 1f / 60 ? 1.0 / 60 : dt, 45 - elapsed);
+                float slice = (float)delta;
+                elapsed += delta;
+                if (45 - elapsed < 1e-8) elapsed = 45;
+                Vector3 eye = player + Vector3.up * .375f;
+                foreach (Student a in students)
+                {
+                    a.Walk(slice, cat);
+                    a.Clear = sight == null || (a.Range < 16 && sight(eye, a.Position + Vector3.up * 2.21f) >= .98f);
+                }
+                string move = Detect(action, age, airborne, landed);
+                Judge(slice, cat, speed, action, age, move);
+                foreach (Student a in students)
+                {
+                    if (!a.Won) continue;
+                    if (a.Since == 0) Count++;
+                    a.Since += dt;
+                }
+                if (Count == 8 && finish == 0) finish = elapsed;
+                Done = elapsed >= 45 || (finish > 0 && elapsed >= finish + 1.2);
+            }
+            cast.Draw(animationTime, dt, cat, students);
+        }
+
+        void Say(string text)
+        {
+            message = text;
+            notice = elapsed + 1.78;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            cast.Dispose();
+        }
+    }
+}

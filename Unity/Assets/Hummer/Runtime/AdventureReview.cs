@@ -1,0 +1,119 @@
+#if HUMMER_REVIEW
+using System.Collections;
+using UnityEngine;
+
+namespace Hummer.Game
+{
+    public sealed partial class CampusGame
+    {
+        // Follow the same trail and prompts as a player. Convert each heading
+        // back to stick space because Simulate rotates input with the camera.
+        IEnumerator ReviewAdventure()
+        {
+            if (walk == null || frozen || walk.Friends != 0 || walk.Finished)
+            {
+                Debug.LogError("HUMMER_ADVENTURE needs a fresh review walk");
+                yield break;
+            }
+            if (walk.FreeRoam) walk.FreeRoam = false;
+            bool caught = false, sunset = false;
+            int ticks = 0, blocked = 0, followThrough = 0;
+            var marker = player.position;
+            for (; ticks < 14400 && !walk.Finished; ticks++)
+            {
+                int invited = walk.Friends;
+                stick = Vector2.zero;
+                running = false;
+                if (motor.Hanging && held && motor.PhaseAge >= .30f)
+                {
+                    held = false;
+                    motor.ReleaseJump();
+                }
+                if (!walk.Ending && (followThrough > 0 || motor.Grounded && motor.Phase != "gather"))
+                {
+                    string request = walk.Request;
+                    if (request == "")
+                    {
+                        var d = walk.Waypoint - player.position;
+                        float angle = bearing * Mathf.Deg2Rad;
+                        float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+                        stick = Vector2.ClampMagnitude(new Vector2(d.x * c - d.z * s, d.x * s + d.z * c), 1);
+                        running = d.sqrMagnitude > 12;
+                        // Near a tier the next print can be above a vertical
+                        // riser. Keep steering through a normal running jump.
+                        if (followThrough > 0) followThrough--;
+                        else if (Vector3.Distance(marker, player.position) > .4f)
+                        {
+                            marker = player.position;
+                            blocked = 0;
+                        }
+                        else if (++blocked > 24)
+                        {
+                            blocked = 0;
+                            followThrough = 60;
+                            Jump();
+                        }
+                    }
+                    else if (!motor.Moving)
+                    {
+                        if (request == "jump") { held = true; Jump(); }
+                        else if (pose != request || auto) Act(request);
+                    }
+                }
+
+                Simulate();
+                UpdateCamera(Tick, false);
+                if (motor.Caught && held && walk.Request == "jump" && !caught)
+                {
+                    caught = true;
+                    yield return Snap("reading-catch");
+                }
+                if (walk.Friends > invited)
+                {
+                    Debug.Log("HUMMER_INVITE " + walk.Friends + " " + pose + " tick " + ticks);
+                    yield return Snap("invite-" + walk.Friends);
+                }
+                if (walk.Ending && walk.EndingTime >= 4 && !sunset)
+                {
+                    sunset = true;
+                    yield return Snap("sunset");
+                }
+                if (ticks % 24 == 0) yield return null;
+            }
+            ClearInput();
+            if (!caught || !sunset || walk.Friends != 5 || !walk.Finished || panel != Panel.End)
+            {
+                Debug.LogError($"HUMMER_ADVENTURE stalled at {walk.Objective}, {player.position}, {walk.Request}, {motor.Phase}");
+                yield break;
+            }
+            yield return Snap("sunset-end");
+
+            // Keep exploring, toggle the same free-roam preference as the HUD,
+            // then return through Home so the saved walk must survive a reload.
+            ContinueAfter();
+            walk.FreeRoam = true;
+            int coins = walk.Coins;
+            stick = Vector2.up;
+            Advance(44);
+            ClearInput();
+            Advance(30);
+            var saved = player.position;
+            Open(Panel.Pause);
+            Enter(Place.Home);
+            yield return WaitScene();
+            Enter(Place.Adventure);
+            yield return WaitScene();
+            Advance(2);
+            if (!walk.FreeRoam || !walk.Finished || walk.Friends != 5 || walk.Coins != coins ||
+                walk.SessionOnly || Vector3.Distance(saved, player.position) > .04f)
+            {
+                Debug.LogError("HUMMER_ADVENTURE saved free roam did not resume");
+                yield break;
+            }
+            yield return Snap("roam-return");
+            walk.FreeRoam = false;
+            Debug.Log($"HUMMER_ADVENTURE friends=5 catch={caught} sunset={sunset} saved=True ticks={ticks}");
+        }
+    }
+}
+#endif

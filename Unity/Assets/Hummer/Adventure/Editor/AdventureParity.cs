@@ -1,0 +1,381 @@
+using System;
+using UnityEngine;
+using UnityEditor;
+
+namespace Hummer.Game
+{
+    /// <summary>
+    /// Fixed-tick cases mirrored from tests/adventure.mjs, tests/combos.mjs,
+    /// tests/required-catch.mjs and tests/roam-moves.mjs. No PlayerPrefs writes.
+    /// Run with -executeMethod Hummer.Game.AdventureParity.Run.
+    /// </summary>
+    public static class AdventureParity
+    {
+        const float Tick=1f/60f;
+        static int checks;
+        static void Check(bool pass,string note)
+        {
+            checks++;
+            if (!pass) throw new InvalidOperationException("Adventure parity: "+note);
+        }
+        static void Step(CampusAdventure game,Vector3 at,string action="",float age=0,bool air=false,
+            bool land=false,bool caught=false,bool miss=false,bool splash=false)
+        {
+            game.Step(Tick,at,0,false,air,land,caught,action,age,miss,splash);
+        }
+        static void Wait(CampusAdventure game,Vector3 at,int ticks)
+        {
+            for (int i=0;i<ticks;i++) Step(game,at);
+        }
+        static Vector3 At(CampusAdventure game,string type,int index)
+        {
+            game.Entry(type,index,out Vector3 p,out _);
+            return p;
+        }
+        static void Routes()
+        {
+            // Reference lengths from createAdventure.track() at the original
+            // spawn. Include the final approach point and each jump in order.
+            using var game=CampusAdventure.Isolated();
+            void Compare(string type,params int[] lengths)
+            {
+                Check(game.EntryCount(type)==lengths.Length,type+" marker count");
+                for (int i=0;i<lengths.Length;i++)
+                {
+                    Check(game.Track(type,i),"unreachable "+type+i);
+                    var route=game.RouteSnapshot();
+                    Check(route.Length==lengths[i],type+i+" trail length");
+                    Check(Distance(route[0],game.Spawn)<.001f &&
+                        Distance(route[route.Length-1],game.Target)<.001f,type+i+" endpoints");
+                    float largest=0;
+                    for (int j=1;j<route.Length;j++)
+                        largest=Mathf.Max(largest,Distance(route[j-1],route[j]));
+                    Check(largest<4.45f,type+i+" route discontinuity");
+                }
+            }
+            Compare("cat",10,101,180,193,181);
+            Compare("room",205,99,95,121,109,167);
+            Compare("stage",110);
+            Compare("perch",36,37,38,39,68,69);
+            Compare("butterfly",8,32,50,72,106,138,164,202,188,162,178,201,249,223,191,
+                163,141,81,39,49,58,76,323,385,316,71,232,348,122,66);
+            game.Track("perch",2);
+            var path=game.RouteSnapshot();
+            for (int i=0;i<3;i++)
+                Check(Distance(path[path.Length-3+i],At(game,"perch",i))<.001f,"garden jump "+i);
+            game.Track("cat",3);
+            path=game.RouteSnapshot();
+            Check(Mathf.Abs(Distance(path[path.Length-2],game.Target)-3.04079f)<.001f,"reading shelf approach");
+        }
+        static void Invitations()
+        {
+            using var game=CampusAdventure.Isolated();
+            string[] names={"Chai","Toofan","Nimbu","Footnote","Miso"};
+            string[] moves={"meow","purr","pounce","nap","roll"};
+            float[] ages={.55f,1.12f,0,1.35f,1.06f};
+            Check(game.Spawn.x>27.89f && game.Spawn.z>151.62f && game.SpawnYaw<0,"reflected spawn");
+            Check(game.Track("stage",0),"early stage tracking");
+            Step(game,game.Stage,"nap",2);
+            Check(!game.Ending && game.TargetType=="cat" && game.TargetIndex==0,"early nap redirected to Chai");
+            for (int i=0;i<5;i++)
+            {
+                Check(game.Objective=="Find "+names[i],"wrong current invitation "+i);
+                var p=At(game,"cat",i);
+                p.z-=1;
+                Step(game,p);
+                Check(game.Request==moves[i],"missing invitation "+i);
+                if (i==3)
+                {
+                    var foot=game.Target;
+                    foot.z+=3.04f;
+                    foot.y=0;
+                    Step(game,foot,"nap",2);
+                    Check(game.Friends==3 && game.Request=="jump","ground nap credited");
+                    var grip=foot+Vector3.up*1.28f;
+                    Step(game,grip,"",0,true,false,true);
+                    Check(game.Hint=="Release to climb","grip hint");
+                    game.Save();
+                    using (var paused=CampusAdventure.Isolated(game.Snapshot))
+                        Check((paused.Spawn-foot).sqrMagnitude<.0001f,"save while gripping");
+                    int before=game.Coins;
+                    Step(game,p,"",0,false,true);
+                    Check(game.Coins==before+12 && game.Perches==0 && game.Request=="nap","ledge landing");
+                    using var after=CampusAdventure.Isolated(game.Snapshot);
+                    Check(Mathf.Abs(after.Spawn.y-2.22f)<.001f,"shelf resume");
+                }
+                if (i!=2)
+                {
+                    Step(game,p,moves[i],ages[i]-.001f);
+                    Check(game.Friends==i,"early "+moves[i]);
+                    Step(game,p,moves[i],ages[i]);
+                }
+                else
+                {
+                    Step(game,p,"pounce",.24f,true);
+                    Check(game.Friends==i,"late pounce accepted");
+                    Step(game,p,"",0,false,true);
+                    Step(game,p);
+                    Step(game,p,"pounce",Tick,true);
+                    Step(game,p,"",0,false,true);
+                }
+                Check(game.Friends==i+1 && game.Message.Length>0,"missing invitation "+names[i]);
+                Check(!game.Track("cat",i),"tracking an invited friend");
+            }
+            Check(game.TargetType=="stage","stage after all invitations");
+            Step(game,game.Stage);
+            Check(game.Request=="nap","missing catnap prompt");
+            Step(game,game.Stage,"nap",Tick);
+            Check(game.Ending && !game.Finished && !game.HasTarget,"premature completion");
+            Wait(game,game.Stage,359);
+            Check(!game.Finished,"finale shorter than six seconds");
+            Step(game,game.Stage);
+            Check(game.Finished && game.Ending && game.Sunset>.99f,"six-second finale");
+            game.LeaveSunset();
+            Check(!game.Ending && game.Objective=="Explore campus","explore after finale");
+            using var resumed=CampusAdventure.Isolated(game.Snapshot);
+            Check(resumed.Finished && !resumed.Ending && resumed.Friends==5 && !resumed.HasTarget,"completed save");
+        }
+
+        static void RoamAndCollect()
+        {
+            using var game=CampusAdventure.Isolated();
+            var chai=game.Target;
+            Step(game,chai);
+            game.FreeRoam=true;
+            Step(game,chai,"meow",.14f);
+            game.FreeRoam=false;
+            Step(game,chai,"meow",.62f);
+            Check(game.Coins==0 && game.Friends==0 && game.Request=="meow","carried pose scored");
+            Step(game,chai,"meow",Tick);
+            Step(game,chai,"meow",.55f);
+            Check(game.Friends==1 && game.Coins==10,"intentional retry");
+            game.FreeRoam=true;
+            game.JumpPressed();
+            game.FreeRoam=false;
+            var cap=At(game,"perch",2);
+            Step(game,cap,"",0,true);
+            Check(game.Perches==0,"airborne perch");
+            Step(game,cap,"",0,false,true);
+            Check(game.Coins==25 && game.Perches==1 && game.Combo==0,"first perch only on carried takeoff");
+            for (int i=0;i<game.EntryCount("perch");i++) Step(game,At(game,"perch",i));
+            Check(game.Perches==6 && game.Coins==100 && !game.Track("perch",0),"six garden discoveries");
+            game.FreeRoam=true;
+            var wing=At(game,"butterfly",0);
+            Check(game.Track("butterfly",1) && game.FreeRoam && game.HasTarget,"track butterfly while roaming");
+            Step(game,wing+Vector3.up*2.3f,"",0,true);
+            Check(game.Butterflies==0,"butterfly above pickup limit");
+            Step(game,wing);
+            Step(game,wing);
+            Check(game.Butterflies==1 && game.Coins==105 && game.TargetType=="butterfly" && game.TargetIndex==1,"tracking survived another pickup");
+            for (int i=1;i<game.EntryCount("butterfly");i++) Step(game,At(game,"butterfly",i));
+            Check(game.Butterflies==30 && game.Coins==250 && !game.HasTarget && game.TargetType=="cat","all butterflies");
+            Check(game.Track("cat",1) && !game.FreeRoam,"story target resumes adventure");
+            using var restored=CampusAdventure.Isolated(game.Snapshot);
+            Check(restored.Perches==6 && restored.Butterflies==30 && restored.Coins==250,"persisted collectible counts");
+            for (int i=0;i<30;i++) Step(restored,At(restored,"butterfly",i));
+            for (int i=0;i<6;i++) Step(restored,At(restored,"perch",i));
+            Check(restored.Coins==250,"reloaded discoveries paid twice");
+        }
+
+        static void DiscoveryRewards()
+        {
+            string[] rooms={"library","dining","lecture","auditorium","commons","student"};
+            foreach (bool free in new[]{false,true})
+            {
+                using var game=CampusAdventure.Isolated();
+                game.FreeRoam=free;
+                Wait(game,game.Spawn,1800);
+                Check(game.Coins==0 && game.Combo==0,"idle coins");
+                Check(game.Track("perch",2) && game.FreeRoam==free && game.HasTarget,"perch tracking changed mode");
+                for (int i=0;i<30;i++)
+                {
+                    var p=At(game,"butterfly",i);
+                    Step(game,p); Step(game,p);
+                    Check(game.Coins==5*(i+1),"wing reward "+i);
+                }
+                for (int i=0;i<6;i++)
+                {
+                    var p=At(game,"perch",i);
+                    Step(game,p); Step(game,p);
+                    Check(game.Coins==150+15*(i+1),"perch reward "+i);
+                }
+                for (int i=0;i<rooms.Length;i++)
+                {
+                    game.Visit(rooms[i]); game.LeaveRoom();
+                    game.Visit(rooms[i]); game.LeaveRoom();
+                    Check(game.Coins==240+15*(i+1),"room reward "+i);
+                }
+                Check(game.Coins==330 && game.Combo==0 && game.Best==0 && game.Longest==0,"first finds became a combo");
+                using var restored=CampusAdventure.Isolated(game.Snapshot);
+                restored.FreeRoam=!free;
+                for (int i=0;i<30;i++) Step(restored,At(restored,"butterfly",i));
+                for (int i=0;i<6;i++) Step(restored,At(restored,"perch",i));
+                foreach (string room in rooms) { restored.Visit(room); restored.LeaveRoom(); }
+                Check(restored.Coins==330 && restored.Best==0,"replayed a discovery after changing modes and reloading");
+            }
+            using var capped=CampusAdventure.Isolated("{\"version\":1,\"purse\":{\"coins\":999999998,\"worn\":-1}}");
+            Step(capped,At(capped,"butterfly",0));
+            Check(capped.Coins==999999999 && capped.Message.Contains("+1 coin"),"cap and actual payment");
+            Step(capped,At(capped,"perch",0));
+            capped.Visit("library");
+            Check(capped.Coins==999999999 && !capped.Message.Contains("+15"),"wallet exceeded cap");
+        }
+
+        static void FreeRoamCombos()
+        {
+            using var game=CampusAdventure.Isolated("{\"version\":1,\"purse\":{\"coins\":22,\"worn\":-1}}");
+            game.FreeRoam=true;
+            Step(game,game.Spawn,"roll",2.13f);
+            Check(game.Coins==26 && game.Combo==1 && game.SuggestedMove=="stretch" && game.Score.Length>0,$"free roam move, spawn={game.Spawn} area={game.Area} coins={game.Coins} combo={game.Combo} hint={game.SuggestedMove} total={game.Total} score={game.Score}");
+            Step(game,At(game,"butterfly",0));
+            Check(game.Coins==31 && game.Combo==1 && game.Total==4 && game.Message.Contains("Brick"),"independent first find unlock");
+            Step(game,game.Spawn,"stretch",3.25f);
+            Step(game,game.Spawn,"loaf",1.12f);
+            Check(game.Best==51 && game.Coins==78 && game.ScoreKind=="bank","free combo multiplied a discovery or repeated its unlock");
+            Step(game,At(game,"cat",0),"meow",.55f);
+            Check(game.Friends==0 && game.Request=="" && game.Coins==80,"story request leaked into exploration");
+            game.FreeRoam=false;
+            Check(game.Combo==0 && game.Coins==80,"mode change did not settle earned moves");
+            Step(game,At(game,"cat",0),"meow",.86f);
+            Check(game.Friends==0 && game.Coins==80 && game.CarriedPose,"prior call won a friend");
+            game.ActionPressed("meow");
+            Step(game,At(game,"cat",0),"meow",.55f);
+            Check(game.Friends==1 && game.Coins==90,"new call rejected");
+            using var nap=CampusAdventure.Isolated("{\"version\":1,\"friends\":[0,1,2,3,4]}");
+            nap.FreeRoam=true;
+            Step(nap,nap.Stage,"nap",1.35f);
+            Check(nap.Coins==3 && !nap.Ending,"free nap triggered sunset");
+            Check(nap.Track("stage",0) && !nap.FreeRoam,"stage did not restore adventure");
+            Step(nap,nap.Stage,"nap",1.72f);
+            Check(!nap.Ending && nap.Request=="nap","carried nap triggered sunset");
+            nap.ActionPressed("nap");
+            Step(nap,nap.Stage,"nap",Tick);
+            Check(nap.Ending,"fresh nap rejected");
+        }
+
+        static void ModeBoundaries()
+        {
+            foreach (bool free in new[]{false,true})
+            {
+                using var game=CampusAdventure.Isolated();
+                game.FreeRoam=free;
+                Step(game,game.Spawn,"stretch",1);
+                game.FreeRoam=!free;
+                Step(game,game.Spawn,"stretch",3.25f);
+                Check(game.Coins==0,"carried stretch paid");
+                game.ActionPressed("groom");
+                game.FreeRoam=free;
+                Step(game,game.Spawn,"groom",2.01f);
+                Check(game.Coins==0,"queued move paid");
+                game.JumpPressed();
+                game.ActionPressed("pounce");
+                game.FreeRoam=!free;
+                var nimbu=At(game,"cat",2);
+                Step(game,nimbu,"pounce",Tick,true);
+                Step(game,nimbu,"",0,false,true);
+                Check(game.Coins==0 && game.Friends==0,"queued pounce paid");
+                game.JumpPressed();
+                Step(game,game.Spawn,"",0,true);
+                game.FreeRoam=free;
+                Step(game,game.Spawn,"",0,true,false,true);
+                Step(game,game.Spawn,"",0,false,true);
+                Check(game.Coins==0,"cross-mode ledge catch paid");
+                game.JumpPressed();
+                Step(game,game.Spawn,"",0,true);
+                Step(game,At(game,"perch",0),"",0,false,true);
+                Check(game.Coins==23 && game.Total==8 && game.Combo==1,"fresh jump and first perch must pay separately");
+                game.FreeRoam=!free;
+                Step(game,game.Spawn,"roll",2.13f);
+                Step(game,game.Spawn,"stretch",3.25f);
+                game.FreeRoam=free;
+                Check(game.Best==28 && game.Coins==51 && game.Combo==0,"switch underpaid or multiplied first finds");
+            }
+        }
+
+        static void Chains()
+        {
+            using var game=CampusAdventure.Isolated();
+            Check(game.Bandana==-2,"a new player must meet Hummer without a scarf");
+            Check(game.SelectBandana(-1) && game.BandanaName=="Sky","Sky requires an explicit choice");
+            using var fitted=CampusAdventure.Isolated(game.Snapshot);
+            Check(fitted.Bandana==-1 && fitted.SelectBandana(-2),"a saved fitting can be removed");
+            using var removed=CampusAdventure.Isolated(fitted.Snapshot);
+            Check(removed.Bandana==-2,"removing the scarf must survive a restart");
+            var p=game.Spawn;
+            Step(game,p,"roll",2.129f);
+            Check(game.Coins==0,"early roll");
+            Step(game,p,"roll",2.13f);
+            Check(game.Coins==4,"base roll");
+            Step(game,p,"stretch",3.25f);
+            Check(game.Coins==14 && game.Total==28 && game.Link=="Sun salutation","stretch link");
+            Step(game,p,"loaf",1.12f);
+            Check(game.Coins==51 && game.Best==51 && game.Longest==3 && game.ScoreKind=="unlock","base/bonus paid once");
+            Check(game.Journal.Contains("Roll → Stretch → Sphinx"),"saved caption");
+            Check(game.SelectBandana(0) && !game.SelectBandana(1) && game.BandanaName=="Brick","unlock thresholds");
+            using var restored=CampusAdventure.Isolated(game.Snapshot);
+            Check(restored.Bandana==0 && restored.Best==51 && restored.Coins==51,"wallet restoration");
+            Step(game,p);
+            Step(game,p,"roll",2.13f);
+            Check(game.Coins==51,"repeat inside cooldown");
+            Wait(game,p,1321);
+            Step(game,p,"roll",2.13f);
+            Check(game.Coins==55,"cooldown elapsed");
+            Wait(game,p,358);
+            for (int i=1;i<=195;i++) Step(game,p,"stretch",i*Tick);
+            Check(game.Combo==2 && game.Link=="Sun salutation","move begun in time may finish late");
+            Step(game,p,"",0,true);
+            Step(game,p,"",0,true,false,false,true);
+            Check(game.Coins==65 && game.Best==51 && game.Combo==0,"miss keeps only base");
+            Step(game,p,"pounce",.1f,true);
+            Step(game,p,"",0,false,true,false,false,true);
+            Check(game.Coins==65,"splash cancelled pounce");
+            using var bad=CampusAdventure.Isolated("{\"version\":1,\"physical\":true,\"friends\":[1,1,9,-2],\"finished\":true,\"purse\":{\"coins\":10,\"worn\":3}}");
+            Check(!bad.Finished && bad.Friends==1 && bad.Bandana==-2,"damaged wallet filtered");
+        }
+
+        static void Rooms()
+        {
+            using var game=CampusAdventure.Isolated();
+            var outside=At(game,"room",0);
+            game.FreeRoam=true;
+            Check(game.Track("room",0) && game.FreeRoam,"room stays in roam");
+            Step(game,outside);
+            Check(game.DoorSlug=="library" && game.DoorDirection.z<-.99f,"library door");
+            Step(game,game.Spawn);
+            Check(game.DoorSlug=="" && game.DoorDirection.sqrMagnitude==0,"stale door");
+            Step(game,outside);
+            game.Visit("library");
+            game.FreeRoam=false;
+            Step(game,new Vector3(-5.31f,1.312f,5.463f),"nap",1.26f);
+            Check(game.Coins==22 && game.Score.Contains("Living bookmark"),"first visit plus open page");
+            using (var restored=CampusAdventure.Isolated(game.Snapshot))
+                Check(Distance(restored.Spawn,outside)<.01f,"room coordinate leaked to checkpoint");
+            game.LeaveRoom();
+            game.Visit("auditorium");
+            Step(game,new Vector3(0,.84f,-9.377f),"meow",.35f);
+            Step(game,new Vector3(6.05f,.84f,-9.6f),"roll",2.13f);
+            Check(game.Link=="Standing ovation" && game.Total==54,"auditorium spot sequence");
+            game.LeaveRoom();
+            game.Visit("lecture");
+            Step(game,new Vector3(2.69f,.951f,-3.554f),"sit",.79f);
+            Step(game,new Vector3(0,0,-9.485f),"meow",.35f);
+            Check(game.Link=="Final answer","lecture sequence");
+        }
+        static float Distance(Vector3 a,Vector3 b) { a.y=b.y=0; return (a-b).magnitude; }
+
+        [MenuItem("Hummer/Checks/Adventure parity")]
+        public static void Run()
+        {
+            checks=0;
+            Routes();
+            Invitations();
+            RoamAndCollect();
+            DiscoveryRewards();
+            FreeRoamCombos();
+            ModeBoundaries();
+            Chains();
+            Rooms();
+            Debug.Log("Adventure parity passed · "+checks+" assertions");
+        }
+    }
+}

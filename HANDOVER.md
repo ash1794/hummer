@@ -1,6 +1,12 @@
 # Hummer on Campus · Handover
 
-**Private working build · 26 December 2026.** Ash has reserved the release decision. A code backup, a successful test run or the proposed defaults in a review do not authorize a live deployment, public repository, social post or contest submission.
+**27 December 2026.** Ash approved the single-player game on its existing public site. Keep the source private. A public repository, social post or contest entry still needs a separate decision. Verify the exact public build against its release receipt.
+
+### Hummer model review
+
+The dated notes below document earlier iterations. For the latest character start with [the resource index](RESOURCE_INDEX.md), the [Unity export checks](Unity/Assets/Hummer/Character/README.md) and the [identity targets](model/intended-character.json). Use the same camera, pupil spacing, age and coat settings for visual comparisons. Check the dark left wrist and hind sock from both sides. During a lick the tongue needs to stay connected at its base as well as touch the paw. Test the ear fringe while rolling and the tail on the floor in both directions. The authoring machine keeps the private camera fits and paired review frames under ignored `checks/director/`.
+
+The browser build comes from a frozen commit. Generated Unity and Blender assets are separate local deliverables. A successful export checks consistency. Review actual player screenshots for colour and anatomy, and a sequence of frames for sliding and clipping.
 
 **Done means a stranger on a phone can start the game, see Hummer’s face, find all five friends, catch and climb a ledge and finish the sunset catnap without a blocker.** The public check also requires a clean HTTPS load on an actual phone off the developer network.
 

@@ -1,0 +1,150 @@
+// After exporting the students, run the Unity Editor with
+// -batchmode -quit -projectPath <Unity> -executeMethod Hummer.Game.Editor.ClassChecks.Run
+using System;
+using UnityEngine;
+
+namespace Hummer.Game.Editor
+{
+    public static class ClassChecks
+    {
+        const float Tick = 1f / 60;
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+
+        static void Stand(ClassRound round, Vector3 position, int ticks, string action = "")
+        {
+            for (int i = 1; i <= ticks; i++)
+                round.Step(Tick, position, 0, false, false, false, action, i * Tick);
+        }
+
+        static void Jump(ClassRound round, Vector3 position)
+        {
+            for (int j = 1; j <= 60; j++)
+            {
+                float u = j / 60f;
+                Vector3 p = position + Vector3.up * (7.6f * u * (1 - u));
+                round.Step(Tick, p, 0, false, j < 60, j == 60, "", 0);
+            }
+        }
+
+        // This route only sees the target and prompt. It reaches each pair
+        // on foot, jumps near them, then holds the requested pose.
+        static void Follow(ClassRound round)
+        {
+            Vector3 p = ClassRound.Spawn;
+            for (int i = 0; i < 2700 && round.Count < 8 && !round.Done; i++)
+            {
+                Check(round.HasTarget, "Missing student");
+                Vector3 direction = round.Target - p;
+                if (direction.magnitude > 2)
+                {
+                    p += direction.normalized * (4.8f * Tick);
+                    round.Step(Tick, p, .5f, true, false, false, "", 0);
+                }
+                else if (round.Request == "jump") Jump(round, p);
+                else if (round.Request.Length > 0)
+                {
+                    string action = round.Request;
+                    int before = round.Count;
+                    for (int j = 1; j <= 210 && round.Count == before; j++)
+                        round.Step(Tick, p, 0, false, false, false, action, j * Tick);
+                    Check(round.Count > before, "No response to " + action);
+                }
+                else Stand(round, p, 1);
+            }
+            Check(round.Count == 8 && !round.HasTarget && round.FinishTime > 0, "Incomplete class");
+            float finish = round.FinishTime;
+            Stand(round, p, 90);
+            Check(round.Done && round.FinishTime == finish, "Final reaction changed the time");
+        }
+
+        public static void CheckRules(Transform root)
+        {
+            Vector3 p = ClassRound.Spawn;
+            using (var r = new ClassRound(root, (eye, person) => 1))
+            {
+                Stand(r, p, 600);
+                Check(!r.Started && r.Elapsed == 0 && r.Request == "jump", "Clock ran before the first move");
+                Jump(r, p);
+                Check(r.Count == 0 && r.Request == "sit", "First portrait");
+                Stand(r, p, 24, "meow");
+                Stand(r, p, 30, "sit");
+                Stand(r, p, 1);
+                Check(r.Count == 0, "Wrong or interrupted pose counted");
+                Stand(r, p, 48, "sit");
+                Check(r.Count == 2, "Shared portrait");
+                Stand(r, p, 2700);
+                Check(r.Done && r.Elapsed == 45 && r.Count == 2 && r.FinishTime == 0, "Timeout");
+            }
+            using (var r = new ClassRound(root, (eye, person) => .97f))
+            {
+                Jump(r, p);
+                Stand(r, p, 55, "sit");
+                Check(r.Count == 0 && r.Request == "", "Photographed through a wall");
+            }
+            using (var r = new ClassRound(root, (eye, person) => 1))
+            {
+                for (int i = 1; i <= 2700; i++)
+                {
+                    float u = i % 60 / 60f;
+                    float z = 32 - Mathf.Abs(i % 480 / 7.5f - 32);
+                    Vector3 cat = p + new Vector3(0, 7.6f * u * (1 - u), z);
+                    r.Step(Tick, cat, 1, true, u > 0, u == 0, "", 0);
+                }
+                Check(r.Done && r.Count == 0, "Jumping without the first requested pose scored");
+            }
+            using (var r = new ClassRound(root, (eye, person) => 1)) Follow(r);
+        }
+
+        public static void Run()
+        {
+            var stage = new GameObject("Class checks");
+            try
+            {
+                CheckRules(stage.transform);
+                var player = new GameObject("Player").transform;
+                player.SetParent(stage.transform, false);
+                var view = new GameObject("Photo").AddComponent<Camera>();
+                view.transform.SetParent(stage.transform, false);
+                view.enabled = false;
+                view.aspect = 16f / 9;
+                using (var r = new ClassRound(stage.transform, (eye, person) => 1))
+                {
+                    Follow(r);
+                    r.StagePhoto(player, view);
+                    var people = stage.GetComponentsInChildren<SkinnedMeshRenderer>();
+                    Check(people.Length == 8, "Missing students");
+                    var previous = new Vector3[8];
+                    int n = 0;
+                    foreach (var person in people)
+                    {
+                        Check(person.enabled && person.bones.Length == 17 && person.sharedMesh.vertexCount > 4300,
+                            "Missing student geometry");
+                        Check(person.sharedMaterial.shader.isSupported, "Student shader unsupported");
+                        Vector3 head = view.WorldToViewportPoint(person.bones[2].position);
+                        Check(head.z > 0 && head.x > .09f && head.x < .91f && head.y > .09f && head.y < .91f,
+                            "Cropped class portrait");
+                        for (int j = 0; j < n; j++)
+                        {
+                            Vector3 gap = head - previous[j];
+                            Check(new Vector2(view.aspect * gap.x, gap.y).magnitude > .14f, "Overlapping faces");
+                        }
+                        previous[n++] = head;
+                    }
+                }
+                using (var r = new ClassRound(stage.transform, (eye, person) => 1))
+                {
+                    Jump(r, ClassRound.Spawn);
+                    Stand(r, ClassRound.Spawn, 2700);
+                    r.StagePhoto(player, view);
+                    foreach (var person in stage.GetComponentsInChildren<SkinnedMeshRenderer>())
+                        Check(!person.enabled, "A student stayed in the zero-score photo");
+                }
+                Debug.Log("Class checks passed. First move, poses, sight, jump-only run, timeout and group photos.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(stage); }
+        }
+    }
+}

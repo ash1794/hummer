@@ -54,6 +54,9 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Sharing, card, portrait, invite link, challenge | `src/scorecard.js#showCard` · `src/challenge.js#readChallenge` | `tests/scorecard.mjs` |
 | Shared walk, consent, multiplayer, offline fallback | `server/README.md#Client contract` · `src/visitors.js#visitors` | `tests/visitors-browser.mjs` |
 | Git privacy, license, credit, public source | `ops/SOURCE-RELEASE.md#Review the candidate` · `ops/source-scope.json#modules` | `tests/source-audit.mjs` |
+| Rebuild the coat, Blender installation and stale material inputs | `production/blender.mjs` · `model/build.sh` | `tests/blender.mjs` |
+| Unity editor, imports or cached build | `Unity/cli.mjs` · `Unity/sync.mjs` | `tests/unity-cli.mjs` |
+| Unity portrait match, bones, hair or pose transfer | `Unity/Export/hero.mjs` · `Unity/Assets/Hummer/Character/README.md` | `Unity/Export/hero-check.mjs` |
 | Deploy, release, startup, asset size, stale link | `tests/release.mjs#checkGraph` · `public/licenses.txt` | `tests/published.mjs` |
 
 **External leads.** Start with [accessible controls](https://gameaccessibilityguidelines.com/basic/), [simulation timing](https://gafferongames.com/post/fix_your_timestep/), [pathfinding](https://www.redblobgames.com/pathfinding/a-star/introduction.html), [level blockouts](https://book.leveldesignbook.com/process/blockout), [Three.js GLB import](https://threejs.org/docs/pages/GLTFLoader.html) or [glTF Transform](https://gltf-transform.dev/) if a gap remains. For a missing campus prop, search [SimReady](https://huggingface.co/datasets/nvidia/simready-assets) metadata before considering an individual download. [Poly Haven](https://polyhaven.com/license) and [ambientCG](https://docs.ambientcg.com/license/) are possible material sources. Verify each file, origin, distribution rights and cost before adoption. Keep unrelated scans, biped motion libraries and third-party characters away from Hummer.

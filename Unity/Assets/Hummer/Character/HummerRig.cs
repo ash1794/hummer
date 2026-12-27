@@ -1,0 +1,326 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Hummer.Game
+{
+    // The player owns heading, world travel and jumps. One child applies
+    // CAT_SCALE. Node zero is the browser's animated mesh pivot, never the player.
+    public sealed class HummerRig : MonoBehaviour
+    {
+        static readonly int Dye = Shader.PropertyToID("_Dye");
+        static readonly int Tone = Shader.PropertyToID("_Tint");
+        static readonly int Lift = Shader.PropertyToID("_Lift");
+        static readonly int Eye = Shader.PropertyToID("_Gaze");
+        static readonly int Floor = Shader.PropertyToID("_Whiskers");
+        HummerData data;
+        Transform[] nodes, lidFrames;
+        readonly SkinnedMeshRenderer[] renderers = new SkinnedMeshRenderer[3];
+        SkinnedMeshRenderer hair;
+        readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[3];
+        HummerPose current, outgoing, scratch, band;
+        HummerPlume plume;
+        readonly HummerTail tail = new HummerTail();
+        readonly Transform[] pads=new Transform[4];
+        readonly Vector4[] padPositions=new Vector4[4];
+        static readonly int PawContact=Shader.PropertyToID("_PawContact");
+
+        // These are the same points the browser uses for paw plants. Keep
+        // world coordinates, since the camera rotates around the portrait.
+        public void Contact(Material material)
+        {
+            for(int i=0;i<4;i++)
+            {
+                var pad=pads[i];
+                var axis=pad.forward;
+                padPositions[i]=pad.position+axis*(.045f*transform.lossyScale.y);
+            }
+            material.SetVectorArray(PawContact,padPositions);
+        }
+        HummerTake previous;
+        float phase, clock, pace, steering, transition, blendTime, previousAge, entry;
+        float fullness = 1f, lastLift = 1f;
+        bool initialized;
+
+        public static HummerRig Spawn(Transform parent)
+        {
+            var resources = HummerData.Acquire();
+            var rig = new GameObject("Hummer").AddComponent<HummerRig>();
+            rig.data = resources;
+            rig.transform.SetParent(parent,false);
+            rig.transform.localScale = Vector3.one*resources.Scale;
+            rig.Build();
+            return rig;
+        }
+
+        static Transform Child(Transform parent,string name)
+        {
+            var child = new GameObject(name).transform;
+            child.SetParent(parent,false);
+            return child;
+        }
+
+        void Build()
+        {
+            var bones = new Transform[data.Names.Length];
+            nodes = new Transform[bones.Length+1];
+            nodes[0] = Child(transform,"Body pivot");
+            lidFrames=new Transform[nodes.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                var parent=nodes[data.Parents[i]+1];
+                var lid=data.Lids[i];
+                if(lid!=null)
+                {
+                    parent=lidFrames[i+1]=Child(parent,"Lid plane");
+                    parent.localRotation=lid.Rotation;
+                    parent.localScale=lid.Stretch;
+                }
+                nodes[i+1] = bones[i] = Child(parent,data.Names[i]);
+                if(lid!=null)bones[i].localRotation=HummerData.LidBasis.Alignment;
+            }
+            int pawCount=0;
+            foreach(var bone in bones)
+                if(bone.name=="Paw")pads[pawCount++]=bone;
+            if(pawCount!=4)throw new System.IO.InvalidDataException("Expected four paw controls");
+            for (int i = 0; i < 3; i++)
+            {
+                var mesh = data.Meshes[i];
+                var skin = Child(nodes[0],mesh.name).gameObject.AddComponent<SkinnedMeshRenderer>();
+                renderers[i] = skin;
+                blocks[i] = new MaterialPropertyBlock();
+                skin.sharedMesh = mesh;
+                skin.sharedMaterial = data.Materials[i];
+                skin.bones = bones;
+                skin.rootBone = nodes[0];
+                skin.localBounds = mesh.bounds;
+                skin.quality = SkinQuality.Bone4;
+                skin.skinnedMotionVectors = true;
+                skin.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+                skin.shadowCastingMode = ShadowCastingMode.TwoSided;
+                skin.receiveShadows = true;
+            }
+            current = new HummerPose(nodes.Length);
+            outgoing = new HummerPose(nodes.Length);
+            scratch = new HummerPose(nodes.Length);
+            band = new HummerPose(nodes.Length);
+            plume = new HummerPlume(data.Tail+1);
+            Tint(Color.white);
+            Scarf(false,new Color32(195,51,43,255));
+            Pose("",0,0,0,0);
+            initialized = false;
+        }
+
+        // Additional linear albedo, independent of the scarf and eyes.
+        public void Tint(Color tint)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                blocks[i].SetVector(Tone,tint);
+                renderers[i].SetPropertyBlock(blocks[i]);
+            }
+        }
+
+        // Only the local cat uses the extra groom, while posing or in
+        // photo mode. The coat at normal play distance stays unchanged.
+        public void FineCoat(bool visible)
+        {
+            if(visible && !hair && !Application.isMobilePlatform && SystemInfo.supports32bitsIndexBuffer)
+            {
+                var skin=renderers[0];
+                var mesh=data.GuardHairs();
+                hair=Child(nodes[0],mesh.name).gameObject.AddComponent<SkinnedMeshRenderer>();
+                hair.sharedMesh=mesh;
+                hair.sharedMaterial=skin.sharedMaterial;
+                hair.bones=skin.bones;
+                hair.rootBone=skin.rootBone;
+                hair.localBounds=skin.localBounds;
+                hair.quality=SkinQuality.Bone4;
+                hair.receiveShadows=true;
+                hair.shadowCastingMode=ShadowCastingMode.Off;
+                hair.SetPropertyBlock(blocks[0]);
+                hair.SetBlendShapeWeight(0,(1f-fullness)*100f);
+            }
+            if(hair)hair.enabled=visible;
+        }
+
+        // Input follows the browser wardrobe's sRGB hex swatches.
+        public void Scarf(bool visible,Color color)
+        {
+            renderers[2].enabled = visible;
+            if (!visible) return;
+            Color32 rgb = color;
+            Color dye = color.linear;
+            dye.a = rgb.r == 195 && rgb.g == 51 && rgb.b == 43 ? 0f : 1f;
+            blocks[2].SetVector(Dye,dye);
+            renderers[2].SetPropertyBlock(blocks[2]);
+        }
+
+        // 0 is the pressed groom, 1 is the full game coat. The loaded
+        // sculpt and procedural locks use their own original displacements.
+        public void Coat(float normalized)
+        {
+            float value = Mathf.Clamp01(normalized);
+            if (value == fullness) return;
+            var compact = data.StudioMeshes();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (!compact[i]) continue;
+                var target = value == 1f ? data.Meshes[i] : compact[i];
+                if (renderers[i].sharedMesh != target) renderers[i].sharedMesh = target;
+                if (value < 1f) renderers[i].SetBlendShapeWeight(0,(1f-value)*100f);
+            }
+            fullness = value;
+            if(hair)hair.SetBlendShapeWeight(0,(1f-value)*100f);
+            blocks[1].SetVector(Lift,new Vector4(value*value,lastLift,0f,0f));
+            renderers[1].SetPropertyBlock(blocks[1]);
+        }
+
+        public void PortraitTail(bool profile) { tail.Enter(profile); }
+        public void ExitPortrait()
+        {
+            if (!tail.Exit()) return;
+            outgoing.Copy(current);
+            transition=0f;
+            blendTime=.18f;
+        }
+
+        static float Ramp(float a,float b,float t)
+        {
+            float x = Mathf.Clamp01((t-a)/(b-a));
+            return x*x*(3f-2f*x);
+        }
+
+        void Gait(HummerPose target,string forward,string left,string right,int cycles)
+        {
+            float cycle = (phase%cycles)/cycles;
+            var take = data.Takes[forward];
+            take.Sample(target,cycle*take.Duration);
+            if (Mathf.Abs(steering) < .0001f) return;
+            var curved = data.Takes[steering > 0 ? left : right];
+            curved.Sample(scratch,cycle*curved.Duration);
+            target.Mix(scratch,Mathf.Min(1f,Mathf.Abs(steering)*10.65f/3.2f));
+        }
+
+        void Move(float speed,float turn,float dt)
+        {
+            pace = initialized ? Mathf.Lerp(pace,speed,1f-Mathf.Exp(-22f*dt)) : speed;
+            steering = initialized ? Mathf.Lerp(steering,turn,1f-Mathf.Exp(-17f*dt)) : turn;
+            var idle = data.Takes["idle"];
+            if (pace < .002f) { idle.Sample(current,clock); return; }
+            float rate = Mathf.Abs(steering)*10.65f;
+            float drive = 1.193f+5.085f*Mathf.Min(.39f,pace)+1.54f*Mathf.Max(0,pace-.39f)
+                -.415f*(1f-Ramp(.044f,.117f,pace));
+            drive = Mathf.Max(drive,.778f+3.46f*Ramp(1.25f,5.55f,rate));
+            drive = Mathf.Max(drive,(1f-Ramp(.078f,.193f,pace))*Mathf.Min(3.12f,.79f*rate));
+            phase = (phase+dt*drive)%12f;
+            const float trot = 3.4f/9.25f;
+            if (pace < trot)
+            {
+                Gait(current,"walk","walkL","walkR",2);
+                if (pace > .096f)
+                {
+                    Gait(band,"trot","trotL","trotR",3);
+                    current.Mix(band,Ramp(.096f,trot,pace));
+                }
+                else if (pace < .075f)
+                {
+                    idle.Sample(scratch,clock);
+                    current.Mix(scratch,1f-Ramp(.002f,.075f,pace));
+                }
+            }
+            else
+            {
+                Gait(current,"trot","trotL","trotR",3);
+                if (pace > .465f)
+                {
+                    Gait(band,"run","runL","runR",4);
+                    current.Mix(band,Ramp(.465f,.887f,pace));
+                }
+            }
+        }
+
+        // Seconds are local to the state. Support the motor aliases and the
+        // individual physics phases, including the separate crest and landing.
+        static string Phase(string state,ref float age)
+        {
+            switch (state)
+            {
+                case "jump": if (age < .083f) return "gather"; age -= .083f; return "rise";
+                case "catch": if (age < .106f) return "reach"; age -= .106f; return "hang";
+                case "climb": if (age < .328f) return "pull"; age -= .328f; return "crest";
+                case "fullWash": return "fullGroom";
+                default: return state ?? "";
+            }
+        }
+
+        static bool Air(string name)
+        {
+            switch (name)
+            {
+                case "gather": case "rise": case "fall": case "reach": case "hang": case "pull":
+                case "crest": case "slip": case "land": case "pounce": return true;
+                default: return false;
+            }
+        }
+
+        public void Pose(string state,float age,float speed,float turn,float dt)
+        {
+            if (initialized && dt <= 0f) return;
+            dt = Mathf.Clamp(dt,0f,.08f);
+            clock += dt;
+            string name = Phase(state,ref age);
+            data.Takes.TryGetValue(name,out var take);
+            if (initialized && take != previous)
+            {
+                outgoing.Copy(current);
+                transition = 0f;
+                // The automatic wash ends lying down. Preserve the resting
+                // posture through loaf and nap instead of replaying a rise.
+                bool settled = previous == data.Takes["fullGroom"] && previousAge >= 36.2f;
+                bool tucked = previous == data.Takes["loaf"] && previousAge >= 1.3f;
+                bool asleep = previous == data.Takes["nap"] && previousAge >= .7f;
+                entry = settled && name == "loaf" ? 1.32f : tucked && name == "nap" ? .65f : 0f;
+                blendTime = Air(name) ? .032f : asleep ? .46f : tucked || settled ? .34f :
+                    name == "fullGroom" ? .39f : name == "roll" ? .095f : .16f;
+            }
+            previous = take;
+            previousAge = age + entry;
+            if (take == null) Move(Mathf.Clamp01(speed),Mathf.Clamp(turn,-1f,1f),dt);
+            else
+            {
+                take.Sample(current,previousAge);
+                pace = steering = 0f;
+            }
+            // Standing reactions keep the portrait tail behind the body.
+            // A baked high tail would pass directly behind the ear mid-blink.
+            bool standing = take == null || name == "idle" || name == "meow" || name == "purr";
+            tail.Studio(current.Joints,data.Tail+1,dt,speed < .001f && standing);
+            bool fading = transition < blendTime;
+            if (fading)
+            {
+                transition += dt;
+                current.Mix(outgoing,1f-Ramp(0f,blendTime,transition));
+            }
+            if (fading || take == null) HummerTail.Restore(current.Joints,data.Tail+1);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                var joint = current.Joints[i];
+                if(!ReferenceEquals(lidFrames[i],null))lidFrames[i].localPosition=joint.P;
+                else nodes[i].SetLocalPositionAndRotation(joint.P,joint.Q);
+                nodes[i].localScale = joint.S;
+            }
+            blocks[0].SetVector(Floor,current.Whiskers);
+            renderers[0].SetPropertyBlock(blocks[0]);
+            if(hair && hair.enabled)hair.SetPropertyBlock(blocks[0]);
+            blocks[1].SetVector(Eye,current.Gaze);
+            blocks[1].SetVector(Floor,current.Whiskers);
+            blocks[1].SetVector(Lift,new Vector4(fullness*fullness,lastLift,0f,0f));
+            lastLift = fullness*fullness;
+            plume.Update(transform,nodes,current,blocks[1],dt);
+            renderers[1].SetPropertyBlock(blocks[1]);
+            initialized = true;
+        }
+
+        void OnDestroy() { data?.Release(); }
+    }
+}

@@ -28,3 +28,26 @@ design/*prompt*.txt
 ops/astra-auth.mjs
 ops/README-astra.md
 model/*.blend
+
+# Unity CLI generates a project from text sources and game-owned art.
+/Unity/[Ll]ibrary/
+/Unity/[Tt]emp/
+/Unity/[Oo]bj/
+/Unity/[Ll]ogs/
+/Unity/UserSettings/
+/Unity/Builds/
+/Unity/Data/
+/Unity/MemoryCaptures/
+/Unity/Recordings/
+/Unity/*.sln*
+/Unity/*.csproj
+/Unity/Assets/**/*.meta
+/Unity/Assets/*.meta
+/Unity/Assets/Hummer/Generated/
+/Unity/Assets/**/Resources/UnityRuntimeSettings.asset
+/Unity/Assets/*.asset
+/Unity/Assets/Settings/
+/Unity/Assets/Scenes/
+/Unity/ProjectSettings/*
+!/Unity/ProjectSettings/ProjectVersion.txt
+/Unity/Packages/packages-lock.json

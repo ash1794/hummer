@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static Hummer.Game.AdventureData;
+
+namespace Hummer.Game
+{
+    // The baked walk grid is in original map order (east increases X).
+    // Flood once per destination. Gold prints and the camera's next turn
+    // share this route, including the final jumps onto garden walls.
+    internal sealed class AdventureTrail
+    {
+        readonly AdventureData map;
+        readonly Func<Vector3,Vector3,float> sight;
+        readonly CampusMotor motor;
+        readonly byte[] walk;
+        readonly int[] cost,queue,dirs;
+        readonly int width,height;
+        readonly float size;
+        readonly List<Vector3> route=new List<Vector3>(384);
+        Vector3 last,next;
+        bool valid,hasBearing;
+        int goal=-1;
+
+        public AdventureTrail(AdventureData map,Func<Vector3,Vector3,float> sight,CampusMotor motor)
+        {
+            this.map=map; this.sight=sight; this.motor=motor;
+            var grid=map.grid;
+            width=grid.w;
+            height=grid.h;
+            size=grid.size;
+            walk=Convert.FromBase64String(grid.cells);
+            cost=new int[width*height];
+            queue=new int[cost.Length];
+            dirs=new[]{1,-1,width,-width};
+        }
+        public void Invalidate() { valid=hasBearing=false; }
+
+        int Cell(Vector3 p) => Mathf.Clamp(Mathf.FloorToInt((-p.x-map.limit.west)/size+.5f),1,width-2)
+            +width*Mathf.Clamp(Mathf.FloorToInt((p.z-map.limit.north)/size+.5f),1,height-2);
+        Vector3 Point(int cell)
+        {
+            float x=-map.limit.west-(cell%width)*size,z=map.limit.north+(cell/width)*size;
+            return new Vector3(x,motor?.BaseHeight(x,z)??0,z);
+        }
+        bool Open(int cell) => (walk[cell>>3] & 1<<(cell&7))!=0;
+        void Flood(int end)
+        {
+            if (goal==end) return;
+            goal=end;
+            for (int i=0;i<cost.Length;i++) cost[i]=int.MaxValue;
+            cost[goal]=0;
+            queue[0]=goal;
+            int tail=1;
+            for (int head=0;head<tail;head++)
+            {
+                int at=queue[head];
+                foreach (int step in dirs)
+                {
+                    int n=at+step;
+                    if (cost[n]!=int.MaxValue || !Open(n)) continue;
+                    cost[n]=cost[at]+1;
+                    queue[tail++]=n;
+                }
+            }
+        }
+        int Start(Vector3 p)
+        {
+            int origin=Cell(p);
+            if (cost[origin]!=int.MaxValue) return origin;
+            int best=origin,x=origin%width;
+            float nearest=float.PositiveInfinity;
+            for (int i=-6;i<=6;i++) for (int j=-6;j<=6;j++)
+            {
+                int n=origin+i+j*width;
+                if (i+x<0 || i+x>=width || n<0 || n>=cost.Length || cost[n]==int.MaxValue) continue;
+                float d=i*i+j*j+.9f*cost[n];
+                if (d<nearest) { nearest=d; best=n; }
+            }
+            return best;
+        }
+        bool Visible(Vector3 p,Vector3 q)
+        {
+            var lift=new Vector3(0,.48f,0);
+            float visible=motor!=null?motor.Sight(p+lift,q+lift,.325f,.06f):sight?.Invoke(p+lift,q+lift)??1;
+            if (visible<1)
+            {
+                // The paw margin can be tighter than the walking grid at a wall.
+                // Allow up to one stride to leave it before testing full clearance.
+                if (motor==null || motor.Height(p.x,p.z,float.PositiveInfinity,.325f)<=p.y+.42f) return false;
+                var edge=Vector3.Lerp(p,q,Mathf.Min(1,2.8f/Mathf.Max(.001f,Distance(p,q))))+lift;
+                if (motor.Sight(p+lift,edge,.1584f,.06f)<1 || motor.Sight(edge,q+lift,.325f,.06f)<1) return false;
+            }
+            var pool=map.pool;
+            if (pool.Contains(p) || pool.Contains(q)) return true;
+            if (Mathf.Abs(pool.at.x-p.x)>Mathf.Abs(q.x-p.x)+pool.w*.5f ||
+                Mathf.Abs(pool.at.z-p.z)>Mathf.Abs(q.z-p.z)+pool.d*.5f) return true;
+            int samples=Mathf.CeilToInt(Distance(p,q)/.56f);
+            for (int i=1;i<samples;i++)
+                if (pool.Contains(Vector3.Lerp(p,q,(float)i/samples),-.8f)) return false;
+            return true;
+        }
+
+        void Walk(Vector3 p,Vector3 approach)
+        {
+            Flood(Cell(approach));
+            int at=Start(p);
+            for (int j=0;j<cost.Length && cost[at]!=int.MaxValue && cost[at]>0;j++)
+            {
+                route.Add(Point(at));
+                int best=at;
+                float shortest=float.PositiveInfinity;
+                foreach (int step in dirs)
+                {
+                    int n=at+step;
+                    if (cost[n]>=cost[at]) continue;
+                    // Both neighbours use the same grid. Compare horizontal
+                    // distance without sampling the ground for rejected cells.
+                    float dx=-map.limit.west-(n%width)*size-approach.x;
+                    float dz=map.limit.north+(n/width)*size-approach.z;
+                    float d=dx*dx+dz*dz;
+                    if (d<shortest) { shortest=d; best=n; }
+                }
+                if (best==at) break;
+                at=best;
+            }
+            route.Add(approach);
+        }
+
+        void Build(Vector3 p,Vector3 target,AdventureSave.Mark mark)
+        {
+            valid=true;
+            hasBearing=false;
+            last=p;
+            route.Clear();
+            route.Add(p);
+            if (mark.type=="cat" && map.friends[mark.index].ledge)
+            {
+                if (Mathf.Abs(p.y-target.y)>=.08f || Distance(p,target)>=3.6f)
+                    Walk(p,map.friends[mark.index].foot);
+                route.Add(target);
+            }
+            else if (mark.type=="perch")
+            {
+                int first=mark.index,on=map.PerchAt(p);
+                while (first>0 && Distance(map.perches[first].at,map.perches[first-1].at)<5) first--;
+                if (on>=first && on<mark.index) first=on;
+                else if (on>mark.index && Distance(p,target)<5) { route.Add(target); return; }
+                else Walk(p,map.perches[first].at);
+                for (int i=first+1;i<=mark.index;i++) route.Add(map.perches[i].at);
+            }
+            else Walk(p,target);
+        }
+
+        public IReadOnlyList<Vector3> Path(Vector3 p,Vector3 target,AdventureSave.Mark mark)
+        {
+            if (!valid || (p-last).sqrMagnitude>.52f) Build(p,target,mark);
+            return route;
+        }
+        public Vector3 Next(Vector3 p,Vector3 target,AdventureSave.Mark mark)
+        {
+            if (!valid || (p-last).sqrMagnitude>.03f) Build(p,target,mark);
+            if (hasBearing) return next;
+            hasBearing=true;
+            if (Visible(p,target)) return next=target;
+            next=target;
+            bool found=false;
+            for (int i=1;i<route.Count;i++)
+            {
+                var point=route[i];
+                float distance=Distance(p,point);
+                if (distance<.68f) continue;
+                if (!found) { next=point; found=true; }
+                if (distance>22) break;
+                if (Visible(p,point)) next=point;
+            }
+            return next;
+        }
+    }
+}

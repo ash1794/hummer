@@ -87,3 +87,9 @@ The optional `sh model/build.sh` uses the [frozen authoring bind](model/authorin
 The university inspired the setting. South Campus landmarks, building forms and distances were checked against public references. The north campus is outside this map. The AC 02 shortcut, activity details, interiors and the reading shelf are interpretations. The game carries no institutional endorsement. [Campus evidence](design/CAMPUS-AUDIT.md) distinguishes measured distances from art direction.
 
 The private network work has a consent boundary, temporary room assignment and a solo fallback. A local build can test it later. The current launch candidate concentrates on the complete single-player route. Nothing in this history authorizes public release.
+
+## One model for two players · 27 December
+
+The first fit made the ears edge-on, narrowed the white blaze, left a pale straight muzzle and attached a dark patch to the wrong part of the moving shoulder. A second pass compared photographs at matched pupil spacing, both walking profiles and overhead views. The bind now carries the body markings, feet and wrist. The eyes, inner ears, nose, ruff and loose tail hairs have their own contact or deformation checks. A paired capture exposed a floating tongue for a few frames. A paw reach test alone had missed it. The regression now samples attachment at the moving lip.
+
+Use the shared source definition for shape and animation changes. The Unity exporter samples the browser character and preserves local transforms. A separate decoder samples the skinned results. The two renderers still need visual review under their own light, especially the nose, the eyelid line, the neck and the transition into the tail. Personal photos, recordings and review overlays stay outside the repository.

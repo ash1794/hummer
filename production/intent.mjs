@@ -39,10 +39,10 @@ export const promises={
     'Start Free roam from the title. Visit two rooms, equip Brick and reload. Choose Adventure and follow the next friend with your coins and visits intact. Reach sunset, then check the best line, both crops and the invitation link.',
     'adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves wardrobe-browser','player-bandanas player-butterflies scorecard storage-browser sunset player'),
   delivery:area('A private source workspace and a self-contained, playable build',
-    'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
+    'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ Unity/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
     'Reject unreviewed files, a stale build, missing notices, unintended connections, a broken retry or a partial rollback.',
     'Verify the live origin and every response against the candidate. Test clean profiles and real phone performance. Publication of source or a contest entry is separate.',
-    'actors preflight source-audit studio','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
+    'actors blender preflight source-audit studio unity-cli','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
 }
 
 export const phases=['unit','play','ship']
