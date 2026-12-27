@@ -75,7 +75,7 @@ function checkData(data,wasm){
     at+=length
   }
   check(!required.size&&position===data.length,error)
-  for(const marker of ['Game by Ashwin','Hummer on Campus','ThirdPartyNotices','CampusShare','CampusCopy'])
+  for(const marker of ['Game by ash1794','Hummer on Campus','ThirdPartyNotices','CampusShare','CampusCopy'])
     check(data.includes(marker),error)
 }
 

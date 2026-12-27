@@ -34,11 +34,12 @@ namespace Hummer.Game
         public bool Missed { get; private set; }
         public bool Splash { get; private set; }
         public string Motion => motion;
-        // The exporter records a full hold in the jump take. Fit that
-        // same crouch, rise and fall to the time available on this arc.
+        // The last 40% of the sampled preparation is the upward drive.
+        // Hold the loaded hocks, with the forepaws still on the ground.
+        // The first sample of rise carries the release into the push.
         public float MotionAge => phase switch
         {
-            "gather" => (float)(Gather * Unit(age / FullGather)),
+            "gather" => (float)(Gather * .59 * Unit(age / .20)),
             "rise" => (float)Gather + (float)riseTime * PhaseProgress,
             "fall" => (float)riseTime * PhaseProgress,
             _ => (float)motionAge
@@ -179,6 +180,14 @@ namespace Hummer.Game
             if (grab == null) buffer = .16;
         }
         public void ReleaseJump() => held = false;
+        public void CancelJump()
+        {
+            held = false;
+            buffer = 0;
+            if (phase != "gather") return;
+            reading = null;
+            Transition(touch ? "" : "fall");
+        }
         public bool Pounce()
         {
             if (Swimming || !touch || phase == "gather") return false;
@@ -281,7 +290,9 @@ namespace Hummer.Game
                     Transition("gather");
                 }
                 buffer = Max(0, buffer - sub);
-                if (phase == "gather" && age >= Gather && (!held || age >= FullGather || !touch))
+                // Charge caps at FullGather. The player owns the takeoff edge.
+                // A lost ledge still enters flight instead of hanging in mid-air.
+                if (phase == "gather" && age >= Gather && (!held || !touch))
                 {
                     double power = Charge();
                     launched = true;

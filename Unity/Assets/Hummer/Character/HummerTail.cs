@@ -12,6 +12,54 @@ namespace Hummer.Game
         float age, lowered;
         bool profile, studio, active;
 
+        bool carrying;
+        internal bool InStudio => studio;
+        internal void Relax() { carrying=false; }
+
+        // Keep the first section tangent to the pelvis. Walking and inquisitive
+        // pauses lift the shaft, while running flattens it for balance. A
+        // progressively slower response towards the tip leaves it free to lag.
+        internal void Carry(HummerJoint[] joints,int first,float dt,float speed,float turn,float t)
+        {
+            float interest=.5f+.5f*Mathf.Sin(1.48f*t+.66f*Mathf.Sin(t*2.2f));
+            float moving=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.96f,speed));
+            float bend=Mathf.SmoothStep(0,1,Mathf.Abs(turn)*1.58f);
+            float lift=(.71f+.21f*interest-.16f*bend)*(1-.91f*moving);
+            var local=Quaternion.Inverse(joints[0].Q);
+            var source=joints[first].P;
+            float flick=Mathf.Pow(Mathf.Max(0,Mathf.Sin(2.21f*t+.47f*Mathf.Sin(t))),10);
+            for(int i=0;i<Links;i++)
+            {
+                float s=(i+.5f)/Links;
+                var next=joints[first+i+1].P;
+                var v=(next-source).normalized;
+                source=next;
+                var high=Shapes.Tall[i];
+                high.x=-.52f*high.x-.108f+.16f*Mathf.Sin(3.8f*t-4.5f*s);
+                high.y+=.28f*(1-s)+.20f*interest;
+                high.z-=.18f+.14f*bend;
+                high.x+=.5f*flick*s*s*s*Mathf.Sin(13*t-4*s);
+                float root=Mathf.SmoothStep(.32f,1,s*6);
+                v=Vector3.Lerp(v,local*high.normalized,lift*root).normalized;
+                // Keep a gentle lateral arc at the base of the plume. When
+                // carried upright it should leave the tips of both ears visible.
+                float bias=(1-bend)*(1-moving)*root*(1-Mathf.SmoothStep(0,1,(s-.65f)/.35f));
+                v.x=Mathf.Lerp(v.x,Mathf.Min(v.x,-.46f),bias);
+                v.Normalize();
+                float delay=(.012f+.110f*s*s)*(1-.49f*moving);
+                float gain=1-Mathf.Exp(-dt/delay);
+                if(carrying)
+                {
+                    var lag=Quaternion.AngleAxis(Mathf.Clamp(turn,-1,1)*10.65f*dt*Mathf.Rad2Deg*(.22f+.55f*s),local*Vector3.up);
+                    v=Vector3.Lerp(lag*link[i],v,gain).normalized;
+                }
+                link[i]=v;
+                joints[first+i+1].P=joints[first+i].P+Length*v;
+            }
+            carrying=true;
+            Orient(joints,first);
+        }
+
         internal void Enter(bool side)
         {
             if (!studio) { age=0; lowered=side ? 1f : .083f; }

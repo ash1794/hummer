@@ -1,8 +1,22 @@
 # Hummer on Campus · Handover
 
+## Current goal · Unity Web
+
+Make Hummer feel like a small adult cat on a phone from the first touch. Keep the public game working for desktop and mobile, then prepare tested packages and a submission plan. The owner reviews the list before any third-party upload, listing or submission. Keep the source private, the trailer paused and the earlier browser implementation frozen.
+
+### Current tasks in order
+
+1. Reproduce the real Android run. Measure irregular motion, steering response, missed first encounters and camera changes. Start calmly in Adventure with Chai and keep the 45-second round one choice away.
+2. Improve frame pacing, touch acceleration and camera tracking. Keep Hummer’s paw contacts, gaze and tail movement. Test on both touch engines and desktop. Record the remaining physical-device check separately.
+3. Correct the Unity runtime notices in the player and on the web. Verify shared scores and the optional support control. Preserve the one-line credit and local saves.
+4. Publish the verified update to the approved Hummer site with a rollback copy, then test the public bytes. Keep private footage and accounts out of the release.
+5. Inspect the uncompressed and portable builds, check all 13 publishing destinations and other practical hosts, validate packages from a clean directory, and give Ash the release choices and any remaining prerequisites.
+
+Already live from December 27 is build `80cfa5da811b5a5a69881c49`. Desktop, simulated touch, a 5-cat ending, the 8-person photo loop, tag with Chai, doors, a JPEG export and a saved invitation were exercised. The owner’s Android report supersedes the earlier touch sign-off.
+
 **27 December 2026.** Ash approved the single-player game on its existing public site. Keep the source private. A public repository, social post or contest entry still needs a separate decision. Verify the exact public build against its release receipt.
 
-### Paired public builds
+### Previous paired build checks
 
 The main game at [the root](https://hummer.ash1794.me/) and the [Unity Web player](https://hummer.ash1794.me/unity/) share the authored campus and cat. Saves are local and separate. Release each from the same revision. Keep the old static assets available for tabs opened before the switch. Social posts, public source and submissions remain on hold. The film render is paused.
 

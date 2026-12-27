@@ -24,6 +24,13 @@ namespace Hummer.Game
             }
             return true;
         }
+        void CancelPress(int id)
+        {
+            if(id!=jumpOwner)return;
+            jumpOwner=NoPress;
+            jumpRequested=held=false;
+            motor?.CancelJump();
+        }
         void EndJump(int id)
         {
             if(id!=jumpOwner)return;
@@ -43,7 +50,7 @@ namespace Hummer.Game
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
             jumpCue=jumpPad=goalCue=default;
-            motor?.ReleaseJump();
+            motor?.CancelJump();
         }
         void Back()
         {
@@ -166,7 +173,7 @@ namespace Hummer.Game
                     }
                     if(tap.phase==TouchPhase.Canceled||tap.phase==TouchPhase.Ended)
                     {
-                        EndJump(id);
+                        if(tap.phase==TouchPhase.Canceled)CancelPress(id);else EndJump(id);
                         if(id==steeringFinger){steeringFinger=-1;stick=Vector2.zero;running=false;}
                         if(id==gazeFinger)gazeFinger=-1;
                         continue;
@@ -181,10 +188,10 @@ namespace Hummer.Game
                     }
                     if(gazeFinger==id&&tap.phase==TouchPhase.Moved)Orbit(tap.deltaPosition);
                 }
-                if(jumpOwner>=0&&!owned)EndJump(jumpOwner);
+                if(jumpOwner>=0&&!owned)CancelPress(jumpOwner);
                 return;
             }
-            if(jumpOwner>=0)EndJump(jumpOwner);
+            if(jumpOwner>=0)CancelPress(jumpOwner);
             steeringFinger=gazeFinger=-1;
             var pointer=(Vector2)Input.mousePosition;
             var y=Height-pointer.y/Scale;

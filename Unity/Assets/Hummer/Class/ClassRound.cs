@@ -130,6 +130,8 @@ namespace Hummer.Game
             cast.Draw(animationTime, dt, cat, students);
         }
 
+        internal void ClearSight(Vector3 cat, Vector3 camera) => cast.ClearSight(cat, camera);
+
         void Say(string text)
         {
             message = text;

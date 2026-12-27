@@ -89,6 +89,7 @@ namespace Hummer.Game
             yield return Snap("pause");
             Open(Panel.None);
             yield return ReviewAdventure();
+            yield return ReviewTurn();
             yield return ReviewDoors();
             Enter(Place.Class);
             yield return WaitScene();
@@ -153,6 +154,52 @@ namespace Hummer.Game
             yield return null;
             yield return null;
         }
+        IEnumerator ReviewTurn()
+        {
+            Enter(Place.Adventure,true,false);
+            yield return WaitScene();
+            Advance(40);
+            var head=hummer.Joint(3);
+            var root=hummer.Joint(hummer.TailBase);
+            var end=hummer.Joint(hummer.TailBase+28);
+            var nose=head.rotation;
+            var start=player.rotation;
+            Vector3 HipAxis() => hummer.Joint(14).position-hummer.Joint(28).position;
+            var hip=HipAxis();
+            const float aim=150;
+            float goal=aim*Mathf.Deg2Rad;
+            var drive=new Vector2(Mathf.Sin(goal),Mathf.Cos(goal));
+            float peak=0,lead=0,lateError=0,lag=0;
+            var old=end.position;
+            for(int i=0;i<=66;i++)
+            {
+                if(i>0)
+                {
+                    float a=bearing*Mathf.Deg2Rad,c=Mathf.Cos(a),s=Mathf.Sin(a);
+                    stick=new Vector2(drive.x*c-drive.y*s,drive.x*s+drive.y*c);
+                    Advance(1);
+                }
+                peak=Mathf.Max(peak,Vector3.Distance(old,end.position));
+                if(i==8)
+                {
+                    float centre=Quaternion.Angle(start,player.rotation);
+                    lead=Quaternion.Angle(nose,head.rotation)-centre;
+                    lag=centre-Vector3.Angle(hip,HipAxis());
+                }
+                if(i==26)lateError=Mathf.Abs(Quaternion.Angle(nose,head.rotation)-aim);
+                old=end.position;
+                if(i==0||i==4||i==8||i==12||i==16||i==20||i==26||i==37||i==66)
+                {
+                    float tilt=90-Vector3.Angle(end.position-root.position,Vector3.up);
+                    Debug.Log($"HUMMER_TURN {i} head={Quaternion.Angle(nose,head.rotation):F1} chest={Quaternion.Angle(start,player.rotation):F1} hips={Vector3.Angle(hip,HipAxis()):F1} lift={tilt:F1} peak={peak:F3}");
+                    if(i==0||i==8||i==16||i==26||i==37)yield return Snap("turn-"+i);
+                }
+            }
+            if(lead<12 || lag<3 || lateError>15 || peak>.115f)
+                Debug.LogError($"Turn lost lead or follow-through. lead={lead} lag={lag} late={lateError} peak={peak}");
+            ClearInput();
+        }
+
         // The player should keep the orbit and lens they chose through a
         // full grooming bout or a rapid change of mind on the same spot.
         IEnumerator ReviewControls()
@@ -183,19 +230,30 @@ namespace Hummer.Game
             var region=jumpPad.width>0?jumpPad:jumpCue;
             if(region.width<=0){Debug.LogError("Missing touch jump control.");yield break;}
             float small=0,large=0;
-            foreach(int ticks in new[]{2,25})
+            foreach(int ticks in new[]{2,60})
             {
                 float ground=player.position.y,peak=0;
                 if(!BeginJump(16,region.center))Debug.LogError("Missed the jump button.");
                 EndJump(17);
                 if(!held)Debug.LogError("The steering thumb released the jump.");
-                for(int i=0;i<100;i++)
+                for(int i=0;i<ticks+96;i++)
                 {
                     if(i==ticks)EndJump(16);
                     Advance(1);
                     peak=Mathf.Max(peak,player.position.y-ground);
-                    if(ticks==25&&i==14)yield return Snap("held-gather");
-                    if(ticks==25&&i==44)yield return Snap("held-leap");
+                    if(i<ticks && (!motor.Grounded || motor.Phase!="gather" || peak>.002f))
+                        Debug.LogError("The jump fired before its owner released it.");
+                    if(ticks==60 && (i==12 || i==56))
+                    {
+                        float pad(int j)
+                        {
+                            var paw=hummer.Joint(j);
+                            return paw.TransformPoint(Vector3.forward*.086f).y-player.position.y;
+                        }
+                        Debug.Log($"HUMMER_LOAD {i} support={pad(27):F4},{pad(41):F4},{pad(55):F4},{pad(69):F4}");
+                        if(i==56)yield return Snap("held-gather");
+                    }
+                    if(ticks==60&&i==84)yield return Snap("held-leap");
                     if(ticks==2&&i==18)yield return Snap("tap-hop");
                 }
                 if(ticks==2)small=peak;else large=peak;
@@ -203,6 +261,8 @@ namespace Hummer.Game
             }
             Debug.Log($"HUMMER_PRESS tap={small} held={large}");
             if(small<=0||large<small*2||held||!motor.Grounded)Debug.LogError("Pressed jump lost tap or hold.");
+            BeginJump(16,region.center);Advance(34);ClearInput();Advance(12);
+            if(!motor.Grounded||motor.Phase=="gather")Debug.LogError("A cancelled charge launched.");
             touch=false;ClearInput();ResetView();UpdateCamera(0,true);
         }
         void Advance(int n)

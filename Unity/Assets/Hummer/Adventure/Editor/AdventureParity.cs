@@ -73,7 +73,12 @@ namespace Hummer.Game
             string[] names={"Chai","Toofan","Nimbu","Footnote","Miso"};
             string[] moves={"meow","purr","pounce","nap","roll"};
             float[] ages={.55f,1.12f,0,1.35f,1.06f};
-            Check(game.Spawn.x>27.89f && game.Spawn.z>151.62f && game.SpawnYaw<0,"reflected spawn");
+            Check(game.Spawn.x>27.89f && game.Spawn.z>151.62f,"reflected spawn");
+            Check(game.HasTarget && game.TargetIndex==0 && game.TrailLabel=="Chai","first friend marker");
+            var facing = new Vector3(Mathf.Sin(game.SpawnYaw),0,Mathf.Cos(game.SpawnYaw));
+            Check(Vector3.Dot(facing,(game.Waypoint-game.Spawn).normalized)>.995f &&
+                  Vector3.Dot(facing,(game.Target-game.Spawn).normalized)>.995f,
+                  "first view must frame Chai and the first walkable trail segment");
             Check(game.Track("stage",0),"early stage tracking");
             Step(game,game.Stage,"nap",2);
             Check(!game.Ending && game.TargetType=="cat" && game.TargetIndex==0,"early nap redirected to Chai");

@@ -121,6 +121,11 @@ namespace Hummer.Game
                 p.z>=b.north+.25f && p.z<=b.south-.25f)
             {
                 var position=new Vector3(-p.x,0,p.z);
+                // Early saves captured a constant heading before the first step.
+                // Migrate just that untouched spawn. A player's own facing persists.
+                if (friends.Count==0 && (position-map.spawn).sqrMagnitude < .000001f &&
+                    Mathf.Abs(p.angle-154*Mathf.Deg2Rad)<.00001f)
+                    p.angle=-AdventureData.Bearing(map.spawn,map.friends[0].at);
                 for (int i=0;i<map.friends.Length;i++)
                 {
                     var cat=map.friends[i];
@@ -134,7 +139,8 @@ namespace Hummer.Game
                 else if (p.onReadingLedge && map.shelf.Contains(position,.16f)) position.y=map.shelf.at.y;
                 if (position.y<5) return position;
             }
-            player=new Place {x=-map.spawn.x,z=map.spawn.z,angle=154*Mathf.Deg2Rad};
+            player=new Place {x=-map.spawn.x,z=map.spawn.z,
+                angle=-AdventureData.Bearing(map.spawn,map.friends[0].at)};
             return map.spawn;
         }
 

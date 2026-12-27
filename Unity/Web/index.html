@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2630">
 <meta name="description" content="Play as Hummer, the campus cat. Stop eight students for photos, invite five cats to a sunset nap or roam the campus at your own pace.">
-<meta property="og:title" content="Hummer on Campus · Unity edition">
+<meta property="og:title" content="Hummer on Campus">
+<meta property="og:description" content="You’re a campus cat with 45 seconds to photobomb eight students. Or skip class, chase Chai and find your spot in the sun.">
+<meta property="og:url" content="https://hummer.ash1794.me/">
+<link rel="canonical" href="https://hummer.ash1794.me/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://hummer.ash1794.me/hummer.webp">
 <meta property="og:image:alt" content="Hummer walks along a sunlit brick wall beneath a flowering tree on campus.">
 <meta name="twitter:card" content="summary_large_image">
-<title>Hummer on Campus · Unity edition</title>
+<title>Hummer on Campus</title>
 <link rel="icon" href="/hummer.svg" type="image/svg+xml">
 <link rel="preload" href="/hummer.webp" as="image" fetchpriority="high">
 <link rel="preload" href="@@BUILD@@/fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -61,7 +64,7 @@ a:hover {color:var(--gold);text-decoration-color:currentColor}
 .signature {gap:.65em;font-size:clamp(14px,1.12vw,21px);line-height:1.07;min-height:42px}
 .signature svg {width:2.2em;color:var(--gold)}
 small {display:block;margin-top:.14em;font-weight:490;font-size:.93em}
-.signature small {letter-spacing:.035em;color:var(--gold)}
+.signature b {color:var(--gold)}
 .title {
   width:clamp(265px,min(36vw,59dvh),635px);margin:auto 0 auto max(0px,7vw - var(--edge));padding:24px 0;
   container-type:inline-size
@@ -181,7 +184,7 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
         <path stroke-width="2.2" d="M30 38c9 .6 13-3 13-9s-4-9-4-12 3-5 5-2M15 15v1m12-1v1m-7 2q1.6 1.7 3 0"/>
         <path stroke-width="1.6" d="M2 17l9 2M3 23l8-1m18-3 8-2m-8 5 7 1"/>
       </svg>
-      <span>Game by <b>Ashwin</b><small>ash1794</small></span>
+      <span>Game by <b>ash1794</b></span>
     </div>
     <div class="title">
       <h1 id="title" aria-label="Hummer on Campus">Hummer <span class="place"><em>on</em> <span>Campus<svg class="flourish" aria-hidden="true" viewBox="0 0 350 34" fill="currentColor" preserveAspectRatio="none">
@@ -202,13 +205,12 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
             <span id="percent" aria-hidden="true"></span>
           </div>
           <progress max="100" aria-labelledby="stage"></progress>
-          <a id="slow" href="/" hidden>Switch to the main edition</a>
+          <span id="slow" hidden>The first visit takes a little longer.</span>
         </div>
         <div id="failure" hidden>
           <p id="message" role="alert"></p>
           <div class="choices">
             <button id="retry" type="button">Try again</button>
-            <a href="/">Play the main edition</a>
           </div>
         </div>
         <noscript>Enable JavaScript to play Hummer on Campus.</noscript>
@@ -260,7 +262,7 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
     if (/out of memory|allocate memory|enlarge memory|invalid (typed )?array|\bOOM\b/i.test(error))
       message = 'The game ran out of memory. Close a few tabs and try again.';
     else if (/does not support|WebGL 2/i.test(error))
-      message = 'This edition needs WebGL 2 and WebAssembly. Try an updated browser.';
+      message = 'Hummer needs WebGL 2 and WebAssembly. Try an updated browser.';
     else if (/context lost/i.test(error))
       message = 'The browser lost its graphics connection. Reload to return to campus.';
     else if (!navigator.onLine)

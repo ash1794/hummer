@@ -48,6 +48,8 @@ namespace Hummer.Game
         public void StagePhoto(Transform player, Camera camera)
         {
             if (disposed || !Done) return;
+            // Every invited student must reappear in the commemorative photo.
+            cast.ClearSight(Vector3.zero, Vector3.zero);
             float distance = Count == 0 ? 1.46f : Count < 4 ? 1.72f : 1.95f;
             float height = Count == 0 ? .343f : Count < 4 ? .278f : .312f;
             float centre = Count == 0 ? .321f : Count < 4 ? .46f : .521f;

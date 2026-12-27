@@ -48,6 +48,39 @@ namespace Hummer.Game
             Debug.Log($"HUMMER_DOORS passed={passed}/12");
         }
 
+        IEnumerator ReviewTag()
+        {
+            var chai=walk.Residents;
+            ClearInput();
+            if(!chai.Leading)Advance(140);
+            if(!chai.Waiting)Advance(72);
+            var marker=chai.GuidePosition;
+            Advance(24);
+            bool waited=chai.Waiting && Vector3.Distance(marker,chai.GuidePosition)<.02f;
+            yield return Snap("chai-waits");
+            int t=0;
+            float worst=0;
+            while(t++<248 && !chai.Tagged)
+            {
+                var d=chai.GuidePosition-player.position;
+                float a=bearing*Mathf.Deg2Rad,c=Mathf.Cos(a),s=Mathf.Sin(a);
+                stick=Vector2.ClampMagnitude(new Vector2(d.x*c-d.z*s,d.x*s+d.z*c),1);
+                running=t>60;
+                Advance(1);
+                worst=Mathf.Max(worst,Vector3.Distance(marker,chai.GuidePosition));
+                marker=chai.GuidePosition;
+            }
+            yield return Snap("chai-tag");
+            var caught=chai.GuidePosition;
+            stick=Vector2.zero;running=false;
+            Advance(60);
+            float dash=Vector3.Distance(caught,chai.GuidePosition);
+            yield return Snap("chai-run");
+            if(!waited||!chai.Tagged||dash<.25f||worst>.2f||walk.Friends!=1)
+                Debug.LogError("Chai lost the invitation, the wait, or the return dash.");
+            Debug.Log($"HUMMER_TAG waited={waited} tagged={chai.Tagged} ticks={t} travel={dash} worst={worst} friends={walk.Friends} position={chai.GuidePosition}");
+        }
+
         // Follow the same trail and prompts as a player. Convert each heading
         // back to stick space because Simulate rotates input with the camera.
         IEnumerator ReviewAdventure()
@@ -66,7 +99,8 @@ namespace Hummer.Game
                 int invited = walk.Friends;
                 stick = Vector2.zero;
                 running = false;
-                if (motor.Hanging && held && motor.PhaseAge >= .30f)
+                if (held && ((motor.Phase=="gather" && motor.PhaseAge>=.52f) ||
+                    (motor.Hanging && motor.PhaseAge >= .30f)))
                 {
                     held = false;
                     motor.ReleaseJump();
@@ -105,8 +139,11 @@ namespace Hummer.Game
 
                 Simulate();
                 UpdateCamera(Tick, false);
-                if (motor.Caught && held && walk.Request == "jump" && !caught)
+                if (motor.Caught && walk.Request == "jump" && !caught)
                 {
+                    // Grip with a second press, then release to pull up.
+                    held = true;
+                    motor.Jump(true);
                     caught = true;
                     yield return Snap("reading-catch");
                 }
@@ -114,6 +151,7 @@ namespace Hummer.Game
                 {
                     Debug.Log("HUMMER_INVITE " + walk.Friends + " " + pose + " tick " + ticks);
                     yield return Snap("invite-" + walk.Friends);
+                    if(walk.Friends==1)yield return ReviewTag();
                 }
                 if (walk.Ending && walk.EndingTime >= 4 && !sunset)
                 {

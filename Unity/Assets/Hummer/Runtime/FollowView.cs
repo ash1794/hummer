@@ -156,7 +156,7 @@ namespace Hummer.Game
             root.SetPositionAndRotation(new Vector3(p.x,ground+.008f,p.z),Quaternion.Euler(90,LookYaw,0));
             // A high leap must still cast a soft locator at its landing point.
             float heightAbove=Mathf.Max(0,p.y-ground);
-            root.localScale=new Vector3(.49f,1.06f,1)*Mathf.Lerp(1,.74f,Mathf.Clamp01(heightAbove*.53f));
+            root.localScale=new Vector3(.49f,1.06f,1)*Mathf.Lerp(1,.91f,Mathf.Clamp01(heightAbove*.53f));
             shade.SetFloat("_Airborne",heightAbove);
             if(fitting)
             {
@@ -314,6 +314,7 @@ namespace Hummer.Game
                 eye.projectionMatrix=projection;
             }
             eye.transform.SetPositionAndRotation(origin,rotation);
+            if(late)round.ClearSight(p,origin);
         }
     }
 }

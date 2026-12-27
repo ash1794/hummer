@@ -62,6 +62,18 @@ namespace Hummer.Game.Editor
 
         public static void CheckRules(Transform root)
         {
+            var subject = ClassRound.Spawn;
+            for (int heading = 0; heading < 360; heading += 15)
+            {
+                var axis = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+                var side = Vector3.Cross(axis, Vector3.up);
+                var lens = subject + 3 * axis + 2 * Vector3.up;
+                float Fade(float z, float x) => StudentCast.Foreground(subject, lens, subject + axis*z + side*x);
+                Check(Fade(-1,0)==0 && Fade(1,1.5f)==0, "A spectator outside the sightline vanished.");
+                Check(Fade(1,.4f)==1 && Fade(2.8f,.3f)==1, "A passing student covers Hummer.");
+                Check(Fade(.31f,0)>.48f && Fade(.31f,0)<.52f, "The crossing popped.");
+                Check(StudentCast.Foreground(subject,subject,subject)==0, "A class photo inherited a cutaway.");
+            }
             Vector3 p = ClassRound.Spawn;
             using (var r = new ClassRound(root, (eye, person) => 1))
             {

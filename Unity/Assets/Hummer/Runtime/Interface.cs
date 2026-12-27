@@ -172,10 +172,11 @@ namespace Hummer.Game
             Label(box,text,size,color,font,align);
         }
 
+        const string GameCredit="Game by ash1794";
+
         void Signature(float x,float y,float scale)
         {
-            CoverText(R(x,y,143*scale,22),"Game by Ashwin",16*scale,Milk,display);
-            CoverText(R(x,y+21,112,21),"ash1794",15*scale,Gold,reading);
+            CoverText(R(x,y,168*scale,32),GameCredit,16*scale,Milk,display);
         }
 
         void HomeCover(bool tall)

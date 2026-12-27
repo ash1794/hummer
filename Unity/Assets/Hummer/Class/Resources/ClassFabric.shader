@@ -8,6 +8,15 @@ Shader "Hummer/Class Fabric"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        // The same screen-door coverage in depth and colour leaves no
+        // invisible body covering the cat. Physical shadows stay in place.
+        float _LaneCutaway;
+        void ProtectCat(float2 pixel)
+        {
+            if (_LaneCutaway <= 0) return;
+            float noise = frac(52.982 * frac(dot(floor(pixel),float2(.06711,.00584))));
+            clip(noise - _LaneCutaway);
+        }
         struct StudentVertex
         {
             float3 positionOS : POSITION;
@@ -43,6 +52,7 @@ Shader "Hummer/Class Fabric"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             half4 StudentFrag(StudentFragment f, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                ProtectCat(f.positionCS.xy);
                 half3 n = SafeNormalize(f.normalWS) * IS_FRONT_VFACE(front, 1, -1);
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                     float4 sc = ComputeScreenPos(TransformWorldToHClip(f.positionWS));
@@ -98,7 +108,11 @@ Shader "Hummer/Class Fabric"
             HLSLPROGRAM
             #pragma vertex StudentVert
             #pragma fragment DepthOnly
-            half4 DepthOnly() : SV_Target { return 0; }
+            half4 DepthOnly(StudentFragment f) : SV_Target
+            {
+                ProtectCat(f.positionCS.xy);
+                return 0;
+            }
             ENDHLSL
         }
     }

@@ -17,6 +17,7 @@ namespace Hummer.Game
             internal readonly StudentModels.Outfit Outfit;
             internal readonly StudentMotion Motion;
             internal bool Near, Drawn;
+            internal float cutaway;
 
             internal Rig(Transform parent, int slot, int id, StudentModels models)
             {
@@ -61,6 +62,46 @@ namespace Hummer.Game
                     Quaternion q = Motion.Q[i];
                     Joints[i].SetLocalPositionAndRotation(Mirror(Motion.P[i]), new Quaternion(q.x, -q.y, -q.z, q.w));
                     Joints[i].localScale = Motion.S[i];
+                }
+            }
+        }
+
+        readonly MaterialPropertyBlock lensBlock = new MaterialPropertyBlock();
+        static readonly int Cutaway = Shader.PropertyToID("_LaneCutaway");
+
+        // Use the actual camera-to-cat segment. Rotating the view, changing
+        // aspect or jumping must never move a student or change a score.
+        public static float Foreground(Vector3 cat, Vector3 camera, Vector3 feet)
+        {
+            var axis = camera - cat;
+            axis.y = 0;
+            float length = axis.magnitude;
+            if (length < .1f) return 0;
+            axis /= length;
+            var delta = feet - cat;
+            float along = Vector3.Dot(delta, axis);
+            if (along <= 0 || along > length + .6f) return 0;
+            float side = Mathf.Abs(delta.x * axis.z - delta.z * axis.x);
+            // Protect the full width of the running pose. The occupied angle
+            // of a shoulder increases sharply near the lens.
+            float radius = .54f + .26f * Mathf.Clamp01(along / length);
+            float near = Mathf.SmoothStep(0, 1, Mathf.Clamp01(along / .62f));
+            float across = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(radius, radius + .55f, side));
+            return near * across;
+        }
+
+        internal void ClearSight(Vector3 cat, Vector3 camera)
+        {
+            foreach (var rig in rigs)
+            {
+                float value = rig.Drawn ? Foreground(cat, camera, rig.Root.position) : 0;
+                if (value == rig.cutaway) continue;
+                rig.cutaway = value;
+                if (value == 0) rig.Skin.SetPropertyBlock(null);
+                else
+                {
+                    lensBlock.SetFloat(Cutaway, value);
+                    rig.Skin.SetPropertyBlock(lensBlock);
                 }
             }
         }

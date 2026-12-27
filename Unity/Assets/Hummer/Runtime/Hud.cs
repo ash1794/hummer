@@ -31,7 +31,7 @@ namespace Hummer.Game
             bool approach=round.Request==""&&offset.magnitude>8.8f;
             if(approach)hint=touch?"Run to the next pair":"Shift    Run to the next pair";
             if((approach||jumping&&ahead)&&string.IsNullOrEmpty(msg))
-                msg="Or run and hold Jump for a flying shot.";
+                msg="Run, hold Jump, release for a flying shot.";
         }
 
         void MoveButton(Rect box,string move,string caption,bool gold,float font,bool pad=false)
@@ -44,6 +44,8 @@ namespace Hummer.Game
             // ReadControls handles the down and up edges, even with a second
             // finger on the stick. GUI.Button would only fire on release.
             if(pad)jumpPad=box;else jumpCue=box;
+            if(held&&motor.Phase=="gather"&&motor.PhaseAge>.20f)
+                caption=box.width<110?"Release":touch?"Release to leap":"Release Space to leap";
             Chip(box,caption,font,gold||held);
         }
 
@@ -87,7 +89,7 @@ namespace Hummer.Game
                 if(time<7&&!motor.InRoom&&walk.DoorSlug==""&&string.IsNullOrEmpty(hint))
                 {
                     if(walk.FreeRoam&&!walk.HasTarget)hint="Find butterflies. Earn coins for bandanas.";
-                    else if(!walk.FreeRoam&&walk.TargetType=="cat")hint="Follow the pawprints. Try the gold move.";
+                    else if(!walk.FreeRoam&&walk.TargetType=="cat" && walk.Friends==0)hint=touch?"Walk up to Chai, then meow.":"Walk up to Chai. Press E to meow.";
                 }
                 if(Button(R(x,y,span,58),""))Open(Panel.Journal);
                 string mission=walk.Friends<5?"INVITE 5 CATS     "+walk.Friends+" / 5":"SUNSET CATNAP";
@@ -128,8 +130,9 @@ namespace Hummer.Game
                 float m=Vector3.Distance(player.position,late?round.Target:walk.Target)*.6f;
                 float pos=centre.x/Scale;
                 if(centre.z<0)pos=pos>Width*.5f?0:w;
-                float mw=late?82:113;
-                string arrow=pos<0?"<   ":pos>w?"   >":"";
+                float mw=late?82:walk.TargetType=="cat"?152:113;
+                bool offLeft=pos<x, offRight=pos>right;
+                string arrow=offLeft?"<   ":offRight?"   >":"";
                 if(m>1.45f&&(!late||m>3.85f||centre.z<=0||pos<x||pos>right))
                 {
                     float minY=late?y+57:Slim?y+132:y+78;
@@ -137,11 +140,14 @@ namespace Hummer.Game
                     if(!string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
                     // Keep the touch target above Moves, hints and the door prompt.
                     float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
-                    float baseY=Mathf.Clamp(h-centre.y/Scale,minY,h-reserve);
+                    // Anchor the bottom edge above the cat. A marker rooted at
+                    // its top edge covered Chai completely on the opening lawn.
+                    float lift=!late && walk.TargetType=="cat" && centre.z>0 && !offLeft && !offRight ? 44 : 0;
+                    float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,h-reserve);
                     var bounds=R(Mathf.Clamp(pos-mw/2,x,right-mw),baseY,mw,34);
                     if(!expanded&&!photo)goalCue=bounds;
                     Chip(bounds,
-                        (pos<0?arrow:"")+(late?"":"Paws   ")+Mathf.RoundToInt(m)+" m"+(pos>w?arrow:""),14);
+                        (offLeft?arrow:"")+(late?"":walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
                 }
             }
             if(!string.IsNullOrEmpty(msg))
@@ -220,8 +226,10 @@ namespace Hummer.Game
         void Darkroom()
         {
             float w=Width,h=Height;
+            // Behind the card the camera has already returned to its screen
+            // aspect. Mask that second crop of the class photograph.
+            if(panel==Panel.End){Fill(R(0,0,w,h),Ink);EndPage();return;}
             Fill(R(0,0,w,h),new Color(.025f,.084f,.097f,panel==Panel.Rules?.94f:.82f));
-            if(panel==Panel.End){EndPage();return;}
             if(panel==Panel.Journal){JournalPage();return;}
             if(panel==Panel.License)
             {
@@ -261,7 +269,7 @@ namespace Hummer.Game
                     Label(R(x,block.y+3*line,width,line),tip,16,Ink,reading,TextAnchor.MiddleLeft);
                 }
                 Guide(0,"Late to class   ·   8 students in 45 seconds",
-                    "Jump by the first pair. Sit for a photo.","Run and hold Jump for a longer leap.",
+                    "Jump by the first pair. Sit for a photo.","Hold Jump. Release for a longer leap.",
                     touch?"Tap the gold move by each pair.":"X   Use the requested move.");
                 Guide(2,"Adventure   ·   Sunset catnap",
                     "Follow the pawprints. Invite five cats.",
@@ -273,7 +281,7 @@ namespace Hummer.Game
                     "Adventure and Free roam share a save.");
                 var keys=Row(6);
                 Label(R(x,keys.y,width,step*.46f),touch?"Steer with your left thumb. Drag to look.":"WASD   Move    Shift   Run    Space   Jump",16,Ink,display);
-                Label(R(x,keys.y+step*.46f,width,step*.46f),touch?"Tap Jump to hop. Hold for a leap.":"Drag to look    M   Map    O   Switch modes",16,Ink,display);
+                Label(R(x,keys.y+step*.46f,width,step*.46f),touch?"Tap to hop. Hold, then release to leap.":"Drag to look    M   Map    O   Switch modes",16,Ink,display);
                 if(Button(Row(7),"Back",true))Back();
             }
             else if(panel==Panel.Settings)
@@ -283,7 +291,7 @@ namespace Hummer.Game
                 if(Button(Row(2),names?"Show move names":"Show keys only"))ToggleNames();
                 if(Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;
                 if(Button(Row(4),"Credits and licenses",false,16,true))Open(Panel.License);
-                Label(Row(5,2),"Game by Ashwin\nash1794\nUnofficial fan game set at Ashoka University",16,Ink,reading,TextAnchor.MiddleCenter,true);
+                Label(Row(5,2),GameCredit+"\nUnofficial fan game set at Ashoka University",16,Ink,reading,TextAnchor.MiddleCenter,true);
                 if(Button(Row(7),"Back",true))Back();
             }
             else if(panel==Panel.Again)
@@ -325,9 +333,9 @@ namespace Hummer.Game
                     Bandanas(R(x,Row(7).y+step*.5f,width,step-7));
                     float last=Row(8).y+step*.5f;
                     if(Button(R(x,last,width*.55f,step-7),"My card",true))SaveCard();
-                    Label(R(x+width*.55f,last,width*.45f,step-7),"Game by Ashwin\nash1794",13,Ink,display);
+                    Label(R(x+width*.55f,last,width*.45f,step-7),GameCredit,13,Ink,display);
                 }
-                else Label(Row(6,2),"Game by Ashwin\nash1794",16,Ink,reading,TextAnchor.MiddleCenter,true);
+                else Label(Row(6,2),GameCredit,16,Ink,reading,TextAnchor.MiddleCenter,true);
             }
         }
 

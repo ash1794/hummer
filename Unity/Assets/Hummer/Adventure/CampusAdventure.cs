@@ -76,6 +76,10 @@ namespace Hummer.Game
         public bool HasTarget => !Ending && inside==null && state.target!=null && (!free || !StoryTarget(TargetType));
         public string TargetType => state.target?.type??"";
         public int TargetIndex => state.target?.index??-1;
+#if HUMMER_REVIEW
+        internal CampusFriends Residents => friends;
+#endif
+        public string TrailLabel => TargetType=="cat" ? map.friends[TargetIndex].name : "Paws";
         public bool FreeRoam
         {
             get => free;
@@ -342,9 +346,12 @@ namespace Hummer.Game
                     {
                         ClearPrompt();
                         state.friends.Add(index);
-                        friends?.Invite(index);
                         wings?.Burst(cat.at,true);
                         Notify(cat.reply);
+                        // A game of tag is an invitation, never a second mission.
+                        // Read the next destination only after the save advances.
+                        if (friends!=null && friends.Invite(index,trail,state.target,Target,p))
+                            Message="Chai takes off. Catch him if you can!";
                     }
                 }
             }
@@ -431,7 +438,18 @@ namespace Hummer.Game
                     else Interact(p,action,age,airborne || splash,caught && !landed);
                     if (dirty && !airborne && saveAge>=4) Save();
                 }
-                friends?.Step(dt,player,action=="meow" && start,EndingTime);
+                bool tagged=friends?.Tagged==true;
+                friends?.Step(dt,player,action=="meow" && start,EndingTime,
+                    HasTarget && !free && TargetType=="cat" ? TargetIndex : -1);
+                if(!tagged && friends?.Tagged==true)
+                {
+                    wings?.Burst(friends.GuidePosition,true);
+                    if(!Ending && TargetType=="cat" && Request=="")
+                    {
+                        messageTime=2.5f;
+                        Message="Tag! Chai lets you win.";
+                    }
+                }
                 prints?.Step(time,dt,player,HasTarget?trail.Path(grounded,Target,state.target):null);
                 wings?.Step(time,dt,player,HasTarget && TargetType=="butterfly"?TargetIndex:-1,EndingTime);
             }

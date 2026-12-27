@@ -46,6 +46,14 @@ namespace Hummer.Game.Editor
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[]{GraphicsDeviceType.Direct3D12, GraphicsDeviceType.Direct3D11});
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX, true);
+            // Target WebGL 2. Unity 6000.7 wraps native touch callbacks in a
+            // synchronous event handler, which cannot enter a suspending import.
+            // This renderer uses no asynchronous WebGPU readback operations.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.WebGL, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[]{GraphicsDeviceType.OpenGLES3});
+            // This Emscripten release also sets ASYNCIFY=2 whenever JSPI is
+            // mentioned, even for a zero value. Reset it last for Safari.
+            PlayerSettings.WebGL.emscriptenArgs = "-sJSPI=0 -sASYNCIFY=0";
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
             PlayerSettings.WebGL.dataCaching = false;
             PlayerSettings.WebGL.decompressionFallback = false;

@@ -1,6 +1,5 @@
 Hummer on Campus · Unity edition
-Game by Ashwin
-ash1794
+Game by ash1794
 
 This independent fan game is unofficial. Ashoka University and Unity do not sponsor or endorse it.
 
@@ -10,7 +9,7 @@ The Unity runtime is licensed only as part of this game. Except as applicable la
 
 Unity, its licensors, its service providers and the game creator provide the game as available, without warranties or liability for damages to the extent permitted by law. These conditions do not limit any legal rights that cannot be waived. Separately licensed components keep their own terms and any additional permissions those terms provide.
 
-Player preferences and progress are stored in this browser. The main edition has separate saves. Clearing site data can erase progress. Photo exports stay on your device until you choose to share them.
+Player preferences and progress are stored in this browser. Progress from the earlier browser game stays separate. Clearing site data can erase progress. Photo exports stay on your device until you choose to share them.
 
 Game notices
 https://hummer.ash1794.me/licenses.txt

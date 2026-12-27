@@ -38,7 +38,9 @@ function verify(root,info){
   assert(!html.includes('@@')&&!html.includes('/assets/'))
   assert(html.includes("const build = '"+info.build+"'"))
   assert(html.includes('href="/unity/terms.txt"')&&html.includes('href="/licenses.txt"'))
-  assert(html.includes('Game by <b>Ashwin</b><small>ash1794</small>'))
+  assert(html.includes('Game by <b>ash1794</b>'))
+  assert(!html.includes('href="/"') && !html.includes('main edition'), 'No alternate game or self-loop during loading')
+  assert(html.includes('<title>Hummer on Campus</title>'))
   assert(readFileSync(terms).equals(readFileSync(join(root,'terms.txt'))))
   const names=['index.html','terms.txt',...files.map(f=>folder+'/'+f)]
   const expected=[]

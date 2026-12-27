@@ -66,6 +66,7 @@ namespace Hummer.Game
                 player=new GameObject("Player").transform;
                 player.SetParent(transform,false);
                 hummer=HummerRig.Spawn(player);
+                hummer.Playable=true;
             }
             player.gameObject.SetActive(true);
             hummer.Coat(1);

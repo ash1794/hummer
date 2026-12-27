@@ -70,7 +70,10 @@ try{
       player.reset(x,z,angle)
       const frames=[]
       for(const [count,dx=0,dz=0,sprint=false,press=''] of commands)for(let i=0;i<count;i++){
-        const action=i?'':press
+        // Use an explicit release on the first fully charged tick for
+        // comparable arcs. Re-grip in the air on ledge exercises.
+        const full=press==='hold' && count>20
+        const action=!i?press:full&&i===20?'release':full&&i===21&&name.startsWith('library ')?'hold':''
         if(action==='jump'||action==='hold')player.jump(action==='hold')
         if(action==='release')player.releaseJump()
         const pounced=action==='pounce'&&player.pounce()

@@ -26,7 +26,8 @@ Shader "Hummer/Grounding"
             {
                 float r=dot(v.uv,v.uv);
                 // Keep the darker centre under the chest, clear of the toes.
-                float contact=lerp(.41,.17,saturate(_Airborne*.79))*(1.-smoothstep(0.,.78,r))*(1.-saturate(r));
+                float air=saturate(_Airborne*.79);
+                float contact=lerp(.41,.27,air)*(1.-smoothstep(0.,.78+.12*air,r))*(1.-saturate(r));
                 // Core contact softens and disappears when the paw lifts.
                 [unroll] for(int i=0;i<4;i++){
                     float3 pad=_PawContact[i].xyz;

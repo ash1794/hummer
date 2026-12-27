@@ -8,9 +8,9 @@ namespace Hummer.Game
     // Each invitation changes its own resident's state immediately. Their
     // individual reply, departure and trip to the stage keep playing while
     // Hummer wanders off. Only the costly rig update is distance culled.
-    internal sealed class CampusFriends
+    internal sealed partial class CampusFriends
     {
-        enum Phase { Home,Reply,Descend,Trot,Stage }
+        enum Phase { Home,Reply,Guide,Descend,Trot,Stage }
         sealed class Cat
         {
             public Friend profile;
@@ -59,12 +59,21 @@ namespace Hummer.Game
             c.queue.Clear();
         }
         public void Gather() { foreach (var c in cats) Seat(c); }
-        public void Invite(int index)
+        public bool Invite(int index,AdventureTrail trail,AdventureSave.Mark goal,Vector3 target,Vector3 player)
         {
             var c=cats[index];
-            if (c.phase!=Phase.Home) return;
+            if (c.phase!=Phase.Home) return false;
             c.phase=Phase.Reply;
+            if (index==0 && goal?.type=="cat" && PlanRun(c,trail,goal,target,player))
+            {
+                c.queue.Clear();
+                c.action="meow";
+                c.age=c.speed=0;
+                c.limit=.56f;
+                return true;
+            }
             React(c,c.profile.answer);
+            return false;
         }
         static void React(Cat c,Clip[] clips)
         {
@@ -182,7 +191,13 @@ namespace Hummer.Game
         {
             if (c.phase==Phase.Reply && c.queue.Count==0)
             {
-                if (c.profile.ledge)
+                if (c==cats[0] && runEnd>0)
+                {
+                    c.phase=Phase.Guide;
+                    c.age=c.speed=0;
+                    c.action="";
+                }
+                else if (c.profile.ledge)
                 {
                     c.phase=Phase.Descend;
                     c.action="";
@@ -223,7 +238,7 @@ namespace Hummer.Game
             c.rig.Pose(pose,c.age,c.speed/9.25f,turn,Mathf.Min(c.elapsed,.1f));
             c.elapsed=0;
         }
-        public void Step(float dt,Vector3 p,bool call,float endingTime)
+        public void Step(float dt,Vector3 p,bool call,float endingTime,int next)
         {
             foreach (var c in cats)
             {
@@ -253,10 +268,10 @@ namespace Hummer.Game
                     c.age=Mathf.Max(0,endingTime-f.sleep);
                     c.limit=3.2f;
                 }
-                else if (c.phase!=Phase.Trot && c.phase!=Phase.Descend && (c.age+=dt)>=c.limit) Act(c,p);
+                else if (c.phase!=Phase.Guide && c.phase!=Phase.Trot && c.phase!=Phase.Descend && (c.age+=dt)>=c.limit) Act(c,p);
                 bool watches=!ending && (c.phase==Phase.Reply || range<(stage?4:6.7f) || c.attention>0);
                 float goal=stage?f.angle:watches && range>.68f?Bearing(c.at,p):f.yaw;
-                float turning=c.phase==Phase.Trot?Trot(c,dt):c.phase==Phase.Descend?Descend(c,dt,p):
+                float turning=c.phase==Phase.Guide?Guide(c,p,range,dt,call,next):c.phase==Phase.Trot?Trot(c,dt):c.phase==Phase.Descend?Descend(c,dt,p):
                     c.action=="roll" || c.action=="nap"?0:Turn(c,goal,watches?2.9f:1.3f,dt);
                 if (f.approach && c.phase==Phase.Reply)
                 {

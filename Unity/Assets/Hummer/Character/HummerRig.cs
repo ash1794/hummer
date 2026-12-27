@@ -24,6 +24,8 @@ namespace Hummer.Game
         HummerPose current, outgoing, scratch, band;
         HummerPlume plume;
         readonly HummerTail tail = new HummerTail();
+        readonly HummerCarriage carriage = new HummerCarriage();
+        internal bool Playable { get; set; }
         readonly HummerFooting footing = new HummerFooting();
         readonly Transform[] pads=new Transform[4];
         readonly Vector4[] padPositions=new Vector4[4];
@@ -46,6 +48,10 @@ namespace Hummer.Game
         float fullness = 1f, lastLift = 1f;
         bool initialized;
 
+#if HUMMER_REVIEW
+        internal Transform Joint(int index) => nodes[index];
+        internal int TailBase => data.Tail+1;
+#endif
         public static HummerRig Spawn(Transform parent)
         {
             var resources = HummerData.Acquire();
@@ -115,6 +121,7 @@ namespace Hummer.Game
             Tint(Color.white);
             Scarf(false,new Color32(195,51,43,255));
             Pose("",0,0,0,0);
+            carriage.Bind(current.Joints);
             initialized = false;
         }
 
@@ -408,7 +415,8 @@ namespace Hummer.Game
                 bool tucked = previous == data.Takes["loaf"] && previousAge >= 1.3f;
                 bool asleep = previous == data.Takes["nap"] && previousAge >= .7f;
                 entry = settled && name == "loaf" ? 1.32f : tucked && name == "nap" ? .65f : 0f;
-                blendTime = leadA!=null ? .045f : name=="standFromSit" ? .075f : Air(name) ? .032f : asleep ? .46f : tucked || settled ? .34f :
+                blendTime = leadA!=null ? .045f : name=="standFromSit" ? .075f :
+                    name=="gather" && Playable ? .092f : name=="rise" && Playable ? .052f : Air(name) ? .032f : asleep ? .46f : tucked || settled ? .34f :
                     name == "fullGroom" ? .39f : name == "roll" ? .095f : .16f;
             }
             previous = take;
@@ -427,6 +435,12 @@ namespace Hummer.Game
             // Standing reactions keep the portrait tail behind the body.
             // A baked high tail would pass directly behind the ear mid-blink.
             bool standing = take == null || name == "idle" || name == "meow" || name == "purr";
+            if (Playable && !tail.InStudio && standing && chair.width<=0)
+            {
+                carriage.Apply(current.Joints,data.Tail+1,transform,drive,turn,dt,take==null);
+                tail.Carry(current.Joints,data.Tail+1,dt,speed,turn,clock);
+            }
+            else { carriage.Reset(); tail.Relax(); }
             tail.Studio(current.Joints,data.Tail+1,dt,speed < .001f && standing);
             bool fading = transition < blendTime;
             if (fading)

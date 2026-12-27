@@ -104,7 +104,7 @@ namespace Hummer.Game
             }
             return true;
         }
-        bool Visible(Vector3 p,Vector3 q,float margin=.325f)
+        internal bool Visible(Vector3 p,Vector3 q,float margin=.325f)
         {
             var lift=new Vector3(0,.48f,0);
             float visible=motor!=null?motor.Sight(p+lift,q+lift,margin,.06f):sight?.Invoke(p+lift,q+lift)??1;

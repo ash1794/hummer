@@ -162,7 +162,7 @@ namespace Hummer.Game
             if(Button(R(x,y+49,unit-6,43),"Home",false,16,true))Enter(Place.Home);
             if(late&&Button(R(x+unit,y+49,unit-6,43),"Free roam",false,16,true))Enter(Place.Adventure,explore:true);
             if(Button(R(x+span-unit+6,y+49,unit-6,43),late?"Play again":"Keep exploring",true,16,true))ContinueAfter();
-            Label(R(x,y+94,span,31),"Game by Ashwin\nash1794",12,Ink,display,TextAnchor.MiddleCenter,true);
+            Label(R(x,y+94,span,31),GameCredit,12,Ink,display,TextAnchor.MiddleCenter,true);
         }
 
         void SaveCard()
@@ -232,7 +232,7 @@ namespace Hummer.Game
                 else Label(at(21,395,351,38),walk.Finished?"Same time tomorrow?":"Can you find all five cats?",23*u,Ink,display,TextAnchor.MiddleLeft);
             }
             Label(at(21,443,233,36),"hummer.ash1794.me",17*u,Rust,reading,TextAnchor.MiddleLeft);
-            Label(at(257,438,124,42),"Game by Ashwin\nash1794",13*u,Ink,display,TextAnchor.MiddleRight,true);
+            Label(at(242,443,139,36),GameCredit,13*u,Ink,display,TextAnchor.MiddleRight,true);
             if(Button(R(r.x,r.yMax+12,r.width*.3f,44),"Back")){postcard=false;return;}
             if(!card)Label(R(r.x+r.width*.31f,r.yMax+12,r.width*.69f,44),"Preparing image…",15,Milk,reading);
             if(card&&Button(R(r.x+r.width*.31f,r.yMax+12,r.width*.32f,44),"Save"))Write(card,false);

@@ -1,0 +1,68 @@
+using UnityEngine;
+
+namespace Hummer.Game
+{
+    // The gait library already turns the head. Guide that look towards the
+    // stick heading, then let the hips follow the shoulders a few frames later.
+    // The last joints of each hind leg stay in the authored contact frame.
+    internal sealed class HummerCarriage
+    {
+        Vector3 straight;
+        float gaze,trail,focus;
+        bool following;
+
+        public void Bind(HummerJoint[] pose)
+        {
+            straight=Quaternion.Inverse(pose[0].Q*pose[3].Q)*Vector3.forward;
+        }
+        public void Reset() { following=false; trail=focus=0; }
+
+        static void Swing(HummerJoint[] pose,int node,Vector3 centre,Quaternion q)
+        {
+            pose[node].P=centre+q*(pose[node].P-centre);
+            pose[node].Q=q*pose[node].Q;
+        }
+
+        public void Apply(HummerJoint[] pose,int tail,Transform rig,Vector2 drive,float turn,float dt,bool ground)
+        {
+            if(!ground) { Reset(); return; }
+            Vector3 up=Quaternion.Inverse(pose[0].Q)*Vector3.up;
+            var look=pose[0].Q*pose[3].Q*straight;
+            float authored=Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg;
+            bool moving=drive.sqrMagnitude>.0025f;
+            float angle=moving?Mathf.DeltaAngle(rig.eulerAngles.y,Mathf.Atan2(drive.x,drive.y)*Mathf.Rad2Deg):0;
+            if(Mathf.Abs(angle)>177 && Mathf.Abs(turn)>.012f)angle=-Mathf.Sign(turn)*Mathf.Abs(angle);
+            if(!following) { gaze=authored; following=true; }
+            float target=Mathf.Clamp(angle*.80f,-46,46);
+            // Keep normal head bobs on a straight line. Bleed out the last
+            // steering sample before the body overtakes the gaze on a reversal.
+            bool turning=moving && (Mathf.Abs(angle)>6 || Mathf.Abs(turn)>.07f);
+            focus=Mathf.MoveTowards(focus,turning?1:0,dt*(turning?16:4));
+            gaze=Mathf.MoveTowards(gaze,target,dt*425);
+            float correction=Mathf.Clamp(Mathf.DeltaAngle(authored,gaze),-35,35)*focus;
+            if(Mathf.Abs(correction)>.01f)
+            {
+                var neck=pose[100].P;
+                Swing(pose,3,neck,Quaternion.AngleAxis(correction,up));
+                Swing(pose,99,neck,Quaternion.AngleAxis(correction*.67f,up));
+                var ruff=Quaternion.AngleAxis(correction*.38f,up);
+                Swing(pose,2,neck,ruff);
+                Swing(pose,11,neck,ruff);
+                Swing(pose,100,neck,Quaternion.AngleAxis(correction*.18f,up));
+            }
+            trail=Mathf.Lerp(trail,Mathf.Clamp(turn*21,-15,15),1-Mathf.Exp(-dt*13));
+            if(Mathf.Abs(trail)<.02f)return;
+            var hip=(pose[14].P+pose[28].P)*.5f;
+            var pivot=Vector3.Lerp(hip,pose[101].P,.25f);
+            Swing(pose,102,pivot,Quaternion.AngleAxis(trail*.7f,up));
+            for(int j=0;j<10;j++)
+            {
+                var q=Quaternion.AngleAxis(trail*(1-Mathf.SmoothStep(0,1,j*.1f)),up);
+                Swing(pose,14+j,pivot,q);
+                Swing(pose,28+j,pivot,q);
+            }
+            var pelvis=Quaternion.AngleAxis(trail,up);
+            for(int j=tail;j<=tail+28;j++)Swing(pose,j,pivot,pelvis);
+        }
+    }
+}
