@@ -15,6 +15,8 @@ node Unity/cli.mjs mac
 
 Use `web` or `win` for the other targets. Outputs and logs stay in `checks/engine`. Run one editor at a time. The CLI checks the full log for shader and compiler failures even if the editor exits successfully. The web player here is a separate export from the static browser game.
 
+The hero uses 116 joints. The last six controls animate three rows of whiskers per cheek on the existing head. Keep the first two rings of each shaft attached to the pad. The browser test `node tests/face-detail.mjs` measures root drift, reach, retraction, length change and response to a paw wipe.
+
 After changing the model, run `node Unity/sync.mjs --status`, then `node Unity/sync.mjs` before opening the editor. The sync checks both its inputs and the generated files. It starts its own temporary loopback server. For a release, compare the generated hero against a fresh browser rig with the second command below. Keep the editor closed while refreshing its inputs.
 
 ## Check the character independently

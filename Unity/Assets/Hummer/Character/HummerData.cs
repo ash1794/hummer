@@ -121,7 +121,7 @@ namespace Hummer.Game
             int count = reader.ReadInt32();
             Tail = reader.ReadInt32();
             Scale = reader.ReadSingle();
-            if (count != 110 || Tail < 0 || Tail+28 >= count || Scale != .37f)
+            if (count != 116 || Tail < 0 || Tail+28 >= count || Scale != .37f)
                 throw new InvalidDataException("Unexpected Hummer skeleton");
             Names = new string[count];
             Parents = new int[count];
@@ -130,6 +130,12 @@ namespace Hummer.Game
                 Names[i] = Label(reader);
                 Parents[i] = reader.ReadInt32();
                 if (Parents[i] < -1 || Parents[i] >= i) throw new InvalidDataException("Hummer joint order");
+            }
+            for(int i=0;i<6;i++)
+            {
+                int b=count-6+i;
+                if(Names[b]!="Whiskers "+(i<3?"R ":"L ")+(i%3) || Parents[b]<0 || Names[Parents[b]]!="Head")
+                    throw new InvalidDataException("Missing cheek control");
             }
             Lids=new LidBasis[count];
             for(int eye=0;eye<2;eye++)

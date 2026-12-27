@@ -52,13 +52,13 @@ console.log('All Blender inputs are pose-independent. Joint, hierarchy and sourc
 
 if(process.argv.includes('--reference')){
   const expected={
-    'bind.glb':'ba275a769a89cae9fa0624572d084862c42ab1c5e4d6163838f43aca6cb2005d',
+    'bind.glb':'32c4ba5998fd7e7919a9b5da47d49d0e59102cd56992d630d05f2640456c413f',
     'coat-atlas.webp':'4f1b77b5bb5348470bceedf4eb47b8325b98eec6f8737b3d9270aca5471d2517'
   }
   for(const [name,digest] of Object.entries(expected)){
     const path=new URL('../model/build/'+name,import.meta.url)
-    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),digest,name+' differs from the 9869848 base')
-    console.log('Exact 9869848 match',name,digest)
+    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),digest,name+' differs from the 116-joint authoring bind')
+    console.log('Exact 116-joint bind match',name,digest)
   }
   for(const name of ['hummer-coat.glb','coat-atlas.webp']){
     const shipped=readFileSync(new URL('../model/'+name,import.meta.url))

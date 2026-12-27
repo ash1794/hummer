@@ -2,6 +2,7 @@ import {facePoint,socketDepth as depth,opening,cornea,landmarks,sculptEye,closeE
 import * as T from 'three'
 import {exposeSun} from './coat-light.js'
 import {sculptNose} from './nose.js'
+import {whiskerFans} from './whiskers.js'
 import {secondaryRig,washDuration,stretchAt,rollAngle} from './articulation.js'
 import {articulationAt} from './temperament.js'
 import {tailDrive} from './tail-drive.js'
@@ -360,6 +361,7 @@ function sculpt(hero,gaze,whiskerFloor) {
     },c,n,h,type)
   }
   function line(b,c,points,n=5,type=0) {
+    const first=surfaces.length
     const axis = new V(), side = new V(), across = new V()
     let last
     for (let i=0;i<points.length;i++) {
@@ -374,6 +376,7 @@ function sculpt(hero,gaze,whiskerFloor) {
       if (last) bridge(last,row)
       last = row
     }
+    return first
   }
   function ribbon(b,p,n,q,m,c,width,bEnd=b,bend=0) {
     const right = new V().subVectors(q,p).cross(n)
@@ -500,7 +503,7 @@ export function createCat(variant=0) {
   const [coat,side,stripe,cream,iris,pink] = coats[variant] || coats[0]
   const ink=0x231c20
   const torso=joint('Spine'), neck=joint('Ruff'), head=joint('Head'), jaw=joint('Jaw',head)
-  const ears=[], eyes=[], lids=[], limbs=[], ties=[]
+  const ears=[], eyes=[], lids=[], limbs=[], ties=[], vibrissae=[]
   let seed=32197
   function rand() {
     seed=(Math.imul(1664525,seed)+1013904223)>>>0
@@ -984,7 +987,8 @@ export function createCat(variant=0) {
         arc.push([x+sign*f*length,y+f*(level*.077+.059+rise)-f*f*(.087+.069*randArc+.014*level)-fall,
           z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),radius*(1-.954*f)])
       }
-      line(head,hero?0xfffaf2:0xfff6df,arc,4,hero?.94:1.16)
+      const first=line(head,hero?0xfffaf2:0xfff6df,arc,4,hero?.94:1.16)
+      if(hero)vibrissae.push({first,steps:samples,j,sign,root:new V(x,y,z)})
     }
     if(hero) for(let i=0;i<3;i++) {
       const x=sign*(.132+.021*i), y=.095+.007*i,z=depth(x,y)+.0168*exp(-sq((abs(x)-.151)/.05))
@@ -1323,10 +1327,12 @@ export function createCat(variant=0) {
     tailFaces.push(j,k,tip)
   }
   const details=secondaryRig(api,head,ears,hero)
+  const fans=hero?whiskerFans(joint,head,vibrissae):null
   const perch=hero?perchRest():null
   const washPose={},stretchPose={},sitCue={},sideCare=sideWashPose(),washCare=seatedWash()
   root.add(finish())
   details.bind(root.children[0])
+  fans?.bind(root.children[0])
 
   const hip=new V(), chest=new V(), end=new V()
   const mesh=root.children[0]
@@ -1777,6 +1783,7 @@ export function createCat(variant=0) {
         lid.scale.setScalar(.001+smooth((closed-.476)/.277))
       }
     }
+    fans?.pose(dt,focus,sniff,limit(gazeYaw*tracking+turn*.36,1),nap,running,protest,care)
     scarf.position.copy(chest).lerp(head.position,.401)
     scarf.position.z-=.018-.036*reach+.071*wash+.023*care.duck
     scarf.position.y+=.023*reach-.063*wash-.016*care.duck

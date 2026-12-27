@@ -108,7 +108,9 @@ async function player(){
 }
 
 const cat=await player(),{root,body}=cat,detail=root.children[0],bones=body.skeleton.bones
-assert.equal(bones.length,110)
+assert.equal(bones.length,116)
+assert.deepEqual(bones.slice(-6).map(b=>b.name),['Whiskers R 0','Whiskers R 1','Whiskers R 2','Whiskers L 0','Whiskers L 1','Whiskers L 2'])
+assert(bones.slice(-6).every(b=>b.parent.name==='Head'))
 root.scale.setScalar(CAT_SCALE)
 const sim=motor(root,ground),dt=1/120,point=new Vector3()
 const skin=[],extras=[]
