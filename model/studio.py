@@ -8,7 +8,7 @@ from pathlib import Path
 from mathutils import Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from groom import *
-from studio_fibres import (ear_fibres, iris, pinna, grain_coordinates, ink,
+from studio_fibres import (ear_fibres, iris, iris_shader, pinna, grain_coordinates, ink,
                            ticking, guard_hairs, tail_tips, ruff, local_points)
 parser=argparse.ArgumentParser()
 parser.add_argument('--views',default='threequarter,head')
@@ -78,11 +78,6 @@ def material(name,kind='',color=None):
         bs.inputs['Roughness'].default_value=.64
         bs.inputs['Specular IOR Level'].default_value=.32
         rgb=bs.inputs['Base Color']
-        if kind=='eye':
-            bs.inputs['Roughness'].default_value=.051
-            bs.inputs['Specular IOR Level'].default_value=.138
-            bs.inputs['Coat Weight'].default_value=.098
-            bs.inputs['Coat Roughness'].default_value=.035
         if kind in ('nose','ear','pads'):
             bs.inputs['Subsurface Weight'].default_value=.047
             bs.inputs['Subsurface Scale'].default_value=.004 if kind=='ear' else .008
@@ -111,6 +106,8 @@ def material(name,kind='',color=None):
         bs.inputs['Specular IOR Level'].default_value=0.
         bs.inputs['Roughness'].default_value=1.
         rgb.default_value=(*color,1)
+    elif kind=='eye':
+        iris_shader(mat,bs,gaze)
     else:
         pigment=nodes.new('ShaderNodeAttribute')
         pigment.attribute_name='Pigment'
@@ -170,6 +167,10 @@ def surface(name,data,mat):
         attr=obj.data.attributes.new(name='Grain',type='FLOAT_VECTOR',domain='POINT')
         attr.data.foreach_set('vector',data['grain'].astype('f4').ravel())
     if name=='Iris':
+        for label,values in data['optics'].items():
+            kind,field=('FLOAT','value') if values.ndim==1 else ('FLOAT_VECTOR','vector')
+            attr=obj.data.attributes.new(name=label,type=kind,domain='POINT')
+            attr.data.foreach_set(field,values.astype('f4').ravel())
         # Preserve the corneal normals over the subdivided iris. The
         # shallow lid aperture alone reflects the entire window at once.
         obj.data.normals_split_custom_set_from_vertices(zup(data['n']).tolist())
@@ -260,7 +261,7 @@ def standing():
             if key in ('n','across'):v=norm(v)
             posed[key]=v
         return posed
-    return pose,gaze,uv,rows,dye
+    return pose,gaze,uv,rows,dye,live
 
 # Stop the dense hair curves at the first fold of the removable scarf.
 # A quadratic arc restricted to [0,t] has the same bow scaled by t².
@@ -285,7 +286,7 @@ def tuck(field,cloth):
     field['arc'][ids]*=t*t
     print('Tucked',np.sum(t<1),'curves',flush=True)
 
-pose,gaze,uv,guards,dye=standing()
+pose,gaze,uv,guards,dye,live=standing()
 if not args.bare:
     cloth=original('scarf')
     # Bias-cut threads in the band's own coordinates, including the ties.
@@ -316,7 +317,7 @@ if args.density>0:
         if not args.bare:tuck(field,collar)
         emit_curves(label+' • groom',field,.000382 if name=='head' else .000538).data.materials.append(hair)
 for name,kind in [('ear','ear'),('iris','eye'),('lid',''),('whiskers',''),('mouth',''),('nose','nose'),('jaw',''),('pads','pads'),('tail','base')]:
-    data=iris(gaze) if name=='iris' else original(name)
+    data=iris(live) if name=='iris' else original(name)
     if name=='ear':
         pinna(data)
     if name=='nose':
@@ -359,6 +360,7 @@ def softbox(name,p,target,width,power,temp,stretch=1):
         ob.light_linking.receiver_collection=coats
     if name in ('Sweep light','Skylight'):ob.visible_glossy=False
     lamps.append((ob,Vector(p),Vector(target)))
+    return ob
 
 softbox('Window • key',(-3.77,-2.31,3.82),(0,-.27,1.05),2.82,342,(1,.938,.831))
 softbox('Soft sky • fill',(4.187,-4.172,2.5),(0,-.39,1.11),4.6,276,(.731,.836,1.))
@@ -367,6 +369,37 @@ softbox('Late sun • edge',(1.9,2.8,3.63),(0,.1,.79),2.1,207,(1,.847,.731))
 softbox('Skylight',(0,-3.,2.15),(0,-.74,1.18),2.5,79,(.927,.963,1.))
 softbox('Pane • left',(-.956,-4.04,3.18),(0,-.74,1.18),.829,111,(.84,.92,1.),.92)
 softbox('Pane • right',(-.207,-4.04,3.18),(0,-.74,1.18),.35,45,(.84,.92,1.),2.22)
+
+# A broad, feathered reflection of the sky surrounds the two panes.
+# It follows the cornea as the camera orbits, independently of the gaze.
+def reflected_sky():
+    ob=softbox('Skylight • diffusion',(-.35,-3.44,2.69),(0,-.77,1.21),5.37,143,(.468,.677,1.))
+    ob.visible_diffuse=False
+    lamp=ob.data
+    lamp.shape='ELLIPSE'
+    lamp.size_y=3.62
+    lamp.use_nodes=True
+    nodes=lamp.node_tree.nodes
+    wire=lamp.node_tree.links.new
+    panel=nodes.new('ShaderNodeNewGeometry')
+    panel.location=(-875,90)
+    dist=nodes.new('ShaderNodeVectorMath')
+    dist.location=(-655,90)
+    dist.operation='DISTANCE'
+    dist.inputs[1].default_value=(.5,.5,0)
+    fall=nodes.new('ShaderNodeMapRange')
+    fall.location=(-417,90)
+    fall.interpolation_type='SMOOTHSTEP'
+    fall.inputs[1].default_value=.033
+    fall.inputs[2].default_value=.55
+    fall.inputs[3].default_value=1.
+    fall.inputs[4].default_value=0.
+    wire(panel.outputs['Parametric'],dist.inputs[0])
+    wire(dist.outputs['Value'],fall.inputs[0])
+    wire(fall.outputs[0],next(n for n in nodes if n.type=='EMISSION').inputs['Strength'])
+    return ob
+diffuser=reflected_sky()
+
 # One continuous, curved studio sweep for all sides of the turntable.
 rings=[(.001,-.004),(5.46,-.004)]
 for k in range(1,49):
@@ -420,10 +453,10 @@ def frame(azimuth,altitude,target,dist,focal=69,ortho=0):
             lamp.location=spin@p
             look(lamp,spin@target)
         else:
-            pane=lamp.name.startswith('Pane')
-            spin=Matrix.Rotation(swing if pane else az*.895,3,'Z')
+            travel=.423 if lamp==diffuser else float(lamp.name.startswith('Pane'))
+            spin=Matrix.Rotation(swing*travel if travel else az*.895,3,'Z')
             lamp.location=target+spin@(p-target)
-            if pane:lamp.location.z-=1.11*oblique
+            lamp.location.z-=1.11*oblique*travel
             look(lamp,target)
     look(camera,lookat)
     camera.data.dof.use_dof=False

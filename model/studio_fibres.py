@@ -16,39 +16,178 @@ def local_points(data):
     return local
 
 
-def iris(gaze):
-    # Keep the existing subdivided corneal surface. Its pigment is evaluated
-    # in the local eye frame, with the same focus and aperture as the pose.
+def iris(live):
+    """Preserve both corneal patches and the fitted blink aperture."""
     data=eyes()
     x,y,_=local_points(data).T
     side=np.sign(data['p'][:,0])
-    gx,gy,focus,aperture=gaze
-    u=x+side*focus-gx
-    v=y+.001-gy
-    r=np.hypot(u*21.1,v*22.75)
-    a=np.arctan2(v,u)
-    dusk=smooth(.016,.034,aperture)
-    h=np.abs(u)/min(.033,.011+.693*aperture)
-    k=np.abs(v+.001)/(.028+.005*dusk)
-    pupil=np.hypot(h,k)+.21*(1-dusk)*(h+k*k-np.hypot(h,k))
-    # The radial ridges fork as they leave the warm inner collarette.
-    rng=np.random.default_rng(791)
-    def spoke(n,theta):
-        return np.interp(n*theta/(2*np.pi),np.arange(n),rng.uniform(-1,1,n),period=n)
-    ray=a+.014*np.sin(29*a+7*r)*np.sin(9*r)+.031*r
-    rays=.49*spoke(214,ray)+.32*spoke(97,a-.053*r)+.19*spoke(56,ray+.037*r)
-    green=np.array([.161,.195,.077])
-    gold=np.array([.205,.147,.061])
-    collar=1-smooth(1.04,1.41,pupil+.19*rays)
-    col=(green+(gold-green)*(.53*collar)[:,None])*(1+.718*rays)[:,None]
-    col+=np.array([.057,.037,.011])*(smooth(.003,.031,-v+.29*u)*smooth(.38,.718,r))[:,None]
-    col*=((.52+.48*smooth(.97,1.19,pupil))*(1-.93*smooth(.685,.974,r+.015*rays)))[:,None]
-    col*=(1-.68*smooth(-.003,.022,y+.15*np.abs(x)))[:,None]
-    col*=(1-.34*smooth(.025,.048,np.abs(x)))[:,None]
-    dark=np.array([.0017,.0027,.0042])+np.array([.008,.014,.023])*smooth(-.001,.017,v)[:,None]
-    data['c']=dark+(col-dark)*smooth(.94,1.06,pupil)[:,None]
+    # Dot the incoming ray against each posed joint axis, omitting its
+    # scale just as in vOptic. Keep the axes in Blender object space.
+    axes=live[data['j'],:3,:3]
+    optics={'Eye '+label:zup(norm(axes[:,:,i])) for i,label in enumerate('XYZ')}
+    optics['Cornea']=np.column_stack([x,y,side])
+    optics['Tear film']=1-smooth(.72,1.11,np.hypot((x+side*.004)*20.6,(y-.004)*24.))
+    data['optics']=optics
+    # Use the shared subdivision from eyes(), replacing its export pigment
+    # with stationary lid shade. The iris moves under that shade at render.
+    shade=(1-.68*smooth(-.003,.022,y+.15*np.abs(x)))*(1-.34*smooth(.025,.048,np.abs(x)))
+    data['c']=np.array([.117,.144,.056])*shade[:,None]
     data['n']=norm(np.column_stack([.117*side+x*18,y*23+.032,np.ones_like(x)]))
     return data
+
+
+class _EyeGroup:
+    """Build small, named Cycles groups with editable inputs in the saved scene."""
+    def __init__(self,name,inputs):
+        self.tree=bpy.data.node_groups.new(name,'ShaderNodeTree')
+        self.inlet=self.tree.nodes.new('NodeGroupInput')
+        for label,kind,value in inputs:
+            sock=self.tree.interface.new_socket(name=label,in_out='INPUT',socket_type='NodeSocket'+kind)
+            sock.default_value=value
+            if kind=='Float':
+                sock.min_value=-.028 if label.startswith('Gaze') else 0.
+                sock.max_value=.048 if label=='Aperture' else .028
+
+    def node(self,kind,*args,**options):
+        n=self.tree.nodes.new('ShaderNode'+kind)
+        for name,value in options.items():setattr(n,name,value)
+        for socket,value in zip((s for s in n.inputs if s.enabled),args):
+            if isinstance(value,bpy.types.NodeSocket):self.tree.links.new(value,socket)
+            else:socket.default_value=value
+        return [s for s in n.outputs if s.enabled]
+
+    def scalar(self,op,*args):
+        return self.node('Math',*args,operation=op)[0]
+
+    def vector(self,op,*args):
+        return self.node('VectorMath',*args,operation=op)[0]
+
+    def ramp(self,x,low,high,a=0.,b=1.):
+        return self.node('MapRange',x,low,high,a,b,interpolation_type='SMOOTHSTEP',clamp=True)[0]
+
+    def install(self,mat,out,label,location):
+        self.tree.interface.new_socket(name=label,in_out='OUTPUT',socket_type='NodeSocketVector')
+        end=self.tree.nodes.new('NodeGroupOutput')
+        self.tree.links.new(out,end.inputs[0])
+        # Arrange each column by distance from the output. Leave input
+        # controls visible, collapse only the internal arithmetic.
+        levels={}
+        def arrange(n,level):
+            if level<=levels.get(n,-1):return
+            levels[n]=level
+            for inp in n.inputs:
+                for link in inp.links:arrange(link.from_node,level+1)
+        arrange(end,0)
+        for level in range(max(levels.values())+1):
+            column=[n for n in levels if levels[n]==level]
+            for i,n in enumerate(column):
+                n.location=(-level*233,(.5*(len(column)-1)-i)*248)
+                n.hide=n.type in {'MATH','VECT_MATH','MAP_RANGE','COMBXYZ','SEPXYZ','TEX_NOISE','MIX'}
+        group=mat.node_tree.nodes.new('ShaderNodeGroup')
+        group.node_tree=self.tree
+        group.name=self.tree.name
+        group.location=location
+        group.width=216
+        return group
+
+
+def _cornea(mat,gaze):
+    # Match coatShader and HummerPigment. Trace each incoming ray in the
+    # local eye frame, including when the artist moves the saved camera.
+    gx,gy,focus,_=gaze
+    g=_EyeGroup('Corneal refraction',[('Gaze X','Float',gx),('Gaze Y','Float',gy),
+                                    ('Convergence','Float',focus)])
+    sx,sy,vergence=g.inlet.outputs[:3]
+    m,v=g.scalar,g.vector
+    def xyz(x,y,z):return g.node('CombineXYZ',x,y,z)[0]
+    def attr(name):
+        n=g.tree.nodes.new('ShaderNodeAttribute')
+        n.label=n.attribute_name=name
+        return n.outputs['Vector']
+    ray=g.tree.nodes.new('ShaderNodeNewGeometry').outputs['Incoming']
+    ray=g.node('VectorTransform',ray,vector_type='VECTOR',convert_from='WORLD',convert_to='OBJECT')[0]
+    sight=xyz(*(v('DOT_PRODUCT',ray,attr('Eye '+label)) for label in 'XYZ'))
+    rest=attr('Cornea')
+    side=g.node('SeparateXYZ',rest)[2]
+    xy=v('MULTIPLY',rest,(1,1,0))
+    axis=v('NORMALIZE',xyz(m('MULTIPLY',side,.325),.063,1))
+    normal=v('NORMALIZE',v('MULTIPLY_ADD',xy,(13.64,14.1,0),axis))
+    def trace(incoming):
+        bent=v('REFRACT',incoming,normal,.748)
+        descent=m('MAXIMUM',.48,m('MULTIPLY',-1,v('DOT_PRODUCT',bent,axis)))
+        return v('SCALE',bent,m('DIVIDE',1,descent))
+    # Subtract the head-on trace to retain the original portrait fit.
+    shift=v('SUBTRACT',trace(v('SCALE',v('NORMALIZE',sight),-1)),trace((0,0,-1)))
+    shift.node.label='Ray deflection'
+    depth=m('MAXIMUM',.0045,m('MULTIPLY_ADD',-3.18,v('DOT_PRODUCT',xy,xy),.0138))
+    depth.node.label='Iris depth'
+    aim=xyz(m('SUBTRACT',m('MULTIPLY',side,vergence),sx),m('SUBTRACT',.001,sy),0)
+    st=v('ADD',v('ADD',xy,aim),v('SCALE',shift,depth))
+    return g.install(mat,v('MULTIPLY',st,(1,1,0)),'Refracted ST',(-768,42))
+
+
+def iris_shader(mat,bs,gaze):
+    """The live gaze sits behind a clear coat with separate reflections."""
+    nodes=mat.node_tree.nodes
+    conn=mat.node_tree.links.new
+    bs.inputs['IOR'].default_value=1/.748
+    bs.inputs['Coat IOR'].default_value=1/.748
+    bs.inputs['Roughness'].default_value=.104
+    bs.inputs['Coat Roughness'].default_value=.062
+    film=nodes.new('ShaderNodeAttribute')
+    film.attribute_name='Tear film'
+    film.location=(-723,-212)
+    for i,(key,amount) in enumerate([('Specular IOR Level',.251),('Coat Weight',.134)]):
+        intensity=nodes.new('ShaderNodeMath')
+        intensity.operation='MULTIPLY'
+        intensity.inputs[1].default_value=amount
+        intensity.location=(-345,-196-191*i)
+        conn(film.outputs['Fac'],intensity.inputs[0])
+        conn(intensity.outputs[0],bs.inputs[key])
+
+    lens=_cornea(mat,gaze)
+    g=_EyeGroup('Feline iris',[('Refracted ST','Vector',(0,0,0)),('Aperture','Float',gaze[3])])
+    st,aperture=g.inlet.outputs[:2]
+    m,v,ramp=g.scalar,g.vector,g.ramp
+    def mix(a,b,t):return g.node('Mix',t,a,b,data_type='VECTOR')[0]
+    x,y,_=g.node('SeparateXYZ',st)
+    radius=v('LENGTH',v('MULTIPLY',st,(21.1,22.75,0)))
+    # A narrow pupil has tapered ends. In low light its outline rounds.
+    dusk=ramp(aperture,.016,.034)
+    width=m('MINIMUM',.033,m('MULTIPLY_ADD',.738,aperture,.008))
+    height=m('MULTIPLY_ADD',.005,dusk,.028)
+    h=m('DIVIDE',m('ABSOLUTE',x),width)
+    k=m('DIVIDE',m('ABSOLUTE',m('ADD',y,.001)),height)
+    ellipse=m('SQRT',m('ADD',m('MULTIPLY',h,h),m('MULTIPLY',k,k)))
+    slit=m('MULTIPLY_ADD',k,k,h)
+    pupil=m('MULTIPLY_ADD',m('SUBTRACT',ellipse,slit),m('MULTIPLY_ADD',.333,dusk,.667),slit)
+    pupil.node.label='Pupil'
+    # Sample noise around a cylinder so the radial fibres never meet at a seam.
+    direction=v('NORMALIZE',st)
+    def spokes(freq,drift):
+        up=g.node('CombineXYZ',0,0,m('MULTIPLY',radius,drift))[0]
+        p=v('ADD',v('SCALE',direction,freq),up)
+        return g.node('TexNoise',p,1.,2.17,.538,2.,.229)[0]
+    threads=spokes(33.,9.51)
+    folds=spokes(12.6,4.4)
+    rays=m('ADD',m('MULTIPLY',1.63,threads),m('MULTIPLY',.94,folds))
+    field=g.node('Attribute',attribute_name='Pigment',label='Iris shade')[0]
+    border=m('MULTIPLY_ADD',-.27,m('SUBTRACT',threads,.5),pupil)
+    collar=ramp(border,1.06,1.28,.34,0.)
+    field=mix(field,(.159,.116,.045),collar)
+    field=v('SCALE',field,m('SUBTRACT',rays,.285))
+    arc=ramp(m('SUBTRACT',m('MULTIPLY',x,.29),y),.003,.031)
+    light=m('MULTIPLY',arc,ramp(radius,.38,.718))
+    field=v('ADD',field,v('SCALE',(.041,.027,.008),light))
+    field=v('SCALE',field,ramp(pupil,.97,1.19,.52,1.))
+    rim=m('MULTIPLY_ADD',.04,m('SUBTRACT',folds,.5),radius)
+    field=mix(field,(.008,.008,.009),ramp(rim,.685,.974))
+    field=v('SCALE',field,m('MULTIPLY_ADD',-.56,dusk,1.))
+    black=mix((.0017,.0027,.0042),(.0027,.0045,.0082),dusk)
+    pigment=mix(black,field,ramp(pupil,.938,1.062))
+    colour=g.install(mat,pigment,'Pigment',(-405,42))
+    conn(lens.outputs[0],colour.inputs[0])
+    conn(colour.outputs[0],bs.inputs['Base Color'])
 
 
 def pinna(data):
