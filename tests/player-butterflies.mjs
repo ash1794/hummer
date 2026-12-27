@@ -23,7 +23,7 @@ async function open(){
   await tap('#mapBtn')
   await q('.j-tabs').waitFor()
   await q('#panel').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
-  if(!await q('[data-show=butterfly][aria-pressed=true]').count())await tap('[data-show=butterfly]')
+  if(!await q('[data-show=butterfly][aria-selected=true]').count())await tap('[data-show=butterfly]')
 }
 async function tracking(n){
   await q('.j-tabs').waitFor({state:'hidden',timeout:2000})

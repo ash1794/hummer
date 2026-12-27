@@ -42,7 +42,7 @@ try{
         await page.screenshot({path:out+'/'+touch+'-'+count+'.png'})
         await page.touchscreen.tap(bounds.x,bounds.y)
         await page.waitForTimeout(250)
-        if(!await page.locator('.journal [data-show=butterfly][aria-pressed=true]').isVisible())
+        if(!await page.locator('.journal [data-show=butterfly][aria-selected=true]').isVisible())
           issues.push({width,touch,count,reason:'missed butterfly list'})
         assert.equal(await page.locator('#roam').getAttribute('aria-pressed'),'false',JSON.stringify(issues))
       }

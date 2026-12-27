@@ -56,7 +56,15 @@ try{
   await page.waitForFunction(()=>document.body.dataset.motion==='off')
   assert.equal((await advance(.03)).action,'')
   assert.equal((await advance(12)).action,'')
-  for(let i=0;i<5;i++){await press('g');state=await advance(.05)}
+  for(let i=0;i<5;i++){
+    await press('g')
+    state=await advance(.05)
+    assert.equal(state.action,'groom')
+    await press('g')
+    state=await advance(.05)
+    assert.equal(state.action,'','G must stop a manual wash')
+    assert.equal(state.washes.length,i+2,'Stopping a wash must not advance to another body part')
+  }
   assert.deepEqual(state.washes.slice(1),[[1,0],[1,1],[1,2],[1,3],[1,0]])
   await press('r')
   await advance(.35)
