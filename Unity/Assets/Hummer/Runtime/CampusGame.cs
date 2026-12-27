@@ -403,7 +403,6 @@ namespace Hummer.Game
                     jumpRequested=false;rest=0;
                 }
                 Poses(moving);
-                float theta=bearing*Mathf.Deg2Rad;
                 Vector2 move=stick;
                 float runAmount=-1;
                 if(steeringFinger>=0)
@@ -426,6 +425,7 @@ namespace Hummer.Game
                     running=runAmount>.35f;
                 }
                 if(attempted&&pose!="meow"&&pose!="purr"&&pose!="")move=Vector2.zero;
+                float theta=MovementBearing(move)*Mathf.Deg2Rad;
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 string oldPhase=motor.Phase;
                 movement=new Vector2(move.x*c+move.y*s,move.y*c-move.x*s);

@@ -71,6 +71,9 @@ namespace Hummer.Game
         {
             steeringFinger=-1;
             stick=Vector2.zero;
+            keyTurn=0;
+            followKeys=false;
+            manualOffset=0;
             running=false;
             thumbReach=driveTime=extendedTime=strideBlend=trot=0;
         }
@@ -85,6 +88,41 @@ namespace Hummer.Game
         }
         float PadRadius=>Mathf.Min(57,Height*.115f);
         Vector2 Pad=>new Vector2(36+PadRadius,Height-PadRadius-31);
+
+        int keyTurn;
+        float keyBearing,turnAt,manualUntil,manualOffset;
+        bool followKeys;
+        void KeyboardMove(int across,int forward)
+        {
+            stick=Vector2.ClampMagnitude(new Vector2(across,forward),1);
+            // Keep the class lane steady. Backing away never turns the view.
+            int turn=walk==null||forward<0?0:across*(forward>0?45:90);
+            if(turn==keyTurn)return;
+            keyTurn=turn;
+            keyBearing=bearing;
+            manualOffset=0;
+            followKeys=turn!=0&&!dragging&&time>=manualUntil;
+            turnAt=time+(forward>0?.15f:.38f);
+        }
+        void ManualAim()
+        {
+            if(walk==null||photo)return;
+            manualUntil=time+1.2f;
+            // Hand steering back to the mouse without changing course on
+            // the first pixel of a drag. This chord stays under manual control.
+            if(followKeys)manualOffset=Mathf.DeltaAngle(bearing,keyBearing);
+            followKeys=false;
+        }
+        float MovementBearing(Vector2 move)
+        {
+            if(steeringFinger>=0)return bearing;
+            if(!followKeys)return bearing+manualOffset;
+            // Move immediately along the original world direction. Feeding
+            // the turning camera back into this vector would trace a circle.
+            if(time>turnAt&&move.sqrMagnitude>.0025f&&motor.Moving&&!motor.Hanging)
+                inputAngle=Mathf.MoveTowardsAngle(inputAngle,keyBearing+keyTurn,Tick*(reduced?60:88));
+            return keyBearing;
+        }
 
         void ClearInput()
         {
@@ -121,6 +159,7 @@ namespace Hummer.Game
 
         void FaceGoal()
         {
+            ManualAim();
             // The route may turn around a building before reaching the goal.
             var p=player.position;
             var target=round?.HasTarget==true?round.Target:walk?.HasTarget==true?walk.Waypoint:p;
@@ -284,8 +323,8 @@ namespace Hummer.Game
             if(photo||!playing)return;
             int axis(KeyCode positive,KeyCode right,KeyCode negative,KeyCode left)=>
                 ((Input.GetKey(positive)||Input.GetKey(right))?1:0)-((Input.GetKey(negative)||Input.GetKey(left))?1:0);
-            stick=Vector2.ClampMagnitude(new Vector2(axis(KeyCode.D,KeyCode.RightArrow,KeyCode.A,KeyCode.LeftArrow),
-                axis(KeyCode.W,KeyCode.UpArrow,KeyCode.S,KeyCode.DownArrow)),1);
+            KeyboardMove(axis(KeyCode.D,KeyCode.RightArrow,KeyCode.A,KeyCode.LeftArrow),
+                axis(KeyCode.W,KeyCode.UpArrow,KeyCode.S,KeyCode.DownArrow));
             if(stick.sqrMagnitude>.01f&&!showPads)touch=false;
             running=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         }

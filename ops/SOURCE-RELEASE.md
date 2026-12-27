@@ -1,4 +1,4 @@
-# Solo source review
+# Earlier browser edition · Solo source review
 
 Run from the project root with Git and Node.js 22.12 or newer. Audit and export use Node built-ins and local Git objects. They never install packages, contact a host, change refs or publish.
 
@@ -24,7 +24,7 @@ The audit can identify known credential forms, contact details, local paths, lin
 
 ## Review the candidate
 
-Keep the working repository private. For separate source review, use the contents of a fresh export without its parent directory or Git metadata. A future repository would need its own approved commit identity. Never copy the working repository's .git directory.
+The repository now includes the Unity source. This export still selects only the earlier solo browser edition. For separate review of that edition, use the contents of a fresh export without its parent directory or Git metadata. Never include a working .git directory in a download.
 
 The policy in [source-scope.json](source-scope.json) selects the solo runtime modules, artwork, audio, game-ready model, texture and existing third-party notices. New runtime modules or public files require review. The game may be at the repository root or wholly under production/. The exporter never sweeps up a studio, tools, captures, notes or relay directory. It preserves the approved visible credits, writes build instructions, and generates the solo Vite configuration and a pinned subset of the original npm lock. No license for the original work is assigned.
 

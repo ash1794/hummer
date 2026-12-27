@@ -119,12 +119,14 @@ namespace Hummer.Game
         void ResetView()
         {
             ResetPresentation();
+            manualUntil=0;
             bearing=inputAngle=heading=LookYaw;
             zoom=1; pitch=0; cameraLift=classSide=leapSpace=boomLength=0; wallFraming=Vector2.zero; wallSlide=Vector3.zero;
             if(place==Place.Studio)FramePortrait(0);
         }
         void Orbit(Vector2 pixels)
         {
+            if(pixels.sqrMagnitude>0)ManualAim();
             float h=Mathf.Max(Screen.height*.0045f,2);
             inputAngle+=pixels.x/h;
             bool studioView=place==Place.Studio;

@@ -90,6 +90,7 @@ namespace Hummer.Game
             Open(Panel.None);
             yield return ReviewAdventure();
             yield return ReviewTurn();
+            ReviewKeyboardTurns();
             yield return ReviewDoors();
             yield return ReviewHighJump(false);
             yield return ReviewHighJump(true);
@@ -259,6 +260,48 @@ namespace Hummer.Game
             }
             if(lead<12 || lag<3 || lateError>15 || peak>.115f)
                 Debug.LogError($"Turn lost lead or follow-through. lead={lead} lag={lag} late={lateError} peak={peak}");
+            ClearInput();
+        }
+
+        void ReviewKeyboardTurns()
+        {
+            var field=AdventureData.Load().field.at;
+            foreach(int forward in new[]{1,0})
+            foreach(int side in new[]{-1,1})
+            {
+                ClearInput();
+                walk.FreeRoam=side>0;
+                motor.Reset(field,-.1f);
+                ResetView();UpdateCamera(0,true);
+                float start=heading,goal=start+side*(forward>0?45:90),peak=0;
+                KeyboardMove(side,forward);
+                Advance(forward>0?7:16);
+                if(!motor.Moving||Mathf.Abs(Mathf.DeltaAngle(start,heading))>.01f)
+                    Debug.LogError("A short sidestep should move Hummer without turning the camera.");
+                var from=player.position;
+                for(int tick=0;tick<132;tick++)
+                {
+                    KeyboardMove(side,forward);
+                    float before=heading;
+                    Advance(1);
+                    peak=Mathf.Max(peak,Mathf.Abs(Mathf.DeltaAngle(before,heading)));
+                    if(tick==64)from=player.position;
+                }
+                float course=AdventureData.Bearing(from,player.position)*Mathf.Rad2Deg;
+                float error=Mathf.Abs(Mathf.DeltaAngle(goal,heading));
+                KeyboardMove(0,0);Advance(32);
+                Debug.Log($"HUMMER_KEY_TURN side={side} forward={forward} goal={goal:F1} course={course:F1} error={error:F2} peak={peak:F2}");
+                if(peak>1.6f||error>1||Mathf.Abs(Mathf.DeltaAngle(goal,course))>2||
+                    Mathf.Abs(Mathf.DeltaAngle(goal,heading))>1||motor.Moving)
+                    Debug.LogError("Keyboard follow lost the course, snapped or kept steering after release.");
+            }
+            KeyboardMove(-1,1);Advance(22);
+            Orbit(new Vector2(72,0));
+            float aimed=inputAngle;
+            Advance(90);
+            KeyboardMove(1,-1);Advance(36);
+            if(Mathf.Abs(Mathf.DeltaAngle(aimed,heading))>.1f)
+                Debug.LogError("Manual aim was overridden during travel or backing up.");
             ClearInput();
         }
 

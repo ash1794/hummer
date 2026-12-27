@@ -1,6 +1,10 @@
-# Hummer on Campus · Private launch notes
+# Hummer on Campus · Launch notes
 
-This draft is for the owner to review. The existing self-hosted game is public. Keep the source and unapproved cuts private. Treat sharing the code, posting a clip and submitting to a contest as separate decisions.
+The [game](https://hummer.ash1794.me/) and [source](https://github.com/ash1794/hummer) are public. Keep test recordings local. Each publication destination needs the owner's approval.
+
+## First playtest
+
+Open [Late to Class](https://hummer.ash1794.me/#late=8-184) directly. The target of eight students in 18.4 seconds came from scripted touch input. Invite someone to send back the class photo even if they only caught one pair. Ask when the objective clicked, how long the game took to load and which phone they used. Get a real phone result before making mobile performance claims.
 
 ## Working description
 
@@ -33,9 +37,9 @@ Both silent recordings use the game's renderer, staged camera moves and cuts. Ne
 
 Let a few people from different years play without a tour. Ask “Where would you go first?” Wait for them to choose. Afterwards ask “Did anything remind you of a particular day?” and “Did anything feel off?” Record the first spontaneous memory and the first mismatch separately. Hearing the name of a building after a map prompt is weak evidence. A detour to a specific seat or an anecdote they volunteered is more informative. Ask permission before quoting anyone.
 
-## Before anything leaves the private workspace
+## Before sharing more
 
 - Finish the hardware and public-origin checks in [the handover](../HANDOVER.md). Preview both the card and its destination in a signed-out browser on the intended host.
-- Keep the attribution and unofficial line visible. Confirm the owner approves the creator name, byline, linked site, media, credits and any public source history.
+- Keep the attribution and unofficial line visible. Use **Game by ash1794** on each listing.
 - Check the actual organizer's current eligibility, dates, required disclosures and data requests before entering. There is no confirmed eligibility or submission in this record.
 - Share only material the owner selects. A code backup and a local test carry no permission to publish.

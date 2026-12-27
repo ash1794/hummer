@@ -2,23 +2,31 @@
 
 ## Current goal · Unity Web
 
-Make Hummer feel like a small adult cat on a phone from the first touch. First earn 9.5 from the independent director on an exact Unity release and launch that build on the existing website. Verify public play before resuming any third-party work. Keep the source private, the trailer paused and the earlier browser implementation frozen.
+The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### Release order
+### Website release · 27 December 2026
 
-The public build of record is `80cfa5da811b5a5a69881c49`. Keep it available until a fresh independent director review reaches the owner's 9.5 target for the candidate. Don't infer a rating from a passing test count. After an 8.7 cut that left two first-time runs stuck at the second pair, the 8.8 director review found a dropped midair pose and a broken mobile clock. The blind player rated that version 8.0. Keep these scores separate. See [the production history](ARCHAEOLOGY.md) for the reproducer.
+The latest [keyboard camera release](https://hummer.ash1794.me/) is `8d048c567fc39128a1328919`. The site retains `62965644f55c76bdaa40443b` from `7b1fe19` for rollback. The owner chose to ship without waiting for a 9.5 rating. The independent review scores describe a previous cut. Later fixes changed Hummer’s sit, pose reach and camera response.
+
+- In Adventure and Free roam, a held diagonal steers the camera after 150 ms. A held sidestep takes 380 ms. Keep the travel vector fixed as the view catches up, or the player will run in circles. Taps, backing up, touch and the class lane keep their framing. Manual orbit or X has priority. The Unity review measured four holds with at most 1.47 degrees of turn per tick. Chrome replayed both diagonals, a side turn and manual aim on the public build.
+
+- After the switch, all ten decoded public files matched the staged SHA-256 hashes. Signed-out desktop Chrome, touch-emulated Chrome and WebKit saved JPEGs. The [challenge](https://hummer.ash1794.me/#late=8-184) kept its target through the redirect. Scripted touch input returned 8/8 in 18.4 seconds and copied the same challenge. This time belongs to a test, never to a human.
+- The isolated Unity run saved the five invitations and sunset after a ledge catch. Twelve door checks passed across 5,808 camera samples. The offline round sweep exercises game rules without a renderer. Keep those results distinct from browser play.
+- Open checks include the physical Android replay below. Repeat the library reader interaction, tracking against a tight corner, visibility of the ground shadow on bright paving and the B and X prompts with a new player. Do not infer a device result or an endorsement from a desktop test.
+
+### Next release procedure
 
 1. Work in the Unity project. Check the commit and local changes. Regenerate only changed inputs with `node Unity/sync.mjs`. Run `node Unity/cli.mjs check`, the offline round sweep and the isolated player review. Include the real first minute, entrances, sightlines, posture, the five invitations, sunset and both ways of finishing the timed round.
 2. Make a clean Unity Web export and a new immutable package. Rehearse the exact bytes. Follow [the web checks](Unity/Web/README.md) for Chrome, embedded HTML5, touch WebKit, export, share, save and motion. Record the ID. An earlier preview can have the same title but different rules.
 3. Keep real phone evidence separate. Replay the owner's Android case with a thumb held to the left, walk to Chai, say hello, charge and release a jump, finish the round, then resume from a backgrounded browser. Check heat and frame pacing after several minutes. The last physical report predates these changes.
-4. After sign-off, switch only the approved Unity version on the existing site, keep the rollback build and exercise the public player signed out. Test the non-payment and opt-in Indian settings separately. Never switch to the frozen game or publish the code without the owner's decision.
-5. Follow [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the two portable formats. An archive that fits is only a technical candidate. The owner approved free listings on itch.io and Unity Play and a non-exclusive CrazyGames Basic Launch submission after website sign-off. Leave advertising, payouts and tips off. Pause for any login, identity check, new contract or charge. All other channels, social posts and contests need a separate decision.
+4. After sign-off, switch only the approved Unity version on the existing site, keep the rollback build and exercise the public player signed out. Test the non-payment and opt-in Indian settings separately. Never switch back to the frozen game without the owner's decision.
+5. Follow [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the two portable formats. An archive that fits is only a technical candidate. The owner approved free listings on itch.io and Unity Play and a non-exclusive CrazyGames Basic Launch submission after website sign-off. Leave advertising, payouts and tips off. Pause for any login, identity check, new contract or charge. Astra Games is also approved, with selected prompts and the source link. Other channels and social posts need a separate decision.
 
 ### Previous paired build checks
 
-The main game at [the root](https://hummer.ash1794.me/) and the [Unity Web player](https://hummer.ash1794.me/unity/) share the authored campus and cat. Saves are local and separate. Release each from the same revision. Keep the old static assets available for tabs opened before the switch. Social posts, public source and submissions remain on hold. The film render is paused.
+The old browser edition and Unity shared the authored campus and cat and had separate local saves. Only Unity is promoted now. Keep old static assets available for existing tabs. Reviving the earlier edition needs the owner's decision.
 
-The complete route covers the timed photo round, all five invitations through sunset, a resumed free roam and a visit to each of the six rooms. Check both engines for the following regressions.
+The route covers the timed photo round, all five invitations through sunset, resumed free roam and each of the six rooms. Keep these regression checks for Unity.
 
 - Start behind Hummer with Chai ahead. Move along the paw trail around the AC 02 and Mess piers. Turn the lens beside AC 04. Watch the wall edges and the landing shadow, including a held jump.
 - Press B near each threshold, including during automatic entry. Verify a real interior frame before awarding a first visit. Leave and return. Check the upstairs reader, lecturer and diner reactions on repeat inputs.

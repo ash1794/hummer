@@ -10,7 +10,9 @@ Eight students are on their way to class. Hummer has 45 seconds to get them all 
 
 **Free roam** lets you explore without a timer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
 
-An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The browser game runs on desktop and touch devices.
+**Camera and movement** · Use WASD or the arrow keys. Hold a diagonal to turn into it. Hold left or right a little longer to turn from a sidestep. A tap moves Hummer without swinging the camera. Drag to look around, or press X to face the tracked goal. The timed photo lane keeps its own framing. Tap Space for a short hop or hold and release for a longer leap.
+
+An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The player supports keyboard and touch. The current phone checks use emulation.
 
 ## Run Unity locally
 
@@ -110,4 +112,4 @@ The render produces the odd frames first for a half-rate review, then fills the 
 - The title and the postcard use two original OpenAI-generated illustrations. The scorecard adds local progress to the second illustration in your browser. The original music, ambience and vocal samples were made with Sound.
 - Three.js and bundled build helpers use permissive licences. Newsreader and Atkinson Hyperlegible Next are packaged locally under the SIL Open Font License. See [third-party notices](public/licenses.txt).
 
-This project is not offered under an open-source license.
+The source is public for inspection. The game and its original art, audio and code have no open-source license. Third-party software and fonts keep their respective licenses.
