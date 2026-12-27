@@ -71,7 +71,8 @@ def material(name,kind='',color=None):
         rgb=bs.inputs['Base Color']
         if kind=='eye':
             bs.inputs['Roughness'].default_value=.115
-            bs.inputs['Coat Weight'].default_value=.32
+            bs.inputs['Specular IOR Level'].default_value=.22
+            bs.inputs['Coat Weight'].default_value=.20
             bs.inputs['Coat Roughness'].default_value=.093
         if kind in ('nose','ear','pads'):
             bs.inputs['Subsurface Weight'].default_value=.08
@@ -105,37 +106,129 @@ def surface(name,data,mat):
     invert=np.sum(np.cross(b-a,c-a)*data['n'][f].mean(axis=1),axis=1)<0
     f[invert]=f[invert,::-1]
     obj=make_mesh(name,data['p'],f)
+    if name=='Scarf':
+        # On the narrow ribbon edges, the averaged vertex normals can
+        # face the wrong side. Keep each connected cloth strip coherent.
+        bm=bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+        bm.to_mesh(obj.data)
+        bm.free()
     save_colors(obj,data['c'])
+    if name=='Iris':
+        # Preserve the corneal normals over the subdivided iris. The
+        # shallow lid aperture alone reflects the entire window at once.
+        obj.data.normals_split_custom_set_from_vertices(zup(data['n']).tolist())
     obj.data.materials.append(mat)
     return obj
-data=dict(np.load(work/'coat.npz'))
-obj=surface('Continuous sculpt • chin to paws',data,coat)
+# The authoring bind keeps the eyes looking forward, the plume raised
+# and all paw contacts fixed for export. Preview the same relaxed pose
+# as the profile check, including every articulated attachment.
+def standing():
+    import subprocess
+    source="""
+        import {loadCharacter,sampleIdentity} from './model/identity.mjs'
+        const cat=await loadCharacter({staged:true})
+        sampleIdentity(cat)
+        cat.root.updateMatrixWorld(true)
+        const bones=cat.body.skeleton.bones
+        process.stdout.write(JSON.stringify(bones.map(b=>[b.name,b.matrixWorld.toArray()])))
+    """
+    bones=json.loads(subprocess.check_output(['node','--input-type=module','-e',source],cwd=base.parent))
+    assert [name for name,matrix in bones]==[bone['name'] for bone in rig['bones']]
+    frames=lambda world:np.asarray(world).reshape(-1,4,4).transpose(0,2,1)
+    live=frames([matrix for name,matrix in bones])
+    bind=frames([bone['world'] for bone in rig['bones']])
+    deform=live@np.linalg.inv(bind)
+    def pose(data,local=False):
+        j=data['j']
+        if j.ndim==1:
+            matrix=deform[j]
+        else:
+            w=data['w']
+            matrix=deform[j[:,0]]
+            blend=w[:,0]<1
+            def mix(palette):
+                return np.einsum('ij,ijkl->ikl',w[blend],palette[j[blend]])
+            # Detail vertices originate in joint space. Recover the
+            # original point from the whole blended transform. The skin
+            # and its hair roots use separate inverse bind matrices.
+            matrix[blend]=mix(live)@np.linalg.inv(mix(bind)) if local else mix(deform)
+        posed=dict(data)
+        for key in ('p','start','tip','n','arc','across'):
+            if key not in data:continue
+            v=np.einsum('ijk,ik->ij',matrix[:,:3,:3],data[key])
+            if key in ('p','start','tip'):v+=matrix[:,:3,3]
+            if key in ('n','across'):v=norm(v)
+            posed[key]=v
+        return posed
+    return pose
+
+# Stop the dense hair curves at the first fold of the removable scarf.
+# A quadratic arc restricted to [0,t] has the same bow scaled by t².
+def tuck(field,cloth):
+    a=field['start']
+    d=field['tip']-a
+    m=field['arc']
+    inside=(a[:,1]>.59)&(a[:,1]<1.32)&(a[:,2]>.057)&(a[:,2]<.831)
+    ids=np.flatnonzero(inside)
+    t=np.ones((len(ids),1))
+    for half in range(2):
+        start=a[ids]+half*(.5*d[ids]+m[ids])
+        delta=.5*d[ids]+(1-2*half)*m[ids]
+        length=np.linalg.norm(delta,axis=1)
+        for i,(p,v,span) in enumerate(zip(start.tolist(),delta.tolist(),length)):
+            if t[i,0]<1 or span<1e-6:continue
+            hit=cloth.ray_cast(p,v,float(span))[3]
+            if hit is not None:t[i,0]=max(.02,.5*(half+(hit-.0016)/span))
+    field['tip'][ids]=a[ids]+d[ids]*t+4*m[ids]*t*(1-t)
+    field['arc'][ids]*=t*t
+    print('Tucked',np.sum(t<1),'curves',flush=True)
+
+pose=standing()
+if not args.bare:
+    cloth=pose(original('scarf'),local=True)
+    if args.density>0:collar=BVHTree.FromPolygons(cloth['p'].tolist(),cloth['f'].tolist(),all_triangles=True)
+data=fitted_coat()
+obj=surface('Continuous sculpt • chin to paws',pose(data),coat)
 if args.density>0:
     for name,label,hcount in [('body','Body and ruff',154000),('head','Face',107000)]:
-        field=sample(data,int(hcount*args.density),name=='head')
-        emit_curves(label+' • groom',field,.00050 if name=='head' else .00071).data.materials.append(hair)
+        field=pose(sample(data,int(hcount*args.density),name=='head'))
+        if not args.bare:tuck(field,collar)
+        emit_curves(label+' • groom',field,.000397 if name=='head' else .00061).data.materials.append(hair)
 for name,kind in [('ear','ear'),('iris','eye'),('lid',''),('whiskers',''),('mouth',''),('nose','nose'),('jaw',''),('scarf','cloth'),('pads','pads'),('tail','base')]:
-    if args.bare and name=='scarf':continue
-    data=eyes() if name=="iris" else original(name)
-    if name=='scarf': data['c']*=np.array([.73,.74,.74])
+    if name=='scarf':
+        if args.bare:continue
+        cloth['c']*=np.array([.73,.74,.74])
+        surface('Scarf',cloth,material('Hummer • scarf',kind))
+        continue
+    data=eyes() if name=='iris' else original(name)
     if name=='ear':
         paint(data,'ear')
-        y=data['p'][:,1]
         depth=data['p'][:,2]
         data['c']*=1-.58*smooth(.683,.595,depth)[:,None]
     if name=='whiskers':
         data['c']*=.82
-    surface(name.title(),data,material('Hummer • '+name,kind))
+    surface(name.title(),pose(data,local=True),material('Hummer • '+name,kind))
 if args.density>0:
-    emit_curves('Ringed plume • fan groom',plume(int(103000*args.density)),.00095).data.materials.append(hair)
+    placed=pose(dict(p=P,n=N,j=J,w=W),local=True)
+    tail=plume(int(103000*args.density),placed['p'],placed['n'])
+    emit_curves('Ringed plume • fan groom',tail,.00095).data.materials.append(hair)
     # Use ear guides directly for fine hairs on the pinnae.
     f=faces('faceFur')
-    sel=f[np.isin(J[f[:,0],0],[4,7])]
+    ears=[i for i,b in enumerate(rig['bones']) if b['name']=='Ear']
+    sel=f[np.isin(J[f[:,0],0],ears)]
     tips=sel[S[sel[:,2],0]>1.2]
-    a=P[tips[:,0]]
-    b=P[tips[:,2]]
-    m=N[tips[:,0]]*.002
-    emit_curves('Inner ear tufts',dict(start=a,tip=b,arc=m,colors=C[tips[:,0]],across=N[tips[:,0]]),.00048).data.materials.append(hair)
+    # A curved ribbon ends with its two midpoints and tip. Starting
+    # there produces a halo of hooks. Use its full planted length.
+    p=placed['p']
+    t=tips[:,2]
+    a=(p[t-2]+p[t-1])*.5
+    b=p[t]
+    length=np.linalg.norm(b-a,axis=1,keepdims=True)
+    m=placed['n'][t-2]*np.minimum(.003,length*.095)
+    across=norm(np.cross(b-a,placed['n'][t-2]))*smooth(.003,.016,length)
+    emit_curves('Inner ear tufts',dict(start=a,tip=b,arc=m,colors=C[t-2],across=across),.00036).data.materials.append(hair)
 def look(obj,target):
     obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
 def softbox(name,p,target,width,power,temp,stretch=1):
@@ -149,9 +242,11 @@ def softbox(name,p,target,width,power,temp,stretch=1):
     bpy.context.collection.objects.link(ob)
     ob.location=p
     look(ob,target)
+    if name=='Floor bounce':ob.visible_glossy=False
 softbox('Window • key',(-2.5,-3.2,3.8),(0,-.27,1.05),2.6,310,(1,.879,.716))
 softbox('Soft sky • fill',(2.7,-1.5,2.18),(0,-.39,1.11),3.4,98,(.76,.85,1.))
 softbox('Late sun • edge',(1.05,2.1,2.7),(0,.1,.79),1.05,335,(1,.692,.385),2.4)
+softbox('Floor bounce',(-.52,-2.59,.51),(0,-.45,1.01),2.17,32,(1.,.939,.845),.33)
 softbox('Eye light',(.26,-3.8,2.12),(0,-.74,1.18),.58,15,(1.,.919,.789),1.6)
 # One continuous, curved studio sweep for all sides of the turntable.
 rings=[(.001,-.004),(3.4,-.004)]
@@ -196,10 +291,10 @@ def frame(azimuth,altitude,target,dist,focal=69,ortho=0):
     camera.data.ortho_scale=ortho or 1
     look(camera,lookat)
     camera.data.dof.use_dof=False
-views={'threequarter':(46,8,(.18,.92,-.09),6.59,71),'head':(27,6,(.02,1.235,.72),2.46,73),
-       'front':(0,3,(.21,.95,0),6.,72,3.21),'rear':(180,3,(.22,.95,0),6.,72,3.21),
-       'side':(90,1,(0,.94,-.23),6.,72,3.08),'profile':(89,4,(.016,1.23,.65),2.49,73),
-       'straight':(0,3,(.006,1.234,.69),2.51,73),'plume':(128,14,(.29,1.24,-.97),4.35,67)}
+views={'threequarter':(46,8,(.19,.85,-.206),6.59,71),'head':(27,6,(.02,1.175,.72),2.46,73),
+       'front':(0,4.8,(.23,.823,0),6.,72,2.58),'rear':(180,4.8,(.23,.823,0),6.,72,2.58),
+       'side':(90,5.7,(0,.929,-.388),6.,72,3.08),'profile':(89,4,(.016,1.23,.65),2.49,73),
+       'straight':(0,3,(.006,1.173,.69),2.51,73),'plume':(62,13,(.315,.538,-1.217),3.73,68)}
 for i,key in enumerate(args.views.split(',')):
     frame(*views[key])
     if args.save and i==0:

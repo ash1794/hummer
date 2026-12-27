@@ -36,7 +36,7 @@ const aperture=[
   [24,-119,347],[21,-122,347],[19,-125,348],[18,-127,349],
   [17,-128,350],[16,-128,351]
 ]
-const {abs,max,min,sin,exp}=Math
+const {max,min,sin,exp}=Math
 const sq=n=>n*n
 const clamp=n=>max(0,min(1,n))
 function spline(a,b,c,d,t){
@@ -46,27 +46,44 @@ function section(loop,u){
   const n=loop.length,k=(u%n+n)%n,i=Math.floor(k)
   return loop[i].map((v,j)=>spline(loop[(i-1+n)%n][j],v,loop[(i+1)%n][j],loop[(i+2)%n][j],k-i))
 }
-const recess=(scale,depth)=>aperture.map(([x,y,z])=>[24+(x-24)*scale,-118+(y+118)*scale,z-depth])
-const rings=[footprint,alar,flare,aperture,recess(.83,4.3),recess(.47,9.7),recess(.019,13)]
+// Taper the whole section into one dark vestibule. Moving each edge
+// straight back makes the lower opening run through the white muzzle.
+const recess=(scale,depth,taper=1)=>aperture.map(([x,y,z])=>[
+  24+(x-24)*scale,-118+(y+118)*scale,353-depth+(z-353)*taper
+])
+const compact=[footprint,alar,flare,aperture,recess(.83,4.3),recess(.47,9.7),recess(.019,13)]
+const fitted=[footprint,alar,flare,aperture,recess(.84,3,.84),recess(.46,7,.46),recess(.002,10,.002)]
 const pigment=[
   [0xffdece,0xc38a7e],[0xf8ada5,0xc4827e],[0xe88f83,0xa66968],
   [0xa74e4d,0x8b5651],[0x692e32,0x582c30],[0x2a191f,0x311923],[0x2b121c,0x2b121c]
 ]
 const colors=pigment.map(([a,b])=>[new Color(a),new Color(b)])
-function curve(u,v){
+function curve(u,v,hero){
+  const rings=hero?fitted:compact
   const i=min(rings.length-2,Math.floor(v)),f=v-i
-  const p=[-1,0,1,2].map(k=>section(rings[max(0,min(i+k,rings.length-1))],u))
-  const [x,y,z]=p[1].map((q,j)=>spline(p[0][j],q,p[2][j],p[3][j],f))
-  // A narrow central groove runs into the philtrum.
+  const rows=[-1,0,1,2].map(k=>section(rings[max(0,min(i+k,rings.length-1))],u))
+  const [x,y,z]=rows[1].map((q,j)=>spline(rows[0][j],q,rows[2][j],rows[3][j],f))
+  // The broad top slopes down to two short wings. Keep the shallow
+  // median groove continuous with the philtrum between the whisker pads.
   const h=.002*exp(-sq(x/3.2))*clamp((-y-107)/24)+.003*clamp((y+108)/19)
-  return new Vector3(max(0,x)*.001,(y+.067*(y+122))*.001,z*.001-h)
+  const p=new Vector3(max(0,x)*.001,(y+.067*(y+122))*.001,z*.001-h)
+  if(hero){
+    const top=clamp((y+154)/39),tip=exp(-sq((y+117)/18)-sq(x/17))
+    p.x*=1.033
+    p.y-=.007*top
+    p.z+=.0084*tip+.0032*clamp(v)*top-.001*exp(-sq(x/2.1))*top*clamp((-y-99)/14)
+  }
+  return p
 }
 
+const rose=new Color(0xe0687c),lip=new Color(0x8e324c),edge=new Color(0xffdbcb)
+
 export function sculptNose(head,vert,bridge,hero){
+  const rings=hero?fitted:compact
   const n=footprint.length*(hero?4:1),m=hero?4:1
   const grid=[]
   for(let k=0;k<=(rings.length-1)*m;k++){
-    grid.push(Array.from({length:n},(_,i)=>curve(i*footprint.length/n,k/m)))
+    grid.push(Array.from({length:n},(_,i)=>curve(i*footprint.length/n,k/m,hero)))
   }
   const du=new Vector3(),dv=new Vector3(),normal=new Vector3()
   for(const sign of [-1,1]){
@@ -85,7 +102,18 @@ export function sculptNose(head,vert,bridge,hero){
         p.x*=sign
         const tone=j=>colors[j][0].clone().lerp(colors[j][1],dark)
         const c=tone(idx).lerp(tone(idx+1),fraction)
-        c.multiplyScalar(1-.14*exp(-sq(p.x/.003))*dark+.029*sin(i*3.2+k*.7))
+        if(hero){
+          const pad=clamp((-p.y-.119)/.031)
+          const top=clamp((p.y+.121)/.021)
+          // Carry the pale skin of the bridge down to the nose leather.
+          // The alar wings and the bottom of the septum stay warm.
+          const blend=clamp((p.y+.113-.0009*sin(419*p.x+2))/.018)*clamp(1.6-1.6*v)
+          const skin=rose.clone().lerp(lip,pad).lerp(edge,top*(.52+.48*blend))
+          c.lerp(skin,clamp((2.96-v)/1.03))
+          const midline=exp(-sq(p.x/.0028))*(.098+.31*pad)
+          const grain=.022*sin(1921*p.x+471*p.y)*sin(601*p.x-1224*p.y)
+          c.multiplyScalar(1-midline+grain)
+        }else c.multiplyScalar(1-.14*exp(-sq(p.x/.003))*dark+.029*sin(i*3.2+k*.7))
         row.push(vert(head,p,normal,c,.06))
       }
       if(prev)bridge(prev,row)

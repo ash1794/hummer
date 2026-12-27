@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import {ShaderLib,Vector3} from 'three'
 import {loadCharacter,sampleIdentity} from '../model/identity.mjs'
 import {callReply} from '../src/temperament.js'
+import {supportRadius} from '../src/tail-profile.js'
 
 // Measure the coat, including the mobile vertex offsets, at five different
 // stations. The distal patches are colour changes, never extra geometry.
 const cat=await loadCharacter({staged:process.argv.includes('--staged')})
 sampleIdentity(cat)
 const {body}=cat,mesh=body.parent,v=new Vector3()
-const {position,skinIndex,skinWeight,pilo}=mesh.geometry.attributes
+const {position,skinIndex,skinWeight,pilo,plumeHair}=mesh.geometry.attributes
 const {vertexStart,vertexCount}=mesh.userData.parts.find(p=>p.name==='tailFur')
 const links=mesh.skeleton.bones.filter(b=>b.name.startsWith('Tail '))
 const q=(a,t)=>a.sort((a,b)=>a-b)[Math.floor(t*a.length)]
@@ -36,20 +37,30 @@ const relaxed=widths()
 console.log('Tail in cheek widths, exit to cap',relaxed.map(x=>+x.toFixed(3)))
 assert(relaxed.every(x=>x<.555),'Resting tail fills the rear view')
 assert(relaxed.slice(0,3).every(x=>x>.35&&x<.53),'Lost Hummer’s soft half-Persian outline')
-assert(relaxed[0]>.85*relaxed[1]&&relaxed[1]>.89*relaxed[2],'Pinch below pelvis')
-assert(relaxed[4]>.27&&relaxed[4]<.42&&relaxed[4]<relaxed[3]&&relaxed[3]<relaxed[2],'Dark tip should taper')
+assert(relaxed[0]>.94*relaxed[1]&&relaxed[1]>.97*relaxed[2],'Pinch below pelvis')
+assert(relaxed[4]>.29&&relaxed[4]<.38&&relaxed[4]<relaxed[3]&&relaxed[3]<relaxed[2],'Dark tip should taper')
+// The end used to flare where the black hairs converged. Check each
+// ribbon in its own moving tail frame, including the packed GPU lift.
+const radius=i=>Math.hypot(position.getX(i),position.getY(i))
+for(let i=vertexStart;i<vertexStart+vertexCount;i++){
+  if(plumeHair.getX(i)<=0)continue
+  const root=i-2,run=plumeHair.getW(i)/512
+  const rise=radius(i)-radius(root)
+  assert(Math.abs(rise)<1.1*run,'A resting guard hair spikes across the shaft')
+  assert(run+(pilo.getZ(i)-pilo.getZ(root))/1024>.005,'An alerted hair folds back')
+}
 const compile=(mat,source)=>{
   const shader={...source,uniforms:{}}
   mat.onBeforeCompile(shader)
   assert.match(shader.vertexShader,/pilo\.xyz/)
-  return shader.uniforms.alertCoat
+  return shader.uniforms
 }
-const raised=compile(mesh.material,ShaderLib.lambert)
-assert.equal(compile(mesh.customDepthMaterial,ShaderLib.depth),raised)
+const {alertCoat:raised,plumeFlow}=compile(mesh.material,ShaderLib.lambert)
+assert.equal(compile(mesh.customDepthMaterial,ShaderLib.depth).alertCoat,raised)
 const full=widths(1)
 console.log('Raised',full.map(x=>+x.toFixed(3)))
 assert(full[2]>.735&&full[2]<1.04&&full[2]>1.57*relaxed[2]&&full[4]<full[2])
-for(const hz of [30,60,120]){
+for(const hz of [24,30,60,120]){
   let t=0
   const run=(n,speed=0,action='',jump=null)=>{
     for(let i=0;i<n*hz;i++)cat.update(t+=1/hz,1/hz,speed,!!jump,action,i/hz,0,{jump})
@@ -80,7 +91,25 @@ for(const hz of [30,60,120]){
   assert(raised.value<.01)
   run(.23,0,'',{phase:'slip',u:.5,vy:-1})
   assert(raised.value>.35)
+
+  // Stress a seated wash before the startled fur has settled. A static
+  // envelope let the swinging tips reach through the floor at this turn.
+  run(1.72,0,'sit')
+  cat.react(callReply.protest)
+  let close=0
+  for(let i=0;i<2*hz;i++){
+    cat.update(t+=1/hz,1/hz,0,false,'groom',i/hz)
+    cat.root.updateMatrixWorld(true)
+    for(let j=1;j<links.length;j++){
+      if(v.fromArray(plumeFlow.value,9*(j-1)).length()<.25)continue
+      const s=(j-.5)/(links.length-1)
+      const gap=v.setFromMatrixPosition(links[j].matrixWorld).y-supportRadius(s,1,raised.value)
+      assert(gap>.015,'No clearance for a moving guard hair')
+      if(gap<.09)close++
+    }
+  }
+  assert(close>0,'The wash never swept the loose coat near the floor')
   run(8)
 }
 assert.deepEqual(widths(),relaxed)
-console.log('Opening, recovery, wet and moving tail passed at 30, 60 and 120 Hz.')
+console.log('Opening, recovery, wet and moving tail passed at 24, 30, 60 and 120 Hz.')

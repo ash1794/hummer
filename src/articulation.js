@@ -138,8 +138,13 @@ export function secondaryRig(api,head,ears,hero){
       const extrude=tr+.078*call
       const length=extrude*(.09+.032*wash.stroke)
       const curve=extrude*(.035+.038*s)
-      const z=.259+.064*clamp(tr*3.6+call*2.54)+s*length*(.876-.169*s)
-      const y=-.185-.024*tr-.018*call-s*curve
+      // The base stays inside the lower lip even at full reach. Carry
+      // the first joint forward along the mouth before turning the
+      // blade down. Leave the end joint on its measured paw contact.
+      const opening=clamp(tr*3.6+call*2.54)
+      const anchor=hero?opening*(1-s)*(1-s):0
+      const z=.259+.064*opening+s*length*(.876-.169*s)-.042*anchor
+      const y=-.185-.024*tr-.018*call-s*curve+.024*tr*anchor
       link.position.set(wash.side*(.012*tr+.013*s*tr),y,z)
       link.rotation.set(extrude*(.29+1.13*s),.084*tr*wash.side,.084*tr*sin(time*8)*wash.side)
       link.scale.setScalar(.001+.949*clamp(2.2*tr+.484*call))

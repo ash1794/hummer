@@ -1,4 +1,4 @@
-// Bind-pose fit for Hummer's hindquarters. Do this before any animated
+// Bind-pose fit for Hummer's limbs and hindquarters. Do this before any animated
 // groom data is derived. The source skeleton, inverse binds and strides
 // stay as authored. Coordinates here are in the exported cat's space.
 import assert from 'node:assert/strict'
@@ -7,6 +7,36 @@ import {smooth,bell} from './coat-file.mjs'
 
 function shape(p){
   const {x,y,z}=p,side=Math.abs(x)
+  // The upper line rises at the croup and falls at the withers. The
+  // ventral skirt hangs from the ribs. Keep the leg columns, neck and
+  // tail socket outside the displaced region in both coat shapes.
+  if(z>-.84&&z<.52&&y>.338){
+    const mid=smooth(-.805,-.54,z)*smooth(.5,.294,z)
+    const back=smooth(.76,1.065,y)*smooth(1.218,1.143,y)
+    const ribs=bell(z+.108,.289)*bell(y-.576,.183)
+    const skirt=ribs*smooth(.338,.496,y)*smooth(.236,.123,side)
+    p.y+=mid*(back*(.017*bell(z+.54,.18)-.019*bell(z-.18,.242))-.014*skirt)
+    // Taper the waist behind the last rib. The coat stays full over
+    // the hind leg and the front of the chest.
+    p.x*=1-.057*mid*bell(z+.240,.155)*bell(y-.734,.193)
+  }
+  // The radius runs nearly straight along the front of the leg.
+  // The flexors fill out the back beneath the elbow, then taper
+  // into the little bony shelf just above the wrist. Measure from
+  // each staggered leg in bind space, clear of the planted feet.
+  if(y>.108&&y<.667&&z>.171){
+    const center=x<0?.375:.458-.082*y
+    const across=side-.148,along=z-center
+    const mask=smooth(.108,.148,y)*smooth(.667,.516,y)
+      *smooth(.184,.095,Math.abs(along))*smooth(.035,.082,side)
+    const flexor=bell(y-.408,.128),carpus=bell(y-.185,.047)
+    const tendon=bell(y-.259,.082),ulna=bell(y-.494,.076)
+    const back=smooth(.032,-.059,along)
+    p.z+=mask*((.112*flexor+.051*carpus-.035*tendon)*along
+      -back*(.008*ulna+.0038*carpus+.005*flexor)+.002*tendon-.0016*carpus)
+    p.x+=mask*((.085*flexor+.066*carpus-.074*tendon)*across+
+      Math.sign(x)*(.004*ulna-.005*tendon))
+  }
   const w=smooth(.29,.458,y)*smooth(1.053,.844,y)*smooth(-.22,-.416,z)
   if(!w)return p
   // Lift the underside, narrow the hip and taper off at the tail socket.

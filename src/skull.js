@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {Vector3,Color} from 'three'
 
 // Hummer. Head space, +Z toward the nose, Y up. The distance between
 // eye centres is the common unit across the drawing and the photographs.
@@ -112,6 +112,7 @@ export function facePoint(a,t){
   if(c>0)z=prominence(x,y,z,c)
   return new Vector3(x,y,z)
 }
+// Campus cats use this aperture. The fitted player uses sculptEye below.
 // Local coordinates of the aperture. Radius is evaluated on the outside
 // of the cornea, with a slight lateral angle at the outer canthus.
 export function opening(u,v){
@@ -129,4 +130,162 @@ export function cornea(u,v){
   const z=.151+sphere-.326*x-.131*y
   const near=socketDepth(.113+x,.021+y)+.002
   return soft(near,max(z,near),ease((1-u*u)*(1-v*v)*1.62))
+}
+
+// The sculpted face has a higher bridge than the procedural campus cats.
+// Follow that rise into the inner canthus, then roll back into the cheek.
+const halfWidth=landmarks.eyeHalfWidth+.0005,corner=.0214,tilt=.17,drop=.003,base=.212
+const socket=(x,y)=>socketDepth(landmarks.leftEye[0]+x,landmarks.leftEye[1]+y-drop)+.0013+
+  .014*max(0,-x/.05)**1.55-.004*ease((-y-.014)/.032)*ease((x+.026)/.056)
+function globe(x,y){
+  return .2248-.5*x+.94*x*x-tilt*y
+}
+function border(u,top){
+  const f=max(0,1-u*u)
+  return (top?.0264-.0147*u:-.0325-.0138*u)*f**.525
+}
+
+// The two joints already share a local origin. The Lid joint has scale
+// .001 in the authoring pose. Compensate for that scale after quantising
+// the two skin weights, so every ring starts on the same ocular surface.
+const folded=.001
+export function sculptEye({part,vert,bridge,ribbon},eye,sign,iris){
+  const steps=48,rows=18
+  let previous
+  part('iris')
+  for(let i=0;i<=rows;i++){
+    const v=i*2/rows-1,row=[]
+    for(let j=0;j<=steps;j++){
+      const u=-cos(Math.PI*j/steps)
+      const x=halfWidth*u,y=corner*u+abs(v)*border(u,v>0)
+      const z=globe(x,y)+.0036*(1-v*v)*(1-u*u)
+      const normal=new Vector3(sign*(.394+.64*u),.091+.52*v*sqrt(1-u*u),1).normalize()
+      // Occlusion belongs to the aperture, not the moving pupil. The
+      // upper lid shelters more of the iris than the lower one.
+      const shadow=(1-.55*ease((v-.40)/.6))*(1-.28*ease((-v-.68)/.32))
+      const pigment=new Color(iris).multiplyScalar((.876-.17*v)*shadow)
+      row.push(vert(eye,new Vector3(sign*x,y,z-base),normal,pigment,sign>0?-3:-4))
+    }
+    if(previous)bridge(previous,row,false)
+    previous=row
+  }
+  // The first ring duplicates the fixed iris boundary. The next turns
+  // underneath the moving wet edge. The last sinks back into the cheek.
+  part('lid')
+  const bands=[
+    // radial scale, relief, fraction of blink, upper and lower pigment
+    [1,0,0,0x211919,0x38251e],
+    [1,-.0028,1,0x181419,0x231a18],
+    [.971,.0005,1,0x15131a,0x241d21],
+    [.99,.0019,1,0x191519,0x33232b],
+    [1.025,.0024,.997,0x291e1b,0x4f3731],
+    [1.058,.0031,.985,0x463531,0x674b3c],
+    [1.08,.0034,.935,0x8c7b6b,0xa18b77],
+    [1.095,.00325,.783],
+    [1.11,.0029,.63],
+    [1.125,.00247,.475],
+    [1.14,.0019,.32],
+    [1.155,.00125,.16],
+    [1.17,.0006,0],
+    [1.24,-.006,0]
+  ]
+  function margin(u,top,r,relief,travel,back=false){
+    const f=max(0,1-u*u),height=border(u,top)
+    const span=1+(r-1)*(.31+.36*f),radius=1+(r-1)*.76
+    const x=halfWidth*u*span,y=corner*u*span+height*radius
+    const z=(back?socket(x,y):globe(x,y))+relief
+    // A shallow curve below the centre with a small overlap at closure.
+    const seam=-.009*f+(top?-.00055:.00055)*sqrt(f)
+    const reach=height?1-seam/height:1
+    const amount=reach*travel/radius
+    // For local scale s, weight w drives w / (1 - w + s*w)
+    // of the distance to the canthus line. Solve for w before packing.
+    const w=Math.round(255*amount/(1+(1-folded)*amount))/255
+    const p=new Vector3(sign*x,y,z-base).divideScalar(1-(1-folded)*w)
+    return {p,bone:eye.index+w}
+  }
+  // Blend into the actual coat colours at the socket. On his left
+  // the buff brow reaches further across the lid than the other side.
+  function lidCoat(u,top){
+    const temple=ease((u+.09)/1.09)
+    if(!top)return new Color(0xded7d0).lerp(new Color(0xbcaa9d),ease((-u-.37)/.51))
+      .lerp(new Color(0x84786b),temple)
+    const rim=new Color(0xd8d5ce).lerp(new Color(sign<0?0xbab2a7:0xaa9989),ease((u+.92)/.913))
+    return rim.lerp(new Color(sign<0?0x665445:0x5d4b40),temple)
+  }
+  previous=null
+  for(const band of bands){
+    const [r,lift,travel,upper,lower]=band,back=band===bands.at(-1)
+    const row=[]
+    for(let j=0;j<2*steps;j++){
+      const u=cos(Math.PI*j/steps),top=j<steps
+      const f=max(0,1-u*u)
+      const tuft=ease((r-1.11)/.13)*(.14*sin(87.45*j)+.08*sin(51.71*j))
+      const {p,bone}=margin(u,top,r+tuft*(r-1),lift,travel,back)
+      // Round the light over the rolled lid margin and back into the
+      // socket. The crease stays dark under the lashes as he squints.
+      const roll=.63*ease((r-.988)/.148)-.38
+      const normal=new Vector3(sign*(.47+.26*u+roll*u),.102+(top?.60*roll:-.64*roll)*f,1).normalize()
+      const fur=lidCoat(u,top)
+      const brow=exp(-sq((u+.45)/.19))+.84*exp(-sq((u-.25)/.17))
+      if(top)fur.multiplyScalar(1.159-.046*brow)
+      const colour=upper?new Color(top?upper:lower).lerp(fur,ease((r-1.057)/.051)):fur
+      const fibre=1.005+.106*sin(49.25*j+304*r)+.18*cos(87.46*j+192*r)
+      colour.multiplyScalar(soft(1,fibre,ease((r-1.07)/.045)*.63))
+      const shadow=exp(-sq((r-1.066)/.068))*(top?.37:.2)
+      colour.multiplyScalar(1-shadow*(1-.4*f))
+      const frame=ease((r-1.1)/.069)
+      colour.multiplyScalar(1-frame*(top?.076-.04*f:.039*abs(u)))
+      const tear=ease((-u-.94)/.06)
+      colour.lerp(new Color(r<1.04?0x351d1b:0x885d50),back?0:tear)
+      colour.lerp(new Color(top?0x433632:0x674c40),back?0:ease((u-.835)/.163)*ease((r-.99)/.06))
+      colour.multiplyScalar(1-.27*ease((r-1.07)/.09)*tear)
+      // Reserve the narrow dry-skin band for the short eyelid nap.
+      row.push(vert(bone,p,normal,colour,r<1?-.83:r>=1.058?.033:0))
+    }
+    if(previous)bridge(previous,row)
+    previous=row
+  }
+  // Keep these short hairs independent of the rest of the coat seed.
+  let seed=16521+sign
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
+  for(let i=0;i<178;i++){
+    const a=Math.PI*2*rand(),top=sin(a)>0
+    const u=.997*cos(a),f=sqrt(1-u*u),s=rand()
+    const x=halfWidth*u*(1.079+.069*s),y=corner*u+border(u,top)*(1.091+.06*s)
+    const dx=(.004+.009*rand())*(.94*f+.76*u+.38*rand())
+    const dy=(.002+.011*rand())*(top?1:-1)*(.84*f-.39*u+.41*rand())
+    const p=new Vector3(sign*x,y,globe(x,y)-base+.002)
+    const q=new Vector3(sign*(x+dx),y+dy,socket(x+dx,y+dy)-base+.001)
+    const n=new Vector3(sign*(.42+.23*u),top?.22:-.04,1).normalize()
+    const colour=lidCoat(u,top).multiplyScalar((.72+.49*rand())*(.78+.22*f))
+    ribbon(eye,p,n,q,n,colour,(.00059+.00104*rand())*f,eye,.0024+.004*rand())
+  }
+  // Skin fibres separate as the upper lid unrolls toward the lower one.
+  const lock=(u,t,top)=>margin(u,top,1.076+.094*t,.00423-.0017*t*t,.94*(1-t))
+  for(let i=0;i<636;i++){
+    const u=1.948*rand()-.974,top=rand()<.628,t=rand()*.868
+    const a=lock(u,t,top)
+    const b=lock(u+(.03+.084*rand())*sqrt(1-u*u),min(1,t+.173+.313*rand()),top)
+    const n=new Vector3(sign*(.43+.23*u),top?.233:-.09,1).normalize()
+    const c=lidCoat(u,top)
+    c.multiplyScalar((.574+.682*rand())*(.68+.35*ease(t/.36)))
+    ribbon(a.bone,a.p,n,b.p,n,c,.00044+.00073*rand(),b.bone)
+  }
+}
+
+// Close toward the sloping line between the two canthi. A shear in Y
+// leaves both corners anchored. Its matching Z component follows the
+// corneal tilt, with a little extra clearance over the central bulge.
+export function closeEye(eye,lid,sign,t){
+  const x=sign*landmarks.leftEye[0],y=landmarks.leftEye[1]-drop
+  eye.position.set(x,y,base)
+  const slope=sign*corner/halfWidth*t
+  const lift=t*(.008+.02*(1-t))
+  lid.matrixAutoUpdate=false
+  lid.matrix.set(folded,0,0,x,
+    slope,folded-t,0,y,
+    -tilt*slope,tilt*t,folded,base+lift,
+    0,0,0,1)
+  lid.matrixWorldNeedsUpdate=true
 }

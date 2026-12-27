@@ -32,7 +32,15 @@ if "$studio"; then
 fi
 node model/validate.mjs --staged
 node tests/identity.mjs --staged
+node tests/stance.mjs --staged
+node tests/paws.mjs --staged
+node tests/guard-hair.mjs --staged
+node tests/ruff-fit.mjs --staged
 node tests/face-registration.mjs --staged
+node tests/face-detail.mjs --staged
+node tests/jaw-registration.mjs --staged
+node tests/eyelids.mjs --staged
+node tests/ear-contact.mjs --staged
 node tests/mandible.mjs --staged
 node tests/haunches.mjs --staged
 node tests/shoulders.mjs --staged

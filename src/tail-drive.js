@@ -23,7 +23,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     return samples.slice(1).map((p,i)=>p.clone().sub(samples[i]).normalize())
   }
   const upright=path([[0,0,0],[.12,.012,-.229],[.38,.127,-.527],[.54,.424,-.68],[.613,.711,-.692],[.787,.848,-.66],[1.026,.796,-.54]])
-  const lowPlume=path([[0,0,0],[.013,-.101,-.173],[.048,-.334,-.356],[.214,-.546,-.512],[.481,-.606,-.723],[.816,-.577,-.951]])
+  const lowPlume=path([[0,0,0],[.036,-.116,-.186],[.139,-.342,-.372],[.303,-.518,-.567],[.547,-.61,-.775],[.821,-.606,-.976]])
   const sweepAside=path([[0,0,0],[-.013,-.094,-.244],[-.044,-.337,-.384],[-.219,-.569,-.526],[-.534,-.643,-.658],[-.836,-.629,-.743]])
   const lazy=path([[0,0,0],[.211,-.053,-.232],[.424,-.279,-.471],[.704,-.475,-.655],[1.03,-.536,-.763],[1.238,-.417,-.835]])
   const tall=path([[0,0,0],[.213,.121,-.173],[.47,.502,-.197],[.573,.843,-.204],[.785,1.16,-.19],[1.034,1.223,-.052],[1.157,1.074,.012]])
@@ -99,7 +99,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
           target.z-=(.26+.29*running)*standing*(1-smooth(s*4.7))
         }
         target.normalize()
-        const radius=hero?supportRadius(s,fur,alert*fur*fur):dryRadius(s)
+        const radius=hero?supportRadius(s,fur,alert*fur*fur)+plume.clearance(i,dt):dryRadius(s)
         if(swimming){
           target.lerp(end.set(.135*sin(2.89*t-5*s),.044-.162*s,-1).normalize(),swimming)
         }

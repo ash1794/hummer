@@ -139,6 +139,17 @@ function rest(){
   sim.reset(16,-35,0)
   for(let i=-120;i<0;i++)frame(i*dt,'',0)
 }
+// The pads can be correctly planted while the forearm goes through
+// the floor as the chest settles. Sample the entire descent and hold.
+rest()
+for(let i=1;i<=Math.round(3/dt);i++){
+  const t=i*dt
+  frame(t,'loaf',t)
+  if(i%4===0){
+    const contact=minimum(body,skin)
+    assert(contact>-.005&&contact<.01,'Sphinx floor contact at '+t+' s was '+contact)
+  }
+}
 rest()
 let floor=Infinity,gap=-Infinity,lowestDetail=Infinity,angle=0,bend=0
 const turns=bones.flatMap((b,i)=>['Elbow','Wrist','Stifle','Hock'].includes(b.name)?[i]:[])

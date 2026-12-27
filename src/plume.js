@@ -1,6 +1,6 @@
 import {Vector3,Quaternion,Int8BufferAttribute,MeshDepthMaterial,RGBADepthPacking} from 'three'
 
-import {hairLift} from './tail-profile.js'
+import {hairLift,plumeTuft} from './tail-profile.js'
 
 // A lock responds to the local motion of the tail, with the longer outer
 // fibres trailing the close coat. Each layer has a rate in radians/s, damping ratio and flexibility.
@@ -25,10 +25,14 @@ function tagFibres(mesh,tail,length){
     const y=p.getY(tip)-.5*(p.getY(j)+p.getY(h))
     const z=p.getZ(tip)+length*(along(tip)-at)/(tail.length-1)
     // Nearby hairs share some stiffness along the same swept tufts.
-    const tuft=Math.sin(24*Math.atan2(p.getX(j),p.getY(j))-19*at/(tail.length-1))
-    const flex=z+.024*tuft
-    const layer=awn?(flex<.08?2:1):(flex<.07?1:0)
-    const field=1+Math.round(at)*layers.length+layer
+    const a=Math.atan2(p.getX(j)+p.getX(h),p.getY(j)+p.getY(h))
+    const tuft=plumeTuft(at/(tail.length-1),a)
+    const flex=z+.013*tuft
+    const layer=flex>(awn?.109:.068)?0:awn&&flex<.076?2:1
+    // A long lock can cross three joints. Use the spring near its
+    // centre of mass while the two root corners stay fixed.
+    const anchor=Math.round(at+.35*(along(tip)-at))
+    const field=1+anchor*layers.length+layer
     const dx=Math.round(x*512),dy=Math.round(y*512),dz=Math.round(z*512)
     tag.setXYZW(tip,field,dx,dy,dz)
     // A negative slot marks the two less flexible midpoints.
@@ -48,7 +52,7 @@ function tagFibres(mesh,tail,length){
       const s=along(i)/(tail.length-1),field=tag.getX(i)
       const arm=field===0?0:field<0?.49:1
       const x=p.getX(i),y=p.getY(i),r=Math.hypot(x,y)
-      const height=hairLift(s,arm)/Math.max(.026,r)
+      const height=hairLift(s,arm)/Math.max(.042,r)
       const shorten=arm*Math.min(.040,tag.getW(i)*.00062)
       shape.setXYZ(i,Math.round(1024*x*height),Math.round(1024*y*height),-Math.round(1024*shorten))
     }
@@ -153,5 +157,15 @@ export function loosePlume(mesh,tail,length){
       }
     }
   }
-  return {update,setFur:f=>{amount.value=f*f;alert.value=raised*amount.value}}
+  // A swinging guard hair reaches beyond the resting outline. Reserve
+  // its bend before fitting the next link, using the outer spring and
+  // the same soft limit as the shader. No extra gap once settled or wet.
+  const span=3*length/(tail.length-1)*springs[0].flex
+  function clearance(i,dt){
+    const {offset,speed}=links[i].locks[0]
+    const predicted=tmp.copy(offset).addScaledVector(speed,dt)
+    const swing2=span*span*Math.max(offset.lengthSq(),predicted.lengthSq())
+    return amount.value*Math.sqrt(swing2/(1+470*swing2))
+  }
+  return {update,clearance,setFur:f=>{amount.value=f*f;alert.value=raised*amount.value}}
 }

@@ -256,6 +256,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     return true
   }
   function restore(){
+    cat.detail(false)
     wet=coatStep=0
     cat.contactPlane.value.set(0,0,0,1)
     cat.setFur(1)
@@ -330,6 +331,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     restore()
     fitting=savedFit(first)
     previousCloth=dress(cat,fitting)
+    cat.detail(true)
     room.enter(cat)
     active=room
     mode='studio'
@@ -337,6 +339,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     return previousCloth
   }
   function home(){
+    cat.detail(false)
     peers.play(false)
     if(mode==='game'){run.finish();quest.save()}
     round?.dispose();round=null
@@ -350,6 +353,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(round||mode!=='game'||finishing)return
     input()
     move.releaseJump()
+    cat.detail(on)
     rig.setPhoto(on)
     photo=on
   }

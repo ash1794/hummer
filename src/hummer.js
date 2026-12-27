@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fineCoat} from './guard-hair.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {coatBytes,coatURL} from './coat-cache.js'
 import {exposeSun} from './coat-light.js'
@@ -166,23 +167,43 @@ export async function makeHummer(low=false,onCoatProgress){
   const details=cat.root.children[0]
   const packed=packDetails(details)
   const coat=details.material.onBeforeCompile
-  details.material.customProgramCacheKey=()=>'Hummer markings and ears'
+  const tailStart=details.skeleton.getBoneByName('Tail 0').index
+  details.material.customProgramCacheKey=()=>'Hummer markings and tail '+tailStart
   details.material.onBeforeCompile=shader=>{
     coat(shader)
     const input='centroid varying vec3 vMark;\n'
-    // Ear vertices keep their local rest coordinates for both lengths.
-    shader.vertexShader=input+'attribute float earCup;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vMark=earCup*vec3(abs(position.x),position.y,.25+position.z);')
+    // Join the local tail frames in rest space so the grain follows the
+    // skin through bends. The last tuft extends beyond the final joint.
+    shader.vertexShader=input+'attribute float earCup;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vMark=earCup*vec3(abs(position.x),position.y,.25+position.z);
+      if(abs(surface-1.22)<.001) vRest.z+=(skinIndex.x-${tailStart}.+skinWeight.y)*(1.495/28.);`)
     shader.fragmentShader=input+shader.fragmentShader.replace('#include <alphamap_fragment>', `
       #include <alphamap_fragment>
+      if(abs(coatSurface-1.22)<.001){
+        // The longer wisps fall across the shorter tufts. Both follow
+        // the curved shaft and fade into the mipmaps at play distance.
+        float a=atan(-vRest.y,max(.0001,abs(vRest.x))),z=vRest.z;
+        float wave=.0061*sin(12.*a-128.*z)+.0034*sin(19.*a+71.*z);
+        float tufts=texture2D(coatGrain,vec2(.297*a-.39*z+wave,.213*z+.249*vRest.x)).r-.497;
+        float wisps=texture2D(coatGrain,vec2(.502*a-1.72*z-1.1*wave,.292*z-.354*vRest.x)).r-.497;
+        // Spare the bright silver bands the deeper shadows of the mantle.
+        float contrast=1.-.57*smoothstep(.052,.257,diffuseColor.r);
+        float strand=1.+contrast*(.68*wisps+.45*tufts);
+        diffuseColor.rgb*=strand*strand;
+      }
       if(vMark.z>.001){
         vec2 cup=vMark.xy;
         float root=1.-smoothstep(-.01,.16,cup.y);
-        float fibre=texture2D(coatGrain,vec2(cup.y-.35*cup.x+.07*vMark.z,cup.x*.138)*3.49).r;
-        float coat=texture2D(coatGrain,vec2(cup.x-.37*cup.y,cup.y*.187)*2.21).r;
+        // Only the outer ear carries a dense coat. Break up the short
+        // inner hairs in two directions over the translucent cartilage.
+        vec2 helix=vec2(cup.x-.38*cup.y,cup.y+.285*cup.x);
+        vec2 curl=vec2(helix.x+.009*sin(16.*cup.y),helix.y*.23);
+        float fibre=texture2D(coatGrain,vec2(1.54*cup.x+.637*cup.y+vMark.z,-cup.x+.43*cup.y)*5.3).r;
+        float coat=texture2D(coatGrain,curl*4.4).r;
         float front=smoothstep(.266,.3,vMark.z+cup.y*.22);
         float transmit=smoothstep(.085,.28,cup.y)*front;
-        diffuseColor.rgb*=mix(.72+.42*coat,.73+.35*fibre,front);
+        diffuseColor.rgb*=mix(.722+.39*coat,.847+.13*fibre+.039*coat,front);
         diffuseColor.rgb*=vec3(1.011,.963,.926);
         diffuseColor.rgb+=vec3(.059,.023,.014)*transmit;
         diffuseColor.rgb*=1.-.23*root;
@@ -208,6 +229,15 @@ export async function makeHummer(low=false,onCoatProgress){
     model.morphTargetInfluences[0]=1-value
   }
   if(low)campusShadows(model,details)
+  let extra
+  cat.detail=on=>{
+    if(on&&!low&&!extra)extra=fineCoat(model)
+    if(!extra||extra.visible===on)return
+    extra.visible=on
+    // Drop the GPU-only morph texture and buffers when we leave a
+    // close-up. Keep the CPU arrays for the next trip to photo mode.
+    if(!on)extra.geometry.dispose()
+  }
   cat.body=model
   const head=sk.bones.find(b=>b.name==='Head')
   cat.headPoint=v=>head.getWorldPosition(v)
@@ -272,6 +302,42 @@ function peltMaterial(ink,contactPlane){
         float bibStrand=texture2D(fibreMap,bibFlow*2.28).r;
         float bibLock=texture2D(fibreMap,bibFlow*.38).r;
         response=mix(response,.827+.226*bibStrand+.115*bibLock,bib*(1.-faceMask));
+        // At the stop, long vertical forehead hair gives way to a
+        // close nap over the nasal bridge. The pads sweep outwards.
+        // Keep two separate frames to avoid a pinched UV at each eye.
+        if(P.z>.74 && P.y>1.026){
+          float bridge=smoothstep(.74,.864,P.z)*smoothstep(1.026,1.093,P.y);
+          float offset=.0017*sin(112.*P.x+91.*P.y)+.0009*cos(149.*P.z+74.*ax);
+          vec2 shortHair=vec2(P.x*(1.217-.74*(P.y-1.22))+offset,.39*P.y-.224*P.z);
+          vec2 muzzle=vec2(P.y-.19*P.z+.352*ax+offset,.317*ax-.183*P.z);
+          float sweep=smoothstep(.024,.08,ax+.45*(1.179-P.y));
+          float down=mix(texture2D(fibreMap,shortHair*4.96).r,texture2D(fibreMap,muzzle*4.38).r,sweep);
+          float clump=texture2D(fibreMap,shortHair*1.16).r;
+          float nap=1.+.348*(down-.5)+.136*(clump-.5)+.096*(fibres-.5);
+          response=mix(response,nap,bridge);
+        }
+        // Follow the short hairs over the carpus, then fan front to
+        // back over each foot. The hocks slant toward the heel. Derive
+        // these two tangents in the authored stance so the grain follows
+        // each skinned wrist and never swims during a step.
+        if(P.y<.42){
+          float xPaw=abs(P.x)-.15;
+          float hand=step(0.,P.z),leftPaw=step(0.,P.x);
+          float zPaw=P.z-mix(mix(-.337,-.789,leftPaw),mix(.377,.453,leftPaw),hand);
+          float rise=smoothstep(.04,.252,P.y);
+          float bend=mix(.087,.023,hand)*rise-(1.-hand)*leftPaw*.088*smoothstep(.236,.424,P.y);
+          float sole=1.-smoothstep(.055,.16,P.y);
+          float ridge=zPaw+bend;
+          float side=smoothstep(.018,.056,abs(xPaw));
+          float fan=.0024*sin(64.*P.y+54.*P.z)+.0012*sin(157.*xPaw+35.*P.y);
+          float toe=xPaw*(1.-sole*.91*zPaw)+.004*sin(187.*xPaw)*sole+fan;
+          vec2 top=vec2(toe,.298*P.y-.194*zPaw);
+          vec2 across=vec2(mix(ridge+.33*xPaw,.78*P.y+.11*ridge,sole)+fan,.19*P.y-.257*zPaw);
+          float strands=mix(texture2D(fibreMap,top*3.61).r,texture2D(fibreMap,across*3.94).r,side);
+          float wisps=mix(texture2D(fibreMap,top*.87).r,texture2D(fibreMap,across*.78).r,side);
+          float fine=.999+.258*(strands-.5)+.074*(wisps-.5);
+          response=mix(fine,response,smoothstep(.269,.42,P.y));
+        }
         if(vType>.95){
           float bristle=texture2D(fibreMap,vec2(vPigmentUV.x*.028,vPigmentUV.y*.009)+vGrowth.xz*.15).r;
           response*=.821+.358*bristle;

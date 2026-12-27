@@ -5,11 +5,19 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | What needs work | Read first | Check |
 | --- | --- | --- |
 | Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |
-| Eyes, eyelids, nose, muzzle, expression | `src/skull.js#opening` · `src/nose.js#sculptNose` | `tests/face-registration.mjs` |
+| Ear rim, inner fringe or cheek clips on a roll | `src/grounding.js#cupContact` · `src/grounding.js#cheekContact` | `tests/ear-contact.mjs` |
+| Eyes, eyelids, expression | `src/skull.js#sculptEye` | `tests/face-registration.mjs` · `tests/eyelids.mjs` |
+| Nose, muzzle, facial markings | `src/nose.js#sculptNose` · `model/cheeks.mjs` | `tests/face-detail.mjs` |
 | Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |
+| Folded forelegs, wrist, elbow or ground contact | `model/haunches.mjs#shape` · `src/cat.js#update` | `tests/hummer-motion.mjs` |
+| Side wash, perched rest and folded paw | `src/cat.js#update` | `tests/side-wash-rig.mjs` · `tests/perch-rest.mjs` |
+| Quiet stance, marked forepaw and shoulder pattern | `model/saddle.mjs#saddle` · `src/cat.js#update` | `tests/stance.mjs` |
+| Toe separation, pad size, stance and wrist fur | `model/paws.mjs` · `src/hummer.js#peltMaterial` | `tests/paws.mjs` |
 | Hindquarters, hip, moving thigh, hock | `model/haunches.mjs#haunches` · `src/cat.js#update` | `tests/haunches.mjs` |
 | Jaw, tongue, chin movement and cheek stripes | `model/contour.mjs#weightChin` · `model/cheeks.mjs` | `tests/mandible.mjs` |
-| Fur hair, guard strands, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `model/validate.mjs` |
+| Tongue root separates during a lick | `src/articulation.js` | `tests/jaw-registration.mjs` |
+| Portrait hairs, pressed shape and coat detail budget | `src/guard-hair.js#guardGeometry` · `src/hummer.js#makeHummer` | `tests/guard-hair.mjs` |
+| Fur hair, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `tests/ruff-fit.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
 | Licking, paw wipe, muzzle collision, grooming | `src/grooming.js#seatedWash` · `src/cat.js#update` | `tests/grooming-rig.mjs` |
 | Shoulder folds, armpit, hair fall, elbow | `model/fall.mjs#fall` · `model/shoulders.mjs#shoulders` | `tests/shoulders.mjs` |

@@ -1,11 +1,11 @@
-import {facePoint,socketDepth as depth,opening,cornea,landmarks} from './skull.js'
+import {facePoint,socketDepth as depth,opening,cornea,landmarks,sculptEye,closeEye} from './skull.js'
 import * as T from 'three'
 import {exposeSun} from './coat-light.js'
 import {sculptNose} from './nose.js'
 import {secondaryRig,washDuration,stretchAt,rollAngle} from './articulation.js'
 import {articulationAt} from './temperament.js'
 import {tailDrive} from './tail-drive.js'
-import {wetRadius,restingRadius,tipSweep} from './tail-profile.js'
+import {wetRadius,restingRadius,tipSweep,plumeTuft,drapeAt} from './tail-profile.js'
 import {sitMotion} from './sit.js'
 import {rollSupport} from './grounding.js'
 import {perchRest} from './perch-rest.js'
@@ -93,6 +93,14 @@ function coatShader(shader, gaze, whiskerFloor) {
       float coatSurface=clamp(vSurface,-4.,1.4);
       diffuseColor.rgb*=clamp(vPigment,vec3(0.),vec3(1.));
       if(any(isnan(diffuseColor.rgb))) diffuseColor.rgb=vec3(.45);
+      // Short hairs on the folds travel with the skin. Keep the wet
+      // edge clear, so a slit of light survives in the last blink frame.
+      if(coatSurface>.027 && coatSurface<.038){
+        vec2 fold=vec2(vRest.x-.26*vRest.y,vRest.y+.17*vRest.x);
+        float guard=texture2D(coatGrain,fold*vec2(4.5,2.55)).r;
+        float under=texture2D(coatGrain,fold*vec2(2.52,.84)).r;
+        diffuseColor.rgb*=1.+.469*(guard-.5)+.182*(under-.5);
+      }
       if(coatSurface > .055 && coatSurface < .065){
         vec2 tissue = vec2(vRest.x, vRest.y-.49*vRest.z);
         float pores = texture2D(coatGrain,tissue*4.3).r;
@@ -133,47 +141,96 @@ function coatShader(shader, gaze, whiskerFloor) {
         float glisten=texture2D(coatGrain,vRest.xy*3.58).r;
         outgoingLight+=vec3(.107,.083,.06)*pow(highlight,15.)*glisten*(.28+.72*coatSun);
       }
+      #ifdef HUMMER_EYES
+        // A whisker reflects along its full circumference. A single
+        // dark tube face must not read as a break in a one-pixel shaft.
+        if(abs(coatSurface-.94)<.001)
+          outgoingLight=mix(outgoingLight,diffuseColor.rgb*(.366+.54*coatSun),.69);
+      #endif
       if(coatSurface < -2.5){
         float side = coatSurface < -3.5 ? -1. : 1.;
         vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
         float r = length(st * vec2(21.1,22.75));
         float a = r>1.e-5?atan(st.y,st.x):0.;
-        vec2 fibre=vec2(a*.178,r*.049);
-        float ray=texture2D(coatGrain,fibre).r;
-        float strands=texture2D(coatGrain,fibre*.45).r;
-        float dusk=smoothstep(.017,.035,felineGaze.w);
-        float collarette=1.-smoothstep(.31+.13*ray,.66+.13*ray,r);
-        vec3 field=outgoingLight*(.48+.37*ray+.27*strands);
-        field=mix(field,vec3(.236,.18,.078),(.21+.13*coatSun)*collarette);
-        vec3 rim=vec3(.023,.017,.014);
-        float corona=sin(51.*a+.38*strands+4.*r)+sin(96.*a+.53*ray+6.*r);
-        field*=1.+.086*corona*smoothstep(.12,.53,r);
-        field=mix(field,rim,smoothstep(.702,.929,r));
-        field*=mix(vec3(1.077,1.01,.908),vec3(.219,.24,.265),dusk);
-        float luminous=(1.-smoothstep(.485,.84,r))*(.045+.055*strands)*(.14+.86*coatSun);
-        field+=vec3(.63,.61,.284)*luminous*(1.-.67*dusk);
-        float h=abs(st.y+.001)/mix(.027,.033,dusk);
-        float width=abs(st.x)/max(.001,felineGaze.w*(.924+.071*strands));
         #ifdef HUMMER_EYES
-          // The daylight opening has a curved border even above and
-          // below centre. At dusk it widens to a round pupil.
-          h*=mix(.92,.97,dusk);
-          width*=mix(.90,.965,dusk);
-          float pupil=mix(width+.13*h+.87*h*h,length(vec2(width,h)),.72+.28*dusk);
+          // The iris moves behind the cornea. Keep the pupil edge smooth
+          // as its fibres contract into the collarette in dim light.
+          float aperture=felineGaze.w;
+          float dusk=smoothstep(.016,.034,aperture);
+          vec2 axis=abs(st+vec2(0.,.001))/vec2(min(.033,.011+.693*aperture),.028+.005*dusk);
+          float pupil=mix(axis.x+axis.y*axis.y,length(axis),.79+.21*dusk);
+          float soft=max(.062,.65*fwidth(pupil));
+          // Fibres run outward from the contracting iris. A broken warm
+          // ring wraps the pupil and light collects under the lower rim.
+          vec2 fibre=vec2(a*.31831,r*.068);
+          float strands=texture2D(coatGrain,fibre*.5).r;
+          float ray=texture2D(coatGrain,fibre+vec2(.008*strands,.021*pupil)).r;
+          float fold=1.-smoothstep(1.03+.09*strands,1.21+.15*strands,pupil+.27*(.5-ray));
+          float sunArc=smoothstep(.003,.031,-st.y+.29*st.x);
+          vec3 field=outgoingLight*vec3(.601,.630,.496)*(.31+.84*ray+.532*strands);
+          field=mix(field,vec3(.224,.166,.072),(.14+.36*ray)*fold);
+          field+=vec3(.099,.069,.022)*sunArc*(.11+strands)*smoothstep(.38,.718,r);
+          field*=.52+.48*smoothstep(.97,1.19,pupil);
+          field=mix(field,vec3(.008,.008,.009),smoothstep(.685,.974,r+.04*(strands-.5)));
+          field*=1.-.57*smoothstep(-.003,.022,vRest.y+.15*abs(vRest.x));
+          field=mix(vec3(.0017,.0027,.0042)+vec3(.001,.0018,.004)*dusk,field*(1.-.56*dusk),smoothstep(1.-soft,1.+soft,pupil));
+
+          // Both corners sit in shadow, even as the pupil dilates.
+          float lid=.34*smoothstep(.025,.048,abs(vRest.x));
+          field*=1.-lid;
+          // The cornea reflects a broad skylight. Keep the catchlight
+          // on the glass while the pupil looks around beneath it.
+          vec3 dome=normalize(normal+vec3(vRest.xy*vec2(7.,6.2)-vec2(.29*side,.05),.155));
+          vec3 reflected=reflect(-eye,dome);
+          float glass=1.-smoothstep(.66,1.04,r);
+          float sky=smoothstep(.064,.77,reflected.y);
+          vec2 windowRay=reflected.xy-vec2(-.212,.525);
+          vec2 q=vec2(windowRay.x+.17*windowRay.y,windowRay.y-.16*windowRay.x);
+          float pane=exp(-dot(q,q)*6.4);
+          float aa=clamp(fwidth(q.x)+fwidth(q.y),.012,.46);
+          // A narrow mullion and a quiet secondary return break up
+          // the specular shape without turning it into a pair of dots.
+          float border=max(abs(q.x)-.112,abs(q.y)-.064);
+          float glint=(1.-smoothstep(-.51*aa,.59*aa,border))
+            *(.16+.84*smoothstep(.008,.019+.41*aa,abs(q.x-.049)));
+          glint*=min(1.,.153/aa);
+          vec2 bead=(q-vec2(.221,.072))*vec2(16.5,21.);
+          glint+=.247*exp(-dot(bead,bead));
+          float light=glass*(.54+.46*coatSun)*(1.-.32*dusk)*smoothstep(.02,.59,reflected.z);
+          float fresnel=1.-abs(dot(dome,eye));
+          float sheen=fresnel*fresnel*smoothstep(-.32,.49,reflected.y)*glass;
+          field+=vec3(.011,.019,.031)*(sky+.63*pane)*light+vec3(.074,.11,.149)*sheen;
+          outgoingLight=field+vec3(.542,.594,.623)*glint*light;
         #else
+          vec2 fibre=vec2(a*.178,r*.049);
+          float ray=texture2D(coatGrain,fibre).r;
+          float strands=texture2D(coatGrain,fibre*.45).r;
+          float dusk=smoothstep(.017,.035,felineGaze.w);
+          float collarette=1.-smoothstep(.31+.13*ray,.66+.13*ray,r);
+          vec3 field=outgoingLight*(.48+.37*ray+.27*strands);
+          field=mix(field,vec3(.236,.18,.078),(.21+.13*coatSun)*collarette);
+          vec3 rim=vec3(.023,.017,.014);
+          float corona=sin(51.*a+.38*strands+4.*r)+sin(96.*a+.53*ray+6.*r);
+          field*=1.+.086*corona*smoothstep(.12,.53,r);
+          field=mix(field,rim,smoothstep(.702,.929,r));
+          field*=mix(vec3(1.077,1.01,.908),vec3(.219,.24,.265),dusk);
+          float luminous=(1.-smoothstep(.485,.84,r))*(.045+.055*strands)*(.14+.86*coatSun);
+          field+=vec3(.63,.61,.284)*luminous*(1.-.67*dusk);
+          float h=abs(st.y+.001)/mix(.027,.033,dusk);
+          float width=abs(st.x)/max(.001,felineGaze.w*(.924+.071*strands));
           float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
+          float soft=max(.018,.72*fwidth(pupil));
+          field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
+          field*=1.-.53*smoothstep(.004,.030,st.y);
+          vec3 reflected=reflect(-eye,normal);
+          float ambient=smoothstep(-.08,.74,reflected.y);
+          field+=vec3(.034,.05,.059)*ambient*ambient*mix(.86,.59,dusk);
+          float offset=clamp(eye.x,-.73,.73)*.009;
+          vec2 sparkle=(st-vec2(-.006+offset,.01))*vec2(476.,548.);
+          vec2 pin=(st-vec2(.001+offset,.013))*810.;
+          float glint=exp(-dot(sparkle,sparkle)*.87)+.81*exp(-dot(pin,pin));
+          outgoingLight=field+vec3(.89,.95,.972)*glint*(.59+.41*coatSun)*(1.-.48*dusk);
         #endif
-        float soft=max(.018,.72*fwidth(pupil));
-        field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
-        field*=1.-.53*smoothstep(.004,.030,st.y);
-        vec3 reflected=reflect(-eye,normal);
-        float ambient=smoothstep(-.08,.74,reflected.y);
-        field+=vec3(.034,.05,.059)*ambient*ambient*mix(.86,.59,dusk);
-        float offset=clamp(eye.x,-.73,.73)*.009;
-        vec2 sparkle=(st-vec2(-.006+offset,.01))*vec2(476.,548.);
-        vec2 pin=(st-vec2(.001+offset,.013))*810.;
-        float glint=exp(-dot(sparkle,sparkle)*.87)+.81*exp(-dot(pin,pin));
-        outgoingLight=field+vec3(.89,.95,.972)*glint*(.59+.41*coatSun)*(1.-.48*dusk);
       }else if(coatSurface < -.5) {
         float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);
         outgoingLight += vec3(.066,.095,.116) * reflection * reflection;
@@ -550,7 +607,7 @@ export function createCat(variant=0) {
     }
     part('ear')
     // The rim curls back on itself. A second raised fold guards the entrance
-    // to the canal, and fine blonde hairs sweep across the rose-coloured cup.
+    // to the canal, and white tufts sweep across the rose-coloured cup.
     const ear=joint('Ear',head)
     ears.push(ear)
     const contour=[
@@ -559,175 +616,359 @@ export function createCat(variant=0) {
       [.052,.263],[-.004,.211],[-.052,.147],[-.086,.078],[-.095,.036],
       [-.083,.001],[-.056,-.027]
     ]
+    // The outside wall begins behind the cheek. The auricular pocket
+    // rolls underneath it and the highest corner is soft and asymmetric.
+    if(hero){
+      contour[2]=[.071,-.043]
+      contour[3]=[.081,-.043]
+      contour[4]=[.109,.004]
+      contour[5]=[.122,.079]
+      contour[6]=[.136,.188]
+      contour[7]=[.14,.261]
+      contour[8]=[sign<0?.135:.12,.295]
+      contour[9]=[.095,.291]
+      contour[10]=[.045,.265]
+      contour[11]=[-.009,.214]
+    }
     const rim=[
-      [.001,-.097,0x564234],[.405,-.092,0x6b5244],[.685,-.067,0x7c644f],
-      [.882,-.034,0x95775c],[.971,-.008,0x805c4a],[1,.016,0x67403a],
-      [.973,.029,0xbc8b76],[.929,.038,0xf1d8b6],[.867,.037,0xc58677],
-      [.816,.025,0xbc8073],[.775,.013,0xd19388],[.696,-.003,0xd58b82],
-      [.575,-.02,0xba605e],[.443,-.035,0xad5a55],[.29,-.046,0x89514b],
-      [.176,-.055,0x5e342f],[.002,-.056,0x492626]
+      [.001,-.097,0x513f33],[.405,-.092,0x745838],[.685,-.067,0x8b7255],
+      [.882,-.034,0x997d63],[.971,-.008,0x96765e],[1,.016,0xba9577],
+      [.973,.029,0xe3bea6],[.929,.038,0xd79f8f],[.867,.037,0xc67f7a],
+      [.816,.025,0xd88782],[.775,.013,0xed9894],[.696,-.003,0xf69f99],
+      [.575,-.02,0xe18a85],[.443,-.035,0xb06468],[.29,-.046,0x884554],
+      [.176,-.055,0x6d3447],[.002,-.056,0x632e3f]
     ]
     function earPoint(a,r,d) {
       const [x0,y0]=loft(contour,a/tau)
       const x=mix(.023,x0,r),y=mix(.093,y0,r)+.009*smooth((y0-.13)*8)*smooth((r-.1)*2)
-      // Keep the ear anchored at its broad base. The thin apex leans
-      // forward while the outer edge rolls into the scapha.
-      const fold=hero?smooth((y-.104)/.19):0
-      return new V(sign*(x-.02*fold),y,d*(1-.42*fold)+.049-.186*y-.068*x-.052*smooth((.13-y)/.15)+.048*fold)
+      const base=.049-.186*y-.068*x-.052*smooth((.13-y)/.15)
+      if(!hero)return new V(sign*x,y,d+base)
+      // The scapha opens toward the gaze. Its sides are a rolled
+      // rim, broad at the root and thinning to a soft point.
+      const fold=smooth((y-.095)/.204),open=smooth((y+.013)/.19)
+      // The broad surface between the helical folds opens just above
+      // the forehead. Fullness here changes the cup, not the ear span.
+      const width=smooth((y+.008)/.133)
+      const fan=x+.019*fold+.33*(x-.04)*width*(1-.81*fold)
+        -.014*width*(1-fold)*smooth((x-.04)/.096)
+        -.006*width*fold*smooth((.129-x)/.072)
+      const rise=y+.008*fold-.001*sign*open+.0067*width*(1-fold)
+        -.034*smooth((x-.065)/.061)*width*(1-fold)
+      const angle=(.493+.023*sign)*open
+      const lip=smooth((r-.72)/.18)
+      const curl=.009*lip*smooth((x-.057)/.066)*open*(1-fold)
+      const ridge=.014*exp(-sq((y+.69*x-.147)/.016))*smooth((x+.018)/.076)*(1-lip)
+      // The small pouch on the outer margin folds back into the
+      // temple. Its upper lip catches the sky above the shaded seam.
+      const groove=y-.078-.41*(x-.101)
+      const pocket=smooth((x-.052)/.065)*smooth((r-.34)/.45)
+        *(.014*exp(-sq((groove+.016)/.022))-.014*exp(-sq((groove-.012)/.018)))
+      const depth=d*(.88-.465*fold)+base+.031*fold+curl+.65*ridge+pocket
+      // Turn about the tip so its contact with the ground in a roll
+      // stays in step with the pinna pivot.
+      const pivot=.134*fold
+      const outer=smooth((x-.070)/.063)
+      const round=outer*(.018*exp(-sq((y-.205)/.058))-.005*exp(-sq((y-.115)/.087)))
+      return new V(sign*(pivot+(fan-pivot)*cos(angle)-(depth-.034)*sin(angle)+round),rise,
+        .034+(depth-.034)*cos(angle)+(fan-pivot)*sin(angle))
+    }
+    function pinnaDye(a,j,p,c) {
+      const grain=.046*cos(11*a+4*p.y)+.026*sin(23*a+6*p.x)
+      const dye=tone(c,.774+.143*cos(3*a)+grain+.249*smooth(p.y*4.6))
+      if(j<5){
+        const flow=sign*p.x-.36*p.y+.18*p.z
+        dye.lerp(color(0x665041),.23*smooth((.22-p.y)/.16))
+        return dye.multiplyScalar(.86+.127*cos(131*flow+6*p.y)+.084*sin(207*flow-14*p.y)-grain*.6)
+      }
+      // Thin cartilage catches warm light above the hollow. The
+      // darker roots of the inner fringe soften the roll by the brow.
+      const hollow=smooth((j-5)/5)
+      const glint=exp(-sq((a-2.84-.076*sin(j))/.44)-sq((j-9.3)/2.19))
+      const blush=exp(-sq((a-2.24)/.37)-sq((j-11.7)/1.86))
+      const shadow=smooth((a-3.43)/.56)*smooth((5.53-a)/.41)
+      const down=smooth((a-.95)/.41)*smooth((2.47-a)/.57)*smooth((.14-p.y)/.079)
+      const fold=exp(-sq((a-2.04-.038*(j-7))/.15)-sq((j-8)/3.8))
+      dye.lerp(color(0xf89473),.86*glint+.33*blush)
+      dye.lerp(color(0x75513b),down*.69)
+      dye.multiplyScalar(1-.264*fold)
+      dye.lerp(color(0x713940),shadow*(.49+.18*hollow))
+      dye.lerp(color(0x75503d),.54*smooth((.153-p.y)/.137)*(1-hollow))
+      return dye.multiplyScalar(1+.51*glint+.16*blush+.069*sin(7*a+.84*j)+.046*cos(15*a-1.14*j))
     }
     let last
     const n=hero?80:16
+    const cups=hero?rim.map(([r,d])=>ring(n,a=>earPoint(a,r,d))):null
+    const tangent=new V(),across=new V()
     for(let j=0;j<rim.length;j+=hero?1:2) {
       const [r,d,c]=rim[j]
-      const row=ring(n,a=>{
-        const p=earPoint(a,r,d)
+      const row=ring(n,(a,i)=>{
+        const p=hero?cups[j][i]:earPoint(a,r,d)
         const outer=new V(p.x-.023*sign,p.y-.093,0).normalize()
         const angle=j<5?-1:j<7?-.1:1
         const normal=outer.multiplyScalar(j<7?.67:j<10?.14:-.46).add(new V(0,.04,angle)).normalize()
-        const pigment=hero?tone(c,.819+.097*cos(3*a)+.083*cos(7*a)+.25*smooth(p.y*4.6)):j<9?coat:pink
-        return vert(ear,p,normal,pigment,.45)
+        if(hero){
+          tangent.subVectors(cups[j][(i+1)%n],cups[j][(i+n-1)%n])
+          across.subVectors(cups[min(j+1,rim.length-1)][i],cups[max(0,j-1)][i])
+          normal.lerp(tangent.cross(across).normalize().multiplyScalar(sign),.78).normalize()
+        }
+        const pigment=hero?pinnaDye(a,j,p,c):j<9?coat:pink
+        return vert(ear,p,normal,pigment,hero&&j<6?.61:.45)
       })
       if(last) bridge(last,row)
       last=row
     }
     if(hero) {
-      line(ear,0x9c624e,[[.083*sign,.044,.025,.004],[.066*sign,.069,.026,.007],
-        [.054*sign,.077,.034,.009],[.041*sign,.095,.021,.004],[.037*sign,.124,.02,.0009]],7,.31)
-      line(ear,0xae7461,[[-.041*sign,.091,.042,.003],[-.021*sign,.071,.044,.007],
-        [.003*sign,.067,.04,.007],[.032*sign,.08,.036,.003]],7,.42)
+      const fold=(a,j,width)=>[...earPoint(a,rim[j][0],rim[j][1]-.001).toArray(),width]
+      line(ear,0xbc7366,[fold(1.53,10,.001),fold(1.58,11,.003),fold(1.77,12,.005),
+        fold(1.96,13,.003),fold(2.18,14,.0006)],7,.31)
+      line(ear,0xc48477,[fold(4.93,10,.001),fold(5.12,11,.004),
+        fold(5.34,12,.003),fold(5.67,13,.001)],7,.42)
     }
-    part('faceFur')
-    if(hero) for(let k=0;k<1054;k++) {
-      const a=rand()*tau
-      const p=earPoint(a,.812+rand()*.109,.034),n=new V(.25*sign,.025,1).normalize()
-      const q=p.clone()
-      const tuft=(.013+rand()*.095)*(1-.59*smooth((p.y-.215)*10))
-      const rootDir=p.x*sign
-      q.x+=(.071*sign-p.x+.019*sign*sin(9*a+sign))*tuft*10.43
-      q.y+=.012+.044*rand()-.032*smooth((p.y-.147)*11)+.018*sin(13*a)+.011*cos(7*a+sign)-.05*rootDir
-      q.z+=.011+.018*rand()
-      const hair=tint(0xe7c79f,cream,.89*rand())
-      ribbon(ear,p,n,q,n,tone(hair,.61+.38*rand()),.00024+.00061*rand(),ear,.004+rand()*.008)
-    }
-    if(hero) for(let k=0;k<350;k++) {
-      const a=tau*rand(), r=.22+.76*rand(), d=-.097+.09*r*r
-      const p=earPoint(a,r,d),n=new V(.23*sign,.32,-.79).normalize()
-      const q=p.clone().add(new V(sign*(.003+.012*rand()),.006+.012*rand(),-.009))
-      ribbon(ear,p,n,q,n,tone(tint(coat,stripe,.58),.681+.763*rand()),.00067+.00114*rand())
+    // Root the guard hairs on the triangles of the folded lip, including
+    // the steep return just inside it.
+    function samplePinna(a,row,normal) {
+      const u=(a+tau)%tau*n/tau,i=Math.floor(u),next=(i+1)%n,j=Math.floor(row)
+      const s=u-i,t=row-j
+      const corner=cups[j][i],opposite=cups[j+1][next]
+      const elbow=t<s?cups[j][next]:cups[j+1][i]
+      if(normal)normal.subVectors(elbow,corner).cross(across.subVectors(opposite,corner))
+        .normalize().multiplyScalar(t<s?sign:-sign)
+      return corner.clone().multiplyScalar(1-max(s,t))
+        .addScaledVector(elbow,abs(s-t)).addScaledVector(opposite,min(s,t))
     }
 
-    // Tiny tapered hairs follow the contour rather than outlining it
-    // with a uniform highlight. Keep the action variation seed unchanged.
-    if(hero)for(let k=0;k<384;k++){
-      const a=(k+.32*sin(k*1.57))*tau/384
+    part('faceFur')
+    // Guide locks from the tip to the brow. Each row gives the angles
+    // on the two lips, the fraction crossed and the rise of the curl.
+    const fringe=[
+      [3.52,2.84,.26,.041],[3.81,2.74,.45,.12],[4.04,2.62,.79,.108],
+      [4.19,2.47,.38,.119],[4.34,2.36,.61,.074],[4.53,2.14,.84,.102],
+      [4.68,2.09,.39,.096],[4.83,2.17,.67,.145],[5.07,2.46,.3,.104]
+    ]
+    const locks=44,fibres=12
+    const guides=hero?Array.from({length:locks},(_,i)=>loft(fringe,(i+.5)/locks)):null
+    if(hero) for(let k=0;k<1054;k++) {
+      // Keep nine samples per fibre so the rest of the groom is unchanged.
+      const jitter=noise(),row=rand(),reach=rand(),flick=noise(),lift=rand()
+      const warmth=rand(),shine=rand(),width=rand(),twist=noise()
+      if(k>=locks*fibres+360){
+        // A pale fan at the foot of the ear blends into the temple.
+        const p=samplePinna(4.74+.73*row,5.3+4.3*lift)
+        const q=samplePinna(2.28+.21*twist,7.43+1.43*width).lerp(p,.48+.33*reach)
+        const normal=new V(-.31*sign,.72+.19*flick,1).normalize()
+        // The higher roots lie on the fold which bears against the floor.
+        const rise=1-.66*smooth((p.y-.087)/.061)
+        q.addScaledVector(normal,rise*(.008+.009*warmth))
+        q.y+=rise*(.008+.013*shine)
+        const hair=tint(0x946747,0xffdfb8,warmth)
+        ribbon(ear,p,normal,q,normal,tone(hair,.48+.46*shine),.00036+.00053*width,ear,k%2?0:.008*rise)
+        continue
+      }
+      if(k>=locks*fibres+197){
+        // A second fan of shorter, darker hairs comes from the outer
+        // rim. Part the hairs on either side of the marginal pocket.
+        const a=1.19+1.48*row
+        const p=samplePinna(a,5.32+2.36*lift)
+        const q=samplePinna(a+.11+.30*reach+.026*jitter,7.26+1.83*lift)
+        const normal=new V(-.37*sign,.31+.26*flick,1).normalize()
+        q.addScaledVector(normal,.002+.008*width)
+        q.x-=sign*(.004+.015*shine)
+        const down=tint(0x83503c,0xffdfb5,.24*twist+.27+.42*smooth((a-1.5)/.75))
+        ribbon(ear,p,normal,q,normal,tone(down,.58+.46*warmth),.00035+.00052*width,ear,k%3?0:.0041)
+        continue
+      }
+      if(k>=locks*fibres){
+        // Short down grows up the outside wall, then turns in at the tip.
+        const a=1.13+4.05*row
+        const p=samplePinna(a,5.6+2.4*lift)
+        const q=samplePinna(a+(a<3.29?1:-1)*(.043+.069*reach),6.23+2.63*lift+.65*jitter)
+        const normal=new V(-.36*sign,.61+.2*flick,1).normalize()
+        q.addScaledVector(normal,.0018+.002*width)
+        const down=tint(0xe7a791,0xffdfb5,warmth)
+        ribbon(ear,p,normal,q,normal,tone(down,.75+.26*shine),.00021+.0004*width)
+        continue
+      }
+      // Each tuft leaves the medial wall as a lock, then fans apart.
+      // Keep the far end inside the opposite lip even as the pinna folds.
+      const [inner,outer,length,bow]=guides[Math.floor(k/fibres)]
+      const wave=sin(19*inner+.78*sin(6*inner)+.4*sign)
+      const p=samplePinna(inner+.049*sin(34*inner+.48*sign)+.035*jitter,5.7+4.76*row)
+      const q=samplePinna(outer+.071*wave+.043*flick,7+.93*lift)
+      const normal=new V(sign*(-.47+.18*wave+.11*flick),.69+.18*twist,1).normalize()
+      const fine=.00036+.00048*width
+      const ivory=tint(0xe8af8d,0xfff6e7,.6+.39*warmth)
+      q.lerp(p,1-min(.914,length*(.62+.56*reach+.086*wave)))
+      const span=q.distanceTo(p)
+      q.addScaledVector(normal,span*(.025+.063*lift))
+      if(k%3){
+        q.lerp(p,.47+.21*twist)
+        q.y+=span*(.033+.045*flick)
+        q.z+=.005*lift
+        const down=tint(0xc18b6b,ivory,.58+.36*warmth)
+        ribbon(ear,p,normal,q,normal,tone(down,.33+.38*shine),fine*.93,ear,k%2?.09*span:0)
+        continue
+      }
+      // Bow out of the concha, curl upward, then flick back down. Five
+      // short spans retain the curl from both the front and the side.
+      const up=q.clone().sub(p).cross(normal).normalize().multiplyScalar(-sign)
+      const base=tint(0x905246,ivory,.15*warmth),tip=tone(ivory,.72+.36*shine+.13*wave)
+      let previous
+      for(let j=0;j<5;j++){
+        const t=j*.2,arch=4*t*(1-t)
+        const bend=bow+.035*wave+.026*twist+(.135*twist-.076)*(t-.5)+.014*sin(tau*t+wave)
+        const center=p.clone().lerp(q,t).addScaledVector(normal,span*arch*(.058+.035*lift))
+          .addScaledVector(up,span*arch*bend)
+        const radius=fine*(1-.77*t)
+        const dye=tint(base,tip,smooth(1.7*t))
+        const strip=[-1,1].map(side=>vert(ear,center.clone().addScaledVector(up,side*radius),normal,dye,1,p))
+        if(previous)bridge(previous,strip,false)
+        previous=strip
+      }
+      // Close the taper with a single triangle in the shared index buffer.
+      tailFaces.push(previous[0],previous[1],vert(ear,q,normal,tip,1.32,p))
+    }
+    // Flat, short coat on the back of the pinna.
+    if(hero) for(let k=0;k<1050;k++) {
+      const wall=k%4===0
+      const a=wall?1.12+1.97*rand():1.07+4.66*rand()
+      const r=wall?.865+.135*rand():sqrt(.01+.99*rand())
+      let j=0
+      while(rim[j+1][0]<r)j++
+      const t=(r-rim[j][0])/(rim[j+1][0]-rim[j][0])
+      const normal=tangent,p=samplePinna(a,j+t,normal)
+      const edge=smooth((r-.75)/.19)
+      const scale=(1-.68*smooth((p.y-.153)/.128))*(1-.29*edge)
+      const lock=sin(156*(sign*p.x-.36*p.y+.18*p.z)+.21*sign)
+      const flow=new V(sign*(.3+.19*lock+.12*cos(2*k)),1,-.18)
+      flow.addScaledVector(normal,-normal.dot(flow)).setLength((.023+.007*sin(k*2.782))*scale)
+      const q=p.clone().add(flow).addScaledVector(normal,(.0042-.00175*edge)*scale)
+      const hair=pinnaDye(a,j,p,tint(rim[j][2],rim[j+1][2],t))
+      normal.lerp(new V(.35*sign,.24,-1),.22).normalize()
+      const shade=wall?1.16+.29*sin(2.39*k):1.04+.23*sin(2.39*k)
+      ribbon(ear,p,normal,q,normal,tone(hair,shade),.00076+.00029*cos(5.62*k),
+        ear,k%12?0:.0017*scale)
+    }
+
+    // The velvet edge changes direction where the two sides meet.
+    if(hero)for(let k=0;k<512;k++){
+      const a=1.17+(k+.32*sin(k*1.57))*4.19/512
       const d=.50+.50*sin(k*22.319)
-      const p=earPoint(a,.947+.048*sin(k*38.7),.034)
-      const q=earPoint(a+.082+.077*sin(k*6.71),.931+.094*d,.042+.022*d)
-      const n=new V(.44*sign,.37,1).normalize()
-      ribbon(ear,p,n,q,n,tint(0xba9172,cream,.18+.72*d),.00028+.00062*d,ear,.004)
+      const p=samplePinna(a,4.38+2.2*d)
+      const normal=new V()
+      const q=samplePinna(a+(a<3.28?1:-1)*(.064+.037*sin(k*6.71)),4.54+1.66*d,normal)
+      q.addScaledVector(normal,.0011+.0017*d)
+      normal.lerp(new V(-.34*sign,.64,1),.36).normalize()
+      ribbon(ear,p,normal,q,normal,tint(0xac7656,0xffe4c1,.15+.66*d),.00025+.00038*d,ear,k%5?0:.0016)
     }
 
     // The cornea sits in the socket, behind asymmetric upper and lower
     // lid margins. Its circular iris is seen through the almond aperture.
-    part('iris')
     const eye=joint('Eye',head), lid=joint('Lid',head)
     eyes.push(eye)
     lids.push(lid)
-    const width=landmarks.eyeHalfWidth*(hero?1.035:1), halfX=landmarks.leftEye[0], level=landmarks.leftEye[1]
-    const steps=hero?52:12, rows=hero?24:6
-    const height=u=>max(0,1-u*u)**.615
-    // Expand the visible eye and its two lid edges together. Keep the
-    // corneal depth and the centres of the pupils anchored in the sockets.
-    const aperture=(u,v)=>opening(u,v)*(hero?1.03:1)
-    function eyeSurface(x,y) { return depth(sign*halfX+x,level+y)-.212 }
-    let previous
-    for(let i=0;i<=rows;i++) {
-      const v=i*2/rows-1
-      const row=[]
-      for(let j=0;j<=steps;j++) {
-        const u=j*2/steps-1,x=sign*width*u,y=aperture(u,v)
-        const z=cornea(u,v)-.212
-        const normal=new V(sign*(.32+.78*u),.086+.79*v*height(u),1).normalize()
-        const pigment=tone(iris,.90-.22*v)
-        row.push(vert(eye,new V(x,y,z),normal,pigment,sign>0?-3:-4))
+    if(hero)sculptEye(api,eye,sign,iris)
+    else {
+      part('iris')
+      const width=landmarks.eyeHalfWidth, halfX=landmarks.leftEye[0], level=landmarks.leftEye[1]
+      const steps=12, rows=6
+      const height=u=>max(0,1-u*u)**.615
+      function eyeSurface(x,y) { return depth(sign*halfX+x,level+y)-.212 }
+      let previous
+      for(let i=0;i<=rows;i++) {
+        const v=i*2/rows-1
+        const row=[]
+        for(let j=0;j<=steps;j++) {
+          const u=j*2/steps-1,x=sign*width*u,y=opening(u,v)
+          const z=cornea(u,v)-.212
+          const normal=new V(sign*(.32+.78*u),.086+.79*v*height(u),1).normalize()
+          const pigment=tone(iris,.90-.22*v)
+          row.push(vert(eye,new V(x,y,z),normal,pigment,sign>0?-3:-4))
+        }
+        if(previous)bridge(previous,row,false)
+        previous=row
       }
-      if(previous)bridge(previous,row,false)
-      previous=row
-    }
-    part('lid')
-    const lidBands=[1,1.041,1.075,1.133,1.282,1.478]
-    previous=null
-    for(let k=0;k<lidBands.length;k++) {
-      const row=ring(hero?68:24,a=>{
-        const u=cos(a), top=sin(a)>0
-        const lower=hero?smooth(-sin(a)):0
-        const r=1+(.744-.104*lower)*(lidBands[k]-1)
-        const x=sign*u*width*r,y=aperture(u,top?1:-1)*r
-        // The outer band returns into the cheek below the lower lid.
-        const sink=hero?smooth((k-4+2*lower)/(1+2*lower))*(.005+.004*abs(u)+.007*lower):0
-        const z=eyeSurface(x,y)+[.0032,.0041,.0045,.004,.0015,-.002][k]-sink
-        const base=tint(0x8d6243,0xf0d1aa,top?.17:.88)
-        const colour=top?[ink,0x2a1b11,0x392317,0x58371b,base,side]:
-          [0x321e15,0x482821,0x693626,0x945c3d,base,cream]
-        const normal=new V(sign*(.35+.47*u),top?.07:-.08,1).normalize()
-        return vert(eye,new V(x,y,z),normal,colour[k],0)
-      })
-      if(previous)bridge(previous,row)
-      previous=row
-    }
-    for(const outer of [false,true]) {
-      const sweep=[]
-      for(let i=0;i<9;i++) {
-        const t=i/8
-        const x=sign*(outer?1:-1)*(width-.004+(outer?.023:.008)*t)
-        const y=outer?.017+.001*sin(PI*t)-.006*t:-.024-.012*t
-        sweep.push([x,y,eyeSurface(x,y)+.003,.00265*(1-.968*t)])
+      part('lid')
+      const lidBands=[1,1.041,1.075,1.133,1.282,1.478]
+      previous=null
+      for(let k=0;k<lidBands.length;k++) {
+        const row=ring(24,a=>{
+          const u=cos(a), top=sin(a)>0
+          const r=1+.744*(lidBands[k]-1)
+          const x=sign*u*width*r,y=opening(u,top?1:-1)*r
+          const z=eyeSurface(x,y)+[.0032,.0041,.0045,.004,.0015,-.002][k]
+          const base=tint(0x8d6243,0xf0d1aa,top?.17:.88)
+          const colour=top?[ink,0x2a1b11,0x392317,0x58371b,base,side]:
+            [0x321e15,0x482821,0x693626,0x945c3d,base,cream]
+          const normal=new V(sign*(.35+.47*u),top?.07:-.08,1).normalize()
+          return vert(eye,new V(x,y,z),normal,colour[k],0)
+        })
+        if(previous)bridge(previous,row)
+        previous=row
       }
-      line(eye,outer?0x3c271e:0x924d41,sweep,4)
+      for(const outer of [false,true]) {
+        const sweep=[]
+        for(let i=0;i<9;i++) {
+          const t=i/8
+          const x=sign*(outer?1:-1)*(width-.004+(outer?.023:.008)*t)
+          const y=outer?.017+.001*sin(PI*t)-.006*t:-.024-.012*t
+          sweep.push([x,y,eyeSurface(x,y)+.003,.00265*(1-.968*t)])
+        }
+        line(eye,outer?0x3c271e:0x924d41,sweep,4)
+      }
+      const fold=[]
+      for(let i=0;i<=16;i++) {
+        const u=i/8-1,x=sign*u*width,y=.002*(1-u*u)+.010*u-.003
+        fold.push([x,y,eyeSurface(x,y)+.004,.0009+.0033*(1-u*u)])
+      }
+      line(lid,ink,fold,5)
     }
-    const fold=[]
-    for(let i=0;i<=16;i++) {
-      const u=i/8-1,x=sign*u*width,y=.002*(1-u*u)+.010*u-.003
-      fold.push([x,y,eyeSurface(x,y)+.004,.0009+.0033*(1-u*u)])
-    }
-    line(lid,ink,fold,5)
     part('whiskers')
     // Softly shaded whisker follicles and long, tapered vibrissae.
     const count=hero?12:4
     for(let j=0;j<count;j++) {
       const x=sign*(.052+.021*(j%4))+.01*noise(), y=-.115-.011*Math.floor(j/4)-.007*(j%4)+.003*noise()
-      const z=depth(x,y)
-      if(hero) oval(head,0xc7a37e,x,y,z-.00067,.0021,.0017,.00136,5,3)
+      // Seat the follicles on the fitted pad and its return into the cheek.
+      let z=depth(x,y)
+      if(hero){
+        const pad=.018*exp(-sq((abs(x)-.049)/.046)-sq((y+.148)/.03))
+        const cheek=.0058*exp(-sq((abs(x)-.109)/.035)-sq((y+.163)/.09))
+        z+=pad+cheek-.0002
+        oval(head,0xb9a997,x,y,z-.00054,.00179,.00157,.00142,5,3)
+      }
       const arc=[]
-      const level=1-2*j/(count-1), length=(hero?.213:.283)+rand()*.147
+      const level=1-2*j/(count-1), length=(hero?.216+.021*sin(j*2.68+sign):.283)+rand()*.147
       // Keep the first bend beside the pad, clear of the nose in profile.
       const samples=hero?26:5, sweep=hero?.001+.007*rand():.018+.021*rand()
       const drag=.058+.057*rand()
-      const randArc=rand()
+      const randArc=rand(),rise=hero?.023*cos(j*4.37+sign)+.009*sin(9.31*j+sign):0
+      const radius=hero?.000786+.000155*sin(1.781*j+.97*sign):.00118
       for(let k=0;k<=samples;k++) {
         const f=k/samples
-        arc.push([x+sign*f*length,y+f*(level*.077+.059)-f*f*(.087+.069*randArc+.014*level),
-          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),(hero?.00086:.00118)*(1-.954*f)])
+        // The upper row holds a flatter arc. Low whiskers bow down
+        // sooner, to explore the space immediately ahead of the chin.
+        const fall=hero?f*f*(.008-.024*level+.023*sin(j*2.55+sign))+.007*f:0
+        arc.push([x+sign*f*length,y+f*(level*.077+.059+rise)-f*f*(.087+.069*randArc+.014*level)-fall,
+          z-.00068+f*sweep*2.1-f*f*(sweep*2.1+drag*1.17),radius*(1-.954*f)])
       }
-      line(head,0xfff6df,arc,4,1.16)
+      line(head,hero?0xfffaf2:0xfff6df,arc,4,hero?.94:1.16)
     }
     if(hero) for(let i=0;i<3;i++) {
-      const x=sign*(.132+.021*i), y=.095+.007*i,z=depth(x,y)
+      const x=sign*(.132+.021*i), y=.095+.007*i,z=depth(x,y)+.0168*exp(-sq((abs(x)-.151)/.05))
       const curve=[]
       for(let k=0;k<=12;k++) {
         const f=k/12
-        curve.push([x+sign*(.096+.027*i)*f,y+.091*f+.027*sin(f*PI),z+.022*sin(f*PI)-.039*f*f,.00114*(1-.965*f)])
+        curve.push([x+sign*(.078+.031*i)*f,y+(.092-.017*i)*f+.022*sin(f*PI),z+.012*sin(f*PI)-.056*f*f,.00086*(1-.965*f)])
       }
-      line(head,0xe8d7bc,curve,3,.94)
+      line(head,0xdec9a8,curve,3,.94)
     }
     part('mouth')
     const mouth=[]
     for (let k=0;k<=22;k++) {
       const f=k/22, x=sign*(hero?.066:.076)*f, y=-.174-.008*sin(.888*f*PI)-.003*f
-      const seam=hero?-.002-.008*f-.0017*exp(-sq((f-.18)/.152)):.00238
-      mouth.push([x,y,depth(x,y)+seam,(hero?.0018:.00246)*(1-.971*f)])
+      const seam=hero?-.002-.008*f-.0017*exp(-sq((f-.18)/.152))-.002*smooth((f-.48)/.25):.00238
+      mouth.push([x,y,depth(x,y)+seam,(hero?.00153:.00246)*(1-.971*f)])
     }
-    line(head,hero?0xad837b:0x9f7870,mouth,8)
+    line(head,hero?0x765052:0x9f7870,mouth,8)
   }
   part('mouth')
   const groove=[]
@@ -735,7 +976,7 @@ export function createCat(variant=0) {
     const y=-.139-.036*i/15
     groove.push([0,y,depth(0,y)+.00211-(hero?.0047*smooth((i-8)/7):0),(hero?.00153:.00218)*(1-.023*i)])
   }
-  line(head,hero?0xbd8681:0xa06567,groove,8)
+  line(head,hero?0x88555a:0xa06567,groove,8)
   part('nose')
   sculptNose(head,vert,bridge,hero)
   part('jaw')
@@ -746,26 +987,33 @@ export function createCat(variant=0) {
   if(hero){
     // Shade the tongue at the floor of the opening. Keep the corners
     // on Head and take the centre down with the fitted lower jaw.
+    // Jaw weight, lining colour, and the rise and depth of the corners.
     const bands=[
-      [0,0x502127],[.1,0x35151a],[.27,0x29111a],[.374,0x250e1b],[.472,0x270e19],
+      [0,0x502127,.0006,-.001],[.1,0x35151a,.0024,.00019],[.27,0x29111a,.0038,.00095],
+      [.374,0x250e1b,.0013,.00027],[.472,0x270e19],
       [.516,0x5b2232],[.58,0xa7475c],[.647,0xd77883],[.71,0xc65c6a],[.79,0x892e45],
       [.90,0x782f39],[.97,0x522630],[1,0x58312a]
     ]
     let last
-    for(const [f,c] of bands){
+    for(const [f,c,lift=0,offset=0] of bands){
       const row=[]
       for(let j=0;j<=42;j++){
         const u=j/21-1,v=abs(u),r=1-u*u
         const x=.057*u,a=abs(x)/.066
         const lip=-.174-.008*sin(.888*a*PI)-.003*a
-        const y=mix(lip+.005,-.166-.004*u*u,smooth(f*1.35))
-        const z=.30635+.0074*sin(PI*f)-.0125*u*u+.0017*exp(-sq(u/.15))*(1-f)
+        const corner=smooth((v-.10)/.24)
+        const y=mix(lip+.005,-.166-.004*u*u,smooth(f*1.35))+lift*corner
+        // Tuck the lining beneath the pads at rest. The upper edge
+        // reaches the corners as the lower jaw pulls the chin clear.
+        const roll=.0017*exp(-sq(u/.15))+.00132*exp(-sq((v-.49)/.25))
+        const z=.3071+.0074*sin(PI*f)-.0028*u*u+roll*(1-f)-.008*smooth((v-.591)/.397)+offset*corner
         // vert packs one point in a blend of two joint spaces. Undo
         // that blend once here, with the same byte precision as vert.
         const w=Math.round(255*f*r**1.08)/255
         const pos=new V(x,y,z).addScaledVector(jawRest,-w).divide(new V(1,1,1).lerp(jawSize,w))
         const n=new V(.44*u,-.16+.72*sin(PI*f),1).normalize()
-        const pigment=f>.49&&f<.96?tint(c,0x371324,smooth((v-.24)/.36)):c
+        const groove=.17*exp(-sq(u/.043))*smooth((.82-f)/.197)
+        const pigment=f>.49&&f<.96?tint(c,0x371324,groove+smooth((v-.24)/.36)):c
         row.push(vert(head.index+w,pos,n,pigment,0))
       }
       if(last)bridge(last,row,false)
@@ -914,11 +1162,28 @@ export function createCat(variant=0) {
     }
     if(hero) {
       part('pads')
-      for(const direction of [-1.5,-.5,.5,1.5]) {
-        oval(paw,0x70474a,.032*direction,.016,.102-.015*abs(direction),.0149,.007,.022,8,5,0)
+      // The outer pads turn towards the longer middle digits. Keep the
+      // original vertex and triangle budget, using the spare rings for a
+      // single palm with two lobes at the toe end and three at the heel.
+      const leather=(a,t,p)=>tone(0xf1a7a1,.29+.87*exp(-sq(t/.294))+
+        .123*cos(190*p.x+96*p.z)+.067*sin(76*p.x-271*p.z))
+      for(const [u,z] of [[-.048,.084],[-.016,.101],[.017,.098],[.049,.079]]) {
+        const inner=abs(u)<.03
+        skin(paw,(a,t)=>{
+          const r=sin(PI*t),s=r*cos(a)
+          return new V(sign*u+.0168*r*sin(a)-.074*sign*u*s,.0129-.008*cos(PI*t),z+(inner?.024:.022)*s)
+        },leather,inner?9:8,inner?6:5,.06)
       }
-      oval(paw,0x905951,0,.019,.027,.037,.009,.035,10,6,0)
-      for(const d of [-1,1]) oval(paw,0x734539,.024*d,.018,.018,.022,.009,.025,8,4,0)
+      const palm=[
+        [0,55],[9,63],[17,62],[24,55],[31,45],[38,38],[42,30],[42,21],
+        [36,13],[29,11],[21,14],[15,19],[10,11],[3,7],[-6,8],[-12,12],
+        [-16,18],[-24,11],[-33,11],[-40,17],[-41,27],[-34,41],[-23,56],[-11,63]
+      ]
+      skin(paw,(a,t)=>{
+        const [x,z]=palm[Math.round(a*24/tau)],ring=Math.round(t*4)
+        const r=[0,.73,1,.97,0][ring]*.001
+        return new V(x*r,[.0062,.0078,.0102,.014,.021][ring],.031+(z-31)*r)
+      },leather,24,4,.06)
     }
   }
 
@@ -934,16 +1199,34 @@ export function createCat(variant=0) {
     if(!hero) return s>.84?cream:Math.floor(s*9)%2?stripe:coat
     const h=.5+.5*cos(a)
     // The darker dorsal saddle gives way to three irregular silver bands.
-    const dark=tint(0x554539,0x282325,smooth((s-.28)/.52))
-    const warm=tint(0xd8bc96,0x664937,smooth((h-.11)/.84))
-    const silver=tint(0xf0e9df,0xaea8a3,h)
-    const q=s+.018*sin(4*a+9*s)+.008*cos(7*a-4*s)+.014*cos(a)+.007*sin(10*a+15*s)
-    const bands=max(1-smooth((abs(q-.527)-.027)/.025),1-smooth((abs(q-.671)-.027)/.019),
-      1-smooth((abs(q-.802)-.025)/.021))
-    return warm.lerp(dark,smooth((q-.313)/.201)).lerp(silver,bands).lerp(color(0x211e20),smooth((s-.828)/.071))
+    const dark=tint(0x54493e,0x211f21,smooth((s-.205)/.411))
+    const strand=.013*sin(17*a+13*s)+.009*sin(6*a-23*s)
+    const warm=tint(0xb29983,0x453930,smooth((h-.126)/.697))
+    // The narrow mantle under the rump shares its darker, muted roots.
+    if(s<.27)warm.lerp(tint(0x6a5b50,0x59483e,h),1-smooth((s-.04+strand)/.206))
+    const strandAxis=a+.115*sin(3*a-3*s)+.069*cos(11*a+6*s)
+    const fleck=.44*cos(39*strandAxis+22*s)+.31*sin(47*a-27*s)+.25*cos(17*a+51*s)
+    const mantle=smooth((h-.227+.121*fleck)/.604)
+    // The long dark topcoat ends in fine ticking along the sides.
+    // The pale, feathery underside carries through into the first ring.
+    warm.lerp(dark,.72*mantle*smooth(s/.163))
+    warm.multiplyScalar(1+strand*9+.49*fleck)
+    const silver=tint(0xd3cbc6,0xb0aba7,h)
+    const q=s+.013*sin(3*a+14*s)+.008*cos(6*a-5*s)+.009*cos(a)+.008*sin(11*a+14*s)+.011*fleck
+    const bands=max(.56*(1-smooth((abs(q-.522)-.013)/.049)),1-smooth((abs(q-.667)-.019)/.032),
+      .91*(1-smooth((abs(q-.803)-.016)/.035)))
+    const feather=.16*smooth((q-.246)/.204)*smooth((.55-q)/.17)*(.91+fleck)*(1-.6*mantle)
+    return warm.lerp(dark,smooth((q-.242)/.311)).lerp(silver,max(bands,feather))
+      .lerp(color(0x1b1a1d),smooth((q-.822)/.062))
+  }
+  function tailNormal(s,a,z) {
+    // Ease the surface lighting out of the hip’s broader round plane.
+    const shoulder=hero?.47*(1-smooth((s-.031)/.157)):0
+    return new V(sin(a),cos(a),z+shoulder).normalize()
   }
   function tailVertex(s,a,r,c,n,rootAngle=a,rootS=s) {
-    const point=new V(sin(a)*r,cos(a)*r,length*max(0,s-1))
+    const drape=hero?drapeAt(s):0
+    const point=new V(sin(a)*r*(1-.025*drape),cos(a)*r*(1+.053*drape),length*max(0,s-1))
     const w=wetRadius(rootS)
     return vert(linkAt(s),point,n,c,1.22,new V(sin(rootAngle)*w,cos(rootAngle)*w,0))
   }
@@ -953,46 +1236,56 @@ export function createCat(variant=0) {
   for(let k=0;k<=sections;k++) {
     const s=k/sections
     const row=ring(hero?22:10,a=>{
-      const normal=new V(sin(a),cos(a),smooth((s-.89)*9)).normalize()
+      const normal=tailNormal(s,a,smooth((s-.89)*9))
       return tailVertex(s,a,dryRadius(s),tone(tailColor(s,a),.81),normal)
     })
     if(prev)bridge(prev,row)
     prev=row
   }
   part('tailFur')
-  for(let k=0;k<(hero?14700:0);k++) {
-    const s=rand()*.993, a=rand()*tau
-    const tuft=sin(24*a-19*s)+.59*cos(39*a+32*s)
+  // Stagger the roots on a jittered golden-angle spiral. Guard hairs
+  // and awns follow the same swept clumps, with finer individual tips.
+  const strands=hero?14700:0
+  for(let k=0;k<strands;k++) {
+    const s=.955*(k+rand())/strands, a=(.61803398875*k+.08*rand())%1*tau
+    const tuft=plumeTuft(s,a)
     const guard=k%3===0
-    const dl=(.027+.047*rand()+.015*tuft+(guard?.027:0))*(1-.54*smooth((s-.864)*7))
+    const dl=(.034+.045*rand()+.007*tuft+(guard?.024:0))*(1-.34*smooth((s-.81)*7))
     const end=s+dl
-    const da=.049*noise()+.081*tuft-.083*sin(a)+.037*cos(6*a+13*s)
-    const width=(guard?.0041:.0104)+rand()*(guard?.009:.017)
+    const fall=.226+.061*(1-smooth(s/.22))
+    const da=.068*noise()+.11*tuft+fall*sin(a)+.092*cos(6*a+13*s)+.048*sin(3*a-15*s)
+    const width=(guard?.0044:.0108)+rand()*(guard?.0082:.017)
     const r=dryRadius(s)*.984
-    const flare=(.009+.012*rand()+.003*tuft+(guard?.006:0))*(.84+.17*smooth(s*4.9))
-    const tip=(dryRadius(min(s,.90))+flare)*tipSweep(end)
-    const c=tone(tailColor(s+.014*noise(),a),.721+.546*rand())
-    const n=new V(sin(a),cos(a),.055*noise()).normalize()
-    const m=new V(sin(a+da),cos(a+da),.084+.129*noise()+.57*smooth((s-.835)*7)).normalize()
+    const falloff=smooth((s-.663)/.223)
+    const flare=(.0076+.011*rand()+.0033*tuft+(guard?.0056:0))*(.68+.32*smooth(s*4.7))
+      *(1-.06*cos(a))*(1+.15*sin(8*a+11*s)*(1-falloff))
+    const tip=(dryRadius(min(end,.906))+flare)*tipSweep(end)
+    const c=tone(tailColor(s+.014*noise(),a),.58+.64*rand()+.102*tuft)
+    const n=tailNormal(s,a,.049*noise())
+    const m=tailNormal(end,a+da,.038+.073*noise()+.74*smooth((end-.882)/.14))
     const j=tailVertex(s,a-width,r,c,n,a,s)
     const h=tailVertex(s,a+width,r,c,n,a,s)
-    const l=tailVertex(end,a+da,tip,tone(c,1.14),m,a,s)
+    const l=tailVertex(end,a+da,tip,tone(c,guard?1.39:1.17),m,a,s)
     if(k%3) {
-      const v=mix(s,end,.48),angle=a+.34*da,mid=mix(r,tip,.67)+.0039
+      const v=mix(s,end,.48),angle=a+.34*da
+      const mid=(dryRadius(min(v,.906))+.66*flare+.0019)*tipSweep(v)
+      n.lerp(m,.42).normalize()
       const e=tailVertex(v,angle-width*.61,mid,c,n,a,s)
       const f=tailVertex(v,angle+width*.61,mid,c,n,a,s)
       tailFaces.push(j,h,e,h,f,e,e,f,l)
     } else tailFaces.push(j,h,l)
   }
+  // Fold a fan of long black hairs over the end of the core. An
+  // area-uniform disk avoids a pinwheel of tips all meeting at its axis.
   for(let i=0;i<(hero?1200:0);i++) {
-    const s=.913+.085*rand(),a=rand()*tau,w=.01+.017*rand()
-    const n=new V(sin(a),cos(a),.58).normalize()
+    const s=.905+.06*rand(),a=rand()*tau,w=.01+.017*rand()
+    const n=new V(sin(a),cos(a),.28).normalize()
     const m=new V(.54*sin(a),.54*cos(a),.85).normalize()
-    const c=tone(0x231f21,.73+.72*rand())
-    const j=tailVertex(s,a-w,dryRadius(s),c,n,a,s)
-    const k=tailVertex(s,a+w,dryRadius(s),c,n,a,s)
-    const r=rand()*.055
-    const tip=tailVertex(1.007+(.018-6.1*r*r)*rand(),a+noise()*.22,r,c,m,a,s)
+    const c=tone(0x211f22,.79+.54*rand())
+    const j=tailVertex(s,a-w,dryRadius(s)*.984,c,n,a,s)
+    const k=tailVertex(s,a+w,dryRadius(s)*.984,c,n,a,s)
+    const u=rand(),r=.043*sqrt(u)
+    const tip=tailVertex(1.006+(.03-.028*u)*(.63+.37*rand()),a+noise()*.22,r,c,m,a,s)
     tailFaces.push(j,k,tip)
   }
   const details=secondaryRig(api,head,ears,hero)
@@ -1336,17 +1629,27 @@ export function createCat(variant=0) {
         chest.z+mix(k[5]-k[3],.196,suspension)),airborneWeight)
       pitch=mix(pitch,k[10]-.104*suspension,airborneWeight)
     }
-    head.position.y+=.122*loaf-.043*settling
+    // Settle the poll between the scapulae. The sternum carries his
+    // weight while the two white forepaws stay extended on the ground.
+    head.position.y+=(hero?.047:.122)*loaf-.043*settling
     if(!hero)head.position.y-=.065*nap+.047*loaf
-    head.position.z+=.019*loaf+.035*settling
+    head.position.z+=(hero?.057:.019)*loaf+.035*settling
     head.position.y+=swimming*(.085+.071*reachingBank)+.238*purchase+.049*heave
     pitch=mix(pitch-.022*loaf+.074*settling,gazePitch*.86,tracking)-.096*swimming
     head.position.y-=pitch*.079*tracking
     head.position.x+=.096*curve
     head.position.y-=.103*crouch
-    if(hero)head.position.y+=.014*idle*gait*(1-down)*(1-reach)*(1-airborneWeight)
+    // In a quiet stand he carries the chin close to his bib. Let the
+    // existing action clips take over as he bears down for a step.
+    const settled=hero?idle*gait*(1-down)*(1-reach)*(1-airborneWeight)*(1-wash):0
+    // When following something below eye level, bring the skull
+    // forward over the wrists. Keep the weight on the planted paws.
+    const dip=smooth((gazePitch-.04)/.408)*tracking*settled
+    head.position.y-=.024*settled+.077*dip
+    head.position.z+=.026*dip-.013*settled
+    pitch+=.042*settled*(1-tracking)
     stalk?.head(head.position)
-    if(hero)head.scale.set(.72,.69,.745)
+    if(hero)head.scale.set(.737,.717,.748)
     else head.scale.set(.762,.783,.771)
     head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call+.257*nap+
       .096*purr+lean+.168*roll+.51*lead-.045*refuse+.024*tracking*sin(t*3.53),'YXZ')
@@ -1362,12 +1665,14 @@ export function createCat(variant=0) {
     if(perched)turn=perch.face(head,chest)
     const blinkAim=limit(targetYaw-turn,.348)
     const eyeLead=mix(lastTurn,limit(2*(gazeLead-lookAhead),1),bearing)
-    const eyeX=mix(.0034*glance+.0014*sin(11*t)+.0071*eyeLead-.009*refuse,.046*blinkAim,tracking)
-    const eyeY=mix(.0021*sin(2.927*t)+.00065*glance,-.035*limit(targetPitch-pitch,.314),tracking)
+    // Hold the pupil still between small glances. His upper lid follows
+    // the vertical gaze while the corners stay anchored to the socket.
+    const eyeX=mix(.0034*glance+(hero?.00043:.0014)*sin(11*t)+.0071*eyeLead-.009*refuse,.046*blinkAim,tracking)
+    const eyeY=mix((hero?.0013:.0021)*sin(2.927*t)+.00065*glance,-.035*limit(targetPitch-pitch,.314),tracking)
     gaze.x=mix(gaze.x,eyeX,response(36))
-    gaze.y=mix(gaze.y,eyeY,response(36))
-    gaze.z=.0038+.0034*focus
-    gaze.w=mix(gaze.w,.0137+.0015*curiosity+.001*tracking+.003*airborneWeight+.0157*clamp(pose?.shadow||0)+.008*protest,response(4.7))
+    gaze.y=mix(gaze.y,eyeY+(hero?.006:0),response(36))
+    gaze.z=(hero?.0048:.0038)+.0034*focus
+    gaze.w=mix(gaze.w,(hero?.0126:.0137)+.0015*curiosity+.001*tracking+.003*airborneWeight+(hero?.0171:.0157)*clamp(pose?.shadow||0)+.008*protest,response(4.7))
     neck.position.copy(chest).lerp(head.position,.48)
     neck.position.z-=.032*(1-down)
     neck.rotation.set(atan2(head.position.z-chest.z,head.position.y-chest.y),.374*curve,lean,'YXZ')
@@ -1386,6 +1691,13 @@ export function createCat(variant=0) {
       jaw.scale.set(.88,.015+mouth,.94)
     }
     function blink(period,phase) {
+      if(hero){
+        // Close quickly, rest briefly, then open more slowly. Vary the
+        // duration per blink without depending on the render frame rate.
+        const cycle=Math.floor((t+phase)/period)
+        const age=((t+phase)%period)/(.99+.15*sin(cycle*4.35+phase))
+        return smooth(age/.082)*(1-smooth((age-.114)/.142))
+      }
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
     }
@@ -1396,16 +1708,25 @@ export function createCat(variant=0) {
       const swivel=limit((gazeYaw-turn)*tracking+.061*glance*look+.116*turn,.285)
       const aperture=(hero?.964:1)-.073*(1-curiosity)*(1-tracking)+.017*tracking+.039*airborneWeight+
         dir*(.027*sin(t*2.47)+.029*turn)-.098*sniff
-      ear.position.set(dir*(landmarks.earRoot[0]-(hero?.007:0)),landmarks.earRoot[1]-(hero?.014:0),landmarks.earRoot[2]-(hero?.046:0))
-      if(hero)ear.scale.set(.98,.929,.737)
+      ear.position.set(dir*(landmarks.earRoot[0]-(hero?.007:0)),landmarks.earRoot[1]-(hero?.0195:0),landmarks.earRoot[2]-(hero?.046:0))
+      if(hero)ear.scale.set(1.026,.929,.766)
       ear.rotation.set((hero?.488:0)-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*bellyUp-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*((hero?.732:.297)+.244*twitch)+swivel,
         -dir*(.186+(dir<0?.052:.013)+.128*(down-loaf)+.18*bellyUp+.476*protest+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
-      eye.position.set(dir*.113,.021,(hero?.218:.212)-.043*smooth((closed-.753)/.145))
-      eye.rotation.set(0,hero?.14*dir:0,hero?-.034*dir:0)
-      eye.scale.set(1,max(.001,1-closed*1.1)*aperture,1-.38*closed)
-      lid.position.set(dir*.113,.021,.212)
-      lid.rotation.set(0,0,0)
-      lid.scale.setScalar(.001+smooth((closed-.476)/.277))
+      // In the relaxed, level gaze the pinnae fan out from the crown.
+      // Release each pinna to the fold of a wash, roll or landing.
+      if(hero){
+        ear.rotation.z-=dir*(.013+.090*tracking)*(1-down+loaf)*(1-wash)*(1-airborneWeight)*(1-protest)
+        // The near ear folds back before the outer edge touches the floor.
+        ear.rotation.x-=.154*bellyUp+.088*roll*flank
+        const rest=clamp(1-aperture-4.8*(gaze.y-.006))
+        closeEye(eye,lid,dir,mix(rest,1,clamp(1.04*closed)))
+      }else{
+        eye.position.set(dir*.113,.021,.212-.043*smooth((closed-.753)/.145))
+        eye.scale.set(1,max(.001,1-closed*1.1)*aperture,1-.38*closed)
+        lid.position.set(dir*.113,.021,.212)
+        lid.rotation.set(0,0,0)
+        lid.scale.setScalar(.001+smooth((closed-.476)/.277))
+      }
     }
     scarf.position.copy(chest).lerp(head.position,.401)
     scarf.position.z-=.018-.036*reach+.071*wash+.023*care.duck
@@ -1514,7 +1835,14 @@ export function createCat(variant=0) {
         +flying*extension*flip*.336+knead*.043
       let py=lift+(.226*flying+.083*jump)*extension+.068*knead
       let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))-sign*.039*roll
-      const restZ=front?-.047+(hero?-.034:.038)*sign:.028-.226*sign
+      // When his weight settles the white paw stands just behind the
+      // marked one. Bring the free hind foot back beneath the rump.
+      const restZ=hero?(front?-.016+.043*sign:-.031-.168*sign)
+        :(front?-.047+.038*sign:.028-.226*sign)
+      // At rest the wrists draw in under the brisket. Let each
+      // free foot return here on the last step, before it takes weight.
+      const gather=front&&hero?.051*sign:0
+      px-=gather*settled*(1-placingFeet)
       pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-placingFeet)*restZ
       if(placing>.001){
         // The trailing hind paw has a longer trip than the other three.
@@ -1645,7 +1973,7 @@ export function createCat(variant=0) {
             paw.rotation.x=0
           }else{
             const settle=1-traction
-            px=mix(px,x,settle)
+            px=mix(px,x-gather,settle)
             py=mix(py,terrain,settle)+.152*settle*traction
             pz=mix(pz,home+restZ,settle)
             paw.rotation.x*=traction
@@ -1756,6 +2084,15 @@ export function createCat(variant=0) {
       }
       if(perched)perch.limb(front,sign,base,knee,ankle,paw)
       if(recline)sideCare.limb(front,sign,base,upper,knee,ankle,paw,terrain)
+      // The caudal flexors now support the weight of a folded foreleg.
+      // Allow their measured depth without moving the planted pads.
+      // A raised wrist or a foot hanging over a lip is unsupported.
+      if(hero&&front&&(bracePaw||recline||perched)){
+        const weight=max(bracePaw,recline,perched||0)
+        const support=weight*smooth((.235-knee.y+terrain)/.11)*smooth((.112-abs(py-terrain))/.095)
+        knee.y+=.014*support
+        ankle.y+=.011*support
+      }
       // A rounded polyline through four anatomical anchors avoids the sharp
       // pinch that linear interpolation creates over flexed knees and hocks.
       for(let i=0;i<chain.length;i++) {

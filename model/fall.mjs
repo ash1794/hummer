@@ -63,11 +63,21 @@ export function fall({doc,prim,a,pos,nor,wet,joints,weights,array}){
     const leg=limb*smooth(.744,.48,y)
     const skirt=smooth(.82,.58,y)
     const wave=.62*Math.sin(33*x+21*y-18*z)+.38*Math.cos(53*y+39*z-40*x)
+    // Gather the finer fringe into small curls over elbows and stifles.
+    // Only groom below the flank, clear of the paws and the tail socket.
+    const edge=smooth(.399,.526,y)*smooth(.733,.649,y)*(smooth(.156,.321,z)+smooth(-.259,-.415,z))
+    const elbow=edge*smooth(.215,.321,z)*smooth(.055,-.63,n.z)*smooth(.04,.133,u)
+    const heel=edge*smooth(-.369,-.618,z)*smooth(-.21,-.74,n.z)*smooth(.01,.39,n.y)
+    const fold=81*x+54*z+17*y+.76*wave
+    const curl=Math.sin(fold),crest=Math.cos(fold)
     const sweep=new Vector3(.16*side+.17*side*bib,-.54-.53*skirt-.45*bib+.088*wave,
       -.96+.56*rump*skirt+.58*bib+.068*wave)
     // Turn under the rump. The positive X hind leg trails in the bind.
     sweep.z+=.71*smooth(-.642,-.813,z)*smooth(.837,.626,y)
     sweep.lerp(new Vector3(.014*side,-1,(z<0&&x>0?-.55:-.12)+.06*wave),leg)
+    sweep.x+=edge*(.047*wave-.114*curl)
+    sweep.z-=.243*elbow
+    sweep.z+=edge*(.078*wave-.099*curl)
     sweep.addScaledVector(n,-n.dot(sweep)).normalize()
     const tangent=d.clone().addScaledVector(n,-n.dot(d)).normalize()
 
@@ -93,10 +103,18 @@ export function fall({doc,prim,a,pos,nor,wet,joints,weights,array}){
     // fringe at the breast and thigh. Short shin hairs keep their length.
     const trim=.043+.127*rump+.202*bib+.038*skirt+.02*belly-.072*leg
     const max=.18-.03*rump-.054*bib-.032*skirt-.031*smooth(-.638,-.82,z)*skirt
-    const span=(1+.154*wave)*Math.min(length*(1-trim),max+.10*Math.max(0,length-max))
+    const raw=(1+.154*wave)*Math.min(length*(1-trim),max+.10*Math.max(0,length-max))
+    const hem=edge*smooth(.044,.135,raw)
+    const span=raw*(1-hem*((bent?.148:.259)-.057*crest))*(1-.263*heel+.158*elbow)
     const lift=Math.min(Math.max(.004,.205*span),.56*Math.max(.006,n.dot(d))+.041*span)
     const goal=sweep.multiplyScalar(span).addScaledVector(n,lift).lerp(d,1-blend)
     wrap(root,n,goal,span,w*(.41+.35*rump+.058*skirt),leg,wave)
+    if(edge){
+      const flat=goal.dot(n)
+      const clearance=Math.min(.036,span*(.22+.036*crest)+.006)*(1-.47*heel)
+      const gap=flat+edge*Math.min(0,clearance-flat)
+      goal.addScaledVector(n,Math.max(.001*edge,gap)-flat)
+    }
     const offset=goal.clone().sub(d)
     // Preserve each compressed endpoint and translate both corners
     // of a bend equally, retaining the existing strip taper.
@@ -110,7 +128,16 @@ export function fall({doc,prim,a,pos,nor,wet,joints,weights,array}){
     move(t,offset,1)
     if(bent){
       const arc=at(m).lerp(at(c),.5).sub(root).addScaledVector(d,-.47)
-      const bend=offset.multiplyScalar(.47).addScaledVector(arc,-.29*blend).addScaledVector(n,.022*span*blend)
+      const bend=offset.clone().multiplyScalar(.47).addScaledVector(arc,-.29*blend).addScaledVector(n,.022*span*blend)
+      if(edge){
+        // Ease the bend through a single arc. The narrow tip needs
+        // a smaller lateral excursion than the broad root.
+        const bow=arc.clone().multiplyScalar(.59).addScaledVector(n,.024*span)
+          .addScaledVector(grain,.026*span*curl)
+        const width=at(r).sub(at(l)).normalize().cross(goal).length()
+        bow.clampLength(0,Math.min(.098*goal.length(),.119*width))
+        bend.lerp(offset.multiplyScalar(.47).add(bow).sub(arc),edge)
+      }
       move(m,bend,.5);move(c,bend,.5)
     }
     count++
