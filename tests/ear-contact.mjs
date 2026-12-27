@@ -13,6 +13,20 @@ root.scale.setScalar(CAT_SCALE)
 const cups=mesh.userData.parts.filter(p=>p.name==='ear')
 const hairs=mesh.userData.parts.filter(p=>p.name==='faceFur')
 assert.equal(cups.length,2)
+// Ears have a separate directional lay. A face that crosses the body's
+// mip lookup branch gave different pixels on successive stationary paints.
+// Reproduce on a real renderer with tests/replay.mjs --reference.
+const surface=mesh.geometry.getAttribute('surface')
+for(const part of cups){
+  let outer=0,inner=0
+  for(let i=part.vertexStart;i<part.vertexStart+part.vertexCount;i++){
+    const material=surface.getX(i)
+    assert(material<.55,'Ear surface entered the body grain sampler')
+    if(material>=.528)outer++
+    if(material<.485)inner++
+  }
+  assert(outer>0&&inner>0,'The outer grain needs to fade over the ear rim')
+}
 assert.equal(hairs.length,2)
 // A wider pinna can lift off first and leave the high cheek strands
 // supporting the head. Project the dry tips in both levels of detail.

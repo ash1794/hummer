@@ -184,6 +184,11 @@ float3 DetailColor(float3 vPigment, float3 vRest, float coatSurface, float earCu
     if(vMark.z>.001){
       float2 cup=vMark.xy;
       float root=1.-smoothstep(-.01,.16,cup.y);
+      // Sample across the full rim before fading the outer hairs. Sampling
+      // only half a triangle gives undefined mip gradients along the seam.
+      float2 lay=float2(cup.x-.28*vRest.z,.73*cup.y-.23*vRest.z)*float2(3.,.51);
+      float backing=.815+.271*HairTexture(lay).r+.099*HairTexture(lay*.487).r;
+      albedo*=lerp(1.,backing,smoothstep(.485,.528,coatSurface));
       // Only the outer ear carries a dense coat. Break up the short
       // inner hairs in two directions over the translucent cartilage.
       float2 helix=float2(cup.x-.38*cup.y,cup.y+.285*cup.x);

@@ -5,6 +5,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | What needs work | Read first | Check |
 | --- | --- | --- |
 | Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |
+| Ear flicker or pixels changing on repaint | `src/cat.js#coatShader` · `Unity/Assets/Hummer/Character/HummerPigment.hlsl` | `tests/replay.mjs` |
 | Ear rim, inner fringe or cheek clips on a roll | `src/grounding.js#cupContact` · `src/grounding.js#cheekContact` | `tests/ear-contact.mjs` |
 | Eyes, eyelids, expression | `src/skull.js#sculptEye` | `tests/face-registration.mjs` · `tests/eyelids.mjs` |
 | Nose, muzzle, facial markings | `src/nose.js#sculptNose` · `model/cheeks.mjs` | `tests/face-detail.mjs` |

@@ -712,7 +712,9 @@ export function createCat(variant=0) {
           normal.lerp(tangent.cross(across).normalize().multiplyScalar(sign),.78).normalize()
         }
         const pigment=hero?pinnaDye(a,j,p,c):j<9?coat:pink
-        return vert(ear,p,normal,pigment,hero&&j<6?.61:.45)
+        // Keep the whole pinna below the .55 body-grain branch. The ear
+        // shader blends its own grain over the rim using the .45–.54 span.
+        return vert(ear,p,normal,pigment,hero&&j<6?.54:.45)
       })
       if(last) bridge(last,row)
       last=row

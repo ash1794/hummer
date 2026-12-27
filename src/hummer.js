@@ -195,6 +195,11 @@ export async function makeHummer(low=false,onCoatProgress){
       if(vMark.z>.001){
         vec2 cup=vMark.xy;
         float root=1.-smoothstep(-.01,.16,cup.y);
+        // Sample across the full rim before fading the outer hairs. Sampling
+        // only half a triangle gives undefined mip gradients along the seam.
+        vec2 lay=vec2(cup.x-.28*vRest.z,.73*cup.y-.23*vRest.z)*vec2(3.,.51);
+        float backing=.815+.271*texture2D(coatGrain,lay).r+.099*texture2D(coatGrain,lay*.487).r;
+        diffuseColor.rgb*=mix(1.,backing,smoothstep(.485,.528,coatSurface));
         // Only the outer ear carries a dense coat. Break up the short
         // inner hairs in two directions over the translucent cartilage.
         vec2 helix=vec2(cup.x-.38*cup.y,cup.y+.285*cup.x);
