@@ -50,6 +50,8 @@ node tests/unity-play.mjs checks/publish/compressed embedded-desktop desktop
 node tests/unity-play.mjs http://127.0.0.1:5405/unity/ webkit-touch webkit
 ```
 
+To rehearse site delivery, run `node tests/unity-delivery.mjs "$PREVIEW" clean-return 12` with the directory containing `unity/`, the icon and cover. The final argument sets the simulated download rate in Mbps. The test serves the exact Brotli bytes on loopback. It deliberately fails a bootstrap request, taps Retry, checks that the shared challenge survives, and opens a new document with a temporary Chrome profile. The ordinary return should reuse the four player files. Set `PRIVATE_WINDOW=1` to measure a separate ephemeral session where large resources may be evicted. This does not measure the CDN or actual device hardware.
+
 Replace the loopback URL with the served preview. The folder tests start their own loopback-only iframe host, match files to the manifest and record browser evidence in `checks/engine`. They exercise local downloads and listen for non-silent audio buffers. Review the captures and the audio mix separately. Neither touch emulation nor a WebKit desktop run measures handset frame pacing.
 
 A native review export writes a log and paired jump frames when run with `-reviewPath` and `-logFile`. With OpenCV and NumPy available, run `python3 tests/unity-shadow.py "$CAPTURE_DIR"` against that directory. The test uses the ground point recorded by the player and measures the difference from an identical frame with the shadow disabled.
