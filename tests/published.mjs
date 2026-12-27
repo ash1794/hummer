@@ -43,6 +43,9 @@ function validateBuild(files) {
   const html = files.get('/index.html').toString()
   const og = Object.fromEntries(Array.from(html.matchAll(/<meta property="og:([^"]+)" content="([^"]+)"/g), ([, k, v]) => [k, v]))
   assert(html.includes('<title>Hummer on Campus · Late to class</title>'), 'Unexpected document title')
+  for (const id of ['late', 'play', 'roamStart']) {
+    assert(html.includes('<button id="' + id + '"'), 'Missing a title mode button for ' + id)
+  }
   assert(og.title === 'Hummer on Campus', 'Unexpected og:title')
   assert(/eight students/i.test(og.description)&&/45 seconds/.test(og.description), 'Missing class photo challenge in the link preview')
   assert(URL.canParse(og.url) && og.url.startsWith('https://') && og.url === new URL(og.url).origin + '/', 'Expected an HTTPS origin for og:url')

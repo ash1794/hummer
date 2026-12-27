@@ -301,8 +301,8 @@ async function exercisePreview(browser,base,names,out,touch,trace){
       return {title:document.title,description:content('meta[name=description]'),
         og:Object.fromEntries(Array.from(document.querySelectorAll('meta[property^="og:"]'),m=>[m.getAttribute('property'),m.content])),
         card:content('meta[name="twitter:card"]'),canonical:get('link[rel="canonical"]')?.href,
-        csp:content('meta[http-equiv="Content-Security-Policy" i]'),button:get('#play')?.textContent.trim(),
-        timed:get('#late span')?.textContent.trim(),clock:get('#late small')?.textContent.trim(),
+        csp:content('meta[http-equiv="Content-Security-Policy" i]'),
+        modes:['#late','#play','#roamStart'].map(id=>get(id)?.innerText.replace(/\s+/g,' ').trim()),
         viewport:[innerWidth,innerHeight],signedOut:!get('input[type=password],#sharingAsk,#shareCampus'),
         debug:'__hummer' in window,initial:[window.releaseAudit.local,window.releaseAudit.session]}
     })
@@ -311,9 +311,9 @@ async function exercisePreview(browser,base,names,out,touch,trace){
     assert.deepEqual(meta.initial,[0,0])
     assert.deepEqual(meta.viewport,[viewport.width,viewport.height])
     assert(meta.signedOut&&!meta.debug)
-    assert.equal(meta.button,'Play adventure')
-    assert.equal(meta.timed,'Late to class')
-    assert.equal(meta.clock,'45s')
+    assert.match(meta.modes[0],/Late to class.*45s.*Jump.*Pose.*8 students.*photos/)
+    assert.match(meta.modes[1],/Adventure.*Story.*Invite 5 cats.*sunset nap/)
+    assert.match(meta.modes[2],/Free roam.*No timer.*butterflies.*coins.*bandanas/)
     assert(meta.title.includes('Hummer on Campus')&&meta.description)
     assert.equal(meta.og['og:title'],'Hummer on Campus')
     assert.equal(meta.og['og:type'],'website')
@@ -388,6 +388,15 @@ async function exercisePreview(browser,base,names,out,touch,trace){
     await shot('portrait')
     await press('#leave-studio')
     await mode('home')
+    stage='free-roam'
+    await press('#roamStart')
+    await mode('game')
+    assert.equal(await page.locator('#roam').getAttribute('aria-pressed'),'true')
+    assert(await page.locator('#quest').isHidden())
+    await shot('free-roam')
+    await press('#pause')
+    await press('#panel button[data-command=home]')
+    await mode('home')
     trace.violations=await page.evaluate(()=>window.releaseAudit.violations)
     if(!touch){
       // The private mode may have been tested on this origin previously.
@@ -397,6 +406,8 @@ async function exercisePreview(browser,base,names,out,touch,trace){
       await page.reload({waitUntil:'networkidle'})
       await press('#play')
       await mode('game')
+      assert.equal(await page.locator('#roam').getAttribute('aria-pressed'),'false')
+      assert.equal(await page.locator('#objective').textContent(),'Invite 5 cats')
       await page.waitForTimeout(1050)
       assert.equal(await page.locator('#sharingAsk,#shareCampus').count(),0)
       trace.violations.push(...await page.evaluate(()=>window.releaseAudit.violations))

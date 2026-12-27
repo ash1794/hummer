@@ -143,7 +143,7 @@ try{
   await tap('.j-row[data-spot=room-3]')
   await visible('#tracker[data-target=room]')
   await page.reload()
-  await tap('#play')
+  await tap('#roamStart')
   await visible('#tracker[data-target=room]')
   assert.equal((await snapshot()).visits.length,ready.length)
   await map()

@@ -309,6 +309,9 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       if(kind==='bank'||kind==='unlock')audio.effect('wallet',0,amount>10?.86:.55)
       if(kind==='move')audio.effect('coin',0,.58)
     })
+    // Choosing Adventure after a Free roam detour restores the story marker.
+    // Keep the journal, wallet, checkpoint and any unfinished invitations.
+    if(explore===false&&free&&!quest.state.finished&&explorationTarget(quest.state.target))quest.track(null)
     if(explore!==undefined)roam(explore)
     if(round)place(round.start.x,round.start.z,round.start.angle)
     else if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)

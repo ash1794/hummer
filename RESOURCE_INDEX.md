@@ -15,7 +15,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Shoulder folds, armpit, hair fall, elbow | `model/fall.mjs#fall` · `model/shoulders.mjs#shoulders` | `tests/shoulders.mjs` |
 | Puffed coat, narrower tip, rump, tail carriage | `src/tail-profile.js#startle` · `src/tail-drive.js#tailDrive` | `tests/tail-silhouette.mjs` |
 | Walking speed, left thumb, joystick, touch, first step | `src/controls.js#stickPace` · `src/physics.js#motor` | `tests/touch-pace.mjs` |
-| First visit, help, title buttons, support, copy UPI ID | `src/menus.js#menu` · `src/main.js#copyUpi` | `tests/title-browser.mjs` |
+| First visit, choose mode, title buttons, objectives | `index.html` · `src/cover.css` | `tests/title-browser.mjs` |
+| How to play, help, support, copy UPI ID | `src/menus.js#menu` · `src/main.js#copyUpi` | `tests/title-browser.mjs` |
 | Landscape cutout, notches, rotation, focus, HUD overlap | `src/play.css` · `src/hud.js#createHud` | `tests/reach-browser.mjs` |
 | Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
 | Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
@@ -37,7 +38,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
 | Free roam, first visits, perches, butterflies | `src/adventure.js#collect` · `src/combos.js#discover` | `tests/save-boundaries.mjs` |
-| Free roam, journal, return from a photo | `src/game.js#roam` · `src/main.js#begin` | `tests/roam-moves.mjs` |
+| Free roam, journal, resume Adventure, return from a photo | `src/game.js#roam` · `src/main.js#begin` | `tests/roam-moves.mjs` |
 | Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
 | Bandana disappears, outfit, studio, Meet Hummer | `src/wardrobe.js#dress` · `src/game.js#toggleCloth` | `tests/wardrobe-browser.mjs` |
 | Save, progress, resume, migration, storage | `src/progress.js#readProgress` · `src/progress.js#saveProgress` | `tests/storage-browser.mjs` |

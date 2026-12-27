@@ -94,7 +94,7 @@ async function check(touch){
     await click('#acts')
     await el('#actions:not(.named)').waitFor()
     await page.reload()
-    await click('#play')
+    await click('#roamStart')
     await el('#roam[aria-pressed=true]').waitFor()
     await wait(500)
     for(const node of ['#quest','#tracker','#butterflies','#near'])assert.equal(await el(node).isVisible(),false)

@@ -6,6 +6,7 @@ import {showCard} from './scorecard.js'
 import {attempt,invite,showAttempt} from './challenge.js'
 import './challenge.css'
 import {classHud} from './class-ui.js'
+import {scarves} from './wardrobe.js'
 import {intermission,results} from './class-panel.js'
 import {recordRun} from './class-score.js'
 import {icon,drawIcons} from './icons.js'
@@ -238,9 +239,14 @@ onClick('#your-run',()=>leaveSunset(true))
 onClick('#explore-again',()=>leaveSunset(false))
 onClick('#save-sunset',()=>capture(true))
 
+const adventureGoal=$('#play em').textContent
 function updateHome(){
   bellHud.updateTitle()
-  $('#play span').textContent=readProgress()?'Continue':'Play'
+  const save=readProgress()
+  $('#play small').textContent=save?'Continue':'Story'
+  const invitedAll=Array.isArray(save?.friends)&&cats.every((_,i)=>save.friends.includes(i))
+  $('#play em').textContent=!invitedAll?adventureGoal:
+    save.finished===true?'Sunset nap complete. Keep exploring.':'Nap together at the amphitheatre.'
 }
 updateHome()
 function lockBackground(){
@@ -282,7 +288,7 @@ async function begin(next,fresh=false,target=0,round=null,explore){
   lockBackground()
   // An immediate retry must clear the old attempt before the next frame.
   const launch=game?.hasScene(next,!!round)?null:
-    showLoading(loader,next,next==='game'&&!round&&!target&&!fresh&&!!readProgress(),target,!!round)
+    showLoading(loader,next,next==='game'&&!round&&!target&&!fresh&&!!readProgress(),target,!!round,explore)
   try{
     if(launch){
       const createGame=await launch.prepare(!game)
@@ -316,7 +322,11 @@ async function begin(next,fresh=false,target=0,round=null,explore){
     else if(late)bellHud.update(game.classState,late.friend)
     openingFrame=null
     if(document.hidden&&next==='game')openPanel('pause')
-    else if(explore&&prefs.hints!==false&&toast.hidden)notify('Find butterflies or climb a perch to earn a bandana')
+    else if(explore&&prefs.hints!==false&&toast.hidden){
+      const cost=scarves[0].cost
+      notify(game.purse.coins<cost?'Find butterflies for coins. Your first bandana unlocks at '+cost+'.':
+        'Choose a bandana in Pause. Explore new rooms for coins.')
+    }
   }catch(error){
     openingFrame=null
     const cancelled=launch?.cancelled
@@ -326,7 +336,7 @@ async function begin(next,fresh=false,target=0,round=null,explore){
     lockBackground()
     changeMode('home')
     if(cancelled){
-      const source=next==='studio'?$('#meet'):round?$('#late'):target&&$('#beat')||$('#play')
+      const source=next==='studio'?$('#meet'):round?$('#late'):explore?$('#roamStart'):target&&$('#beat')||$('#play')
       focus(source?.getClientRects().length?source:$('#play'))
       return
     }
@@ -340,9 +350,11 @@ function home(){
   game?.home()
   changeMode('home')
 }
-invite($('#play'),target=>begin('game',false,target))
+const startWalk=(roaming,fresh=false)=>begin('game',fresh,0,null,roaming)
+invite($('#late'),target=>begin('game',false,target))
 $('#hud').insertAdjacentHTML('afterbegin','<div id="lineTarget">Beat <b></b> pts<small></small></div>')
-onClick('#play',()=>begin('game'))
+onClick('#play',()=>startWalk(false))
+onClick('#roamStart',()=>startWalk(true))
 onClick('#meet',()=>begin('studio'))
 onClick('#leave-studio',home)
 
@@ -482,8 +494,8 @@ onClick('#panel',event=>{
   else if(command==='bandana'){
     if(game?.cycleBandana(Number(button.dataset.bandana)))updateBandanas(panel,game.purse)
   }
-  else if(command==='adventure'||command==='roam')begin('game',false,0,null,command==='roam')
-  else if(command==='new')begin('game',true)
+  else if(command==='adventure'||command==='roam')startWalk(command==='roam')
+  else if(command==='new')startWalk(false,true)
   else if(command==='retry')begin(lastStart.next,lastStart.fresh,lastStart.target,lastStart.round,lastStart.explore)
   else if(command==='reset'){
     dismiss(false)

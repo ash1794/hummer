@@ -96,7 +96,7 @@ async function scenario(name, { record, consent, fault } = {}, check) {
       const text = s => document.querySelector(s)?.innerText.trim()
       const { calls, failures, claims, temporary, record } = storageAudit
       return {
-        title: text('#play span'), task: text('#task'), score: text('#score'),
+        title: text('#play small'), task: text('#task'), score: text('#score'),
         butterflies: text('#butterflies'), coins: text('#scoreHud')?.split('\n')[0],
         warning: document.body.innerText.split('\n').find(t => /temporary|reloading will lose/i.test(t)),
         temporary, claims, calls, failures, raw: record(),
@@ -107,9 +107,11 @@ async function scenario(name, { record, consent, fault } = {}, check) {
   }
   async function play(heading, friends, found = 0, coins = 0) {
     await el('#play').waitFor()
-    assert.equal((await el('#play').innerText()).replace(/\s+/g, ' '), heading + ' adventure')
+    assert.equal(await el('#play b').innerText(), 'Adventure')
+    assert.equal(await el('#play small').innerText(), heading)
     await el('#play').click()
     await el('#hud').waitFor()
+    assert.equal(await el('#roam').getAttribute('aria-pressed'), 'false')
     const hud = await mark(heading)
     assert.equal(hud.score, friends + '/5')
     assert.equal(hud.butterflies, found + '/30')
@@ -182,7 +184,7 @@ async function scenario(name, { record, consent, fault } = {}, check) {
 
 let before, earned
 async function fresh({ page, play, approach, pause, read, invite, recover }) {
-  await play('Play', 0)
+  await play('Story', 0)
   await approach()
   await pause()
   before = await read()
@@ -198,7 +200,7 @@ async function fresh({ page, play, approach, pause, read, invite, recover }) {
 }
 
 async function unavailable({ page, el, play, approach, pause, home, recover }) {
-  await play('Play', 0)
+  await play('Story', 0)
   await approach()
   const paused = await pause()
   assert.ok(paused.warning, 'Pause must explain temporary progress')
@@ -226,7 +228,7 @@ async function unwritable({ play, invite, pause, home, recover }) {
 }
 
 async function corrupt({ play, pause, home, recover, reset, read }) {
-  await play('Play', 0)
+  await play('Story', 0)
   const paused = await pause()
   await home()
   await play('Continue', 0)
@@ -253,7 +255,7 @@ async function blockedClear({ reset, pause, home, recover, play }) {
 }
 
 async function changedWhileOpen({ page, play, pause, home, reset, recover }) {
-  await play('Play', 0)
+  await play('Story', 0)
   await pause()
   await home()
   await reset(async () => {
@@ -269,6 +271,7 @@ async function changedWhileOpen({ page, play, pause, home, reset, recover }) {
 }
 
 async function finishWithoutSaving({ page, el, play, home, mark, recover }) {
+  assert.match(await el('#play em').innerText(), /amphitheatre/)
   await play('Continue', 5, 3, 44)
   await el('#near').filter({ hasText: 'Nap with your friends' }).waitFor()
   await page.keyboard.press('z')
@@ -278,6 +281,7 @@ async function finishWithoutSaving({ page, el, play, home, mark, recover }) {
   await el('#panel.finish').waitFor({ timeout: 4000 })
   assert.ok((await mark('finish')).warning, 'The ending must explain temporary progress')
   await home()
+  assert.match(await el('#play em').innerText(), /Sunset nap complete/)
   assert.match((await play('Continue', 5, 3, 44)).task, /Explore campus/)
   assert.equal(JSON.parse((await recover()).raw).finished, false)
   assert.match((await play('Continue', 5, 3, 44)).task, /Amphitheatre/)
@@ -324,6 +328,20 @@ try {
     ['invalid-json', { record: '{"version":1,' }, corrupt],
     ['empty-record', { record: '{"version":1}' }, corrupt],
     ['other-tab', { record: '{"version":1,' }, changedWhileOpen],
+    ['choose-mode', { record: earned }, async ({ el, pause, play, read, recover }) => {
+      await el('#roamStart').click()
+      await el('#roam[aria-pressed=true]').waitFor()
+      assert(await el('#quest').isHidden())
+      await pause()
+      await recover()
+      const hud = await play('Continue', 1, 0, 10)
+      assert.match(hud.task, /Toofan/)
+      await pause()
+      const resumed = JSON.parse(await read())
+      for (const key of ['friends', 'found', 'climbs', 'visits', 'purse', 'player']) {
+        assert.deepEqual(resumed[key], JSON.parse(earned)[key], 'Switching mode lost ' + key)
+      }
+    }],
     ['legacy-allow', { record: legacy, consent: 'allow' }, migrate],
     ['legacy-solo', { record: legacy, consent: 'solo' }, migrate],
     ['previous-allow', { record: earned, consent: 'allow' }, async ({ play, pause, home, recover }) => {

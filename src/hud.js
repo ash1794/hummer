@@ -303,7 +303,7 @@ export function createHud(){
       destination=mission
       text(task,mission)
       const subtitle=room?'Campus visit':type==='perch'?'Climb a perch':type==='butterfly'?'Chase a butterfly':
-        state.finished?'Catnap complete':'Sunset catnap'
+        state.finished?'Catnap complete':type==='cat'?'Invite 5 cats':'Sunset catnap'
       text($('#objective'),subtitle)
       const badge=symbols[type]||'paw'
       if(badge!==symbol){

@@ -14,17 +14,17 @@ export function challengeLink(score){
   return url
 }
 
-export function invite(play,start){
+export function invite(firstMode,start){
   const button=document.createElement('button')
   button.id='beat'
-  button.className='gold'
-  button.innerHTML=icon('paw')+'<span><small>From a friend</small>Beat <b></b> pts</span>'+icon('arrow')
+  button.className='mode menu-button'
+  button.innerHTML=icon('paw')+'<b>Beat <span></span> pts</b><small>From a friend</small><em>Chain moves. Nap to finish.</em>'
   let target
   function update(){
     target=readChallenge(location.hash)
     if(!target){button.remove();return}
-    button.querySelector('b').textContent=target
-    play.before(button)
+    button.querySelector('span').textContent=target
+    firstMode.before(button)
   }
   update()
   window.addEventListener('hashchange',update)

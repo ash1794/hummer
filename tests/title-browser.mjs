@@ -9,6 +9,41 @@ const browser=await chromium.launch({channel:existsSync('/Applications/Google Ch
 const out='checks/title'
 mkdirSync(out,{recursive:true})
 const errors=[]
+// The first press goes straight to play. Use a fresh origin profile for every
+// mode so another test's last selection cannot satisfy this assertion.
+async function firstPress(touch,id){
+  const viewport=touch?{width:390,height:844}:{width:1366,height:768}
+  const page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,reducedMotion:'reduce',serviceWorkers:'block'})
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.routeWebSocket('**/*',socket=>{if(new URL(socket.url()).pathname!=='/')errors.push('unexpected connection')})
+  await page.route('**/*',route=>{
+    if(new URL(route.request().url()).origin===base.origin&&route.request().method()==='GET')return route.continue()
+    errors.push('unexpected request')
+    return route.abort()
+  })
+  const q=s=>page.locator(s)
+  try{
+    await page.goto(base.href)
+    if(touch)await q('#'+id).tap()
+    else await q('#'+id).press('Enter')
+    await q('body[data-mode=game] #hud').waitFor()
+    assert(await q('#shade').isHidden())
+    assert.equal(await q('#lateMove').isVisible(),id==='late')
+    if(id==='late'){
+      assert.equal(await q('.late-board time').innerText(),'0:45')
+      assert.match(await q('.late-note').innerText(),/Jump.*first pair.*sit.*photo/)
+    }else{
+      assert.equal(await q('#roam').getAttribute('aria-pressed'),String(id==='roamStart'))
+      assert.equal(await q('#quest').isVisible(),id==='play')
+      if(id==='play'){
+        assert.equal(await q('#objective').innerText(),'INVITE 5 CATS')
+        assert.equal(await q('#task').innerText(),'Find Chai')
+      }else assert.match(await q('#notice').innerText(),/butterflies.*coins.*bandana/)
+    }
+    await page.screenshot({path:out+'/'+(touch?'phone':'desktop')+'-'+id+'.png'})
+  }finally{await page.close()}
+}
 try{
   const page=await browser.newPage({hasTouch:true,isMobile:true,reducedMotion:'reduce',serviceWorkers:'block'})
   const cdp=await page.context().newCDPSession(page)
@@ -33,6 +68,15 @@ try{
   const q=s=>page.locator(s)
   await q('#late .late-title').waitFor()
   await page.evaluate(()=>document.fonts.ready)
+  assert(await q('#roamStart').isVisible(),'A first visit must offer Free roam alongside Adventure')
+  for(const [id,goal] of [
+    ['late',/Late to class.*45s.*8 students.*photo/i],
+    ['play',/Adventure.*invite 5 cats.*sunset nap/i],
+    ['roamStart',/Free roam.*no timer.*butterflies.*coins.*bandanas/i]
+  ]){
+    assert.match((await q('#'+id).innerText()).replace(/\s+/g,' '),goal)
+    assert.equal(await page.getByRole('button',{name:goal}).count(),1,id+' must announce the same objective')
+  }
   const views=[
     [320,480],[320,568],[360,640],[375,667],[390,844,0,0,47,34],[430,932,0,0,59,34],
     [480,320],[568,320],[667,375],[844,390,59,0,0,21],[844,390,0,59,0,21],
@@ -47,9 +91,15 @@ try{
       await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:inset})
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
       const issues=await page.evaluate(i=>{
-        const list=[...document.querySelectorAll('#home button,#home .maker,.tools button,#home .location,#home h1')].filter(n=>n.offsetWidth)
+        const list=[...document.querySelectorAll('#home button,#home .maker,.tools button,#home .location,#home h1,.mode-heading')].filter(n=>n.offsetWidth)
         const id=n=>n.id||n.className||n.tagName
         const faults=[]
+        const modes=['late','play','roamStart']
+        if(location.hash.startsWith('#beat='))modes.push('beat')
+        for(const mode of modes){
+          const goal=document.querySelector('#'+mode+' em')
+          if(!goal?.offsetWidth||parseFloat(getComputedStyle(goal).fontSize)<12)faults.push(mode+' goal hidden or too small')
+        }
         for(const [k,n] of list.entries()){
           const a=n.getBoundingClientRect()
           if(a.left<i.left-1||a.right>innerWidth-i.right+1||a.top<i.top-1||a.bottom>innerHeight-i.bottom+1)faults.push(id(n)+' cropped')
@@ -74,7 +124,7 @@ try{
     }
   }
   await page.evaluate(()=>{location.hash=''})
-  for(const [w,h] of [[320,568],[568,320],[390,844],[1440,900]]){
+  for(const [w,h] of [[320,568],[480,320],[568,320],[390,844],[1440,900]]){
     await page.setViewportSize({width:w,height:h})
     await q('#coffee').tap()
     const field=q('#upi')
@@ -95,10 +145,16 @@ try{
     await page.keyboard.press('Escape')
     await q('#shade').waitFor({state:'hidden'})
     await q('#how').tap()
-    assert.match(await q('#panel').innerText(),/Late to class[\s\S]*45 seconds[\s\S]*Adventure/)
+    const guide=await q('.guide-modes').innerText()
+    assert.match(guide,/Late to class.*45 seconds.*first pair.*sit.*photo/)
+    assert.match(guide,/Adventure.*gold moves.*5 cats.*sunset nap/)
+    assert.match(guide,/Free roam.*No timer.*butterflies.*coins.*bandanas/)
+    assert(await q('.guide-modes').evaluate(n=>n.getBoundingClientRect().bottom<=n.closest('#panel').getBoundingClientRect().bottom))
     await page.screenshot({path:out+'/how-'+w+'.png'})
     await page.keyboard.press('Escape')
   }
+  await page.close()
+  for(const touch of [true,false])for(const id of ['roamStart','play','late'])await firstPress(touch,id)
   assert.deepEqual(errors,[])
-  console.log(checked+' menu layouts, guide, local ID, denied clipboard and close passed')
+  console.log(checked+' menu layouts, guide, local ID, denied clipboard, close and six first presses passed')
 }finally{await browser.close()}

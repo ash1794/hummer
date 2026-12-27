@@ -56,6 +56,8 @@ async function play(touch){
     await page.waitForFunction(()=>window.__hummer?.round?.t===0&&!window.__hummer.paused&&
       document.body.hasAttribute('data-late')&&document.querySelector('#shade').hidden)
     await q('#lateMove').waitFor()
+    assert.match(await q('.late-note').innerText(),/first pair.*sit.*photo/i)
+    assert.match(await q('#lateMove').innerText(),/Jump here/i)
     const ready=await step()
     assert.deepEqual([ready.started,ready.count,ready.clock,ready.total,ready.shortcut],[false,0,'0:45','0/8','Space'])
     assert.deepEqual(await step(3),ready,'Clock ran before the first input')
@@ -159,14 +161,16 @@ async function play(touch){
 
   try{
     await page.goto(url.href)
-    assert.equal(await q('#play span').textContent(),'Continue')
+    assert.equal(await q('#play small').textContent(),'Continue')
     await click('#late')
     await q('body[data-late] #lateMove').waitFor()
     await page.evaluate(()=>window.__hummer.manual())
     await fresh()
+    await proof('opening')
     await press('Space')
     const request=await step(1.35)
     assert.equal(request.shortcut,'C')
+    assert.match(await q('#lateMove').innerText(),/Sit/)
     assert(request.started&&request.time>1)
     await pause(request,true)
     await command('close')
@@ -174,6 +178,10 @@ async function play(touch){
     await press('C')
     const first=await step(1)
     assert.equal(first.count,2)
+    assert.match(await q('.late-guide div').innerText(),touch?/Tap the (marker|arrow)/:/Press X/)
+    await step(2)
+    assert.match(await q('.late-note').innerText(),/midair photos|face the students/)
+    await proof('second-pair')
     await touchLayout(true)
     await pause(await step())
     await saved()
@@ -220,8 +228,8 @@ async function play(touch){
     await saved(best)
     await command('home')
     await q('#late').waitFor()
-    assert.equal(await q('#late small').textContent(),'Best '+(best.ticks/10).toFixed(1)+'s')
-    assert.equal(await q('#play span').textContent(),'Continue')
+    assert.equal(await q('#late .record').textContent(),'Best '+(best.ticks/10).toFixed(1)+'s')
+    assert.equal(await q('#play small').textContent(),'Continue')
     await saved(best)
     // Both exits should leave the timed round and open the player's actual
     // walk, in the requested mode, even when its last setting was different.

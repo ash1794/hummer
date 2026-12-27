@@ -1,11 +1,11 @@
 import {coatBytes} from './coat-cache.js'
 import './loading.css'
 
-export function showLoading(root,next,resuming,target,late=false){
+export function showLoading(root,next,resuming,target,late=false,explore=false){
   const studio=next==='studio',controller=new AbortController(),{signal}=controller
   const stage=root.querySelector('#load-stage'),note=root.querySelector('small')
   const bar=root.querySelector('progress'),percent=root.querySelector('b'),back=root.querySelector('button')
-  root.querySelector('h2').textContent=studio?'Meet Hummer':late?'Late to class':target?'Beat '+target+' pts':resuming?'Welcome back':'Waking Hummer'
+  root.querySelector('h2').textContent=studio?'Meet Hummer':late?'Late to class':target?'Beat '+target+' pts':explore?'Free roam':resuming?'Welcome back':'Adventure'
   let delay
   function stalled(){
     note.textContent=navigator.onLine?'Still waiting for game files. You can go back and try again.':
@@ -57,7 +57,7 @@ export function showLoading(root,next,resuming,target,late=false){
     if(signal.aborted)throw signal.reason
     back.disabled=true
     preparing(studio?'Setting up the portrait room':target?'Preparing Mess Lawns':
-      resuming?'Restoring your adventure':'Preparing campus')
+      resuming?'Restoring your walk':'Preparing campus')
     // Let the browser paint the stage label before building the 3D scene.
     if(first&&!document.hidden)await new Promise(done=>{
       requestAnimationFrame(()=>setTimeout(done,0))

@@ -91,6 +91,7 @@ export function createRules(){
     else if(noticed)f.say('Hummer! Over here!')
 
     f.key=''
+    f.guide=''
     f.lead=shot??nearest
     if(!nearest)f.hint=score===actors.length?'Class photo complete':'Find students on the path'
     else if(shot&&shot.d<=6){
@@ -101,10 +102,13 @@ export function createRules(){
       }
     }else if(shot)f.hint='Come closer for the photo'
     else if(flight)f.hint='Land near the students'
-    else if(nearest.d>8.8)f.hint='Run to the next students'
-    else{
+    else if(nearest.d>8.8){
+      f.guide='aim'
+      f.hint='Run to the next students'
+    }else{
       f.key='jump'
-      f.hint=!score?'Jump near them, then pose':nearest.d>5.45?'Run and jump past them':'Jump past for a flying shot'
+      if(score&&nearest.d>5.45)f.guide='sprint'
+      f.hint=f.guide==='sprint'?'Sprint and jump past them':'Jump near them, then pose'
     }
   }
 }

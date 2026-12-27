@@ -32,7 +32,7 @@ async function test(mode){
   })
   await page.addInitScript(({mode,completed})=>{
     if(mode==='saved'||mode==='challenge')localStorage.setItem('hummer.campus.v1',completed)
-    if(!['saved','studio','new','challenge'].includes(mode))return
+    if(!['saved','studio','new','challenge','roam'].includes(mode))return
     const native=window.fetch
     // Pause after exactly a quarter of the real decoded GLB. Its hypothetical
     // compressed Content-Length must never be used to calculate this fraction.
@@ -50,13 +50,13 @@ async function test(mode){
     }
   },{mode,completed})
   const shot=name=>page.screenshot({path:out+name+'.png',animations:'disabled'})
-  const studio=mode==='studio',challenge=mode==='challenge',loader=page.locator('#loading')
+  const studio=mode==='studio',challenge=mode==='challenge',roam=mode==='roam',loader=page.locator('#loading')
   await page.goto(origin.href+(challenge?'#beat=108':''))
   await page.waitForSelector('#play')
   assert(!files.some(s=>/\.glb$|\/(game-|world-|studio-|coat-atlas-)/.test(s)))
   assert.equal(await page.evaluate(()=>'__hummer' in window),false,'Use a production preview')
   if(mode==='offline')await context.setOffline(true)
-  await page.tap(studio?'#meet':challenge?'#beat':'#play')
+  await page.tap(studio?'#meet':challenge?'#beat':roam?'#roamStart':'#play')
   if(mode==='offline'||mode==='failed'){
     await page.waitForSelector('#panel.error')
     assert(await loader.isHidden())
@@ -68,7 +68,7 @@ async function test(mode){
     await page.tap('[data-command=retry]')
   }else{
     await page.waitForFunction(()=>document.querySelector('#loading progress')?.value===25)
-    const title=studio?'Meet Hummer':challenge?'Beat 108 pts':mode==='saved'?'Welcome back':'Waking Hummer'
+    const title=studio?'Meet Hummer':challenge?'Beat 108 pts':roam?'Free roam':mode==='saved'?'Welcome back':'Adventure'
     assert(await page.getByRole('dialog',{name:title}).isVisible())
     assert(await page.getByRole('progressbar',{name:'Loading Hummer’s coat'}).isVisible())
     assert.equal(await loader.locator('b').textContent(),'25%')
@@ -96,6 +96,13 @@ async function test(mode){
       await page.evaluate(()=>window.resumeBody())
       await page.setViewportSize({width:390,height:844})
       await page.tap('#play')
+    }else if(roam){
+      await page.tap('#load-back')
+      await loader.waitFor({state:'hidden'})
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'roamStart')
+      assert.equal(await page.evaluate(()=>localStorage.getItem('hummer.roam')),null)
+      await page.evaluate(()=>window.resumeBody())
+      await page.tap('#roamStart')
     }else if(challenge){
       // The target that started the attempt survives a failed transfer, even
       // if another invitation arrives in the fragment before Try again.
@@ -107,6 +114,10 @@ async function test(mode){
   await page.waitForSelector(studio?'#studio':'#hud')
   assert(await loader.isHidden())
   assert.equal(await page.evaluate(()=>document.querySelector('#home').inert),false)
+  if(roam){
+    assert.equal(await page.locator('#roam').getAttribute('aria-pressed'),'true')
+    assert(await page.locator('#quest').isHidden())
+  }
   if(mode==='saved')assert.equal(await page.locator('#task').textContent(),'Explore campus')
   if(challenge){
     assert.equal(await page.locator('#lineTarget b').textContent(),'108')
@@ -167,7 +178,7 @@ async function stalledRound(warm){
   }finally{resume();await context.close()}
 }
 try{
-  for(const mode of ['new','saved','studio','challenge','offline','failed'])await test(mode)
+  for(const mode of ['new','saved','roam','studio','challenge','offline','failed'])await test(mode)
   await stalledRound(false)
   await stalledRound(true)
 }

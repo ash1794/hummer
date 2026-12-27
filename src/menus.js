@@ -29,7 +29,8 @@ function controls(touch){
     ['Jump','Tap ↑. Hold to hang, release to climb.'],
     ['Face goal','Tap the marker.'],
     ['Rooms','Pick Rooms on the map. Tap Enter at the door.'],
-    ['Cat moves','Tap All moves to see every move.'],
+    ['Cat moves','Tap All moves for the full list.'],
+    ['Switch mode','Compass for Adventure or Free roam.'],
     ['Photo','Camera, then shutter.']
   ]:[
     ['Move','<kbd>WASD</kbd> or arrows'],
@@ -39,7 +40,7 @@ function controls(touch){
     ['Zoom','Scroll or <kbd>−</kbd> <kbd>+</kbd>'],
     ['Face goal','<kbd>X</kbd>']
   ]
-  const shortcuts=touch?[]:[['Map / journal','M'],['Room door','B'],['All moves','Q'],['Free roam','O'],['Photo mode','V'],['Pause / back','Esc']]
+  const shortcuts=touch?[]:[['Map / journal','M'],['Room door','B'],['All moves','Q'],['Switch mode','O'],['Photo mode','V'],['Pause / back','Esc']]
   return `<div class="key-grid${touch?' finger-grid':''}">
     ${rows.map(([a,b])=>'<div>'+a+'</div><div class="explain">'+b+'</div>').join('')}
     ${shortcuts.map(([a,key])=>'<div>'+a+'</div><div><kbd>'+key+'</kbd></div>').join('')}
@@ -49,8 +50,11 @@ function controls(touch){
 function guide(touch){
   const move=id=>`<span>${actions[id].label}<kbd>${actions[id].key}</kbd></span>`
   return title('How to play')+
-    `<p><strong>Late to class</strong> · Jump, pose and get eight students in 45 seconds.
-        <span class="guide-adventure"><strong>Adventure</strong> · Use gold moves to invite five cats. Roam free for coins.</span></p>
+    `<p class="guide-modes">
+        <span><strong>Late to class</strong> · Stop 8 students in 45 seconds. Jump near the first pair, then sit for a photo. Follow the gold prompts.</span>
+        <span><strong>Adventure</strong> · Follow paw prints. Use gold moves to invite 5 cats to a sunset nap.</span>
+        <span><strong>Free roam</strong> · No timer. Find butterflies and visit rooms to earn coins for bandanas.</span>
+      </p>
       <div class="guide-note">${icon('scarf')}<span><strong>Try a combo.</strong> ${move('roll')}, then ${move('stretch')} when the bar fills. Finish with ${move('loaf')} or ${move('nap')}. Meowcoins unlock bandanas in Pause.</span></div>
       <div class="segments" role="group" aria-label="Control guide">
         <button data-guide="keys" aria-pressed="${!touch}">Keyboard</button>

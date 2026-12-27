@@ -9,7 +9,7 @@ import {spawn,surfaces} from '../src/layout.js'
 const origin=new URL(process.argv[2]||'http://127.0.0.1:5283/')
 assert.ok(['localhost','127.0.0.1','[::1]'].includes(origin.hostname))
 const canonical='https://hummer.ash1794.me/'
-const saved={version:1,physical:true,friends:[0,2],found:[3],climbs:[1],player:{...spawn,angle:2.1},
+const saved={version:1,physical:true,friends:[0,2],found:[3],climbs:[1],target:{type:'room',index:2},player:{...spawn,angle:2.1},
   purse:{coins:438,best:108,longest:4,bestLine:['sit','groom','loaf'],worn:2,discoveries:['Clean sweep']}}
 for(const hash of ['',null,4,'#beat=','beat=108','#beat=0','#beat=08','#beat=-1','#beat=+12','#beat=1.1',
   '#beat=1e2','#BEAT=1','#beat=%31','#beat=1 ','#beat=2\n','#beat=1&name=x','#beat=42&place=library',
@@ -128,7 +128,7 @@ async function play(touch,record){
     await check('max','#home nav button,#settings,.tools button')
     await fragment('#beat=108')
     await check('title','#home nav button,#settings,.tools button')
-    assert.equal(await q('#play span').textContent(),record?'Continue':'Play')
+    assert.equal(await q('#play small').textContent(),record?'Continue':'Story')
     await click('#beat')
     await page.waitForFunction(()=>window.__hummer?.mode==='game')
     await step(.5)
@@ -223,7 +223,8 @@ async function play(touch,record){
     assert.equal(normal.purse.best,record?.purse.best??0)
     assert.equal(normal.purse.coins,record?.purse.coins??0)
     assert.deepEqual(normal.friends,record?.friends??[])
-    assert.equal(normal.roaming,!!record)
+    assert.equal(normal.roaming,false,'Choosing Adventure must override a saved Free roam preference')
+    assert.equal(normal.target.type,'cat','Adventure should point to the next friend after a Free roam detour')
     assert.equal(normal.player.x,spawn.x)
     assert.ok(!await q('#lineTarget').isVisible())
     await click('#pause')

@@ -42,9 +42,23 @@
             <path d="M7 31Q101 15 228 17C143 18 71 25 7 33ZM189 4q91-4 143 5-60-5-143-4Z" opacity=".7"/>
           </svg></span></span>
       </h1>
-      <nav aria-label="Game options">
-        <button id="late" class="gold"><i data-icon="play"></i><b class="late-title"><span>Late to class</span><em>Get all 8 in the photo</em></b><small>45s</small></button>
-        <button id="play" class="menu-button main-play"><i data-icon="sunset"></i><span>Play</span> <b class="adventure-label">adventure</b></button>
+      <nav aria-label="Choose a mode">
+        <div class="mode-heading" aria-hidden="true">Choose a mode</div>
+        <button id="late" class="mode gold">
+          <i data-icon="play"></i>
+          <b class="late-title">Late to class</b><small><span class="record"></span> 45s</small>
+          <em>Jump. Pose. Stop 8 students for photos.</em>
+        </button>
+        <button id="play" class="mode menu-button">
+          <i data-icon="sunset"></i>
+          <b>Adventure</b><small>Story</small>
+          <em>Invite 5 cats to a sunset nap.</em>
+        </button>
+        <button id="roamStart" class="mode menu-button">
+          <i data-icon="compass"></i>
+          <b>Free roam</b><small>No timer</small>
+          <em>Find butterflies. Earn coins for bandanas.</em>
+        </button>
         <button id="meet" class="menu-button"><i data-icon="cat"></i>Meet Hummer</button>
         <button id="how" class="menu-button" aria-haspopup="dialog"><i data-icon="controller"></i>How to play</button>
       </nav>
@@ -66,7 +80,7 @@
     <div class="quest">
       <button class="quest-main" id="quest" title="Open field journal (M)" aria-haspopup="dialog">
         <span class="badge" data-icon="cat"></span>
-        <span class="quest-copy"><span class="small-label" id="objective">Sunset catnap</span><span id="task">Find Chai</span></span>
+        <span class="quest-copy"><span class="small-label" id="objective">Invite 5 cats</span><span id="task">Find Chai</span></span>
         <b id="score">0/5</b>
       </button>
       <div class="quest-row">

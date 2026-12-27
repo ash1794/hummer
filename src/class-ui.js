@@ -10,9 +10,10 @@ export function classHud(hud,start,trigger,aim){
   function updateTitle(){
     const friend=readClass(location.hash)
     const best=bestRun()
-    label(title.querySelector('small'),friend?goalText(friend):best?
-      (best.count===8?('Best '+(best.ticks/10).toFixed(1)+'s'):'Best '+best.count+'/8'):'45s')
-    title.setAttribute('aria-label','Late to class · '+(friend?'From a friend · ':'')+title.querySelector('small').textContent)
+    const record=friend?goalText(friend):best?
+      (best.count===8?('Best '+(best.ticks/10).toFixed(1)+'s'):'Best '+best.count+'/8'):''
+    label(title.querySelector('.record'),record)
+    title.title=friend?'Challenge from a friend · '+record:'Late to class'
   }
   title.addEventListener('click',()=>start(readClass(location.hash)))
   window.addEventListener('hashchange',updateTitle)
@@ -25,7 +26,7 @@ export function classHud(hud,start,trigger,aim){
       <i></i>
     </div>
     <div class="late-note" role="status"></div>
-    <button type="button" id="latePin" aria-label="Face the next student">
+    <button type="button" id="latePin" aria-label="Face the next student" aria-keyshortcuts="X">
       <i></i><span></span>
     </button>
     <div class="late-guide">
@@ -75,14 +76,22 @@ export function classHud(hud,start,trigger,aim){
     if(f.count>scored&&document.body.dataset.motion!=='off')
       total.animate([{transform:'scale(1.32) rotate(-5deg)'},{transform:'none'}],{duration:300})
     scored=f.count
-    const cue=f.t<f.notice?f.message:!f.started?'Make eight students late for class.':
-      !f.count&&f.t>8?'Land near a student. Stop to pose.':friend?goalText(friend):''
+    const touch=document.body.dataset.touch==='true'
+    const turn=f.pin&&(f.pin.behind||Math.abs(f.pin.x)>.88)
+    const aimCue=touch?'Tap the arrow to face the students.':'Press X to face the students.'
+    const cue=!f.started?'Jump by the first pair, then sit for a photo.':
+      f.t<f.notice?f.message:turn&&f.key==='jump'?aimCue:
+      !f.count?'Jump near students. Follow the gold pose.':
+      f.count<=2&&!f.pin?.want?'Sprint and jump past them for midair photos.':
+      friend?goalText(friend):''
     label(note,cue)
     note.hidden=!cue
     point(f.pin)
     const key=f.key
     command=key
-    const next=key+'|'+f.hint
+    const hint=f.guide!=='aim'?f.hint:!touch?'Press X to aim, then run':
+      turn?'Tap the arrow to aim':'Tap the marker to aim'
+    const next=key+'|'+hint
     if(token!==next){
       token=next
       button.hidden=!key
@@ -91,13 +100,14 @@ export function classHud(hud,start,trigger,aim){
         const shortcut=key==='jump'?'Space':actions[key]?.key
         button.innerHTML=icon(key)+'<span></span>'+(shortcut?'<kbd class="desktop">'+shortcut+'</kbd>':'')
         const span=button.querySelector('span')
-        label(span,f.hint)
+        label(span,hint)
         const quick=document.createElement('span')
         quick.className='quick-key'
-        quick.textContent=key==='jump'?'Jump near them':actions[key]?.label+' for photo'
+        quick.textContent=key!=='jump'?actions[key]?.label+' for photo':
+          !f.started?'Jump here':f.guide==='sprint'?'Run & jump past':'Jump near them'
         button.insertBefore(quick,span.nextSibling)
         button.setAttribute('aria-keyshortcuts',shortcut||'')
-      }else label(guide,f.hint)
+      }else label(guide,hint)
       button.classList.toggle('asking',!!key&&key!=='jump')
     }
     const remain=f.pin?.until-f.t

@@ -4,7 +4,9 @@
 
 **Late to class** starts with your first input. Jump near the first students and hold the pose they ask for. Try a running jump past the next pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
-**Adventure** ends with a sunset nap at the amphitheatre. Bring five friends. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
+**Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
+
+**Free roam** lets you explore without a timer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the compass or the O key. They share one journal and wallet.
 
 An independent, unofficial fan game by [Ashwin](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The browser game runs on desktop and touch devices.
 
@@ -17,7 +19,7 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the address Vite prints. Choose **Play** to meet Chai, **Meet Hummer** for a closer look, or **Continue** to return to a saved walk. Progress belongs to this browser and origin. When storage fails the game can still continue for the session.
+Open the address Vite prints. Choose a mode to play or **Meet Hummer** for a closer look. **Adventure** resumes the story even after a session in **Free roam**. Progress belongs to this browser and origin. When storage fails the game can still continue for the session.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
@@ -28,7 +30,7 @@ Open the address Vite prints. Choose **Play** to meet Chai, **Meet Hummer** for 
 | Explore | M for the journal, O for free roam | Map or compass |
 | Take a picture | V, then Space | Camera, then shutter |
 
-**Free roam** pauses invitations and the ending. Link cat moves, visit six rooms, find thirty butterflies and climb six perches. Each new butterfly earns 5 Meowcoins. A first climb or room visit earns 15. The journal and wallet carry between Free roam and Adventure, so each discovery pays once. Equip Brick at 30 coins in Pause. Take a picture or leave Hummer in the sun to wash. After sunset, save a group photograph, review your best line or keep exploring.
+**Free roam** pauses invitations and the ending. Link cat moves, visit six rooms, find thirty butterflies and climb six perches. Each new butterfly earns 5 Meowcoins. A first climb or room visit earns 15. Each discovery pays once across both modes. Equip Brick at 30 coins in Pause. Take a picture or leave Hummer in the sun to wash. After sunset, save a group photograph, review your best line or keep exploring.
 
 The Dhaba has one spare stool. Try a meow and a sit there. In the library, see if anyone minds when you fall asleep on an open book.
 
