@@ -38,15 +38,50 @@ namespace Hummer.Game
             held=false;
             motor?.ReleaseJump();
         }
-        Vector2 stickCenter, lastPointer;
+        Vector2 stickCenter, lastPointer, gazePoint;
+        float thumbReach, driveTime, extendedTime, strideBlend, trot;
+        // Stick displacement is measured before clamping the thumb graphic.
+        // A gentle push walks, the rim trots, a sustained push beyond it runs.
+        internal struct TouchStride
+        {
+            internal float throttle, sprint;
+        }
+        TouchStride TouchDrive(float dt)
+        {
+            bool pressing=steeringFinger>=0 && stick.sqrMagnitude>.0025f;
+            if(!pressing)
+            {
+                driveTime=extendedTime=strideBlend=trot=0;
+                return default;
+            }
+            driveTime+=dt;
+            extendedTime=thumbReach>1.24f?extendedTime+dt:0;
+            float rise=Mathf.SmoothStep(.15f,1,Mathf.Clamp01(driveTime/.64f));
+            float demand=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,1.24f,thumbReach));
+            float target=Mathf.Min(rise, .10f+.90f*demand);
+            trot=Mathf.MoveTowards(trot,target,dt*(target>=trot?3.25f:6));
+            // Sustaining a push at the left screen edge must also reach full speed.
+            float effort=Mathf.Max(Mathf.InverseLerp(1.24f,2.28f,thumbReach),
+                                   Mathf.InverseLerp(.7f,1.65f,extendedTime));
+            float run=Mathf.SmoothStep(0,1,effort)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.64f,1.91f,driveTime));
+            strideBlend=Mathf.MoveTowards(strideBlend,run,dt*(run>=strideBlend?1.35f:4.2f));
+            return new TouchStride { throttle=trot, sprint=strideBlend };
+        }
+        void StopSteering()
+        {
+            steeringFinger=-1;
+            stick=Vector2.zero;
+            running=false;
+            thumbReach=driveTime=extendedTime=strideBlend=trot=0;
+        }
         bool running, dragging, touch, expanded;
         float PadRadius=>Mathf.Min(57,Height*.115f);
         Vector2 Pad=>new Vector2(36+PadRadius,Height-PadRadius-31);
 
         void ClearInput()
         {
-            stick=Vector2.zero;
-            running=dragging=jumpRequested=held=expanded=false;
+            StopSteering();
+            dragging=jumpRequested=held=expanded=false;
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
             jumpCue=jumpPad=goalCue=default;
@@ -82,6 +117,20 @@ namespace Hummer.Game
             inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
         }
 
+        // Resolve the context once. A bandana change and a door transition
+        // must never both consume the same press.
+        void AdventureShortcut(KeyCode key)
+        {
+            if(motor.InRoom||walk.DoorSlug!=""||key==KeyCode.Return){Door();return;}
+            if(key==KeyCode.X){FaceGoal();return;}
+            if(key==KeyCode.B)
+            {
+                walk.CycleBandana();
+                Outfit();
+                Show(walk.BandanaName==""?"No bandana":walk.BandanaName);
+            }
+        }
+
         void ReadControls()
         {
             bool down(KeyCode key)=>Input.GetKeyDown(key);
@@ -89,7 +138,7 @@ namespace Hummer.Game
             if(Input.touchCount>0)touch=true;
             if(postcard||pendingPhoto)return;
             if(down(KeyCode.K))ToggleAudio();
-            if(down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
+            if(!portal&&down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(panel!=Panel.None)
             {
                 if(down(KeyCode.M)&&panel==Panel.Journal)Back();
@@ -102,7 +151,12 @@ namespace Hummer.Game
             }
             if(place==Place.Home)
             {
-                if(down(KeyCode.Return)||down(KeyCode.KeypadEnter)||down(KeyCode.Space))Enter(Place.Class);
+                if(down(KeyCode.Return)||down(KeyCode.KeypadEnter)||down(KeyCode.Space))
+                {
+                    if(ClassFirst)Enter(Place.Class);
+                    else Enter(Place.Adventure,explore:false);
+                }
+                else if(down(KeyCode.T))Enter(Place.Class);
                 else if(down(KeyCode.A))Enter(Place.Adventure,explore:false);
                 else if(down(KeyCode.O))Enter(Place.Adventure,explore:true);
                 else if(down(KeyCode.H))Enter(Place.Studio);
@@ -116,18 +170,9 @@ namespace Hummer.Game
             {
                 if(down(KeyCode.M)){Open(Panel.Journal);return;}
                 if(down(KeyCode.O)){walk.FreeRoam=!walk.FreeRoam;return;}
-                if(down(KeyCode.B))
-                {
-                    if(motor.InRoom||walk.DoorSlug!=""){Door();return;}
-                    walk.CycleBandana();Outfit();Show(walk.BandanaName==""?"No bandana":walk.BandanaName);
-                    return;
-                }
-                if(down(KeyCode.Return)){Door();return;}
-                if(down(KeyCode.X))
-                {
-                    if(motor.InRoom||walk.DoorSlug!=""){Door();return;}
-                    FaceGoal();
-                }
+                if(down(KeyCode.B)){AdventureShortcut(KeyCode.B);return;}
+                if(down(KeyCode.Return)){AdventureShortcut(KeyCode.Return);return;}
+                if(down(KeyCode.X))AdventureShortcut(KeyCode.X);
             }
             if(photo)
             {
@@ -153,7 +198,7 @@ namespace Hummer.Game
             if(jumpOwner==Mouse&&!Input.GetMouseButton(0))EndJump(Mouse);
             if(Input.touchCount>0)
             {
-                bool owned=false;
+                bool owned=false, steering=false, aiming=false;
                 for(int i=0;i<Input.touchCount;i++)
                 {
                     var tap=Input.GetTouch(i);
@@ -167,32 +212,41 @@ namespace Hummer.Game
                         if(steeringFinger<0&&playing&&!photo&&screen.x<Width*.43f&&screen.y>Height*.48f)
                         {
                             steeringFinger=id;
-                            stickCenter=(screen-Pad).magnitude<PadRadius?Pad:screen;
+                            stickCenter=screen;
                         }
-                        else if(gazeFinger<0&&screen.y>90&&screen.y<Height-105)gazeFinger=id;
+                        else if(gazeFinger<0&&screen.y>90&&screen.y<Height-105){gazeFinger=id;gazePoint=tap.position;}
                     }
                     if(tap.phase==TouchPhase.Canceled||tap.phase==TouchPhase.Ended)
                     {
                         if(tap.phase==TouchPhase.Canceled)CancelPress(id);else EndJump(id);
-                        if(id==steeringFinger){steeringFinger=-1;stick=Vector2.zero;running=false;}
+                        if(id==steeringFinger)StopSteering();
                         if(id==gazeFinger)gazeFinger=-1;
                         continue;
                     }
                     if(steeringFinger==id)
                     {
+                        steering=true;
                         var offset=screen-stickCenter;
-                        float raw=Mathf.Clamp01(offset.magnitude/PadRadius);
-                        float pace=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.92f,raw));
-                        stick=Vector2.Scale(offset.normalized,new Vector2(1,-1))*pace;
-                        running=raw>.92f;
+                        thumbReach=offset.magnitude/PadRadius;
+                        float amount=Mathf.InverseLerp(.13f,1,thumbReach);
+                        stick=Vector2.Scale(offset.normalized,new Vector2(1,-1))*amount;
                     }
-                    if(gazeFinger==id&&tap.phase==TouchPhase.Moved)Orbit(tap.deltaPosition);
+                    if(gazeFinger==id)
+                    {
+                        aiming=true;
+                        if(tap.phase==TouchPhase.Moved)
+                            Orbit(Vector2.ClampMagnitude(tap.position-gazePoint,Screen.height*.085f)*.73f);
+                        gazePoint=tap.position;
+                    }
                 }
                 if(jumpOwner>=0&&!owned)CancelPress(jumpOwner);
+                if(!steering&&steeringFinger>=0)StopSteering();
+                if(!aiming)gazeFinger=-1;
                 return;
             }
             if(jumpOwner>=0)CancelPress(jumpOwner);
-            steeringFinger=gazeFinger=-1;
+            if(steeringFinger>=0)StopSteering();
+            gazeFinger=-1;
             var pointer=(Vector2)Input.mousePosition;
             var y=Height-pointer.y/Scale;
             if(Input.GetMouseButtonDown(0))

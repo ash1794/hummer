@@ -77,7 +77,11 @@ namespace Hummer.Game.Editor
             Vector3 p = ClassRound.Spawn;
             using (var r = new ClassRound(root, (eye, person) => 1))
             {
-                Stand(r, p, 600);
+                Vector3 initial = r.Target;
+                Stand(r, p, 60);
+                Check(Vector3.Distance(initial, r.Target) > .25f, "Students froze before the first input");
+                Stand(r, p, 540);
+                Check((r.Target - p).magnitude < 5.45f && r.Count == 0, "Watching changed the opening shot");
                 Check(!r.Started && r.Elapsed == 0 && r.Request == "jump", "Clock ran before the first move");
                 Jump(r, p);
                 Check(r.Count == 0 && r.Request == "sit", "First portrait");

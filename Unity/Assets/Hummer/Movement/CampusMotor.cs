@@ -249,7 +249,7 @@ namespace Hummer.Game
             pivotX = pivot * (Sin(yaw) - Sin(angle)); pivotZ = pivot * (Cos(yaw) - Cos(angle));
         }
 
-        public void Step(float dt, Vector2 input, bool sprint)
+        public void Step(float dt, Vector2 input, bool sprint, float sprintAmount = -1)
         {
             ClearEvents();
             if (!(dt > 0)) return;
@@ -271,7 +271,8 @@ namespace Hummer.Game
                     break;
                 }
             }
-            double speed = sprint ? map.Sprint : map.Trot, travelled = 0;
+            double speed = sprintAmount >= 0 ? Mix(map.Trot, map.Sprint, Unit(sprintAmount)) :
+                           sprint ? map.Sprint : map.Trot, travelled = 0;
             turn = 0;
             for (int i = 0; i < steps; i++)
             {

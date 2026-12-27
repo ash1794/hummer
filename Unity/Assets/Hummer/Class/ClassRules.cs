@@ -127,6 +127,12 @@ namespace Hummer.Game
             else if (noticed) Say("Hummer! Over here!");
 
             Request = "";
+            // Don't switch the arrow between two classmates mid-stride.
+            // A live pose request always takes priority.
+            if (shot == null && nearest != null && target != null && !target.Won &&
+                target.Clear && target.Range <= nearest.Range + .7f &&
+                (nearest.Range > 5.45f || target.Range <= 5.45f))
+                nearest = target;
             target = shot ?? nearest ?? fallback;
             if (nearest == null) Hint = score == 8 ? "Class photo complete" : "Find students on the path";
             else if (shot != null && shot.Range <= 6)
@@ -141,6 +147,7 @@ namespace Hummer.Game
             else if (shot != null) Hint = "Come closer for the photo";
             else if (flight) Hint = "Land near the students";
             else if (nearest.Range > 8.8f) Hint = "Run to the next students";
+            else if (nearest.Range > 5.45f) Hint = "Move closer to jump";
             else
             {
                 Request = "jump";

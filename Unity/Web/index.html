@@ -7,6 +7,7 @@
 <meta name="description" content="Play as Hummer, the campus cat. Stop eight students for photos, invite five cats to a sunset nap or roam the campus at your own pace.">
 <meta property="og:title" content="Hummer on Campus">
 <meta property="og:description" content="You’re a campus cat with 45 seconds to photobomb eight students. Or skip class, chase Chai and find your spot in the sun.">
+<meta name="hummer-india" content="ash1794@icici">
 <meta property="og:url" content="https://hummer.ash1794.me/">
 <link rel="canonical" href="https://hummer.ash1794.me/">
 <meta property="og:type" content="website">
@@ -169,11 +170,18 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
   .place {display:inline;font-size:1em}
   .details {font-size:15px}
 }
+#copy-status {
+  position:absolute; bottom:calc(8% + env(safe-area-inset-bottom)); left:50%;
+  transform:translateX(-50%); padding:10px 19px; border-radius:12px;
+  font:600 16px system-ui,sans-serif; white-space:nowrap;
+  background:#142927; color:#fff4dc; pointer-events:none; z-index:10;
+}
 </style>
 <noscript><style>#download{display:none}</style></noscript>
 </head>
 <body>
 <main id="unity-fullscreen-container">
+  <output hidden id="copy-status" role="status" aria-live="polite"></output>
   <div id="viewport">
     <canvas id="unity-canvas" width="960" height="600" tabindex="-1" aria-label="Hummer on Campus"></canvas>
   </div>
@@ -218,7 +226,7 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
     </div>
     <footer>
       <nav aria-label="Game information">
-        <a href="/licenses.txt" target="_blank" rel="noopener">Third-party notices</a>
+        <a href="/unity/licenses.txt" target="_blank" rel="noopener">Third-party notices</a>
         <a href="/unity/terms.txt" target="_blank" rel="noopener">Playing means accepting these terms</a>
       </nav>
       <p class="location">

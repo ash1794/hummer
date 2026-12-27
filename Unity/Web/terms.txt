@@ -12,7 +12,7 @@ Unity, its licensors, its service providers and the game creator provide the gam
 Player preferences and progress are stored in this browser. Progress from the earlier browser game stays separate. Clearing site data can erase progress. Photo exports stay on your device until you choose to share them.
 
 Game notices
-https://hummer.ash1794.me/licenses.txt
+https://hummer.ash1794.me/unity/licenses.txt
 
 Unity 6000.7.1f1 WebGL IL2CPP player notices
 https://storage.googleapis.com/live-platform-resources-prd/templates/assets/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619.pdf

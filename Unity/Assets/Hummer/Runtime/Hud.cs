@@ -65,7 +65,7 @@ namespace Hummer.Game
                 if(!reduced&&age>=0&&age<.31f&&Event.current.type==EventType.Repaint)
                 {
                     // Expose only the edges. The clock, lens and paw contacts keep moving.
-                    float gain=Mathf.Min(age/.05f,(.31f-age)/.26f);
+                    float gain=Mathf.Min(.6f+age/.08f,(.31f-age)/.26f);
                     float step=Mathf.Min(w,h)*.009f;
                     for(int i=0;i<8;i++)
                     {
@@ -197,7 +197,7 @@ namespace Hummer.Game
                         {expanded=false;Act(a.id);}
                     }
                 }
-                else if(!late&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);
+                else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);
             }
             else if(late)
             {
@@ -218,7 +218,7 @@ namespace Hummer.Game
                     string label=names||unit<52?a.key:unit<88?a.key+"\n"+a.label:KeyHint(a.id);
                     if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||pose==a.id,14))Act(a.id);
                 }
-                if(!motor.InRoom&&walk.DoorSlug=="")
+                if(!motor.Jumping&&!motor.InRoom&&walk.DoorSlug=="")
                     Notice(!string.IsNullOrEmpty(hint)?hint:"WASD   Move     Shift   Run     Space   Hop   /   Hold to leap",h-120);
             }
         }
@@ -235,7 +235,8 @@ namespace Hummer.Game
             {
                 var rect=R(Left,Top+57,w-2*Left,h-2*Top-62);
                 if(Button(R(Left,Top,96,43),"Back"))Back();
-                var format=new GUIStyle(GUI.skin.label){wordWrap=true,font=reading,fontSize=16};
+                var format=new GUIStyle(GUI.skin.label){wordWrap=true,richText=false,font=reading,fontSize=16};
+                format.normal.textColor=Milk;
                 float content=format.CalcHeight(new GUIContent(notices),rect.width-21);
                 licensePosition=GUI.BeginScrollView(rect,licensePosition,R(0,0,rect.width-20,content+26));
                 GUI.Label(R(0,0,rect.width-21,content+12),notices,format);
@@ -289,9 +290,14 @@ namespace Hummer.Game
                 if(Button(Row(0),sound.Muted?"Sound off":"Sound on"))ToggleAudio();
                 if(Button(Row(1),reduced?"Reduced motion":"Full camera motion")){reduced=!reduced;SaveSetting("campus.reduced",reduced);}
                 if(Button(Row(2),names?"Show move names":"Show keys only"))ToggleNames();
-                if(Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;
-                if(Button(Row(4),"Credits and licenses",false,16,true))Open(Panel.License);
-                Label(Row(5,2),GameCredit+"\nUnofficial fan game set at Ashoka University",16,Ink,reading,TextAnchor.MiddleCenter,true);
+                if(!portal&&Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;
+                if(Button(Row(portal?3:4),"Credits and licenses",false,16,true))Open(Panel.License);
+                if(indiaSupport.Length>0)
+                {
+                    if(Button(Row(5),"Buy me a coffee   ·   Copy "+indiaSupport,false,16,true))CopyValue(indiaSupport);
+                    Label(Row(6),GameCredit+"   ·   Unofficial fan game",15,Ink,reading,TextAnchor.MiddleCenter,true);
+                }
+                else Label(Row(portal?4:5,portal?3:2),GameCredit+"\nUnofficial fan game set at Ashoka University",16,Ink,reading,TextAnchor.MiddleCenter,true);
                 if(Button(Row(7),"Back",true))Back();
             }
             else if(panel==Panel.Again)

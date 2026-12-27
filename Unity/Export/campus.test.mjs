@@ -26,6 +26,16 @@ function check(area){
     const flags=int(),w=int(),h=int(),data=blob()
     assert.ok(w>0&&h>0)
     if(flags&32)assert.equal(data.length,w*h*4)
+    else if(data.readUInt16BE(0)===0xffd8){
+      assert.ok((flags&4)&&!(flags&8))
+      let p=2
+      while(p+9<data.length&&![0xffc0,0xffc1,0xffc2].includes(data.readUInt16BE(p))){
+        assert.equal(data[p],255)
+        p+=2+data.readUInt16BE(p+2)
+      }
+      assert.equal(data.readUInt16BE(p+7),w)
+      assert.equal(data.readUInt16BE(p+5),h)
+    }
     else{
       assert.equal(data.readUInt32BE(16),w)
       assert.equal(data.readUInt32BE(20),h)

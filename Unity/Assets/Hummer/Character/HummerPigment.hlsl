@@ -100,6 +100,16 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
       float arc=P.z+.42*ax+.047*tufts+.032*undercoat+.046*fibres;
       float bands=sin(68.*arc+.96*sin(49.*P.x-18.*P.z+17.*P.y));
       albedo*=1.+.43*bands*saddle;
+      // The tabby mark sits across the withers. Taper the lower locks
+      // before they reach the white flank, keeping both lobes separate.
+      if(all(abs(_Tint.rgb-1.)<.001)){
+        float feather=.029*(tufts-.5)+.022*(fibres-.5)+.016*(undercoat-.5);
+        float withers=smoothstep(-.38,-.26,P.z)*(1.-smoothstep(.234,.28,P.z));
+        float low=1.-smoothstep(.807,.982,P.y+feather);
+        float trail=1.-smoothstep(-.23,-.016,P.z+feather);
+        float tips=withers*max(.46*low,.32*trail)*(1.-smoothstep(.296,.567,albedo.r));
+        albedo=lerp(albedo,float3(.83,.78,.70),tips);
+      }
     }
     // Hummer's left foreleg is striped above a clean white sock.
     // Anchor the darker guard hairs to the unskinned leg so the

@@ -88,6 +88,7 @@ namespace Hummer.Game
         Friend invitation,race;
         public bool Active { get; private set; }
         public int Count => Active?count:0;
+        public int SessionBest { get; private set; }
         public int Total => Math.Min(5,count)*baseScore;
         public float Remaining => Mathf.Clamp01((float)seconds/Window);
         public string Score { get; private set; }="";
@@ -200,6 +201,7 @@ namespace Hummer.Game
                 Credit(total-baseScore);
                 if (total>purse.best || total==purse.best && line.Count>purse.bestLine.Count)
                     purse.bestLine=new List<string>(line);
+                SessionBest=Math.Max(SessionBest,total);
                 purse.best=Math.Max(purse.best,total);
                 purse.longest=Math.Max(purse.longest,count);
                 // One bank can contain any number of named links, including none.

@@ -37,12 +37,16 @@ function verify(root,info){
   const html=readFileSync(join(root,'index.html'),'utf8')
   assert(!html.includes('@@')&&!html.includes('/assets/'))
   assert(html.includes("const build = '"+info.build+"'"))
-  assert(html.includes('href="/unity/terms.txt"')&&html.includes('href="/licenses.txt"'))
+  assert(html.includes('href="/unity/terms.txt"')&&html.includes('href="/unity/licenses.txt"'))
   assert(html.includes('Game by <b>ash1794</b>'))
   assert(!html.includes('href="/"') && !html.includes('main edition'), 'No alternate game or self-loop during loading')
   assert(html.includes('<title>Hummer on Campus</title>'))
   assert(readFileSync(terms).equals(readFileSync(join(root,'terms.txt'))))
-  const names=['index.html','terms.txt',...files.map(f=>folder+'/'+f)]
+  const credits=readFileSync(join(root,'licenses.txt'),'utf8')
+  assert.match(credits,/Unity 6000\..*WebGL IL2CPP/)
+  assert(credits.indexOf('Unity 6')<credits.indexOf('Three.js'))
+  assert(credits.includes('Atkinson Hyperlegible Next')&&credits.includes('Newsreader (Fontsource)'))
+  const names=['index.html','terms.txt','licenses.txt',...files.map(f=>folder+'/'+f)]
   const expected=[]
   for(const name of names){
     const path=join(root,name),data=readFileSync(path)

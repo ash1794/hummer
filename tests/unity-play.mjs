@@ -1,0 +1,133 @@
+// Exercise the release with real input. The evidence needs visual review.
+// node tests/unity-play.mjs <url or portable folder> <run name> [desktop|touch|webkit]
+import { chromium, webkit, devices } from 'playwright'
+import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { servePackage } from './unity-host.mjs'
+
+const [target,name,mode='desktop']=process.argv.slice(2)
+assert(target && name && /^[a-z0-9-]+$/i.test(name))
+assert(['desktop','touch','webkit'].includes(mode))
+const out=join('checks/engine',name)
+mkdirSync(out,{recursive:true})
+const hosted=/^https?:/.test(target)?null:await servePackage(target)
+const url=hosted?.url||target
+const errors=[],log=[],downloads=[]
+const mobile=mode!=='desktop',ios=mode==='webkit'
+const viewport=ios?{width:375,height:812}:mobile?{width:390,height:750}:{width:1152,height:740}
+const origin=new URL(url).origin
+let browser
+try {
+  browser=ios?await webkit.launch():await chromium.launch({channel:'chrome',args:['--mute-audio']})
+  const device=ios?devices['iPhone 13']:devices['Pixel 7']
+  const page=await browser.newPage({
+    ...mobile?device:{},viewport,screen:viewport,deviceScaleFactor:mobile?2.75:1,acceptDownloads:true
+  })
+  await page.route('**/*',route=>{
+    const requested=new URL(route.request().url())
+    if(requested.origin===origin)return route.continue()
+    errors.push('Unexpected network destination '+requested.origin)
+    return route.abort()
+  })
+  page.on('console',msg=>{
+    const entry=msg.text().slice(0,1200)
+    log.push(msg.type()+' '+entry)
+    if(msg.type()==='error'||/Exception:|Shader error|Failed to load|ERROR:/.test(entry))errors.push(entry)
+  })
+  page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname)})
+  page.on('download',d=>downloads.push(d.suggestedFilename()))
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('dialog',async d=>{errors.push(d.message().slice(0,140));await d.dismiss()})
+  await page.addInitScript(()=>{
+    window.audioProof=0
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args){
+      const data=this.buffer?.getChannelData(0)
+      if(data?.some(x=>Math.abs(x)>.0001))window.audioProof++
+      return start.apply(this,args)
+    }
+  })
+  await page.goto(url,{waitUntil:'domcontentloaded'})
+  const frame=hosted?page.frameLocator('iframe'):page
+  const canvas=frame.locator('#unity-canvas')
+  const ready=async()=>{
+    await canvas.waitFor({state:'visible'})
+    await frame.locator('#unity-loading-container').waitFor({state:'hidden',timeout:95000})
+  }
+  const wait=ms=>page.waitForTimeout(ms)
+  const shot=async (label,ms=550)=>{
+    await wait(ms)
+    await page.screenshot({path:join(out,label+'.png'),scale:'css'})
+  }
+  const key=async (k,ms=120)=>{await page.keyboard.down(k);await wait(ms);await page.keyboard.up(k)}
+  await ready()
+  await shot('home',2050)
+  const dims=await canvas.evaluate(c=>[c.width,c.height])
+  const [bx,by]=dims
+  const scale=Math.max(.54,Math.min(Math.max(1,by/878),bx/356,by/508))
+  const w=bx/scale,h=by/scale
+  const tap=async(x,y)=>{
+    const px=Math.round(x*viewport.width/w),py=Math.round(y*viewport.height/h)
+    if(mobile)await page.touchscreen.tap(px,py)
+    else await page.mouse.click(px,py,{delay:95})
+    await wait(230)
+  }
+  if(mobile){
+    await tap(w*.44,h*.62)
+  } else {
+    await tap(16,120)
+    await key('h');await shot('meet',1900)
+    await key('2');await shot('profile',1200)
+    await key('Escape');await wait(750)
+    await key('a')
+  }
+  await shot('adventure',1900)
+  if(mobile)await tap(w-52,87)
+  else {await key('x');await key('e');await wait(320);await key('v')}
+  await shot('preview',450)
+  const snap=async()=>{if(mobile)await tap(w/2,h-54);else await key('Space');await wait(680)}
+  await snap()
+  await shot('confirm',90)
+  assert.equal(downloads.length,0,'photo downloaded before confirmation')
+  await tap(w/2-64,h-43)
+  await shot('retake',220)
+  assert.equal(downloads.length,0,'retake triggered a download')
+  await snap()
+  const [file]=await Promise.all([page.waitForEvent('download',{timeout:9000}),tap(w/2+64,h-43)])
+  const path=join(out,'save.jpg')
+  await file.saveAs(path)
+  const data=readFileSync(path)
+  assert(data.length>9000 && data[0]===255 && data[1]===216 && data.at(-2)===255 && data.at(-1)===217)
+  assert.equal(downloads.length,1,'duplicate photo export')
+  await shot('saved')
+  if(!mobile){
+    await page.reload({waitUntil:'domcontentloaded'})
+    await ready();await wait(1400);await tap(16,120)
+    await key('o');await shot('free-roam',1600)
+    await key('g');await shot('groom',950)
+    await page.reload({waitUntil:'domcontentloaded'})
+    await ready();await wait(1400);await tap(16,120)
+    await key('t');await shot('lane',1800)
+    await key('Space');await shot('hop',365)
+    await wait(540);await key('c');await shot('first-pair',1100)
+    await page.keyboard.down('Space');await shot('hold',2090)
+    await page.keyboard.up('Space');await shot('leap',330)
+    await wait(1000);await key('Tab');await shot('pause')
+  }
+  const audio=await canvas.evaluate(()=>window.audioProof)
+  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,dims,audio,downloads,jpeg:data.length,errors}
+  writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))
+  console.log(proof)
+  assert(audio>0,'No non-silent sound scheduled')
+  assert.deepEqual(errors,[])
+} catch(error) {
+  const page=browser?.contexts()[0]?.pages()[0]
+  if(page)await page.screenshot({path:join(out,'error.png'),scale:'css'}).catch(()=>{})
+  console.error(errors.slice(0,4))
+  throw error
+} finally {
+  writeFileSync(join(out,'browser.log'),log.join('\n'))
+  await browser?.close()
+  hosted?.close()
+}

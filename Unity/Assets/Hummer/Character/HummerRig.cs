@@ -33,6 +33,8 @@ namespace Hummer.Game
 
         // These are the same points the browser uses for paw plants. Keep
         // world coordinates, since the camera rotates around the portrait.
+        internal Vector3 Interest { get; set; }
+        internal Vector3 EarLine => nodes[3].position + Vector3.up * .21f;
         public void Contact(Material material)
         {
             for(int i=0;i<4;i++)
@@ -437,7 +439,7 @@ namespace Hummer.Game
             bool standing = take == null || name == "idle" || name == "meow" || name == "purr";
             if (Playable && !tail.InStudio && standing && chair.width<=0)
             {
-                carriage.Apply(current.Joints,data.Tail+1,transform,drive,turn,dt,take==null);
+                carriage.Apply(current.Joints,data.Tail+1,transform,drive,turn,dt,take==null,Interest);
                 tail.Carry(current.Joints,data.Tail+1,dt,speed,turn,clock);
             }
             else { carriage.Reset(); tail.Relax(); }

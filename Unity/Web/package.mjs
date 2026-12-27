@@ -6,6 +6,7 @@ import {parseArgs} from 'node:util'
 import {Script} from 'node:vm'
 import {brotliCompressSync,constants,gzipSync} from 'node:zlib'
 
+import {gameNotices} from '../Export/notices.mjs'
 const usage='node Unity/Web/package.mjs --build <Web/Build> --main <main-freeze> --terms <terms.txt> --out <new-directory>'
 const player=['Web.data','Web.framework.js','Web.loader.js','Web.wasm']
 const faces=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
@@ -139,7 +140,9 @@ function pack(){
   addFonts(main,payload)
   // Include names and length-independent hashes. Source paths, Vite suffixes
   // and filesystem metadata never enter the release ID.
-  const inputs=[...payload,['index.html',template],['terms.txt',legal]]
+  const notices=Buffer.from(gameNotices())
+  checkPaths('player notices',notices)
+  const inputs=[...payload,['index.html',template],['terms.txt',legal],['licenses.txt',notices]]
   const sha256=digest(JSON.stringify(inputs.map(([name,bytes])=>[name,digest(bytes)])))
   const id=sha256.slice(0,24)
   const html=template.replaceAll('@@BUILD@@','/unity/build/'+id)
@@ -153,6 +156,7 @@ function pack(){
     for(const [name,bytes] of payload)write(join(folder,name),bytes)
     write(join(stage,'index.html'),html)
     write(join(stage,'terms.txt'),legal)
+    write(join(stage,'licenses.txt'),notices)
     // mkdtemp starts private. A separate static server must be able to traverse the finished tree.
     chmodSync(stage,0o755)
     check(!stat(dest),'The output directory was created during packaging')

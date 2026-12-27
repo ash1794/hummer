@@ -12,11 +12,24 @@ namespace Hummer.Game
         bool record, postcard, sending;
         int runTicks;
         string shareFolder="";
+        string indiaSupport="";
+        // An embedded portal owns fullscreen and disallows traffic to another
+        // playable version. Keep photo exports and the actual scorecard local.
+        bool portal;
+        void PrepareSupport()
+        {
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            portal=CampusEmbedded()!=0;
+            if(!portal)indiaSupport=CampusSupport()??"";
+            #endif
+        }
         #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void CampusShare(string name,byte[] data,int size,int share,string url);
+        [DllImport("__Internal")] static extern int CampusEmbedded();
+        [DllImport("__Internal")] static extern string CampusSupport();
         [DllImport("__Internal")] static extern void CampusCopy(string url);
         #endif
-        string ShareUrl => round!=null?Site+"#late="+round.Count+(round.Count==8?"-"+runTicks:""):
+        string ShareUrl => portal?"":round!=null?Site+"#late="+round.Count+(round.Count==8?"-"+runTicks:""):
                             walk!=null&&walk.Best>0?Site+"#beat="+walk.Best:Site;
         static string Seconds(int ticks)=>(ticks*.1f).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"s";
 
@@ -147,6 +160,12 @@ namespace Hummer.Game
             string result=late?(record?"New best   ·   ":"")+"Best  "+PlayerPrefs.GetInt(CountKey,0)+" / 8"+
                     (PlayerPrefs.GetInt(CountKey,0)==8?"   ·   "+Seconds(PlayerPrefs.GetInt(RecordKey,450)):""):
                     AdventureHighlights();
+            if(late&&challenge.IsClass)
+                result=challenge.Compare(round.Count,runTicks)+"   ·   "+
+                    (round.Count==8?Seconds(runTicks)+"  /  "+Seconds(challenge.Tenths):
+                     challenge.Value==8?"Target   8 in "+Seconds(challenge.Tenths):"Target   "+challenge.Value+" / 8");
+            else if(!late&&challenge.IsChain)
+                result=challenge.Compare(walk.SessionBest)+"   ·   "+walk.SessionBest+" vs "+challenge.Value+" coins";
             Label(R(x+8,y+51,span-16,28),result,18,Rust,display,TextAnchor.MiddleLeft);
             if(line.Length>0)
             {
@@ -156,8 +175,8 @@ namespace Hummer.Game
             }
             if(shot)Picture(R(x,y+85,span,h),shot);
             y+=h+94;
-            if(Button(R(x,y,span*.5f-4,41),"Scorecard"))SaveCard();
-            if(Button(R(x+span*.5f+4,y,span*.5f-4,41),"Copy challenge"))CopyChallenge();
+            if(Button(R(x,y,portal?span:span*.5f-4,41),"Scorecard"))SaveCard();
+            if(!portal&&Button(R(x+span*.5f+4,y,span*.5f-4,41),"Copy challenge"))CopyChallenge();
             float unit=(span+6)/(late?3:2);
             if(Button(R(x,y+49,unit-6,43),"Home",false,16,true))Enter(Place.Home);
             if(late&&Button(R(x+unit,y+49,unit-6,43),"Free roam",false,16,true))Enter(Place.Adventure,explore:true);
@@ -231,19 +250,20 @@ namespace Hummer.Game
                 }
                 else Label(at(21,395,351,38),walk.Finished?"Same time tomorrow?":"Can you find all five cats?",23*u,Ink,display,TextAnchor.MiddleLeft);
             }
-            Label(at(21,443,233,36),"hummer.ash1794.me",17*u,Rust,reading,TextAnchor.MiddleLeft);
+            Label(at(21,443,233,36),portal?"Hummer on Campus":"hummer.ash1794.me",17*u,Rust,reading,TextAnchor.MiddleLeft);
             Label(at(242,443,139,36),GameCredit,13*u,Ink,display,TextAnchor.MiddleRight,true);
             if(Button(R(r.x,r.yMax+12,r.width*.3f,44),"Back")){postcard=false;return;}
             if(!card)Label(R(r.x+r.width*.31f,r.yMax+12,r.width*.69f,44),"Preparing image…",15,Milk,reading);
             if(card&&Button(R(r.x+r.width*.31f,r.yMax+12,r.width*.32f,44),"Save"))Write(card,false);
             if(card&&Button(R(r.x+r.width*.64f,r.yMax+12,r.width*.36f,44),"Share",true))Write(card,true);
         }
-        void CopyChallenge()
+        void CopyChallenge()=>CopyValue(ShareUrl);
+        void CopyValue(string value)
         {
             #if UNITY_WEBGL && !UNITY_EDITOR
-            CampusCopy(ShareUrl);
+            CampusCopy(value);
             #else
-            GUIUtility.systemCopyBuffer=ShareUrl;
+            GUIUtility.systemCopyBuffer=value;
             Show("Challenge link copied");
             #endif
         }

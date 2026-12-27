@@ -25,6 +25,20 @@ namespace Hummer.Game
         float Right=>Mathf.Max(18,(Screen.width-Screen.safeArea.xMax)/Scale+8);
         float Bottom=>Mathf.Max(17,Screen.safeArea.yMin/Scale+8);
 
+        static Texture2D Plate(string key)
+        {
+            var file=Resources.Load<TextAsset>(key);
+            if(!file)throw new System.IO.InvalidDataException("Missing art "+key);
+            var image=new Texture2D(2,2,TextureFormat.RGB24,false,false){name=key,wrapMode=TextureWrapMode.Clamp};
+            try
+            {
+                if(ImageConversion.LoadImage(image,file.bytes,true))return image;
+                Destroy(image);
+                throw new System.IO.InvalidDataException("Invalid art "+key);
+            }
+            finally { Resources.UnloadAsset(file); }
+        }
+
         void PrepareInterface()
         {
             reading=Resources.Load<Font>("Reading");
@@ -32,9 +46,9 @@ namespace Hummer.Game
             headingFont=Resources.Load<Font>("Heading");
             slant=Resources.Load<Font>("Slant");
             print=new Material(Resources.Load<Shader>("Print"));
-            cover=Resources.Load<Texture2D>("Cover");
+            cover=Plate("Cover");
             chart=Resources.Load<Texture2D>("Journal");
-            portrait=Resources.Load<Texture2D>("Portrait");
+            portrait=Plate("Portrait");
             notices=Resources.Load<TextAsset>("ThirdPartyNotices").text;
             touch=Application.isMobilePlatform;
             veil=new Texture2D(256,1,TextureFormat.RGBA32,false);
@@ -58,6 +72,8 @@ namespace Hummer.Game
             if(print)Destroy(print);
             if(studioMesh)Destroy(studioMesh);
             if(shadowMesh)Destroy(shadowMesh);
+            if(cover)Destroy(cover);
+            if(portrait)Destroy(portrait);
             if(veil)Destroy(veil);
             if(fade)Destroy(fade);
             if(card)Destroy(card);
@@ -216,6 +232,7 @@ namespace Hummer.Game
         }
 
         // Three simple marks occupy the shortcut column on touchscreens.
+        bool ClassFirst => challenge.IsClass;
         void ModeMark(float x,float y,string key,Color ink)
         {
             void Stroke(float dx,float dy,float angle,float length)
@@ -225,13 +242,13 @@ namespace Hummer.Game
                 Fill(R(x+dx-length*.5f,y+dy-1.3f,length,2.6f),ink,1.3f);
                 GUI.matrix=matrix;
             }
-            if(key=="Enter")
+            if(key=="T"||key=="Enter"&&ClassFirst)
             {
                 Stroke(-6,0,90,21);
                 Stroke(2,-5,32,21);
                 Stroke(2,5,-32,21);
             }
-            else if(key=="A")
+            else if(key=="A"||key=="Enter")
             {
                 Fill(R(x-7,y-3,14,14),ink,7);
                 Fill(R(x-9,y+3,18,10),Ink);
@@ -343,9 +360,10 @@ namespace Hummer.Game
                 Fill(R(x+offset+134,y+10,width-offset-134,1),line);
                 y+=heading;
             }
-            if(ModeButton(R(x,y,width,row),"Enter","Late to class","45s","Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
-            y+=row+gap;
-            if(ModeButton(R(x,y,width,row),"A","Adventure","Story","Invite 5 cats to a sunset nap."))Enter(Place.Adventure,explore:false);
+            float nextRow=y+row+gap;
+            if(ModeButton(R(x,ClassFirst?nextRow:y,width,row),ClassFirst?"A":"Enter","Adventure","Story",challenge.IsChain?challenge.Invitation:"Meow to Chai. Invite 5 cats to nap."))Enter(Place.Adventure,explore:false);
+            if(ModeButton(R(x,ClassFirst?y:nextRow,width,row),ClassFirst?"Enter":"T","Late to class","45s",ClassFirst?challenge.Invitation:"Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
+            y=nextRow;
             y+=row+gap;
             if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Find butterflies. Earn coins for bandanas."))Enter(Place.Adventure,explore:true);
             y+=row+gap;

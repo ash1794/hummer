@@ -12,7 +12,19 @@ namespace Hummer.Game
         {
             Enter(Place.Adventure,true,false);
             yield return WaitScene();
-            int passed=0;
+            int passed=0, wallTicks=0, retracted=0;
+            ClearInput();
+            Advance(4);
+            var route=AdventureData.Bearing(player.position,walk.Waypoint)*Mathf.Rad2Deg;
+            float first=Mathf.Abs(Mathf.DeltaAngle(bearing,route));
+            inputAngle=route+105;
+            Advance(55);
+            AdventureShortcut(KeyCode.X);
+            Advance(65);
+            float residual=Mathf.Abs(Mathf.DeltaAngle(heading,route));
+            if(first>8||residual>2)
+                Debug.LogError($"Path alignment off at entry {first:F2} or after X {residual:F2}");
+            Debug.Log($"HUMMER_ROUTE first={first:F2} refocused={residual:F2}");
             var rooms=AdventureData.Load().rooms;
             for(int pass=0;pass<2;pass++)
             {
@@ -20,16 +32,43 @@ namespace Hummer.Game
                 foreach(var d in rooms)
                 {
                     ClearInput();
-                    motor.Reset(d.at,Mathf.Atan2(-d.nx,-d.nz));
-                    ResetView();
-                    Advance(3);
+                    void Settle(Vector3 location)
+                    {
+                        motor.Reset(location,Mathf.Atan2(-d.nx,-d.nz));
+                        ResetView();
+                        Advance(3);
+                        // A review teleport needs the same cut as actual room entry.
+                        UpdateCamera(0,true);
+                    }
+                    // Test beside the opening. Many street markers are farther
+                    // from the wall than the full length of the camera boom.
+                    Vector3 outward=new Vector3(d.nx,0,d.nz);
+                    var side=new Vector3(-d.nz,0,d.nx)*(pass==0?4.5f:-4.5f);
+                    Settle(d.door+side+outward*1.05f);
+                    // Sweep behind the facade, left to right and back in both modes.
+                    // Use a tighter radius for the independent visibility check.
+                    float start=inputAngle;
+                    for(int i=0;i<=120;i++)
+                    {
+                        inputAngle=start+(pass==0?3:-3)*i;
+                        UpdateCamera(Tick,false);
+                        if(cameraLift>.001f)retracted++;
+                        if(motor.Sight(pivot,eye.transform.position,.03f,.015f)<.998f)
+                        {
+                            Debug.LogError($"Camera crossed {d.slug} at {heading} degrees, tick {i}, pivot {pivot}, eye {eye.transform.position}, cat {player.position}");
+                            break;
+                        }
+                        wallTicks++;
+                    }
+                    Settle(d.at);
                     if(walk.DoorSlug!=d.slug)
                     {
                         Debug.LogError($"No prompt for {d.slug} at {player.position}, got {walk.DoorSlug}");
                         continue;
                     }
+                    var key=pass==0?KeyCode.B:KeyCode.X;
                     int before=walk.Coins;
-                    Door();
+                    AdventureShortcut(key);
                     if(!motor.InRoom||walk.Coins!=before||!awaitingRoom)
                         Debug.LogError($"Premature credit or missed door for {d.slug}");
                     yield return new WaitForEndOfFrame();
@@ -38,14 +77,15 @@ namespace Hummer.Game
                     if(pass==0)yield return Snap("room-"+d.slug);
                     bool inside=room&&room.activeInHierarchy&&walk.Area==d.name&&motor.InRoom;
                     int paid=walk.Coins-before;
-                    Door();
+                    AdventureShortcut(key);
                     Advance(3);
                     if(!inside||motor.InRoom||!campus.activeInHierarchy||paid!=(pass==0?15:0))
                         Debug.LogError($"Door {d.slug} in pass {pass}, inside {inside}, outside {!motor.InRoom}, paid {paid}");
                     else passed++;
                 }
             }
-            Debug.Log($"HUMMER_DOORS passed={passed}/12");
+            if(retracted==0)Debug.LogError("Camera sweep never encountered a wall.");
+            Debug.Log($"HUMMER_DOORS passed={passed}/12 wallTicks={wallTicks} lifted={retracted}");
         }
 
         IEnumerator ReviewTag()

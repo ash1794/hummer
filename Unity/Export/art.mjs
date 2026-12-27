@@ -3,16 +3,18 @@ import {mkdirSync,copyFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import sharp from 'sharp'
+import {gameNotices} from './notices.mjs'
 import {actions} from '../../src/actions.js'
 
 const root=join(process.argv[3],'Generated','Resources')
 mkdirSync(root,{recursive:true})
-for(const [asset,name] of [['hummer.webp','Cover'],['tea.webp','Portrait'],['postcard.jpg','Postcard']])
-  await sharp('public/'+asset).rotate().png().toFile(join(root,name+'.png'))
+// JPEG bytes keep the two illustrated plates compressed in the player.
+for(const [asset,name] of [['hummer.webp','Cover'],['tea.webp','Portrait']])
+  await sharp('public/'+asset).rotate().jpeg({quality:94,chromaSubsampling:'4:4:4'}).toFile(join(root,name+'.bytes'))
 for(const name of ['garden','golden-hour','purr',...Array.from({length:10},(_,i)=>'mew'+i)]){
   copyFileSync('public/'+name+'.mp3',join(root,name+'.mp3'))
 }
-copyFileSync('public/licenses.txt',join(root,'ThirdPartyNotices.txt'))
+writeFileSync(join(root,'ThirdPartyNotices.txt'),gameNotices())
 const moves=Object.entries(actions).map(([id,m])=>({id,label:m.label,key:m.key,
   duration:Number.isFinite(m.duration)?m.duration:-1}))
 writeFileSync(join(root,'CatActions.json'),JSON.stringify({moves})+'\n')

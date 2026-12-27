@@ -188,8 +188,23 @@ export async function pack(slug){
       }else throw Error('Unsupported texture format')
     }else{
       if(!tex.flipY||!tex.image.toBlob)throw Error('Expected a canvas texture')
-      const png=await new Promise(resolve=>tex.image.toBlob(resolve,'image/png'))
-      blob(new Uint8Array(await png.arrayBuffer()))
+      // Keep UI, cutouts and packed shader data lossless. A canvas may use
+      // RGBA internally even when the entire architectural surface is opaque.
+      const encode=(type,quality)=>new Promise(done=>tex.image.toBlob(done,type,quality))
+      let image=await encode('image/png')
+      if((flags&4)&&!(flags&8)&&image.size>135000){
+        const ctx=tex.image.getContext('2d')
+        if(ctx){
+          const pixels=ctx.getImageData(0,0,width,height).data
+          let opaque=true
+          for(let p=3;p<pixels.length;p+=4)if(pixels[p]!==255){opaque=false;break}
+          if(opaque){
+            const colour=await encode('image/jpeg',.91)
+            if(colour&&colour.size<image.size*.76)image=colour
+          }
+        }
+      }
+      blob(new Uint8Array(await image.arrayBuffer()))
     }
   }
   ints(materials.length)

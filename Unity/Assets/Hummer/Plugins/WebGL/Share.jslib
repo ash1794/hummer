@@ -17,11 +17,32 @@ mergeInto(LibraryManager.library, {
       });
     } else save();
   },
+  // The Indian edition of our own site can opt in. Portal builds omit
+  // the support element and never receive a payee or initiate a payment.
+  CampusEmbedded: function() {
+    return document.querySelector('meta[name="hummer-portal"]') ? 1 : 0;
+  },
+  CampusSupport: function() {
+    var meta=document.querySelector('meta[name="hummer-india"]');
+    if(!meta||self!==top||location.hostname!=='hummer.ash1794.me')return 0;
+    if(new URLSearchParams(location.search).get('region')!=='in')return 0;
+    var value=meta.content, ptr=_malloc(lengthBytesUTF8(value)+1);
+    stringToUTF8(value,ptr,lengthBytesUTF8(value)+1);
+    return ptr;
+  },
   CampusCopy: function(ptr) {
     var url=UTF8ToString(ptr);
-    var fallback=function(){ window.prompt('Copy your challenge link',url); };
+    var fallback=function(){ window.prompt('Copy',url); };
     if(navigator.clipboard && navigator.clipboard.writeText)
-      navigator.clipboard.writeText(url).catch(fallback);
+      navigator.clipboard.writeText(url).then(function() {
+        var status=document.getElementById('copy-status');
+        if(status) {
+          status.textContent = url.indexOf('https://')===0 ? 'Challenge link copied' : 'UPI ID copied';
+          status.hidden=false;
+          clearTimeout(status._timer);
+          status._timer=setTimeout(function(){status.hidden=true;},2100);
+        }
+      },fallback);
     else fallback();
   }
 });

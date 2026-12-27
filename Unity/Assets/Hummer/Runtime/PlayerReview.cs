@@ -94,6 +94,11 @@ namespace Hummer.Game
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
+            var firstStudent=round.Target;
+            Advance(85);
+            yield return Snap("lawn-wait");
+            if(round.Elapsed!=0||round.Started||round.Count!=0||Vector3.Distance(firstStudent,round.Target)<.4f)
+                Debug.LogError("Opening scene must move without charging play time.");
             var startView=eye.transform.forward;
             float fixedLens=eye.fieldOfView, maxDolly=0, maxFov=0, maxOrbit=0;
             float fixedDistance=distance;
@@ -254,6 +259,15 @@ namespace Hummer.Game
                         if(i==56)yield return Snap("held-gather");
                     }
                     if(ticks==60&&i==84)yield return Snap("held-leap");
+                    if(ticks==60&&i==88)
+                    {
+                        var at=eye.WorldToViewportPoint(contact.transform.position);
+                        var ears=eye.WorldToViewportPoint(hummer.EarLine);
+                        Debug.Log($"HUMMER_APEX locator={at} ears={ears} height={peak}");
+                        if(ears.y>.964f||ears.y<.16f)Debug.LogError("Ears outside the play area.");
+                        if(at.z<=0||at.y<.096f||at.y>.94f)Debug.LogError("Landing shadow outside the play area.");
+                        yield return Snap("held-apex");
+                    }
                     if(ticks==2&&i==18)yield return Snap("tap-hop");
                 }
                 if(ticks==2)small=peak;else large=peak;

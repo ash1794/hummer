@@ -20,13 +20,13 @@ const sha=paths=>{
   }
   return h.digest('hex')
 }
-const publicArt=['hummer.webp','postcard.jpg','tea.webp','licenses.txt','garden.mp3','golden-hour.mp3','purr.mp3',
+const publicArt=['hummer.webp','tea.webp','licenses.txt','garden.mp3','golden-hour.mp3','purr.mp3',
   ...Array.from({length:10},(_,i)=>'mew'+i+'.mp3')]
 const fonts=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
   .map(id=>'node_modules/@fontsource-variable/'+id.split('-latin-')[0]+'/files/'+id+'.woff2')
 const tasks={
-  art:{inputs:['Unity/Export/font.py',...fonts,...publicArt.map(id=>'public/'+id)],
-    names:['Cover.png','Portrait.png','Postcard.png','ThirdPartyNotices.txt','CatActions.json','Reading.ttf','Display.ttf','Heading.ttf','Slant.ttf',
+  art:{inputs:['Unity/Export/font.py','Unity/Web/terms.txt',...fonts,...publicArt.map(id=>'public/'+id)],
+    names:['Cover.bytes','Portrait.bytes','ThirdPartyNotices.txt','CatActions.json','Reading.ttf','Display.ttf','Heading.ttf','Slant.ttf',
           ...publicArt.filter(x=>x.endsWith('.mp3'))]},
   journal:{names:['Journal.png']},
   students:{names:['HummerStudents.bytes']},
@@ -120,6 +120,14 @@ try{
     locked=true
   }
   await sync()
+  if(!status){
+    // Migrate only the three retired generated resources. Leaving their
+    // cached copies here ships duplicate images under the same Unity key.
+    for(const name of ['Cover.png','Portrait.png','Postcard.png']){
+      if(!existsSync(join(out,'Cover.bytes'))||!existsSync(join(out,'Portrait.bytes')))break
+      for(const suffix of ['','.meta'])rmSync(join(out,name+suffix),{force:true})
+    }
+  }
 }catch(e){
   console.error(e.code==='EEXIST'?'Another Unity command holds the project.':e.message)
   process.exitCode=1

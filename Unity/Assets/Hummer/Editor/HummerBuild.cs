@@ -117,9 +117,9 @@ namespace Hummer.Game.Editor
                 var shader=AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
                 if (!shader || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Shader import failed: " + guid);
             }
-            foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs","CatActions","ThirdPartyNotices"})
+            foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs","CatActions","ThirdPartyNotices","Cover","Portrait"})
                 if(!Resources.Load<TextAsset>(key)) throw new InvalidOperationException("Missing data " + key);
-            foreach(string key in new[]{"Cover","Portrait","Postcard","HummerWing"})
+            foreach(string key in new[]{"Journal","HummerWing"})
                 if(!Resources.Load<Texture2D>(key)) throw new InvalidOperationException("Missing image " + key);
             foreach(string key in new[]{"Reading","Heading","Display","Slant"})
                 if(!Resources.Load<Font>(key)) throw new InvalidOperationException("Missing type " + key);
@@ -127,6 +127,12 @@ namespace Hummer.Game.Editor
                 if(!Resources.Load<AudioClip>(key)) throw new InvalidOperationException("Missing sound " + key);
             foreach(string key in new[]{"Daylight","StudioFloor","Print","Grounding","HummerFur","HummerCampus"})
                 if(!Resources.Load<Shader>(key))throw new InvalidOperationException("Missing runtime shader "+key);
+            foreach(var invalid in new[]{"#late=9","#late=8-0","#late=8-451","#late=7-31","#late=8-012","#beat=0","#beat=99999","#beat=5a","#beat=+1","#beat=1#2"})
+                if(Challenge.Read(invalid).Invitation!="")throw new InvalidOperationException("Invalid challenge "+invalid);
+            var race=Challenge.Read("https://hummer.ash1794.me/?start#late=8-133");
+            if(!race.IsClass||race.Tenths!=133||race.Compare(8,132)!="Challenge won"||race.Compare(8,134)!="Try again"||
+               !Challenge.Read("#late=0").IsClass||Challenge.Read("#beat=57").Compare(57)!="It’s a tie")
+                throw new InvalidOperationException("Challenge link or ordering failed");
             ClassChecks.Run();
             AdventureParity.Run();
             var actor = new GameObject("Rig validation");

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -50,7 +52,9 @@ namespace Hummer.Game
                 if (!asset) throw new InvalidOperationException("Run Unity/Export/hero.mjs before loading Hummer.");
                 try
                 {
-                    using (var reader = new BinaryReader(new MemoryStream(asset.bytes, false)))
+                    // Avoid retaining a second, fully inflated copy of the hero.
+                    using (var input = new GZipStream(new MemoryStream(asset.bytes, false), CompressionMode.Decompress))
+                    using (var reader = new BinaryReader(new BufferedStream(input,65536)))
                         shared = new HummerData(reader);
                 }
                 finally { Resources.UnloadAsset(asset); }
@@ -116,7 +120,7 @@ namespace Hummer.Game
 
         HummerData(BinaryReader reader)
         {
-            if (reader.ReadInt32() != 0x524d5548 || reader.ReadInt32() != 2)
+            if (!BitConverter.IsLittleEndian || reader.ReadInt32() != 0x524d5548 || reader.ReadInt32() != 3)
                 throw new InvalidDataException("Rebuild HummerHero.bytes with the matching exporter.");
             int count = reader.ReadInt32();
             Tail = reader.ReadInt32();
@@ -175,7 +179,7 @@ namespace Hummer.Game
             }
             int takeCount = reader.ReadInt32();
             for (int i = 0; i < takeCount; i++) Takes.Add(Label(reader),new HummerTake(reader,count+1));
-            if (reader.ReadInt32() != 0x21444e45 || reader.BaseStream.Position != reader.BaseStream.Length)
+            if (reader.ReadInt32() != 0x21444e45 || reader.BaseStream.ReadByte() != -1)
                 throw new InvalidDataException("Hummer clip data length");
         }
 
@@ -184,10 +188,34 @@ namespace Hummer.Game
             return new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
         }
 
+        // Restore the original float bit patterns one byte lane at a time.
+        // Reuse one channel of scratch storage even on the full coat.
+        static float[] ReadFields(BinaryReader reader,int n,int width)
+        {
+            var values = new float[n*width];
+            var raw = MemoryMarshal.AsBytes(values.AsSpan());
+            var delta = new byte[n];
+            for (int lane = 0; lane < 4*width; lane++)
+            {
+                for (int used = 0; used < n;)
+                {
+                    int amount = reader.Read(delta,used,n-used);
+                    if (amount == 0) throw new EndOfStreamException();
+                    used += amount;
+                }
+                int value = 0;
+                for (int i = 0, at = lane; i < n; i++, at += 4*width)
+                    raw[at] = unchecked((byte)(value += delta[i]));
+            }
+            return values;
+        }
+
         Mesh ReadMesh(BinaryReader reader,int part)
         {
             if (reader.ReadInt32() != part) throw new InvalidDataException("Hummer mesh order");
             int n = reader.ReadInt32(), indexCount = reader.ReadInt32();
+            if (n <= 0 || n > 0x800000 || indexCount <= 0 || indexCount % 3 != 0)
+                throw new InvalidDataException("Invalid Hummer mesh size");
             var binds = new Matrix4x4[Names.Length];
             for (int i = 0; i < binds.Length; i++)
                 for (int k = 0; k < 16; k++) binds[i][k] = reader.ReadSingle();
@@ -203,23 +231,36 @@ namespace Hummer.Game
             var lift = part == 1 ? new Vector4[n] : null;
             var ids = new int[4];
             var mass = new int[4];
+            int fields = part == 0 ? 10 : 7, stride = part == 0 ? 11 : part == 1 ? 19 : 12;
+            var values = ReadFields(reader,n,fields);
+            var tags = reader.ReadBytes(n*stride);
+            if (tags.Length != n*stride) throw new EndOfStreamException();
             for (int i = 0; i < n; i++)
             {
-                var p = vertices[i] = Read3(reader);
-                var normal = normals[i] = Read3(reader);
-                colors[i] = new Color(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),1f);
-                growth[i] = new Vector4(-p.x,p.y,p.z,reader.ReadSingle());
-                var pigment = Read3(reader);
-                markings[i] = part == 0 ? new Vector4(pigment.x,pigment.y,pigment.z,0) :
-                    new Vector4(-normal.x,normal.y,normal.z,pigment.x);
-                for (int j = 0; j < 4; j++) ids[j] = reader.ReadByte();
-                for (int j = 0; j < 4; j++) mass[j] = reader.ReadByte();
+                int field = i*fields, tag = i*stride;
+                var p = vertices[i] = new Vector3(values[field],values[field+1],values[field+2]);
+                growth[i] = new Vector4(-p.x,p.y,p.z,values[field+6]);
+                if (part == 0)
+                {
+                    normals[i] = new Vector3(values[field+3],values[field+4],values[field+5]);
+                    colors[i] = new Color(tags[tag]/255f,tags[tag+1]/255f,tags[tag+2]/255f,1f);
+                    markings[i] = new Vector4(values[field+7],values[field+8],values[field+9],0);
+                }
+                else
+                {
+                    // Feature normals use the source signed bytes. Reflect X
+                    // only in the Unity normal, leaving the iris basis intact.
+                    var normal = normals[i] = new Vector3(-((sbyte)tags[tag]/127f),(sbyte)tags[tag+1]/127f,(sbyte)tags[tag+2]/127f);
+                    colors[i] = new Color(values[field+3],values[field+4],values[field+5],1f);
+                    markings[i] = new Vector4(-normal.x,normal.y,normal.z,tags[tag+11]);
+                }
+                for (int j = 0; j < 4; j++) ids[j] = tags[tag+3+j];
+                for (int j = 0; j < 4; j++) mass[j] = tags[tag+7+j];
                 if (part == 1)
                 {
-                    fibre[i] = new Vector4(reader.ReadSByte(),reader.ReadSByte(),reader.ReadSByte(),reader.ReadSByte());
+                    fibre[i] = new Vector4((sbyte)tags[tag+12],(sbyte)tags[tag+13],(sbyte)tags[tag+14],(sbyte)tags[tag+15]);
                     float along = ids[0] < Tail || ids[0] > Tail+28 ? -1f : ids[0]-Tail + mass[1]/255f;
-                    lift[i] = new Vector4(reader.ReadSByte(),reader.ReadSByte(),reader.ReadSByte(),along);
-                    reader.ReadByte();
+                    lift[i] = new Vector4((sbyte)tags[tag+16],(sbyte)tags[tag+17],(sbyte)tags[tag+18],along);
                 }
                 // Unity requires descending weights. The same permutation is
                 // applied to joint indices, keeping each influence unchanged.
@@ -235,7 +276,16 @@ namespace Hummer.Game
                 };
             }
             var indices = new int[indexCount];
-            for (int i = 0; i < indexCount; i++) indices[i] = reader.ReadInt32();
+            var planes = reader.ReadBytes(checked(3*indexCount));
+            if (planes.Length != 3*indexCount) throw new EndOfStreamException();
+            int index = 0;
+            for (int i = 0; i < indexCount; i++)
+            {
+                int code = planes[i] | (planes[i+indexCount] << 8) | (planes[i+2*indexCount] << 16);
+                index += (code >> 1) ^ -(code & 1);
+                if ((uint)index >= (uint)n) throw new InvalidDataException("Invalid Hummer index");
+                indices[i] = index;
+            }
             var mesh = new Mesh {
                 name = part == 0 ? "Hummer coat" : part == 1 ? "Hummer features and plume" : "Hummer scarf",
                 indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,

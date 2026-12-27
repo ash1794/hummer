@@ -107,6 +107,14 @@ Shader "Hummer/Character"
                     key=sun.color*sun.distanceAttenuation*(wrap*warm)*.916;
                     exposure=warm;
                 }
+                else if(_Part<.5 && all(abs(_Tint.rgb-1.)<.001))
+                {
+                    float3 p=i.growth.xyz;
+                    float body=smoothstep(-.85,-.58,p.z)*(1.-smoothstep(.50,.72,p.z))*smoothstep(.24,.54,p.y);
+                    float white=body*smoothstep(.34,.72,albedo.r);
+                    float indirect=1.-saturate(dot(n,sun.direction))*exposure;
+                    sky+=float3(.079,.075,.069)*white*indirect;
+                }
                 float3 result=albedo*(sky+key);
                 if (_Part<.5)
                     result=CoatLight(result,albedo,v,nView,TransformWorldToViewDir(sun.direction),exposure,surface,i.height);

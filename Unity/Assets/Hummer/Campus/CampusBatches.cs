@@ -75,6 +75,7 @@ namespace Hummer.Game
 
             internal void Render(Vector3 eye, Plane[] planes)
             {
+                float shadowReach = CampusGame.CompactRenderer ? 29 * 29 : 64 * 64;
                 for (int i = 0; i < sites.Length; i++)
                 {
                     ref readonly Site site = ref sites[i];
@@ -84,7 +85,7 @@ namespace Hummer.Game
                     float distance = (origin - eye).sqrMagnitude;
                     if (site.farSq > 0 && (distance < site.nearSq || distance >= site.farSq)) continue;
                     // Keep nearby offscreen shadow casters in the sun pass.
-                    if ((!casts || distance > 64 * 64) && !Visible(planes, site.centre, site.radius)) continue;
+                    if ((!casts || distance > shadowReach) && !Visible(planes, site.centre, site.radius)) continue;
                     Add(site.frame, site.tint);
                 }
                 Flush();

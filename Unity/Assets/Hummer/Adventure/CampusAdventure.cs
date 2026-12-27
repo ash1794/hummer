@@ -47,6 +47,7 @@ namespace Hummer.Game
         public int Butterflies => state.found.Count;
         public int Perches => state.climbs.Count;
         public int Coins => state.purse.coins;
+        public int SessionBest => combo.SessionBest;
         public int Best => state.purse.best;
         public int Longest => state.purse.longest;
         public int Combos => state.purse.combos;

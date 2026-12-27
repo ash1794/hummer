@@ -25,6 +25,7 @@ namespace Hummer.Game
         CampusSound sound;
         ClassRound round;
         Move[] moves;
+        Challenge challenge;
         Place place;
         Panel panel;
         bool playing => place==Place.Class||place==Place.Adventure;
@@ -37,15 +38,35 @@ namespace Hummer.Game
         float poseTime, rest, delay, lastCall=-10, inactive, toastTime, sinceDoor;
         float time, lastMovement;
         double accumulator;
+        Vector3 priorPoint;
+        Quaternion priorHeading;
+        bool interpolate;
+        internal static bool CompactRenderer { get; private set; }
         Vector2 stick;
         float LookYaw => player.eulerAngles.y;
         float Radians => LookYaw * Mathf.Deg2Rad;
 
         void Awake()
         {
+            #if UNITY_WEBGL && !UNITY_EDITOR
+            // Let requestAnimationFrame pace the canvas. Pointer input and
+            // locomotion still enter the simulation at fixed 60 Hz.
+            Application.targetFrameRate = -1;
+            CompactRenderer=Application.isMobilePlatform||Input.touchSupported||SystemInfo.deviceType==DeviceType.Handheld;
+            #else
             Application.targetFrameRate = 60;
+            CompactRenderer=Application.isMobilePlatform;
+            #endif
             QualitySettings.vSyncCount = 1;
+            if(CompactRenderer&&GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+            {
+                pipeline.mainLightShadowmapResolution=1024;
+                pipeline.shadowDistance=23;
+                pipeline.shadowCascadeCount=1;
+            }
             Input.multiTouchEnabled = true;
+            challenge=Challenge.Read(Application.absoluteURL);
+            PrepareSupport();
             moves=JsonUtility.FromJson<Catalog>(Resources.Load<TextAsset>("CatActions").text).moves;
             reduced=PlayerPrefs.GetInt("campus.reduced",0)==1;
             names=PlayerPrefs.GetInt("campus.names",0)==1;
@@ -69,6 +90,7 @@ namespace Hummer.Game
                 hummer.Playable=true;
             }
             player.gameObject.SetActive(true);
+            hummer.Interest=Vector3.zero;
             hummer.Coat(1);
             Outfit();
         }
@@ -83,6 +105,7 @@ namespace Hummer.Game
         {
             if(UpscaleStatus.Studio==eye)UpscaleStatus.Studio=null;
             Shader.SetGlobalFloat("_HummerStudio",0);
+            ResetPresentation();
             if(hummer){hummer.FineCoat(false);hummer.ExitPortrait();}
             if (walk!=null) {walk.Save(); walk.Dispose(); walk=null;}
             round?.Dispose(); round=null;
@@ -154,6 +177,7 @@ namespace Hummer.Game
                     if(fresh||explore.HasValue)walk.FreeRoam=explore??false;
                     motor.Reset(walk.Spawn,walk.SpawnYaw);
                     lastFriends=walk.Friends;
+                    if(challenge.IsChain)Show(challenge.Invitation,4);
                     Outfit();
                 }
                 sound.GameScene("game");
@@ -172,6 +196,7 @@ namespace Hummer.Game
             if(working||takingPicture)return;
             if(next==Panel.Pause&&walk!=null)walk.Save();
             panel=next; inactive=0; accumulator=0;
+            ResetPresentation();
             ClearInput();
             sound.SetPaused(next!=Panel.None&&next!=Panel.End&&playing);
         }
@@ -189,6 +214,14 @@ namespace Hummer.Game
         void OnDestroy(){ ReleaseUI(); }
         void Show(string text,float seconds=2.1f){toast=text;toastTime=seconds;}
 
+        // Keep simulation transforms authoritative for collision, input and
+        // saves. Present the last two ticks on a continuous timeline, including
+        // refresh rates that don't divide 60. Never blend a doorway or teleport.
+        void ResetPresentation()
+        {
+            interpolate=false;
+            if(hummer)hummer.transform.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+        }
         void Update()
         {
             #if HUMMER_REVIEW
@@ -205,8 +238,20 @@ namespace Hummer.Game
                 accumulator+=dt;
                 while(accumulator+1e-8>=Tick&&!frozen)
                 {
+                    if(interpolate)ResetPresentation();
+                    priorPoint=player.position;
+                    priorHeading=player.rotation;
                     accumulator-=Tick;
                     Simulate();
+                    interpolate=playing&&!awaitingRoom&&!frozen&&walk?.Ending!=true&&
+                        (player.position-priorPoint).sqrMagnitude<.30f*.30f;
+                }
+                if(interpolate)
+                {
+                    float alpha=Mathf.Clamp01((float)(accumulator/Tick));
+                    hummer.transform.SetPositionAndRotation(
+                        Vector3.Lerp(priorPoint,player.position,alpha),
+                        Quaternion.Slerp(priorHeading,player.rotation,alpha));
                 }
             }
             if(round?.Done!=true)UpdateCamera(dt,false);
@@ -290,7 +335,7 @@ namespace Hummer.Game
                     if(next!="")Act(next,true);
                 }
             }
-            else if(!moving&&round==null&&(place==Place.Studio||motor.Grounded)&&(rest+=Tick)>8.7f)Act("sit",true);
+            else if(!moving&&round?.Started!=true&&(place==Place.Studio||motor.Grounded)&&(rest+=Tick)>(round!=null?3.8f:8.7f))Act("sit",true);
         }
 
         float photoAt=-5;
@@ -320,11 +365,31 @@ namespace Hummer.Game
                 Poses(moving);
                 float theta=bearing*Mathf.Deg2Rad;
                 Vector2 move=stick;
+                float runAmount=-1;
+                if(steeringFinger>=0)
+                {
+                    var drive=TouchDrive(Tick);
+                    move=drive.throttle*stick.normalized;
+                    runAmount=drive.sprint;
+                    // A measured approach leaves the friend in front of the
+                    // player for a greeting. A deliberate sprint still passes.
+                    if(walk!=null&&!walk.FreeRoam&&walk.TargetType=="cat"&&walk.HasTarget&&
+                       !motor.Jumping&&thumbReach<1.76f)
+                    {
+                        float closing=Vector3.Distance(player.position,walk.Target);
+                        float near=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.6f,4.1f,closing));
+                        float pass=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.28f,1.76f,thumbReach));
+                        float slow=near*(1-pass);
+                        move*=1-.66f*slow;
+                        runAmount*=1-slow;
+                    }
+                    running=runAmount>.35f;
+                }
                 if(attempted&&pose!="meow"&&pose!="purr"&&pose!="")move=Vector2.zero;
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 string oldPhase=motor.Phase;
                 movement=new Vector2(move.x*c+move.y*s,move.y*c-move.x*s);
-                motor.Step(Tick,movement,running);
+                motor.Step(Tick,movement,running,runAmount);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");
                 if(motor.Landed)sound.Cue("land");
                 if(motor.Caught)sound.Cue("catch");
@@ -368,6 +433,22 @@ namespace Hummer.Game
             string phase=motor.Motion;
             bool gesture=string.IsNullOrEmpty(phase)||walk?.Ending==true;
             var chair=gesture&&(pose=="sit"||pose=="stretch")?motor.ChairSupport():default;
+            hummer.Interest=Vector3.zero;
+            if(gesture && pose=="" && motor.Speed<.022f && !ending && !motor.InRoom &&
+               (round?.HasTarget==true||walk?.TargetType=="cat"&&walk.HasTarget))
+            {
+                bool people=round!=null;
+                var glance=(people?round.Target:walk.Target)-p;
+                float reach=glance.magnitude;
+                if(reach<12 && reach>.4f)
+                {
+                    float moment=Mathf.Repeat(rest,4.7f);
+                    float interest=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.73f,moment))*
+                        (1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.75f,2.69f,moment)));
+                    glance.y+=people?1.88f:-.08f;
+                    hummer.Interest=glance.normalized*interest;
+                }
+            }
             hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick,movement,running,chair);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }

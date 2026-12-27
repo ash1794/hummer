@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
+import {gunzipSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {Matrix4,Quaternion,Vector3} from 'three'
 import {chromium} from 'playwright'
@@ -12,14 +13,15 @@ const [, ,url,output]=process.argv
 if(!output||!url)throw Error('Pass the same Vite URL and Hummer folder used for hero.mjs')
 const {origin,hostname,protocol}=new URL(url)
 assert(protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(hostname))
-const data=readFileSync(resolve(output,'Generated/Resources/HummerHero.bytes'))
+const archive=readFileSync(resolve(output,'Generated/Resources/HummerHero.bytes'))
+const data=gunzipSync(archive)
 const hash=a=>createHash('sha256').update(new Uint8Array(a.buffer,a.byteOffset,a.byteLength)).digest('hex')
 let offset=0
 const read=n=>{const result=data.subarray(offset,offset+n);offset+=n;return result}
 const int=()=>read(4).readInt32LE(),float=()=>read(4).readFloatLE()
 const text=()=>read(int()).toString()
 assert.equal(int(),0x524d5548)
-assert.equal(int(),2)
+assert.equal(int(),3)
 const count=int(),tail=int(),scale=float()
 assert.equal(count,116)
 assert.equal(scale,Math.fround(.37))
@@ -46,7 +48,27 @@ for(let kind=0;kind<3;kind++){
   assert.equal(int(),kind)
   const n=int(),length=int()
   const binds=bones.map(()=>new Matrix4().fromArray(Array.from({length:16},float)))
-  const stride=kind===1?68:60,raw=read(n*stride)
+  // Reassemble the original float records independently from the runtime.
+  // Every attribute and triangle is checked against the live character below.
+  const stride=kind===1?68:60,raw=Buffer.alloc(n*stride)
+  for(const field of kind?[0,1,2,6,7,8,9]:[0,1,2,3,4,5,9,10,11,12]){
+    for(let lane=0;lane<4;lane++){
+      const delta=read(n)
+      let v=0
+      for(let i=0;i<n;i++)raw[i*stride+field*4+lane]=v=(v+delta[i])&255
+    }
+  }
+  const tagSize=kind===1?19:kind?12:11,tags=read(n*tagSize)
+  for(let i=0;i<n;i++){
+    const b=i*stride,t=i*tagSize
+    for(let j=0;j<3;j++){
+      if(kind)raw.writeFloatLE(tags.readInt8(t+j)/127*(j===0?-1:1),b+12+4*j)
+      else raw.writeFloatLE(tags[t+j]/255,b+24+4*j)
+    }
+    tags.copy(raw,b+52,t+3,t+11)
+    if(kind)raw.writeFloatLE(tags[t+11],b+40)
+    if(kind===1)tags.copy(raw,b+60,t+12,t+19)
+  }
   const at=(i,k)=>raw.readFloatLE(stride*i+k*4)
   const points=Array.from({length:n},(_,i)=>new Vector3(at(i,0),at(i,1),at(i,2)))
   // Reverse the conversion to compare every source attribute and index,
@@ -54,7 +76,13 @@ for(let kind=0;kind<3;kind++){
   const xyz=k=>Float32Array.from({length:n*3},(_,i)=>at(Math.floor(i/3),k+i%3)*(i%3===0?-1:1))
   const tuple=(k,d,Type=Uint8Array)=>Type.from({length:n*d},(_,i)=>raw[Math.floor(i/d)*stride+k+i%d])
   const indices=new Uint32Array(length)
-  for(let k=0;k<length;k+=3){indices[k]=int();indices[k+2]=int();indices[k+1]=int()}
+  const lo=read(length),mid=read(length),hi=read(length)
+  let index=0
+  for(let k=0;k<length;k++){
+    const q=lo[k]+256*mid[k]+65536*hi[k]
+    index+=q%2?-(q+1)/2:q/2
+    indices[k+(k%3===1?1:k%3===2?-1:0)]=index
+  }
   assert(indices.every(v=>v<n))
   const ids=tuple(52,4),weights=tuple(56,4)
   assert(ids.every(v=>v<count))
@@ -98,12 +126,19 @@ const clips={},width=(count+1)*10+8,takeCount=int()
 for(let i=0;i<takeCount;i++){
   const name=text(),duration=float(),loop=float(),n=int(),limits=[]
   for(let k=0;k<width;k++)limits.push([float(),float()])
-  const rows=[]
-  for(let j=0;j<n;j++){
-    const row=limits.map(([min,step])=>step===0?min:Math.fround(min+Math.fround(step*read(2).readUInt16LE())))
-    assert(row.every(Number.isFinite))
-    rows.push(row)
+  const rows=Array.from({length:n},()=>new Float32Array(width))
+  for(const [k,[min,step]] of limits.entries()){
+    const lo=step?read(n):null,hi=step?read(n):null
+    let prev=0,older=0
+    for(let j=0;j<n;j++){
+      const code=step?lo[j]+256*hi[j]:0
+      const change=code%2?-(code+1)/2:code/2
+      const value=(2*prev-older+change)&65535
+      rows[j][k]=min+Math.fround(step*value)
+      older=prev;prev=value
+    }
   }
+  for(const row of rows)assert(row.every(Number.isFinite))
   clips[name]={duration,loop,n,rows}
 }
 assert.equal(int(),0x21444e45)
@@ -408,4 +443,4 @@ for(const {name,frame,points,controls:target,fullness} of proof.samples){
 }
 assert(controls<.00012)
 assert.equal(tested.size,takeCount)
-console.log({vertices:meshes.reduce((n,m)=>n+m.n,0),bones:count,takes:takeCount,poses:proof.samples.length,samples,peak,controls,wrapError})
+console.log({bytes:archive.length,decodedBytes:data.length,vertices:meshes.reduce((n,m)=>n+m.n,0),bones:count,takes:takeCount,poses:proof.samples.length,samples,peak,controls,wrapError})

@@ -97,8 +97,10 @@ namespace Hummer.Game
             if (patches.Count == 0 || eye.y > 23) return;
             foreach (var batch in draw) batch.Begin(root, camera, layer);
             int x0 = Mathf.FloorToInt(-eye.x / Grid), z0 = Mathf.FloorToInt(eye.z / Grid);
-            for (int j = z0 - 6; j <= z0 + 6; j++)
-            for (int i = x0 - 6; i <= x0 + 6; i++)
+            bool compact = CampusGame.CompactRenderer;
+            int nearby = compact ? 4 : 6;
+            for (int j = z0 - nearby; j <= z0 + nearby; j++)
+            for (int i = x0 - nearby; i <= x0 + nearby; i++)
             {
                 int key = i + j * 256;
                 if (!patches.TryGetValue(key, out var patch)) continue;
@@ -111,7 +113,7 @@ namespace Hummer.Game
                 {
                     ref readonly Clump p = ref tile.plants[k];
                     float d = (eye - p.point).sqrMagnitude;
-                    if (d > 400 || !CampusBatches.Visible(planes, p.point, .76f)) continue;
+                    if (d > (compact ? 14 * 14 : 400) || !CampusBatches.Visible(planes, p.point, .76f)) continue;
                     if (p.form == 0 || d < 8.6f * 8.6f)
                     {
                         var frame = Place(p, p.cos * p.size, p.sin * p.size, p.height);

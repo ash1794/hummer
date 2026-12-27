@@ -34,7 +34,7 @@ export async function captureHero(){
   check(body.skeleton.bones.every((b,i)=>b===bones[i]),'skeleton mismatch')
   check(report.tailAnchors===29&&bones[tail+28].name==='Tail 28','plume chain')
   check(CAT_SCALE===.37&&count<256&&new Uint8Array(new Uint16Array([1]).buffer)[0]===1,'format assumptions')
-  int(0x524d5548,2,count,tail)
+  int(0x524d5548,3,count,tail)
   float(CAT_SCALE)
   bones.forEach((bone,index)=>{
     const parent=bones.indexOf(bone.parent)
@@ -95,37 +95,53 @@ export async function captureHero(){
       const a=inverse.elements.map((v,k)=>((k%4===0)!==(k<4))?-v:v)
       float(...a)
     }
-    // x reflection converts world geometry. Growth and iris coordinates
-    // stay in the original anatomical space as shader inputs.
-    const stride=kind===1?68:60
-    const storage=new ArrayBuffer(size*stride)
-    const F=new Float32Array(storage),U=new Uint8Array(storage),S=new Int8Array(storage)
+    // Preserve float attributes bit for bit. Store the coat colour and
+    // the signed feature normals in their original normalized byte form.
+    const fields=kind?7:10,stride=kind===1?19:kind?12:11
+    const values=new Float32Array(size*fields),tags=new Uint8Array(size*stride)
+    const compact=kind?n:c,full=kind?c:n
+    check(compact.normalized&&compact.array instanceof (kind?Int8Array:Uint8Array),'compact vertex channel')
     for(let i=start;i<end;i++){
-      const b=(i-start)*stride,k=b/4
-      F[k]=-p.getX(i);F[k+1]=p.getY(i);F[k+2]=p.getZ(i)
-      F[k+3]=-n.getX(i);F[k+4]=n.getY(i);F[k+5]=n.getZ(i)
-      F[k+6]=c.getX(i);F[k+7]=c.getY(i);F[k+8]=c.getZ(i)
-      F[k+9]=(_surface||surface).getX(i)
-      if(_pigment){F[k+10]=_pigment.getX(i);F[k+11]=_pigment.getY(i);F[k+12]=_pigment.getZ(i)}
-      else F[k+10]=earCup.getX(i)
+      const b=(i-start)*stride,k=(i-start)*fields
+      values[k]=-p.getX(i);values[k+1]=p.getY(i);values[k+2]=p.getZ(i)
+      values[k+3]=(kind?1:-1)*full.getX(i);values[k+4]=full.getY(i);values[k+5]=full.getZ(i)
+      values[k+6]=(_surface||surface).getX(i)
+      if(kind)tags[b+11]=earCup.getX(i)
+      else{
+        values[k+7]=_pigment.getX(i);values[k+8]=_pigment.getY(i);values[k+9]=_pigment.getZ(i)
+      }
+      for(let l=0;l<3;l++)tags[b+l]=compact.array[i*compact.itemSize+l]
       let sum=0
       for(let l=0;l<4;l++){
         const id=j.getComponent(i,l),weight=Math.round(255*w.getComponent(i,l))
         check(id<count&&weight>=0&&weight<=255,'skin range')
-        U[b+52+l]=id;U[b+56+l]=weight;sum+=weight
-        if(kind===1)S[b+60+l]=plumeHair.getComponent(i,l)
+        tags[b+3+l]=id;tags[b+7+l]=weight;sum+=weight
+        if(kind===1)tags[b+12+l]=plumeHair.getComponent(i,l)
       }
       check(sum===255,'weight normalization')
-      if(kind===1)for(let l=0;l<3;l++)S[b+64+l]=pilo.getComponent(i,l)
+      if(kind===1)for(let l=0;l<3;l++)tags[b+16+l]=pilo.getComponent(i,l)
     }
-    push(U)
-    const indices=new Uint32Array(last-first)
-    for(let k=first;k<last;k+=3){
-      indices[k-first]=g.index.getX(k)-start
-      indices[k-first+1]=g.index.getX(k+2)-start
-      indices[k-first+2]=g.index.getX(k+1)-start
+    // Separate the noisy mantissa bits from the smoother high bytes.
+    // Each byte lane is a sequence of differences modulo 256.
+    const raw=new Uint8Array(values.buffer),packed=new Uint8Array(raw.length)
+    for(let lane=0;lane<4*fields;lane++){
+      let prior=0
+      for(let i=0,pos=lane;i<size;i++,pos+=4*fields){
+        packed[lane*size+i]=raw[pos]-prior
+        prior=raw[pos]
+      }
     }
-    check(indices.every(i=>i<size),'index crosses renderer')
+    push(packed);push(tags)
+    // Reflect triangle winding once, then store signed index differences.
+    const length=last-first,indices=new Uint8Array(3*length)
+    let prior=0
+    for(let i=0;i<length;i++){
+      const id=g.index.getX(first+i+[0,1,-1][i%3])-start
+      check(id>=0&&id<size&&size<=0x800000,'index crosses renderer')
+      const delta=id-prior,code=(delta<<1)^(delta>>31)
+      indices[i]=code;indices[i+length]=code>>>8;indices[i+2*length]=code>>>16
+      prior=id
+    }
     push(indices)
     report.meshes.push({name:['coat','details','scarf'][kind],vertices:size,triangles})
   }
@@ -403,9 +419,12 @@ export async function captureHero(){
     }
   }
   for(const name of ['jump','ledge','slip','pounce'])await flight(name)
-  // Each channel gets its own range. Constant channels cost two floats
-  // for the entire take. The animated samples use unsigned 16-bit values.
+  // Retain every frame. Bound the rounding error of a component to
+  // 0.00002 in rig space unless the full 16-bit range is already needed.
+  // Integer second differences keep still poses and smooth arcs compact
+  // without accumulating any extra error during reconstruction.
   int(clips.length)
+  let peak=0
   for(const {name,frames,duration,loop} of clips){
     text(name);float(duration,loop);int(frames.length)
     const range=new Float32Array(2*width),channels=[]
@@ -413,14 +432,30 @@ export async function captureHero(){
       let min=Infinity,max=-Infinity
       for(const f of frames){min=Math.min(min,f[k]);max=Math.max(max,f[k])}
       range[2*k]=min
-      if(max-min>1e-7){range[2*k+1]=(max-min)/65535;channels.push(k)}
+      if(max-min>1e-7){range[2*k+1]=Math.max(.00004,(max-min)/65535);channels.push(k)}
     }
     push(range)
-    const packed=new Uint16Array(channels.length*frames.length)
-    let i=0
-    for(const frame of frames)for(const k of channels)packed[i++]=Math.round((frame[k]-range[2*k])/range[2*k+1])
+    const n=frames.length,packed=new Uint8Array(2*channels.length*n)
+    let offset=0
+    for(const k of channels){
+      const low=range[2*k],step=range[2*k+1]
+      let prev=0,velocity=0
+      for(let i=0;i<n;i++){
+        const original=frames[i][k],q=Math.round((original-low)/step)
+        check(q>=0&&q<=65535,'motion range')
+        const error=Math.abs(original-Math.fround(low+Math.fround(q*step)))
+        check(error<=step*.5+1e-6,'motion precision')
+        peak=Math.max(peak,error)
+        const change=q-prev,d=(change-velocity)<<16>>16
+        const code=(d<<1)^(d>>31)
+        packed[offset+i]=code;packed[offset+n+i]=code>>>8
+        prev=q;velocity=change
+      }
+      offset+=2*n
+    }
     push(packed)
   }
+  report.maxChannelError=peak
   int(0x21444e45)
   const all=new Uint8Array(bytes.reduce((n,a)=>n+a.length,0))
   let offset=0

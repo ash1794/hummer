@@ -8,14 +8,14 @@ namespace Hummer.Game
     internal sealed class HummerCarriage
     {
         Vector3 straight;
-        float gaze,trail,focus;
+        float gaze,trail,focus,curiosity,elevation;
         bool following;
 
         public void Bind(HummerJoint[] pose)
         {
             straight=Quaternion.Inverse(pose[0].Q*pose[3].Q)*Vector3.forward;
         }
-        public void Reset() { following=false; trail=focus=0; }
+        public void Reset() { following=false; trail=focus=curiosity=elevation=0; }
 
         static void Swing(HummerJoint[] pose,int node,Vector3 centre,Quaternion q)
         {
@@ -23,7 +23,7 @@ namespace Hummer.Game
             pose[node].Q=q*pose[node].Q;
         }
 
-        public void Apply(HummerJoint[] pose,int tail,Transform rig,Vector2 drive,float turn,float dt,bool ground)
+        public void Apply(HummerJoint[] pose,int tail,Transform rig,Vector2 drive,float turn,float dt,bool ground,Vector3 interest)
         {
             if(!ground) { Reset(); return; }
             Vector3 up=Quaternion.Inverse(pose[0].Q)*Vector3.up;
@@ -40,11 +40,22 @@ namespace Hummer.Game
             focus=Mathf.MoveTowards(focus,turning?1:0,dt*(turning?16:4));
             gaze=Mathf.MoveTowards(gaze,target,dt*425);
             float correction=Mathf.Clamp(Mathf.DeltaAngle(authored,gaze),-35,35)*focus;
-            if(Mathf.Abs(correction)>.01f)
+            // A short look towards a nearby face leads the shoulders.
+            // Keep the authored blink and breathing underneath the glance.
+            Vector3 local=rig.InverseTransformDirection(interest);
+            float amount=!moving&&local.z>.01f?Mathf.Clamp01(interest.magnitude):0;
+            float wanted=Mathf.Clamp(Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg,-27,27);
+            float lift=Mathf.Clamp(Mathf.Atan2(local.y,Mathf.Max(.01f,local.z))*Mathf.Rad2Deg,-7,16);
+            float seek=1-Mathf.Exp(-dt*(moving?16:6));
+            curiosity=Mathf.Lerp(curiosity,wanted*amount,seek);
+            elevation=Mathf.Lerp(elevation,lift*amount,seek);
+            correction+=curiosity;
+            if(Mathf.Abs(correction)+Mathf.Abs(elevation)>.01f)
             {
                 var neck=pose[100].P;
-                Swing(pose,3,neck,Quaternion.AngleAxis(correction,up));
-                Swing(pose,99,neck,Quaternion.AngleAxis(correction*.67f,up));
+                var tilt=Quaternion.AngleAxis(-elevation,Quaternion.Inverse(pose[0].Q)*Vector3.right);
+                Swing(pose,3,neck,Quaternion.AngleAxis(correction,up)*tilt);
+                Swing(pose,99,neck,Quaternion.AngleAxis(correction*.67f,up)*Quaternion.Slerp(Quaternion.identity,tilt,.64f));
                 var ruff=Quaternion.AngleAxis(correction*.38f,up);
                 Swing(pose,2,neck,ruff);
                 Swing(pose,11,neck,ruff);

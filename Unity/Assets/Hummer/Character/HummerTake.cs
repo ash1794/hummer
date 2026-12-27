@@ -70,15 +70,33 @@ namespace Hummer.Game
             var min = new float[nodes*10+8];
             var step = new float[min.Length];
             var row = new float[min.Length];
+            int length = 0;
             for (int j = 0; j < min.Length; j++)
             {
                 min[j] = reader.ReadSingle();
                 step[j] = reader.ReadSingle();
+                if (step[j] != 0) length += 2*count;
             }
+            // Each animated channel stores two byte planes of signed
+            // second differences. Integrate modulo 2^16 before scaling,
+            // so even a long take cannot accumulate floating-point drift.
+            var packed = reader.ReadBytes(length);
+            if (packed.Length != length) throw new EndOfStreamException();
+            var value = new int[min.Length];
+            var velocity = new int[min.Length];
             for (int f = 0; f < count; f++)
             {
+                int at = f;
                 for (int j = 0; j < min.Length; j++)
-                    row[j] = step[j] == 0 ? min[j] : min[j] + reader.ReadUInt16()*step[j];
+                {
+                    if (step[j] == 0) { row[j] = min[j]; continue; }
+                    int code = packed[at] | (packed[at+count] << 8);
+                    int delta = (code >> 1) ^ -(code & 1);
+                    velocity[j] = (velocity[j]+delta) & 65535;
+                    value[j] = (value[j]+velocity[j]) & 65535;
+                    row[j] = min[j]+value[j]*step[j];
+                    at += 2*count;
+                }
                 int k = 0;
                 for (int j = 0; j < nodes; j++,k+=10)
                 {
