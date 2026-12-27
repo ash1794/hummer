@@ -728,6 +728,19 @@ export function createCat(variant=0) {
       dye.multiplyScalar(1-.264*fold)
       dye.lerp(color(0x713940),shadow*(.49+.18*hollow))
       dye.lerp(color(0x75503d),.54*smooth((.153-p.y)/.137)*(1-hollow))
+      // Follow the existing folded rows from the pale lip into the
+      // shadow of the helix. The smaller fold above the pouch runs
+      // obliquely across them and fades into the warm inner cartilage.
+      const roll=smooth((a-1.68)/.49)*smooth((3.91-a)/.68)
+      const seam=j-8.61-.79*sin(a*5.7)-.32*sin(a*11+.8*sign)
+      const pearl=roll*exp(-sq((seam+2.53)/1.17))
+      const crease=roll*exp(-sq(seam/1.25))
+      const pocket=exp(-sq((a-2.1-.073*(j-8.4))/.119)-sq((j-10.5)/3.5))
+      const foldLight=exp(-sq((a-2.27-.059*(j-8.4))/.098)-sq((j-10.8)/2.85))
+      const ridge=roll*exp(-sq((seam-2.26)/1.29))
+      dye.lerp(color(0xffac85),.45*foldLight+.31*ridge)
+      dye.lerp(color(0xffebd5),.46*pearl)
+      dye.lerp(color(0x6e2634),.58*crease+.66*pocket)
       return dye.multiplyScalar(1+.51*glint+.16*blush+.069*sin(7*a+.84*j)+.046*cos(15*a-1.14*j))
     }
     let last
@@ -778,9 +791,9 @@ export function createCat(variant=0) {
     // Guide locks from the tip to the brow. Each row gives the angles
     // on the two lips, the fraction crossed and the rise of the curl.
     const fringe=[
-      [3.52,2.84,.26,.041],[3.81,2.74,.45,.12],[4.04,2.62,.79,.108],
-      [4.19,2.47,.38,.119],[4.34,2.36,.61,.074],[4.53,2.14,.84,.102],
-      [4.68,2.09,.39,.096],[4.83,2.17,.67,.145],[5.07,2.46,.3,.104]
+      [3.52,2.84,.26,.041],[3.81,2.74,.57,.126],[4.04,2.66,.85,.143],
+      [4.19,2.49,.49,.119],[4.34,2.37,.69,.089],[4.53,2.18,.95,.116],
+      [4.68,2.08,.42,.088],[4.83,2.17,.71,.149],[5.07,2.46,.3,.104]
     ]
     const locks=44,fibres=12
     const guides=hero?Array.from({length:locks},(_,i)=>loft(fringe,(i+.5)/locks)):null
@@ -802,26 +815,33 @@ export function createCat(variant=0) {
         continue
       }
       if(k>=locks*fibres+197){
-        // A second fan of shorter, darker hairs comes from the outer
-        // rim. Part the hairs on either side of the marginal pocket.
+        // Below the tip the outer fan starts further inside the fold.
+        // Turn the short locks up the wall in small groups, keeping
+        // the tips that support the ear during a roll in place.
         const a=1.19+1.48*row
-        const p=samplePinna(a,5.32+2.36*lift)
-        const q=samplePinna(a+.11+.30*reach+.026*jitter,7.26+1.83*lift)
+        const wave=sin(19*a+.84*sin(7*a)+.63*sign)
+        const turn=smooth((a-1.49)/.57)*smooth((2.57-a)/.35)
+        const p=samplePinna(a+.026*wave*turn,5.32+2.36*lift+turn*(1.65+1.24*twist))
+        const step=.11+.30*reach+.026*jitter+turn*(.042-.129*reach)
+        const q=samplePinna(a+step,7.26+1.83*lift+turn*(1.65+1.26*shine+.46*wave+1.06*twist))
         const normal=new V(-.37*sign,.31+.26*flick,1).normalize()
-        q.addScaledVector(normal,.002+.008*width)
-        q.x-=sign*(.004+.015*shine)
-        const down=tint(0x83503c,0xffdfb5,.24*twist+.27+.42*smooth((a-1.5)/.75))
-        ribbon(ear,p,normal,q,normal,tone(down,.58+.46*warmth),.00035+.00052*width,ear,k%3?0:.0041)
+        q.addScaledVector(normal,.002+.008*width+turn*(.006-.004*width))
+        q.x-=sign*(.004+.015*shine)*(1-turn)
+        const down=tint(0xa35b43,0xffe6cd,.19*twist+.18+.42*smooth((a-1.62)/.64))
+        const shade=.59+.31*warmth+.094*wave
+        ribbon(ear,p,normal,q,normal,tone(down,shade),.00024+.00032*width,ear,k%3?0:.0041+.006*turn)
         continue
       }
       if(k>=locks*fibres){
         // Short down grows up the outside wall, then turns in at the tip.
         const a=1.13+4.05*row
         const p=samplePinna(a,5.6+2.4*lift)
-        const q=samplePinna(a+(a<3.29?1:-1)*(.043+.069*reach),6.23+2.63*lift+.65*jitter)
+        const side=smooth((a-1.66)/.68)*smooth((3.06-a)/.61)
+        const step=(a<3.29?1:-1)*(.043+.069*reach+.061*side)
+        const q=samplePinna(a+step,6.23+2.63*lift+.65*jitter+side*(.47+.48*reach))
         const normal=new V(-.36*sign,.61+.2*flick,1).normalize()
-        q.addScaledVector(normal,.0018+.002*width)
-        const down=tint(0xe7a791,0xffdfb5,warmth)
+        q.addScaledVector(normal,.0018+.002*width+.001*side)
+        const down=tint(0xe7a791,0xffead2,warmth+.19*side)
         ribbon(ear,p,normal,q,normal,tone(down,.75+.26*shine),.00021+.0004*width)
         continue
       }
@@ -842,13 +862,13 @@ export function createCat(variant=0) {
         q.y+=span*(.033+.045*flick)
         q.z+=.005*lift
         const down=tint(0xc18b6b,ivory,.58+.36*warmth)
-        ribbon(ear,p,normal,q,normal,tone(down,.33+.38*shine),fine*.93,ear,k%2?.09*span:0)
+        ribbon(ear,p,normal,q,normal,tone(down,.32+.35*shine),fine*.93,ear,k%2?.09*span:0)
         continue
       }
       // Bow out of the concha, curl upward, then flick back down. Five
       // short spans retain the curl from both the front and the side.
       const up=q.clone().sub(p).cross(normal).normalize().multiplyScalar(-sign)
-      const base=tint(0x905246,ivory,.15*warmth),tip=tone(ivory,.72+.36*shine+.13*wave)
+      const base=tint(0x905246,ivory,.15*warmth),tip=tone(ivory,.69+.30*shine+.12*wave)
       let previous
       for(let j=0;j<5;j++){
         const t=j*.2,arch=4*t*(1-t)
@@ -892,10 +912,11 @@ export function createCat(variant=0) {
       const d=.50+.50*sin(k*22.319)
       const p=samplePinna(a,4.38+2.2*d)
       const normal=new V()
+      const edge=smooth((a-1.61)/.58)*smooth((3.94-a)/.76)
       const q=samplePinna(a+(a<3.28?1:-1)*(.064+.037*sin(k*6.71)),4.54+1.66*d,normal)
       q.addScaledVector(normal,.0011+.0017*d)
       normal.lerp(new V(-.34*sign,.64,1),.36).normalize()
-      ribbon(ear,p,normal,q,normal,tint(0xac7656,0xffe4c1,.15+.66*d),.00025+.00038*d,ear,k%5?0:.0016)
+      ribbon(ear,p,normal,q,normal,tint(0xac7656,0xffeacf,.15+.66*d+.19*edge),.00025+.00038*d,ear,k%5?0:.0016)
     }
 
     // The cornea sits in the socket, behind asymmetric upper and lower
