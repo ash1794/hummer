@@ -285,6 +285,37 @@ export async function captureHero(){
   }
   await action('idle',10,30,0)
   for(const name of ['sit','nap','loaf'])await action(name,9,30,3)
+  // Release all four feet in their natural order. Crossfading from
+  // sitting directly to idle slides the long hind step along the ground.
+  await load()
+  warm()
+  for(let i=0;i<360;i++)step(1/120,i/120,'sit')
+  const stand=[pose()]
+  for(let i=0;i<120;i++){
+    step(1/120,i/120)
+    if(i%2)stand.push(pose())
+  }
+  record('standFromSit',stand,1)
+  // The first step out of a crouch is not one cycle of steady walking.
+  // Record the actual motor at the player's fixed tick. Each take starts
+  // on the last seated sample and carries the early ground contacts.
+  const starts=[['Slow',.21,0],['Walk',.58,0],['Trot',1,0],['Run',1,0,true]]
+  for(const fast of [false,true])for(const sign of [-1,1])for(const angle of [45,90,165])
+    starts.push([(fast?'Run':'')+(sign<0?'Right':'Left')+angle,1,angle*sign,fast])
+  for(const [key,strength,degrees,sprint=false] of starts){
+    await load()
+    const ground=createGround(true),sim=motor(cat.root,ground)
+    sim.reset(16,-35,0)
+    const a=degrees*Math.PI/180
+    for(let i=-240;i<0;i++)step(1/60,(i+180)/60,i>=-180?'sit':'')
+    const frames=[pose()]
+    for(let i=0;i<32;i++){
+      const m=sim.frame(1/60,Math.sin(a)*strength,Math.cos(a)*strength,sprint)
+      step(1/60,i/60,'',m.speed,m.turn,{turnAim:a-cat.root.rotation.y,jump:m.jump})
+      frames.push(pose())
+    }
+    record('leave'+key,frames,32/60)
+  }
   // The shutter in src/class-shot.js uses a fixed blink phase and a
   // look target in the cat's frame. A generic sitting clip looks away.
   for(const [name,d,h] of [['soloPhoto',1.46,.343],['smallPhoto',1.72,.278],['classPhoto',1.95,.312]]){

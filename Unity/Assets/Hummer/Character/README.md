@@ -41,11 +41,13 @@ using Hummer.Game;
 
 var rig = HummerRig.Spawn(playerTransform);
 rig.Scarf(true, new Color32(195, 51, 43, 255));
-rig.Pose(state, ageInSeconds, speed01, signedTurn, deltaTime);
+rig.Pose(state, ageInSeconds, speed01, signedTurn, deltaTime, worldInput, sprint);
 ```
 
 - Move the parent in simulation units. Keep local +Z pointing forward. The exporter reflects browser X and the rig applies the .37 game scale once to the child. Use the parent transform for additional friend scaling.
 - Call `Pose` after the motor sets the parent transform. Pass a state age in seconds, speed divided by 9.25 and the browser's signed turn fraction, with 1 corresponding to 10.65 rad/s. A zero delta holds the existing pose. The motor owns world displacement and landing height.
+- Pass the same world-space `Vector2` (X, Z) and sprint flag used for `CampusMotor.Step`. The optional arguments default to zero input and walking. Studio poses and other stationary callers can omit both. A seated release with no input selects `standFromSit`. Moving out of a sit uses the first 32 ticks of the directional departures and matches the loaded paws to a repeating gait. Stopping and turning interrupt the departure.
+- `HummerFooting` holds each toe in world space during stance and distributes the correction from shoulder or hip to wrist or hock. A pause preserves contact. In a gallop the sampled flight height limits the clearance introduced by blending. The editor check replays a rise, oblique departures, reversals and stops with the game motor, measuring pad slip, flight, reach and lift.
 - Empty state blends idle, walk, trot and run using speed and turn. The names `idle`, `walk`, `trot` and `run` also select individual clips directly for inspection.
 - Motor aliases are `jump` for gather then rise, `catch` for reach then held hang, and `climb` for pull then crest. The individual states `gather`, `rise`, `fall`, `reach`, `hang`, `pull`, `crest`, `slip` and `land` are also accepted.
 - Actions are `sit`, `loaf`, `nap`, `meow`, `purr`, `pounce`, `stretch`, `roll`, `groom` for 7.25 seconds and `fullGroom` or `fullWash` for the full 37 seconds. Held rest and hang poses loop after settling.

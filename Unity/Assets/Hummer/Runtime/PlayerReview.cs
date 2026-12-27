@@ -39,6 +39,14 @@ namespace Hummer.Game
                 int frames=gesture=="groom" ? 96 : 192;
                 for(int i=0;i<frames;i++)hummer.Pose(gesture,i*Tick,0,0,Tick);
                 yield return Snap("profile-"+gesture);
+                if(gesture=="sit")
+                {
+                    for(int i=1;i<=60;i++)
+                    {
+                        hummer.Pose("",0,0,0,Tick);
+                        if(i==8||i==17||i==23||i==34||i==57)yield return Snap("stand-"+i);
+                    }
+                }
             }
             Advance(60);
             FramePortrait(2);

@@ -132,6 +132,7 @@ namespace Hummer.Game.Editor
                 hero.Coat(1f);
                 hero.FineCoat(false);
                 var motor=new CampusMotor(actor.transform);
+                CheckFooting(hero,motor);
                 motor.Reset(ClassRound.Spawn,0);
                 for(int i=0;i<20;i++)motor.Step(1/60f,Vector2.up,false);
                 if(!motor.Moving||actor.transform.position.z<=ClassRound.Spawn.z)
@@ -139,6 +140,117 @@ namespace Hummer.Game.Editor
             }
             finally{Object.DestroyImmediate(actor);}
             if(command=="check") Debug.Log("HUMMER_OK check");
+        }
+
+        // Run the actual player mixer. A comparison of isolated takes cannot
+        // catch a planted paw being dragged between two correct poses.
+        static void StandFromSit(HummerRig hero,Transform[] pads)
+        {
+            const float dt=1f/60f;
+            var previous=new Vector3[4];
+            var drag=new float[4];
+            float clearance=0;
+            int supports=4;
+            for(int i=-180;i<=60;i++)
+            {
+                hero.Pose(i<0?"sit":"",(i<0?i+180:i)*dt,0,0,dt);
+                if(i < -1)continue;
+                int grounded=0;
+                for(int j=0;j<4;j++)
+                {
+                    var p=Toe(hero,pads[j]);
+                    if(p.y<1.2f)
+                    {
+                        grounded++;
+                        if(i>=0&&previous[j].y<1.2f)
+                            drag[j]+=new Vector2(p.x-previous[j].x,p.z-previous[j].z).magnitude;
+                    }
+                    clearance=Mathf.Max(clearance,p.y);
+                    previous[j]=p;
+                }
+                supports=Mathf.Min(supports,grounded);
+            }
+            Debug.Log($"HUMMER_STAND drag={Mathf.Max(drag):F3} mm, lift={clearance:F3} mm, supports={supports}");
+            if(Mathf.Max(drag)>3f||clearance<12f||supports<2)
+                throw new InvalidOperationException("Standing from sit must lift the rear paw without skating");
+        }
+
+        // Game coordinates use 600 mm per scene unit. Measure the contact
+        // point along the toes relative to the supporting surface.
+        static Vector3 Toe(HummerRig hero,Transform paw)
+        {
+            var toe=paw.position+paw.forward*(.086f*hero.transform.lossyScale.y);
+            return (toe-Vector3.up*hero.transform.position.y)*600f;
+        }
+
+        static void CheckDeparture(HummerRig hero,CampusMotor motor,Transform[] paws,float angle,float push,
+                                   bool sprint=false,int interrupt=-1,int change=0)
+        {
+            const float dt=1f/60f;
+            motor.Reset(ClassRound.Spawn,0);
+            var last=new Vector3[4];
+            var drag=new float[4];
+            float radians=angle*Mathf.Deg2Rad;
+            var input=new Vector2(Mathf.Sin(radians),Mathf.Cos(radians))*push;
+            float step=0,leg=0,ground=0;
+            int air=0,flight=0;
+            for(int i=-180;i<90;i++)
+            {
+                if(i>=0)
+                {
+                    if(i==interrupt)
+                        input=change==0?Vector2.zero:change==1?new Vector2(-input.y,input.x):-input;
+                    motor.Step(dt,input,sprint);
+                }
+                hero.Pose(i<0?"sit":"",(i<0?i+180:i)*dt,motor.Speed,motor.Turn,dt,i<0?Vector2.zero:input,sprint);
+                if(i < -1)continue;
+                int support=0;
+                for(int j=0;j<4;j++)
+                {
+                    var paw=paws[j];
+                    var p=Toe(hero,paw);
+                    if(p.y<1.2f)support++;
+                    if(i>=0)
+                    {
+                        var delta=p-last[j];
+                        if(p.y<1.2f&&last[j].y<1.2f)drag[j]+=new Vector2(delta.x,delta.z).magnitude;
+                        ground=Mathf.Min(ground,p.y);
+                        step=Mathf.Max(step,delta.magnitude);
+                        // A fixed toe can still hide an overstretched limb.
+                        var root=paw.parent.GetChild(paw.GetSiblingIndex()-13);
+                        float reach=hero.transform.InverseTransformVector(paw.position-root.position).magnitude;
+                        leg=Mathf.Max(leg,reach);
+                    }
+                    last[j]=p;
+                }
+                air=support==0?air+1:0;
+                flight=Mathf.Max(flight,air);
+            }
+            bool running=sprint&&push>3.4f/9.25f;
+            if(!(ground>=-1f && leg<1.08f && step<(running?167:94) &&
+                 Mathf.Max(drag)<3f && flight<=(running?6:0)))
+                throw new InvalidOperationException(
+                    $"Paw contact at {angle}°, input {push}, sprint {sprint}, break {interrupt}/{change} " +
+                    $"floor {ground:F1} mm, reach {leg:F3}, step {step:F1} mm, drag {Mathf.Max(drag):F1} mm, flight {flight} ticks");
+        }
+
+        static void CheckFooting(HummerRig hero,CampusMotor motor)
+        {
+            var pads=Array.FindAll(hero.GetComponentsInChildren<Transform>(),t=>t.name=="Paw");
+            if(pads.Length!=4)throw new InvalidOperationException("Missing paw transforms");
+            StandFromSit(hero,pads);
+            foreach(int angle in new[]{0,10,-20,35,45,75,-90,115,146,180})
+            {
+                foreach(float push in new[]{.07f,.21f,.42f,.58f,.81f,1f})
+                    CheckDeparture(hero,motor,pads,angle,push);
+                CheckDeparture(hero,motor,pads,angle,1f,true);
+            }
+            foreach(int tick in new[]{2,5,11,17,26,34,46})
+                for(int change=0;change<3;change++)
+                {
+                    CheckDeparture(hero,motor,pads,0,1f,false,tick,change);
+                    CheckDeparture(hero,motor,pads,116,1f,true,tick,change);
+                }
         }
 
         static bool Review => Environment.GetEnvironmentVariable("HUMMER_REVIEW") == "1";

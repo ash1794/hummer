@@ -253,6 +253,31 @@ try{
       samples.push({name,frame,points,controls,fullness})
       cat.setFur(1)
     }
+    await reset();warm()
+    for(let i=0;i<360;i++)tick('sit',i/120)
+    sample('standFromSit',0)
+    for(let i=1;i<=120;i++){
+      tick('',(i-1)/120)
+      if([6,18,32,46,64,84,112,120].includes(i))sample('standFromSit',i/2)
+    }
+    for(const [key,angle,strength,run] of [
+      ['Trot',0,1],['Run',0,1,true],['Walk',0,.58],['Slow',0,.21],
+      ['Left45',45,1],['Left90',90,1],['Left165',165,1],
+      ['Right45',-45,1],['Right90',-90,1],['Right165',-165,1],
+      ['RunLeft45',45,1,true],['RunLeft90',90,1,true],['RunLeft165',165,1,true],
+      ['RunRight45',-45,1,true],['RunRight90',-90,1,true],['RunRight165',-165,1,true]]){
+      await reset()
+      const sim=motor(cat.root,createGround(true))
+      sim.reset(16,-35,0)
+      const a=angle*Math.PI/180
+      for(let i=0;i<60;i++)tick('',0,1/60)
+      for(let i=0;i<180;i++)tick('sit',i/60,1/60)
+      for(let i=1;i<=32;i++){
+        const s=sim.frame(1/60,Math.sin(a)*strength,Math.cos(a)*strength,!!run)
+        tick('',(i-1)/60,1/60,s.speed,s.turn,{turnAim:a-cat.root.rotation.y,jump:s.jump})
+        if([1,6,12,19,32].includes(i))sample('leave'+key,i)
+      }
+    }
     // Independently orient a cat at each actual class-shot camera. Decode
     // the held exposure just as we check moving bones and skinned vertices.
     for(const [name,yaw,d,h] of [['soloPhoto',-.21,1.46,.343],['smallPhoto',-.49,1.72,.278],['classPhoto',-.49,1.95,.312]]){

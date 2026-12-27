@@ -299,6 +299,7 @@ namespace Hummer.Game
                 sound.Tick(Tick,0,false,"terrace",pose=="purr");
                 return;
             }
+            Vector2 movement=Vector2.zero;
             bool ending=walk?.Ending==true;
             if(!ending)
             {
@@ -317,7 +318,8 @@ namespace Hummer.Game
                 if(attempted&&pose!="meow"&&pose!="purr"&&pose!="")move=Vector2.zero;
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 string oldPhase=motor.Phase;
-                motor.Step(Tick,new Vector2(move.x*c+move.y*s,move.y*c-move.x*s),running);
+                movement=new Vector2(move.x*c+move.y*s,move.y*c-move.x*s);
+                motor.Step(Tick,movement,running);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");
                 if(motor.Landed)sound.Cue("land");
                 if(motor.Caught)sound.Cue("catch");
@@ -358,7 +360,7 @@ namespace Hummer.Game
             }
             string phase=motor.Motion;
             bool gesture=string.IsNullOrEmpty(phase)||walk?.Ending==true;
-            hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick);
+            hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick,movement,running);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }
 

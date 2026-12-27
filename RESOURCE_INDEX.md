@@ -61,6 +61,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Git privacy, license, credit, public source | `ops/SOURCE-RELEASE.md#Review the candidate` · `ops/source-scope.json#modules` | `tests/source-audit.mjs` |
 | Rebuild the coat, Blender installation and stale material inputs | `production/blender.mjs` · `model/build.sh` | `tests/blender.mjs` |
 | Unity editor, imports or cached build | `Unity/cli.mjs` · `Unity/sync.mjs` | `tests/unity-cli.mjs` |
+| Unity paw placement, rising from sit or sliding on a turn | `Unity/Assets/Hummer/Character/HummerFooting.cs` · `Unity/Assets/Hummer/Character/HummerRig.cs` | `Unity/Assets/Hummer/Editor/HummerBuild.cs` |
 | Unity portrait match, bones, hair or pose transfer | `Unity/Export/hero.mjs` · `Unity/Assets/Hummer/Character/README.md` | `Unity/Export/hero-check.mjs` |
 | Deploy, release, startup, asset size, stale link | `tests/release.mjs#checkGraph` · `public/licenses.txt` | `tests/published.mjs` |
 
