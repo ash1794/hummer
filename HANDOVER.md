@@ -6,7 +6,11 @@ The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](
 
 ### Website release · 27 December 2026
 
-The latest [keyboard camera release](https://hummer.ash1794.me/) is `8d048c567fc39128a1328919`. The site retains `62965644f55c76bdaa40443b` from `7b1fe19` for rollback. The owner chose to ship without waiting for a 9.5 rating. The independent review scores describe a previous cut. Later fixes changed Hummer’s sit, pose reach and camera response.
+The [live player](https://hummer.ash1794.me/) is `583405e8449b7e1752fe8903`. It adds [website play counts](Unity/Web/README.md#website-play-counts) to the keyboard camera build. The tagged production check reached the first class photo. An isolated touch replay exercised all eight students, a challenge copy and a second start without sending test events. WebKit emulation on the live site confirmed a photo export with tracking disabled. The portal packages keep their own release schedule.
+
+### Previous keyboard camera release
+
+The previous build is `8d048c567fc39128a1328919`. The site retains `62965644f55c76bdaa40443b` from `7b1fe19` for rollback. The owner chose to ship without waiting for a 9.5 rating. The independent review scores describe a previous cut. Later fixes changed Hummer’s sit, pose reach and camera response.
 
 - In Adventure and Free roam, a held diagonal steers the camera after 150 ms. A held sidestep takes 380 ms. Keep the travel vector fixed as the view catches up, or the player will run in circles. Taps, backing up, touch and the class lane keep their framing. Manual orbit or X has priority. The Unity review measured four holds with at most 1.47 degrees of turn per tick. Chrome replayed both diagonals, a side turn and manual aim on the public build.
 

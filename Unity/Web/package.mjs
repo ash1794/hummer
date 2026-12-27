@@ -96,8 +96,8 @@ function readPlayer(dir){
   const framework=text(payload.get('Web.framework.js'),'Web.framework.js')
   check(/^function createUnityInstance\(/.test(loader)&&Number(/wasmFileSize:(\d+)/.exec(loader)?.[1])===wasm.length,
     'The release loader and Web.wasm do not match')
-  check(/^var unityFramework=/.test(framework)&&['CampusShare','CampusCopy','Hummer on Campus'].every(s=>framework.includes(s)),
-    'Expected the Hummer Web.framework.js with the sharing plugin')
+  check(/^var unityFramework=/.test(framework)&&['CampusShare','CampusCopy','CampusEvent','Hummer on Campus'].every(s=>framework.includes(s)),
+    'Expected the Hummer Web.framework.js with sharing and game events')
   try{new Script(loader);new Script(framework)}catch{throw new InputError('Invalid Unity JavaScript')}
   for(const [name,bytes] of payload)checkPaths(name,bytes)
   return payload

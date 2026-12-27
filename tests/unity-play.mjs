@@ -41,6 +41,8 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('dialog',async d=>{errors.push(d.message().slice(0,140));await d.dismiss()})
   await page.addInitScript(()=>{
+    // The release smoke test must not add artificial visits to the live site.
+    if(location.origin==='https://hummer.ash1794.me')localStorage.setItem('plausible_ignore','true')
     window.audioProof=0
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(...args){

@@ -24,6 +24,7 @@ namespace Hummer.Game
             #endif
         }
         #if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void CampusEvent(string name,string mode,int count);
         [DllImport("__Internal")] static extern void CampusShare(string name,byte[] data,int size,int share,string url);
         [DllImport("__Internal")] static extern int CampusEmbedded();
         [DllImport("__Internal")] static extern string CampusSupport();

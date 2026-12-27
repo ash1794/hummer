@@ -1,4 +1,9 @@
 mergeInto(LibraryManager.library, {
+  CampusEvent: function(name, mode, count) {
+    try {
+      if (window.hummerEvent) window.hummerEvent(UTF8ToString(name), UTF8ToString(mode), count);
+    } catch (_) {} // A missing or blocked counter cannot affect play.
+  },
   CampusShare: function(namePtr, ptr, size, share, urlPtr) {
     var name = UTF8ToString(namePtr);
     var link = UTF8ToString(urlPtr);
@@ -10,9 +15,12 @@ mergeInto(LibraryManager.library, {
       tag.download=name; tag.href=href;
       document.body.appendChild(tag); tag.click(); tag.remove();
       setTimeout(function() { URL.revokeObjectURL(href); }, 30000);
+      if (window.hummerEvent) window.hummerEvent('Download Requested');
     };
     if (share && navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
-      navigator.share({title:'Hummer on Campus',text:link,files:[file]}).catch(function(error) {
+      navigator.share({title:'Hummer on Campus',text:link,files:[file]}).then(function() {
+        if (window.hummerEvent) window.hummerEvent('Share Handoff');
+      }, function(error) {
         if(error.name!=='AbortError') save();
       });
     } else save();
@@ -36,6 +44,7 @@ mergeInto(LibraryManager.library, {
     if(navigator.clipboard && navigator.clipboard.writeText)
       navigator.clipboard.writeText(url).then(function() {
         var status=document.getElementById('copy-status');
+        if (url.indexOf('https://')===0 && window.hummerEvent) window.hummerEvent('Challenge Copied');
         if(status) {
           status.textContent = url.indexOf('https://')===0 ? 'Challenge link copied' : 'UPI ID copied';
           status.hidden=false;

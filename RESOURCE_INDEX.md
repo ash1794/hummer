@@ -71,6 +71,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Students miss Hummer's call or float at a stop | `Unity/Assets/Hummer/Adventure/CampusListeners.cs` · `Unity/Assets/Hummer/Class/StudentSeats.cs` · `Unity/Assets/Hummer/Class/StudentMotion.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity keyboard turns, manual aim and a stable class lane | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/FollowView.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ReviewKeyboardTurns` |
 | Unity held jump, HUD or missing landing shadow | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` · `tests/unity-shadow.py` |
+| Visits, play starts, time played, outcomes and privacy | `Unity/Web/README.md#website-play-counts` · `Unity/Assets/Hummer/Runtime/PlayStats.cs` · `Unity/Web/index.html#hummer-stats` | `tests/unity-stats.sh` · `tests/unity-stats.mjs` |
 | Unity release, game ZIPs, mobile and iframe tests | `Unity/Web/README.md` · `ops/UNITY-DISTRIBUTION.md` | `tests/unity-play.mjs` · `Unity/Web/package.test.mjs` |
 | Unity editor, imports or cached build | `Unity/cli.mjs` · `Unity/sync.mjs` | `tests/unity-cli.mjs` |
 | Unity paw placement, rising from sit or sliding on a turn | `Unity/Assets/Hummer/Character/HummerFooting.cs` · `Unity/Assets/Hummer/Character/HummerRig.cs` | `Unity/Assets/Hummer/Editor/HummerBuild.cs` |

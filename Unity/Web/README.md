@@ -20,6 +20,26 @@ Mount the generated directory at `/unity/`. The cover and icon use `/hummer.webp
 
 Add `precompressed br gzip` inside the site's existing [Caddy file_server](https://caddyserver.com/docs/caddyfile/directives/file_server) block. Keep the original files and their `.br` and `.gz` siblings together. The browser requests the original names. Serve `.wasm` as `application/wasm`, `.js` as JavaScript and `.data` as `application/octet-stream`. The package uses Brotli quality 8 and gzip level 9 for the player, HTML and terms. WOFF2 files are already compressed.
 
+## Website play counts
+
+The site owner uses self-hosted [Plausible](https://plausible.io/docs/custom-event-goals). The tracker runs only at the official origin. The HTML loader sends site visits, readiness and errors. Unity reports actual state transitions in `PlayStats.cs` through the WebGL plug-in. A blocked or delayed tracker never gates startup. The portal packager removes the tracker, and the embedded player suppresses the Unity event sink.
+
+| Question | Measure |
+| --- | --- |
+| How many people reached the game? | Unique visitors estimate reach. Pageviews include reloads. Neither measures impressions on another website. |
+| Was it playable? | **Game Ready** fires after initialization. The `load` property groups elapsed time since navigation. **Load Failed** and **Game Interrupted** distinguish startup failure from a later error. |
+| Did they actually play? | **Mode Opened** includes Meet Hummer. **Play Started** waits for the class clock to begin, or a move, jump or deliberate action on a walk. Changing the objective on the same walk does not restart it. |
+| Did they stay? | **Played 30s**, **Played 1m** and **Played 3m** count once per page, across attempts. Only simulated play counts. Menus, still photos and the ending do not advance the count. Credit stops ten seconds after the last movement or action. |
+| Did the class game work? | **First Class Photo** is the first successful pair in a round. **Class Finished** includes timeouts. Filter `result` to **All eight** or inspect `photos` from 0 to 8. **Class Replay** counts the second and later actual class starts on that page, including a retry after abandoning a round. |
+| Did they progress in the story? | **Friend Invited** counts each newly earned invitation with the current `friends` count. **Sunset Reached** marks the group nap. |
+| Did they share? | **Challenge Copied** requires a successful clipboard write of a challenge link. **Share Handoff** requires the native share promise to resolve. **Download Requested** counts a browser download request, including a fallback. None proves a public post. |
+
+For reach, read unique conversions of **Play Started** against unique visitors in the same date range. For play volume, read total conversions. Filter by `mode` or `entry` to compare play types and challenge links. Use today's date range for launch day. The saved **Audience · exclude QA** segment omits the tagged release check.
+
+Keep the referring origin and simple campaign labels in `utm_source`, `utm_medium` and `utm_campaign`. Never put personal data in these labels. On the root redirect use `Referrer-Policy: strict-origin`, then `no-referrer` on the player. The tracker discards all other query fields, fragments and referring paths. The integration sets no analytics cookies. Do Not Track, Global Privacy Control and Plausible's local opt-out skip the script.
+
+Run the state tests with `sh tests/unity-stats.sh`. For the browser test, save the current public script referenced by `tracker.src` in `Unity/Web/index.html` under ignored `checks/`. Run `node tests/unity-stats.mjs <staged-site> <tracker-file>`. It intercepts every request, checks actual Unity input, loader failure, privacy filters and blocked scripts, and never sends test events to the service. Use `tests/unity-play.mjs` for release smoke tests with measurement opted out.
+
 ## Notices
 
 The game imports `public/licenses.txt` through `Unity/Export/art.mjs`. This Web export produces no separate Unity runtime notice. Unity distinguishes [player notices from editor and build-support notices](https://support.unity.com/hc/en-us/articles/17460811610772-What-is-a-Third-Party-Notice-TPN-file). For the pinned [6000.7.1f1 release](https://unity.com/releases/editor/whats-new/6000.7.1f1), the [WebGL IL2CPP player report](https://storage.googleapis.com/live-platform-resources-prd/templates/assets/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619.pdf) matches revision `d6f3d73be958`. Check the installed rendering packages' notice files separately. The packager copies the supplied terms verbatim. Review those notices when changing editor or package versions.

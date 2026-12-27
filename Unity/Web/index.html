@@ -238,6 +238,82 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
     </footer>
   </section>
 </main>
+<script id="hummer-stats">
+(() => {
+  // Only the official player. Portable builds remove this entire script.
+  if (location.origin !== 'https://hummer.ash1794.me' ||
+      document.querySelector('meta[name="hummer-portal"]') ||
+      navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;
+  try { if (localStorage.getItem('plausible_ignore') === 'true') return; } catch {}
+
+  const names = new Set([
+    'Game Ready', 'Mode Opened', 'Play Started', 'Played 30s', 'Played 1m', 'Played 3m',
+    'First Class Photo', 'Class Finished', 'Class Replay', 'Friend Invited', 'Sunset Reached',
+    'Challenge Copied', 'Download Requested', 'Share Handoff', 'Load Failed', 'Game Interrupted'
+  ]);
+  const modes = new Set(['Adventure', 'Free roam', 'Late to class', 'Meet Hummer']);
+  const entry = /^#late=[0-8](?:-\d{1,3})?$/.test(location.hash) ? 'Class challenge'
+    : /^#beat=[1-9]\d{0,3}$/.test(location.hash) ? 'Coin challenge' : 'Standard';
+  const page = new URL('/unity/', location.origin);
+  const campaign = new URLSearchParams(location.search);
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
+    const label = campaign.get(key);
+    if (label && /^[a-z0-9][a-z0-9_ -]{0,63}$/i.test(label)) page.searchParams.set(key, label);
+  }
+  let referrer = null;
+  try {
+    const ref = new URL(document.referrer);
+    if (/^https?:$/.test(ref.protocol) && ref.origin !== location.origin) referrer = ref.origin + '/';
+  } catch {}
+
+  // Initialize only on a visible visit. Buffer a slow tracker without making
+  // the game wait for it, and never retry an event or count a second pageview.
+  let pending = [];
+  const enqueue = (...args) => { if (pending && pending.length < 32) pending.push(args); };
+  window.plausible = enqueue;
+  window.hummerEvent = (name, mode, count) => {
+    try {
+      if (!names.has(name)) return;
+      const props = {entry};
+      if (modes.has(mode)) props.mode = mode;
+      if (name === 'Class Finished' && Number.isInteger(count) && count >= 0 && count <= 8) {
+        props.photos = String(count);
+        props.result = count === 8 ? 'All eight' : 'Time up';
+      }
+      if (name === 'Friend Invited' && Number.isInteger(count) && count >= 1 && count <= 5)
+        props.friends = String(count);
+      if (name === 'Game Ready') {
+        const seconds = performance.now() / 1000;
+        props.load = seconds < 5 ? 'Under 5s' : seconds < 10 ? '5-10s' : seconds < 20 ? '10-20s' : '20s+';
+      }
+      window.plausible(name, {props, interactive: !['Game Ready', 'Load Failed', 'Game Interrupted'].includes(name)});
+    } catch {}
+  };
+  function start() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', start);
+    // The official script sends the pageview first, then drains the queue.
+    enqueue.q = pending;
+    enqueue.o = {
+      transformRequest(event) {
+        if (event.n !== 'pageview' && !names.has(event.n)) return null;
+        event.u = page.href;
+        event.r = referrer;
+        if (event.n === 'pageview') event.p = {entry};
+        return event;
+      }
+    };
+    const tracker = document.createElement('script');
+    tracker.async = true;
+    tracker.referrerPolicy = 'no-referrer';
+    tracker.src = 'https://stats.ash1794.me/js/pa-zoyIK4p9QvNM3gcnIo_9D.js';
+    tracker.onload = tracker.onerror = () => { pending = enqueue.q = null; };
+    document.head.append(tracker);
+  }
+  document.addEventListener('visibilitychange', start);
+  start();
+})();
+</script>
 <script>
 (() => {
   const build = '@@BUILD@@';
@@ -263,6 +339,7 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
     if (state === 'failed') return true;
     const wasPlaying = state === 'ready';
     state = 'failed';
+    window.hummerEvent?.(wasPlaying ? 'Game Interrupted' : 'Load Failed');
     clearTimeout(slow);
     console.error(error);
     let message = wasPlaying ? 'The game stopped. Reload to get back to campus.'
@@ -321,6 +398,7 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
       state = 'ready';
       clearTimeout(slow);
       cover.style.display = 'none';
+      window.hummerEvent?.('Game Ready');
       canvas.focus({preventScroll:true});
       if (game.Module && window.ResizeObserver) {
         new ResizeObserver(() => { game.Module.devicePixelRatio = density(); }).observe(canvas);

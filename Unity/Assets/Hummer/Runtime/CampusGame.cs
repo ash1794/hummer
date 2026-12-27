@@ -28,6 +28,7 @@ namespace Hummer.Game
         Challenge challenge;
         Place place;
         Panel panel;
+        PlayStats stats;
         bool playing => place==Place.Class||place==Place.Adventure;
         bool frozen => panel!=Panel.None||working||photo||takingPicture;
         bool working, photo, takingPicture, jumpRequested, held, names;
@@ -67,6 +68,9 @@ namespace Hummer.Game
             Input.multiTouchEnabled = true;
             challenge=Challenge.Read(Application.absoluteURL);
             PrepareSupport();
+            #if UNITY_WEBGL && !UNITY_EDITOR && !HUMMER_REVIEW
+            if(!portal)stats=new PlayStats(CampusEvent);
+            #endif
             moves=JsonUtility.FromJson<Catalog>(Resources.Load<TextAsset>("CatActions").text).moves;
             reduced=PlayerPrefs.GetInt("campus.reduced",0)==1;
             names=PlayerPrefs.GetInt("campus.names",0)==1;
@@ -185,6 +189,8 @@ namespace Hummer.Game
             for(int i=0;i<16;i++)hummer.Pose("",0,0,0,Tick);
             ResetView();
             UpdateCamera(0,true);
+            stats?.Enter(next==Place.Class ? PlayStats.Class : next==Place.Studio ? PlayStats.Studio :
+                walk.FreeRoam ? PlayStats.Free : PlayStats.Story);
             working=false;
             // Skip the loading time when advancing the 45-second round.
             yield return null;
@@ -393,6 +399,7 @@ namespace Hummer.Game
             }
             Vector2 movement=Vector2.zero;
             bool ending=walk?.Ending==true;
+            bool playInput=stick.sqrMagnitude>.0025f||jumpRequested||(!auto&&pose!=""&&poseTime<=Tick);
             if(!ending)
             {
                 bool moving=stick.sqrMagnitude>.0025f;
@@ -443,6 +450,9 @@ namespace Hummer.Game
             {
                 int before=round.Count;
                 round.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,action,poseTime);
+                stats?.Step(false,playInput,round.Started);
+                if(before==0&&round.Count>0)stats?.Event("First Class Photo");
+                if(round.Done)stats?.Event("Class Finished",round.Count);
                 if(motor.Landed)
                 {
                     if(Queued&&round.Request==landingPose)Act(landingPose);
@@ -454,12 +464,14 @@ namespace Hummer.Game
             }
             else
             {
+                if(!ending)stats?.Step(walk.FreeRoam,playInput,false);
                 int wings=walk.Butterflies;
                 walk.Yaw=Radians;
                 walk.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,motor.Caught,
                     action,poseTime,motor.Missed,motor.Splash);
                 if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreKind=="bank"?"wallet":"coin");}
                 if(walk.Butterflies>wings)sound.Cue("butterfly");
+                if(walk.Friends>lastFriends)stats?.Event("Friend Invited",walk.Friends);
                 if(lastFriends!=walk.Friends){lastFriends=walk.Friends;sound.Cue("heart");sound.Cue("reply");}
                 if(walk.Ending)
                 {
@@ -469,7 +481,7 @@ namespace Hummer.Game
                         player.SetPositionAndRotation(walk.Stage,Quaternion.Euler(0,walk.StageYaw*Mathf.Rad2Deg,0));
                     }
                     pose="nap";poseTime=walk.EndingTime;
-                    if(walk.Finished){StartCoroutine(KeepSunset());return;}
+                    if(walk.Finished){stats?.Event("Sunset Reached");StartCoroutine(KeepSunset());return;}
                 }
                 if(!ending&&sinceDoor>.7f&&movingThroughDoor())
                 {

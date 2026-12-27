@@ -64,6 +64,9 @@ def package(preview, output, brotli=False):
     # The player disables external challenge links and its fullscreen toggle.
     require("<head>" in html and b"hummer-portal" in reader(root / folder / "Web.framework.js"),
             "Embedded player support missing")
+    # Never ship the owner's measurement script to third-party hosts.
+    html = re.sub(r'<script id="hummer-stats">.*?</script>\s*', '', html, flags=re.S)
+    require("stats.ash1794.me" not in html and "plausible" not in html.lower(), "Unexpected analytics")
     html = html.replace("<head>", '<head>\n<meta name="hummer-portal" content="1">', 1)
     html = re.sub(r'^<(?:meta (?:name="(?:hummer-india|twitter:[^"]*)"|property="og:[^"]*")|link rel="canonical")[^\n]*\n',
                   '', html, flags=re.M)

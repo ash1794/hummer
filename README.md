@@ -14,6 +14,8 @@ Eight students are on their way to class. Hummer has 45 seconds to get them all 
 
 An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The player supports keyboard and touch. The current phone checks use emulation.
 
+The official website uses self-hosted Plausible to count visits and [game milestones](Unity/Web/README.md#website-play-counts). Photos and save files stay on your device. Enable Do Not Track or Global Privacy Control to opt out. Local and portable builds omit site measurement.
+
 ## Run Unity locally
 
 Use the editor release in [ProjectVersion.txt](Unity/ProjectSettings/ProjectVersion.txt) with Web Build Support. Run `npm ci` and `node Unity/sync.mjs` from this directory, then open the `Unity` folder as the editor project. Use `node Unity/cli.mjs check` and `node Unity/cli.mjs web` with that project closed in the editor. [Build, package and test](Unity/Web/README.md) the Web player before distributing it. See the [distribution plan](ops/UNITY-DISTRIBUTION.md) for the portable builds.

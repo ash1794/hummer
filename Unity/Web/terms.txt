@@ -11,6 +11,8 @@ Unity, its licensors, its service providers and the game creator provide the gam
 
 Player preferences and progress are stored in this browser. Progress from the earlier browser game stays separate. Clearing site data can erase progress. Photo exports stay on your device until you choose to share them.
 
+On the official Hummer site we use self-hosted Plausible to count visits, loads, mode choices, starts, active play milestones, progress, round results and export actions. It receives ordinary web request information such as IP address and browser type, the referring site and campaign tags. The game sends no player ID, photos, save files or challenge links to analytics and sets no analytics cookies. To opt out, enable Do Not Track or Global Privacy Control before visiting. This counter is disabled in standalone portal packages.
+
 Game notices
 https://hummer.ash1794.me/unity/licenses.txt
 

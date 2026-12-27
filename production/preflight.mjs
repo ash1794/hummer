@@ -18,6 +18,7 @@ const limit=32*1024*1024
 const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh|Rounds\.cs|rounds\.sh)$/
 const pathRules=[
   motorTest,
+  /^tests\/PlayStatsChecks\.cs$/,
   /^Unity\/Web\/(?:index\.html|package(?:\.test)?\.mjs|README\.md|terms\.txt)$/,
   /^Unity\/(?:Packages\/manifest\.json|ProjectSettings\/ProjectVersion\.txt|(?:cli|sync)\.mjs|Export\/[\w.-]+\.(?:mjs|py))$/,
   /^Unity\/Assets\/Hummer\/(?!Generated\/)[\w./-]+\.(?:cs|hlsl|shader|jslib|md|sh)$/,
