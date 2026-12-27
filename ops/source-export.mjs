@@ -105,11 +105,13 @@ export function exportSolo({files,policy,digest,review,add,output}){
   if(blocked)return 0
   const index=text('index.html'),score=text('src/scorecard.js')
   // These are the existing visible credits and canonical links. Do not
-  // exempt the remainder of either file from private data checks.
+  // exempt the remainder of any file from private data checks.
   const anchor=index.match(/<a class="maker"[\s\S]*?<\/a>/)?.[0]??''
   const links=index.match(/https:\/\/[^\s"]+/g)??[]
   const caption=score.match(/text\('Game by [^\n]*\n\s*text\('[^\n]*/)?.[0]??''
-  if(digest(JSON.stringify([anchor,...links,caption]))!==policy.credits){
+  const photo=text('src/class-photo.js')
+  const footer=photo.match(/type\('hummer\.[^\n]*\n\s*type\('Game by [^\n]*\n\s*type\('[^\n]*/)?.[0]??''
+  if(!footer||digest(JSON.stringify([anchor,...links,caption,footer]))!==policy.credits){
     reject('index.html','credit-needs-review');return 0
   }
   const name=anchor.match(/Game by <b>([^<]+)<\/b>/)?.[1],link=anchor.match(/href="([^"]+)"/)?.[1]
@@ -130,6 +132,7 @@ export function exportSolo({files,policy,digest,review,add,output}){
       checked=Buffer.from(safe)
     }
     if(name==='src/scorecard.js')checked=Buffer.from(score.replace(caption,''))
+    if(name==='src/class-photo.js')checked=Buffer.from(photo.replace(footer,''))
     if(name==='README.md')checked=Buffer.from(text(name).replace(byline,''))
     review(name,checked,type=>reject(name,type))
   }
