@@ -94,6 +94,21 @@ namespace Hummer.Game.Editor
                 Stand(r, p, 2700);
                 Check(r.Done && r.Elapsed == 45 && r.Count == 2 && r.FinishTime == 0, "Timeout");
             }
+            using (var r = new ClassRound(root, (eye, person) => 1))
+            {
+                // Reproduce a first-time player repeating Sit at the next pair.
+                Jump(r, p);
+                Stand(r, p, 48, "sit");
+                Check(r.Count == 2 && r.Upcoming == "roll" && r.Approaching, "Second pose hidden on approach");
+                Vector3 second = p + new Vector3(1.42f, 0, 11.25f);
+                Jump(r, second);
+                Stand(r, second, 51, "sit");
+                Check(r.Count == 2 && r.Request == "roll" && r.Correcting, "Repeating Sit lost the Lounge request");
+                Stand(r, second, 21, "roll");
+                Check(r.Count == 2 && r.Holding && !r.Correcting, "Missing shutter feedback");
+                Stand(r, second, 60, "roll");
+                Check(r.Count == 4 && r.Upcoming == "stretch" && !r.Holding, "Could not recover the second portrait");
+            }
             using (var r = new ClassRound(root, (eye, person) => .97f))
             {
                 Jump(r, p);

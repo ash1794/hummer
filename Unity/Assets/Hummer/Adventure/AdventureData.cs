@@ -134,7 +134,9 @@ namespace Hummer.Game
                 float t=Mathf.Clamp01((x*dx+z*dz)/(dx*dx+dz*dz));
                 x-=t*dx;
                 z-=t*dz;
-                if (x*x+z*z<s.width*s.width*.25f) return false;
+                // The torso can be over the lawn with both paws still on the kerb.
+                float edge=s.width*.5f+.38f;
+                if (x*x+z*z<edge*edge) return false;
             }
             return true;
         }

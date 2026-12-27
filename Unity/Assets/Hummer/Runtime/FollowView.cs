@@ -399,6 +399,19 @@ namespace Hummer.Game
                 if(dir.y<-.73f)offset.y=Mathf.Max(offset.y,Mathf.Tan(Mathf.Asin(-dir.y)-80*Mathf.Deg2Rad)/slope);
                 wallFraming=offset;
             }
+            if(photo&&!fitting&&!end&&zoom<.94f&&cameraLift<.1f)
+            {
+                // Reserve the shutter row for the Face preset without clipping
+                // the tips of the ears. Manual reframing still has full travel.
+                float Vertical(Vector3 v)=>Vector3.Dot(v-origin,rotation*Vector3.up)/
+                    (Mathf.Max(.1f,Vector3.Dot(v-origin,dir))*Mathf.Tan(fov*.5f*Mathf.Deg2Rad));
+                float feet=Vertical(root.position+player.forward*.36f);
+                float margin=Mathf.Clamp(104/Height,.15f,.30f);
+                float aim=Mathf.Max(Vertical(hummer.EarLine)-.85f,Mathf.Min(offset.y,feet+1-2*margin));
+                float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.94f,.70f,zoom))*
+                    (1-Mathf.SmoothStep(0,1,Mathf.Abs(pitch)/10));
+                offset.y=Mathf.Lerp(offset.y,aim,weight);
+            }
             if(!fitting&&!end&&!photo&&motor.Jumping&&!motor.Hanging&&cameraLift<.1f)
             {
                 // Keep the ground in view without a camera rotation or zoom.

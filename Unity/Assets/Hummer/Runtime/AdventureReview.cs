@@ -177,6 +177,24 @@ namespace Hummer.Game
                     if(pass==0)yield return Snap("room-"+d.slug);
                     bool inside=room&&room.activeInHierarchy&&walk.Area==d.name&&motor.InRoom;
                     int paid=walk.Coins-before;
+                    if(pass==0&&d.slug=="library")
+                    {
+                        var reader=d.people[2];
+                        var start=player.position;
+                        motor.Reset(reader.at+new Vector3(3.1f,0,2.38f),Mathf.Atan2(-3.1f,-2.38f));
+                        ResetView();Advance(40);UpdateCamera(0,true);
+                        yield return Snap("reading-before");
+                        var student=GameObject.Find("Student 2").GetComponent<SkinnedMeshRenderer>();
+                        var head=student.bones[2];
+                        var beforeLook=head.rotation;
+                        Act("meow");Advance(47);
+                        float turn=Quaternion.Angle(head.rotation,beforeLook);
+                        if(turn<15)Debug.LogError("Reader missed a meow across the library table.");
+                        Debug.Log($"HUMMER_READER head={turn:0.0}deg seat={student.transform.position} cat={player.position}");
+                        yield return Snap("reading-heard");
+                        Advance(150);
+                        motor.Reset(start,0);ResetView();Advance(7);
+                    }
                     AdventureShortcut(key);
                     Advance(3);
                     if(!inside||motor.InRoom||!campus.activeInHierarchy||paid!=(pass==0?15:0))

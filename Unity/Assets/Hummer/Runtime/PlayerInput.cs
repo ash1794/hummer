@@ -74,7 +74,15 @@ namespace Hummer.Game
             running=false;
             thumbReach=driveTime=extendedTime=strideBlend=trot=0;
         }
-        bool running, dragging, touch, expanded;
+        bool running, dragging, touch, expanded, showPads;
+        const int PointerPad=int.MaxValue;
+        void Deflect(Vector2 screen)
+        {
+            var offset=screen-stickCenter;
+            thumbReach=offset.magnitude/PadRadius;
+            float amount=Mathf.InverseLerp(.13f,1,thumbReach);
+            stick=Vector2.Scale(offset.normalized,new Vector2(1,-1))*amount;
+        }
         float PadRadius=>Mathf.Min(57,Height*.115f);
         Vector2 Pad=>new Vector2(36+PadRadius,Height-PadRadius-31);
 
@@ -82,6 +90,7 @@ namespace Hummer.Game
         {
             StopSteering();
             dragging=jumpRequested=held=expanded=false;
+            lastRunAt=runThrough=-1;
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
             jumpCue=jumpPad=goalCue=default;
@@ -142,7 +151,7 @@ namespace Hummer.Game
             if(!portal&&down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(panel!=Panel.None)
             {
-                if(down(KeyCode.M)&&panel==Panel.Journal){Open(Panel.None);return;}
+                if((down(KeyCode.M)&&panel==Panel.Journal)||(panel==Panel.Pause&&(down(KeyCode.Pause)||down(KeyCode.Tab)))){Open(Panel.None);return;}
                 if(down(KeyCode.Return)||down(KeyCode.KeypadEnter))
                 {
                     if(panel==Panel.End)ContinueAfter();
@@ -227,10 +236,7 @@ namespace Hummer.Game
                     if(steeringFinger==id)
                     {
                         steering=true;
-                        var offset=screen-stickCenter;
-                        thumbReach=offset.magnitude/PadRadius;
-                        float amount=Mathf.InverseLerp(.13f,1,thumbReach);
-                        stick=Vector2.Scale(offset.normalized,new Vector2(1,-1))*amount;
+                        Deflect(screen);
                     }
                     if(gazeFinger==id)
                     {
@@ -246,7 +252,7 @@ namespace Hummer.Game
                 return;
             }
             if(jumpOwner>=0)CancelPress(jumpOwner);
-            if(steeringFinger>=0)StopSteering();
+            if(steeringFinger>=0&&steeringFinger!=PointerPad)StopSteering();
             gazeFinger=-1;
             var pointer=(Vector2)Input.mousePosition;
             var y=Height-pointer.y/Scale;
@@ -257,8 +263,18 @@ namespace Hummer.Game
                 if(!BeginJump(Mouse,screen))
                 {
                     if(goalCue.Contains(screen))FaceGoal();
+                    else if(showPads&&playing&&!photo&&Vector2.Distance(screen,Pad)<=PadRadius)
+                    {
+                        steeringFinger=PointerPad;
+                        stickCenter=Pad;
+                    }
                     else dragging=y>91&&y<Height-109&&!(photo&&y>Height-167);
                 }
+            }
+            if(steeringFinger==PointerPad)
+            {
+                if(Input.GetMouseButton(0)){Deflect(new Vector2(pointer.x/Scale,y));return;}
+                StopSteering();
             }
             if(Input.GetMouseButtonUp(0)){EndJump(Mouse);dragging=false;}
             if(dragging&&!Input.GetMouseButtonDown(0))Orbit(pointer-lastPointer);
@@ -269,7 +285,7 @@ namespace Hummer.Game
                 ((Input.GetKey(positive)||Input.GetKey(right))?1:0)-((Input.GetKey(negative)||Input.GetKey(left))?1:0);
             stick=Vector2.ClampMagnitude(new Vector2(axis(KeyCode.D,KeyCode.RightArrow,KeyCode.A,KeyCode.LeftArrow),
                 axis(KeyCode.W,KeyCode.UpArrow,KeyCode.S,KeyCode.DownArrow)),1);
-            if(stick.sqrMagnitude>.01f)touch=false;
+            if(stick.sqrMagnitude>.01f&&!showPads)touch=false;
             running=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         }
 

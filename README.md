@@ -4,7 +4,7 @@
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
-**Late to class** starts the clock when you move, jump or pose. Jump near each pair, then hold the requested pose. For a flying shot, run and hold Jump before releasing. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+**Late to class** starts the clock when you move, jump or pose. Follow the marker to a pair. Jump beside them, tap the pose they ask for and stay still while the shutter bar fills. If you tried Sit again, watch for Lounge. After the first portrait you can also run, hold Jump and release to fly past a pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
 **Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
@@ -41,6 +41,8 @@ Choose a mode to play or **Meet Hummer** for a closer look. **Adventure** resume
 | Invite a friend | Use the move in gold | Tap the nearby invitation |
 | Explore | M for the journal, O to switch modes | Map or the mode button |
 | Review a photo | V, then Space | Camera, then shutter |
+
+Touch controls appear on the first tap. In Settings, choose **Touch pads on** to keep them visible while using a keyboard or to steer with the mouse.
 
 Choose **Save** to keep the full frame as a JPEG or **Retake** to return to the camera.
 

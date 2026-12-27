@@ -16,6 +16,13 @@ namespace Hummer.Game
         public string Request { get; private set; } = "jump";
         public string Hint { get; private set; } = "Jump near them, then pose";
         public string Message => elapsed < notice ? message : "";
+        public string Upcoming => target == null ? "" :
+            target.Want.Length > 0 ? target.Want : Poses[PoseIndex(target)];
+        public float Progress { get; private set; }
+        public bool Approaching => target != null && target.Want.Length == 0 && target.Range > 5.45f;
+        public bool Holding => Progress > 0 && Progress < 1;
+        public bool Correcting => elapsed < correction && Request != "" && Request != "jump";
+        double correction;
         public bool HasTarget => target != null;
         public Vector3 Target => target == null ? Vector3.zero : target.Position;
 
@@ -28,7 +35,7 @@ namespace Hummer.Game
         string message = "";
         bool disposed;
 
-        // Keep the original route and pose arithmetic in the author's frame.
+        // Author the crossing paths in the campus frame.
         // The boundary to Unity mirrors X for both positions and sight lines.
         internal static Vector3 Mirror(Vector3 p) => new Vector3(-p.x, p.y, p.z);
         internal static float Angle(float value) => Mathf.Atan2(Mathf.Sin(value), Mathf.Cos(value));
@@ -96,9 +103,11 @@ namespace Hummer.Game
             for (int i = 0; i < 2; i++)
             {
                 students[i] = new Student(i, 0, 4, 4.3f, -.12f, 1.30f);
-                students[i + 2] = new Student(i + 2, -3.7f, 12.7f, 5.2f, -.62f, 1.6f);
-                students[i + 4] = new Student(i + 4, 3.75f, 21.9f, 4.5f, 1.22f, 1.57f);
-                students[i + 6] = new Student(i + 6, -1.4f, 30.6f, 6.1f, 2.1f, 1.72f);
+                // The path bends right, then left. A runner staying near the
+                // centre can see the next two faces as each pair steps aside.
+                students[i + 2] = new Student(i + 2, -1.42f, 11.25f, 2.83f, -.62f, 1.42f);
+                students[i + 4] = new Student(i + 4, 1.56f, 18.65f, 2.85f, 1.22f, 1.36f);
+                students[i + 6] = new Student(i + 6, -.52f, 26.3f, 3.35f, 2.1f, 1.55f);
             }
             target = students[1];
             cast = new StudentCast(parent, 0, 1, 2, 3, 4, 5, 6, 7);

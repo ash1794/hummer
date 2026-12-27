@@ -8,28 +8,51 @@ namespace Hummer.Game
     internal sealed partial class StudentMotion
     {
         float tiltToCat, phoneTrack, lowered, helloWave;
-        float glanceAt=-2,blinkAt=-2,trustAt=-2,glanceLift,carry;
+        float glanceAt=-10,blinkAt=-2,trustAt=-2,glanceLift,carry;
 
         internal void ReplyToCat(string reply)
         {
-            if (reply == "glance") { glanceAt = last; carry = glanceLift; }
+            if (reply == "glance" || reply == "follow")
+            {
+                glanceAt = last + (reply == "follow" ? .31f : .04f);
+                carry = glanceLift;
+            }
             else if (reply == "blink") blinkAt = last;
             else if (reply == "trust") trustAt = last;
         }
 
-        // Apply the same additive gaze as indoorGuest, after normal posing.
+        // Eyes lead the shoulders. Let the hand settle before returning to the page.
         internal void RoomReply(float time, Vector3 cat, bool seated)
         {
             float a = time - glanceAt, b = time - blinkAt, c = time - trustAt;
-            if (a >= 1.21f && b >= 1.24f && c >= 1.64f) { glanceLift = 0; return; }
-            float lift = glanceLift = Lerp(carry, 1, Ease(a / .17f)) * Ease((1.21f - a) / .8f);
+            if (a >= 2.73f && b >= 1.24f && c >= 1.64f) { glanceLift = 0; return; }
+            float lift = glanceLift = Lerp(carry, 1, Ease(a / .24f)) * Ease((2.73f - a) / .88f);
             float nod = Beat(b, 0, .48f, .63f, 1.24f);
             float tilt = Beat(c, 0, .4f, .92f, 1.64f);
             float shut = Beat(b, .13f, .45f, .69f, 1.15f);
             float angle = ClassRound.Angle(Atan2(cat.x - Root.x, cat.z - Root.z) - Heading);
-            Q[Head] = Q[Head] * Yaw((1 - attention) * Clamp(angle, -.83f, .83f) * lift)
-                * Pitch((seated ? -.47f : .27f) * lift + .16f * nod + .102f * tilt) * Roll(.155f * lift + .205f * tilt);
-            S[Eyes].y = Lerp(S[Eyes].y, .98f, lift) * (1 - .94f * shut) * (1 - .42f * tilt);
+            if (seated && a >= 0 && lift > 0)
+            {
+                float lean = Beat(a,.14f,.64f,1.46f,2.59f);
+                float turn = Clamp(angle,-1.57f,1.57f);
+                float side = turn < 0 ? -1 : 1;
+                float pitch = Atan2((1.94f*scale+Root.y)-(cat.y+.37f), Max(.6f,Range-.32f));
+                float nodToCat = Beat(a,.45f,.72f,.81f,1.07f);
+                Q[Body] *= Yaw(.29f*turn*lean) * Pitch(.115f*lean) * Roll(-.088f*side*lean);
+                Quaternion look = YXZ(Clamp(pitch+.18f*nodToCat,-.25f,1.06f),turn,.17f*side);
+                Q[Head] = Quaternion.Slerp(Q[Head], Quaternion.Inverse(Q[Body])*look, lift);
+                // Lift the free forearm, keeping a cup or phone in the other hand.
+                float greet = Beat(a,.34f,.79f,1.17f,1.79f);
+                Q[5] *= Roll(-.31f*greet)*Pitch(.21f*greet);
+                Q[6] *= Pitch(-.82f*greet);
+                Q[7] *= Roll(.33f*Sin(14*a)*greet);
+                Expression(S[Eyes].y, .86f * lean);
+            }
+            else if (!seated)
+                Q[Head] *= Yaw((1-attention)*Clamp(angle,-.8f,.8f)*lift) *
+                    Pitch((.06f+.24f*(1-attention))*lift) * Roll(.14f*lift);
+            Q[Head] *= Pitch(.16f*nod + .102f*tilt) * Roll(.205f*tilt);
+            S[Eyes].y *= (1 - .94f * shut) * (1 - .42f * tilt);
         }
 
         void Sit(float t, float dt, float angle, float catY, bool lawn, bool reset)

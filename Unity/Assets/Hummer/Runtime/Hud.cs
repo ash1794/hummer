@@ -20,18 +20,36 @@ namespace Hummer.Game
                 return;
             }
             if(!round.HasTarget)return;
-            Vector3 offset=round.Target-player.position;
-            offset.y=0;
-            bool ahead=offset.magnitude>5.45f;
-            bool jumping=round.Request=="jump";
-            if(jumping)hint=touch?"Jump then pose":"Jump near them, then pose";
-            if(round.Count==0||round.Count>2||motor.Jumping)return;
-            // Leave live pose requests and student replies alone. Teach the
-            // running shot on the way from the first pair to the next.
-            bool approach=round.Request==""&&offset.magnitude>8.8f;
-            if(approach)hint=touch?"Run to the next pair":"Shift    Run to the next pair";
-            if((approach||jumping&&ahead)&&string.IsNullOrEmpty(msg))
-                msg="Run, hold Jump, release for a flying shot.";
+            string next=KeyHint(round.Upcoming,!touch);
+            if(round.Holding)return;
+            if(round.Correcting)
+                msg=touch?"Tap "+next+" for this one.":"Try "+next+" for this one.";
+            if(round.Request=="jump")
+                hint="Jump then "+next;
+            else if(round.Request==""&&!motor.Jumping&&round.Approaching)
+            {
+                hint=touch?"Run to the pair":"Shift   Run to the next pair";
+                if(round.Count>=4&&string.IsNullOrEmpty(msg))
+                    msg="For a flying shot, run and hold Jump. Release to leap.";
+            }
+            else if(motor.Jumping&&round.Upcoming!="")
+                hint="On landing   "+next;
+        }
+
+        void PoseFeedback(Rect cue)
+        {
+            if(round.Holding)
+            {
+                var bar=R(cue.x+14,cue.yMax-8,cue.width-28,3);
+                Fill(bar,new Color(1,1,1,.24f),1);
+                bar.width*=round.Progress;
+                Fill(bar,Gold,1);
+            }
+            else if(round.Correcting)
+            {
+                float pulse=reduced?1:.74f+.26f*Mathf.Cos(12*time);
+                Fill(R(cue.center.x-36,cue.yMax-8,72,3),new Color(Rust.r,Rust.g,Rust.b,pulse),1);
+            }
         }
 
         void MoveButton(Rect box,string move,string caption,bool gold,float font,bool pad=false)
@@ -142,7 +160,8 @@ namespace Hummer.Game
                 float m=Vector3.Distance(player.position,late?round.Target:walk.Target)*.6f;
                 float pos=centre.x/Scale;
                 if(centre.z<0)pos=pos>Width*.5f?0:w;
-                float mw=late?82:Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
+                bool preview=late&&round.Count>0&&round.Upcoming!="";
+                float mw=late?(preview?144:82):Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
                 bool offLeft=pos<x, offRight=pos>right;
                 string arrow=offLeft?"<   ":offRight?"   >":"";
                 if(m>1.45f&&(!late||m>3.85f||centre.z<=0||pos<x||pos>right))
@@ -171,7 +190,7 @@ namespace Hummer.Game
                     if(!crossing&&baseY+34<h-93)
                     {
                         if(!expanded&&!photo)goalCue=bounds;
-                        Chip(bounds,(offLeft?arrow:"")+(late?"":walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
+                        Chip(bounds,(offLeft?arrow:"")+(late?(preview?KeyHint(round.Upcoming,false)+"   ":""):walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
                     }
                 }
             }
@@ -200,6 +219,7 @@ namespace Hummer.Game
                         var cue=R(right-span,by-63,span,54);
                         if(!prompt)Chip(cue,hint,16);
                         else MoveButton(cue,wanted,hint,true,18);
+                        PoseFeedback(cue);
                     }
                     MoveButton(R(right-76,by,76,59),"jump","Jump",false,17,true);
                     if(Button(R(right-161,by,78,59),expanded?"Close":"Moves",false,15))expanded=!expanded;
@@ -232,6 +252,7 @@ namespace Hummer.Game
                 if(cue.xMax+180<right)Chip(R(right-172,h-71,172,46),"Drag to look",16);
                 if(!prompt)Chip(cue,hint,18);
                 else MoveButton(cue,wanted,wanted=="jump"?"Space    "+hint:KeyHint(wanted)+" for the photo",true,19);
+                PoseFeedback(cue);
             }
             else
             {
@@ -241,7 +262,7 @@ namespace Hummer.Game
                 {
                     var a=moves[i];
                     string label=names||unit<52?a.key:unit<88?a.key+"\n"+a.label:KeyHint(a.id);
-                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||pose==a.id,14))Act(a.id);
+                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||(!auto&&!prompt&&pose==a.id),14))Act(a.id);
                 }
                 if(!motor.Jumping&&!motor.InRoom&&walk.DoorSlug=="")
                     Notice(!string.IsNullOrEmpty(hint)?hint:"WASD   Move     Shift   Run     Space   Hop   /   Hold to leap",h-120);
@@ -314,7 +335,16 @@ namespace Hummer.Game
             {
                 if(Button(Row(0),sound.Muted?"Sound off":"Sound on"))ToggleAudio();
                 if(Button(Row(1),reduced?"Reduced motion":"Full camera motion")){reduced=!reduced;SaveSetting("campus.reduced",reduced);}
-                if(Button(Row(2),names?"Show move names":"Show keys only"))ToggleNames();
+                var settings=Row(2);
+                settings.width=(settings.width-8)/2;
+                if(Button(settings,names?"Move names":"Keys only",false,15))ToggleNames();
+                settings.x+=settings.width+8;
+                if(Button(settings,showPads?"Touch pads on":"Touch pads auto",false,15))
+                {
+                    showPads=!showPads;
+                    touch=showPads||Application.isMobilePlatform||Input.touchCount>0;
+                    SaveSetting("campus.pads",showPads);
+                }
                 if(!portal&&Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;
                 if(Button(Row(portal?3:4),"Credits and licenses",false,16,true))Open(Panel.License);
                 if(indiaSupport.Length>0)

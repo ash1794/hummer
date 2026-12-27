@@ -269,6 +269,16 @@ namespace Hummer.Game
             if(frozen||place==Place.Home||walk?.Ending==true)return;
             if(playing&&(motor.Jumping||motor.Swimming||motor.Phase=="gather"))return;
             if(id=="jump"){Jump();return;}
+            // A second tap cannot spoil a shot that's already being exposed.
+            // Walking or jumping away still interrupts it.
+            if(!idle&&round?.Holding==true)return;
+            if(!idle&&auto&&id=="sit"&&(pose=="sit"||pose=="fullGroom"))
+            {
+                walk?.ActionPressed(id);
+                if(pose=="fullGroom")poseTime=1.25f;
+                pose="sit";auto=false;rest=0;
+                return;
+            }
             if(!idle&&id=="groom"&&(pose=="groom"||pose=="fullGroom")){CancelPose();rest=0;return;}
             if(pose==id&&!auto&&!idle&&walk?.CarriedPose!=true)
             {
@@ -339,6 +349,23 @@ namespace Hummer.Game
         }
 
         float photoAt=-5;
+        Vector2 lastRun;
+        float lastRunAt=-1,runThrough=-1;
+
+        // Release order varies between keyboard scans and between fingers.
+        // Preserve a just-released sprint through takeoff only. New steering
+        // always wins and a stationary charge stays stationary.
+        void KeepTakeoff(string phase,ref Vector2 movement,ref bool sprint,ref float amount)
+        {
+            if(phase=="gather"&&held&&sprint&&movement.sqrMagnitude>.25f)
+            {lastRunAt=time;lastRun=movement;}
+            if(movement.sqrMagnitude>.0025f){runThrough=-1;return;}
+            if(phase=="gather"&&!held&&motor.PhaseAge>.30f&&time-lastRunAt<=.10f)
+                runThrough=time+.22f;
+            if(time<runThrough&&(phase=="gather"||phase=="rise"))
+            {movement=lastRun;sprint=true;amount=1;}
+        }
+
         void Simulate()
         {
             if(awaitingRoom)return;
@@ -389,7 +416,9 @@ namespace Hummer.Game
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 string oldPhase=motor.Phase;
                 movement=new Vector2(move.x*c+move.y*s,move.y*c-move.x*s);
-                motor.Step(Tick,movement,running,runAmount);
+                bool sprint=running;
+                if(round!=null)KeepTakeoff(oldPhase,ref movement,ref sprint,ref runAmount);
+                motor.Step(Tick,movement,sprint,runAmount);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");
                 if(motor.Landed)sound.Cue("land");
                 if(motor.Caught)sound.Cue("catch");

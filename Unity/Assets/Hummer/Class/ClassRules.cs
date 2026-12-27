@@ -20,7 +20,10 @@ namespace Hummer.Game
             "All four paws off the ground!", "A blur with a very good tail.",
             "That goes on the noticeboard.", "Even the TA wants a copy."
         };
-        static readonly float[] Delays = { .79f, 1.13f, 3.25f, 1.26f, .35f };
+        static readonly float[] Delays = { .79f, .96f, 2.14f, 1.12f, .35f };
+        // Expose the picture as soon as the pose reads. The underlying
+        // stretch can still play out in full if the player stays put.
+        int PoseIndex(Student a) => elapsed > 40.8 ? 4 : a.Id / 2;
         string lastAction = "";
         float previousAge;
         bool seen, tookOff;
@@ -33,7 +36,12 @@ namespace Hummer.Game
         // stray land notification or a cancelled pose has no effect.
         string Detect(string action, float age, bool airborne, bool landed)
         {
-            if (action != lastAction || age < previousAge) seen = false;
+            if (action != lastAction || age < previousAge)
+            {
+                seen = false;
+                if (Request != "" && Request != "jump" && action.Length > 0 && action != Request)
+                    correction = elapsed + 1.7;
+            }
             lastAction = action;
             previousAge = age;
             if (airborne) tookOff = true;
@@ -49,6 +57,7 @@ namespace Hummer.Game
 
         void Judge(float dt, Vector3 cat, float speed, string action, float age, string move)
         {
+            Progress = 0;
             bool landed = move == "landing";
             if (flight && elapsed - launchTime > 1.25) flight = false;
             if (!flight && cat.y > .15f && cat.y > height + dt)
@@ -63,14 +72,14 @@ namespace Hummer.Game
             bool peak = flight && !passed && height > .70f && cat.y < height;
             if (peak) passed = true;
             height = cat.y;
-            bool longJump = landed && flight && Length(cat.x - launch.x, cat.z - launch.z) > 4.8f;
+            bool longJump = landed && flight && Length(cat.x - launch.x, cat.z - launch.z) > 3.6f;
             Student lead = null;
             int score = Count;
             bool noticed = false;
             foreach (Student a in students)
             {
                 if (a.Won) continue;
-                if (peak && speed > .54f && a.Clear && (a.Range + a.LastRange) * .5f <= 1.68f)
+                if (peak && speed > .36f && a.Clear && (a.Range + a.LastRange) * .5f <= 2.55f)
                     a.InFrame = true;
                 if (flight) a.LastRange = a.Range;
                 // A player who starts in time can finish after the deadline.
@@ -82,13 +91,14 @@ namespace Hummer.Game
                 }
                 // First ask for a portrait. A later flying shot must never
                 // steal a student's outstanding request.
-                if (longJump && Count > 0 && a.Want.Length == 0 && a.InFrame && a.Close(6.3f))
+                if (longJump && Count > 0 && a.Want.Length == 0 && a.InFrame && a.Close(7.15f))
                     a.Won = true;
                 else if (landed && a.Close(5.45f))
                 {
                     if (a.Want.Length == 0 && (lead == null || a.Range < lead.Range)) lead = a;
                 }
-                else if (a.Want.Length > 0 && move == a.Want && a.Close(6))
+                else if (a.Want.Length > 0 && move == a.Want &&
+                    (a.Close(6) || a.Close(7.8f) && students[a.Id ^ 1].Close(6)))
                     a.Won = true;
                 else if (move == "meow" && a.Want.Length == 0 && a.Close(7.5f))
                 {
@@ -104,14 +114,16 @@ namespace Hummer.Game
             }
             if (landed) flight = false;
 
-            int pose = lead == null ? -1 : (elapsed > 40.8 ? 4 : lead.Id / 2);
+            int pose = lead == null ? -1 : PoseIndex(lead);
             Student nearest = null, shot = null, fallback = null;
             foreach (Student a in students)
             {
-                if (lead != null && !a.Won && a.Want.Length == 0 && a.Close(5.45f))
+                // A landing belongs to one pair. Keep the partner in the
+                // photo even when the nearer student is on the edge of reach.
+                if (lead != null && a.Id / 2 == lead.Id / 2 && !a.Won && a.Want.Length == 0 && a.Close(7.65f))
                 {
                     a.Want = Poses[pose];
-                    a.Until = elapsed + (pose == 2 ? 7 : 5.5);
+                    a.Until = elapsed + (pose == 2 ? 8.5 : 7);
                 }
                 a.Watch = a.Want.Length > 0 ? 1 : a.Until > elapsed ? .9f : 0;
                 if (a.Won) continue;
@@ -137,7 +149,11 @@ namespace Hummer.Game
             if (nearest == null) Hint = score == 8 ? "Class photo complete" : "Find students on the path";
             else if (shot != null && shot.Range <= 6)
             {
-                if (action == shot.Want) Hint = "Hold that pose…";
+                if (action == shot.Want)
+                {
+                    Progress = Mathf.Clamp01(age / Delays[System.Array.IndexOf(Poses, shot.Want)]);
+                    Hint = "Hold that pose…";
+                }
                 else
                 {
                     Request = shot.Want;

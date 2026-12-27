@@ -50,7 +50,8 @@ namespace Hummer.Game
             chart=Resources.Load<Texture2D>("Journal");
             portrait=Plate("Portrait");
             notices=Resources.Load<TextAsset>("ThirdPartyNotices").text;
-            touch=Application.isMobilePlatform;
+            showPads=PlayerPrefs.GetInt("campus.pads",0)==1;
+            touch=showPads||Application.isMobilePlatform;
             veil=new Texture2D(256,1,TextureFormat.RGBA32,false);
             fade=new Texture2D(1,256,TextureFormat.RGBA32,false);
             veil.wrapMode=fade.wrapMode=TextureWrapMode.Clamp;

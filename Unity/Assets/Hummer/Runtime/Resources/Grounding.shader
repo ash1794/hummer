@@ -30,7 +30,7 @@ Shader "Hummer/Grounding"
                 // A wider falloff keeps the shadow legible against high-frequency
                 // pavers and grass when it is foreshortened by the low camera.
                 float seated=.41*(1.-smoothstep(0.,.78,r))*(1.-saturate(r)*.99);
-                float inFlight=.54*exp(-2.24*r)*(1.-smoothstep(.52,1.,r));
+                float inFlight=.655*exp(-2.10*r)*(1.-smoothstep(.52,1.,r));
                 float contact=lerp(seated,inFlight,air);
                 // Core contact softens and disappears when the paw lifts.
                 [unroll] for(int i=0;i<4;i++){

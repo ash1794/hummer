@@ -73,7 +73,7 @@ namespace Hummer.Game
             for (int i=0;i<styles.Length;i++) styles[i]=people[i].style;
             cast=new StudentCast(parent,styles);
             // Bind once per room, in the same order as the exported anchors.
-            if (room!=null) for (int i=0;i<people.Count;i++) people[i].replyToCat=cast.RoomListener(i);
+            for (int i=0;i<people.Count;i++) people[i].replyToCat=cast.RoomListener(i);
         }
 
         void Stroll(Walk walk,float dt,Vector3 p,bool meow,bool purr)
@@ -115,7 +115,12 @@ namespace Hummer.Game
                 actor.at=center+walk.right*offset+walk.forward*stagger;
                 actor.walk=walk.travel;
                 actor.speed=walk.speed;
-                actor.attention=Damp(actor.attention,watch*Ease((10-Distance(actor.at,p))/3),5.6f,dt);
+                // A passing glance can precede a call. Stay in stride until
+                // Hummer actually calls, and let each walker look in turn.
+                float distance=Distance(actor.at,p);
+                float glance=Ease((4.5f-distance)/2.8f)*Ease((2.03f-Mathf.Abs(Wrap(Bearing(actor.at,p)-yaw)))/.78f);
+                float interest=Mathf.Max(.67f*glance,watch*Ease((10-distance)/3));
+                actor.attention=Damp(actor.attention,interest,i==0?5.6f:4.1f,dt);
                 actor.yaw=yaw;
             }
         }
@@ -156,33 +161,42 @@ namespace Hummer.Game
         float Visible(Vector3 from,Vector3 to) => sight?.Target is CampusMotor motor
             ?motor.Sight(from,to,.015f,.01f):sight?.Invoke(from,to)??1;
 
-        // Match the visual check in rooms/kit.js. The reward ray still
-        // uses its original endpoint and rules.
+        // Send a call down the nearest pair in earshot, with a short delay
+        // between them. This ray is to the head, above desk height. The
+        // reward ray and distance test below remain independent.
         void Alert(Vector3 p)
         {
-            float nearest=4.9f;
-            foreach (var s in inside.spots)
-                if (s.action=="meow" && Mathf.Abs(s.at.y-p.y)<.8f && Distance(s.at,p)<s.radius) nearest=6.2f;
-            Listener listener=null;
+            float best=6.9f, next=best;
+            Listener first=null, second=null;
             var from=p+Vector3.up*.48f;
             foreach (var a in people)
             {
                 var delta=p-a.at;
                 float d=Distance(p,a.at);
-                if (d>=nearest || Mathf.Abs(delta.y)>2.7f ||
-                    delta.x*Mathf.Sin(a.yaw)+delta.z*Mathf.Cos(a.yaw)<-.52f*d) continue;
+                if (d>=next||Mathf.Abs(delta.y)>2.7f)continue;
+                if(a.person!=null&&delta.x*Mathf.Sin(a.yaw)+delta.z*Mathf.Cos(a.yaw)<-.68f*d)continue;
                 delta.y=0;
-                if (Visible(from,a.at+Vector3.up*2.11f+delta*(.68f/Mathf.Max(.68f,d)))<.98f) continue;
-                nearest=d;
-                listener=a;
+                var head=a.at+Vector3.up*(a.lawn?1.34f:a.person?.seat=="chair"?1.86f:2.28f);
+                var ear=head+delta*(.32f/Mathf.Max(.32f,d));
+                // A table can hide his paws without muffling a meow. Try
+                // a second ray above the tabletop, still below door height.
+                if(Visible(from,ear)<.98f &&
+                    (inside==null||Visible(p+Vector3.up*1.95f,ear)<.98f))continue;
+                if(d<best)
+                {
+                    second=first;next=best;
+                    first=a;best=d;
+                }
+                else {second=a;next=d;}
             }
-            listener?.replyToCat?.Invoke("glance");
+            first?.replyToCat?.Invoke("glance");
+            if(next<best+2.6f)second?.replyToCat?.Invoke("follow");
         }
 
         public void Step(float dt,Vector3 p,string action,float age,ref AdventureCombo.Context context)
         {
             time+=dt;
-            if (inside!=null && (action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p);
+            if ((action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p);
             lastAge=age; lastAction=action;
             bool meow=action=="meow" && age<.72f,purr=action=="purr";
             foreach (var walk in walks) Stroll(walk,dt,p,meow,purr);

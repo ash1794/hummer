@@ -120,7 +120,7 @@ namespace Hummer.Game
             bool seated = seat == "chair" || seat == "lawn" || seat == "tea";
             Sidestep(t - last, cat - position, reset || seated);
             float shift = Ease(over);
-            Root = position + new Vector3(stepX * shift, seated ? 0 : .009f, stepZ * shift);
+            Root = position + new Vector3(stepX * shift, 0, stepZ * shift);
             float dx = cat.x - Root.x, dz = cat.z - Root.z;
             Range = Length(dx, dz);
             if (Range >= 75) { last = -1; return; }
@@ -227,6 +227,18 @@ namespace Hummer.Game
                 FootLift[i] = lift;
                 FootTurn[i] = s * (.075f + .23f * brace);
                 Q[thigh + 2] = YXZ(roll, FootTurn[i], 0);
+            }
+
+            // A pivot, a sidestep and a brake can overlap. The two lift
+            // curves must never put both soles in the air during a stop.
+            float floor = Max(0, Min(FootLift[0], FootLift[1]));
+            if (floor > 0)
+            {
+                P[10].y -= floor;
+                P[16].y -= floor;
+                FootLift[0] -= floor;
+                FootLift[1] -= floor;
+                height -= floor;
             }
 
             // Both legs share the lower hip ceiling. Bend each knee in a
