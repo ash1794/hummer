@@ -95,8 +95,17 @@ def main():
     body=dict(np.load(work/'coat.npz'))
     # Separate guides from fur geometry. This preserves the outline without
     # the memory cost of evaluating hundreds of thousands of curves on a phone.
-    body_coat=locks(sample(body,15120,False),False)
-    face_coat=locks(sample(body,8910,True),True)
+    # Carry each sampled skin triangle through the offline sculpt. The
+    # final shoulder and hip weights are only available after that pass.
+    anchors=[]
+    def layer(count,head,offset):
+        field=sample(body,count,head)
+        roots=offset+3*np.arange(count)
+        anchors.append(np.column_stack([roots,field['tri'],field['bary']]))
+        return locks(field,head)
+    body_coat=layer(15120,False,len(body['p']))
+    face_coat=layer(8910,True,len(body['p'])+len(body_coat['p']))
+    np.vstack(anchors).astype('<f8').tofile(work/'coat-anchors.bin')
     mesh=join_meshes([body,body_coat,face_coat])
     glb(work/'hummer-coat.glb',mesh,'Hummer coat')
     # Standalone DCC handoff. Add the dynamic details in their rest pose.

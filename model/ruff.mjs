@@ -1,14 +1,15 @@
 // Final offline groom after the profile sculpt. Settle the body first,
 // then continue the throat and cheek guides over the shoulder blades.
 import {Matrix4,Vector3} from 'three'
+import {anchorLocks} from './anchors.mjs'
 import {shoulders} from './shoulders.mjs'
 import {fall} from './fall.mjs'
 import {paintCheeks} from './cheeks.mjs'
 import {openCoat,smooth,bell} from './coat-file.mjs'
 import assert from 'node:assert/strict'
 
-const [input,output]=process.argv.slice(2)
-assert(input&&output,'Pass the input and output GLB paths')
+const [input,output,anchors]=process.argv.slice(2)
+assert(input&&output&&anchors,'Pass the input and output GLB paths and coat anchor file')
 const coat=openCoat(input,'ruff','contour')
 const {doc,prim,a,pos,nor,wet,joints,array,save}=coat
 const f=array(prim.indices),surface=array(a._SURFACE),color=array(a.COLOR_0)
@@ -190,5 +191,6 @@ for(let i=0;i<f.length;i+=3){
 assert(count>1000)
 paintCheeks({doc,a,pos,joints,array})
 shoulders(coat)
+anchorLocks(coat,anchors)
 save(output)
 console.log('Combed',count,'crown, throat, cheek and breast locks')

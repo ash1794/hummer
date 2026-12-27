@@ -21,6 +21,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Jaw, tongue, chin movement and cheek stripes | `model/contour.mjs#weightChin` · `model/cheeks.mjs` | `tests/mandible.mjs` |
 | Tongue root separates during a lick | `src/articulation.js` | `tests/jaw-registration.mjs` |
 | Portrait hairs, pressed shape and coat detail budget | `src/guard-hair.js#guardGeometry` · `src/hummer.js#makeHummer` | `tests/guard-hair.mjs` |
+| Sliding fur at the shoulder or hip | `model/game.py#main` · `model/anchors.mjs#anchorLocks` | `tests/coat-anchors.mjs` after staging |
 | Fur hair, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `tests/ruff-fit.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
 | Licking, paw wipe, muzzle collision, grooming | `src/grooming.js#seatedWash` · `src/cat.js#update` | `tests/grooming-rig.mjs` |

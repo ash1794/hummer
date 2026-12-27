@@ -95,6 +95,7 @@ def sample(data,count,head=False):
     field=dict(start=start,tip=tip,arc=arc,n=n,across=across,colors=colors,
                 wet=blend(data['wet']),j=data['j'][dominant],w=data['w'][dominant],ao=blend(data['ao']),length=length)
     if 'guides' in data:comb_curves(field,data['guides'],weight)
+    else:field['tri'],field['bary']=tri,bary
     return field
 def plume(n,points=P,normals=N):
     # Select the three guide vertices shared by each lock, including curved tips.

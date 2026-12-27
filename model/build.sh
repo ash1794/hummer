@@ -25,7 +25,7 @@ run_blender -P model/skin.py
 run_blender -P model/game.py
 mv model/build/hummer-coat.glb model/build/bind.glb
 node model/contour.mjs model/build/bind.glb model/build/contoured.glb
-node model/ruff.mjs model/build/contoured.glb model/build/hummer-coat.glb
+node model/ruff.mjs model/build/contoured.glb model/build/hummer-coat.glb model/build/coat-anchors.bin
 node model/bake-atlas.mjs model/build model/markings.png
 if "$studio"; then
   run_blender -P model/studio.py -- --save "$@"
@@ -36,6 +36,7 @@ node tests/stance.mjs --staged
 node tests/resting-contact.mjs --staged
 node tests/paws.mjs --staged
 node tests/guard-hair.mjs --staged
+node tests/coat-anchors.mjs --staged
 node tests/ruff-fit.mjs --staged
 node tests/face-registration.mjs --staged
 node tests/face-detail.mjs --staged
