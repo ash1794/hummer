@@ -58,6 +58,7 @@ function assertSeat(){
     cat.setFur(depth)
     for(const action of ['sit','groom','loaf','nap']){
       walk.reset(16,-35,0)
+      const flick=[]
       for(let n=-90;n<=234;n++){
         tick(n*dt,n>0?action:'')
         if(n<1||n%6)continue
@@ -68,6 +69,19 @@ function assertSeat(){
         const seat=low(areas.Spine)
         assert(seat<17,id+' rump floating '+seat+' mm')
         if(action==='sit'||action==='groom')assertThigh(id)
+        // The base can touch while the tapered end hangs above the floor.
+        // Let the seated sweep finish, then sample the moving black hairs.
+        if(n>=180&&action!=='groom'){
+          let gap=Infinity,lowest=Infinity
+          for(const i of tips){
+            const height=tipHeight(i)
+            lowest=Math.min(lowest,height)
+            if(skinIndex.getX(i)-start>=25)gap=Math.min(gap,height)
+          }
+          assert(lowest>=0,id+' tail through the floor '+lowest+' mm')
+          assert(gap<6,id+' tail tip clearance '+gap+' mm')
+          flick.push(v.setFromMatrixPosition(tail.at(-1).matrixWorld).x)
+        }
         if(action==='loaf'||action==='nap'){
           const chest=low(areas.Ribcage),waist=low(areas.Lumbar)
           assert(chest<9&&waist<13,id+' ribs and belly floating '+chest+' / '+waist+' mm')
@@ -75,12 +89,11 @@ function assertSeat(){
           assert(mid<15+22*depth,id+' middle of tail suspended '+mid+' mm')
         }
       }
+      if(action!=='groom')assert((Math.max(...flick)-Math.min(...flick))*METRES>.006,action+' pinned the tail')
     }
   }
-  console.log('Skin, chest, hips and middle of the tail checked at three coat lengths')
+  console.log('Skin, chest, hips, resting tail and tip flick checked at three coat lengths')
 }
-assertSeat()
-cat.setFur(1)
 const shader={...ShaderLib.lambert,uniforms:{}}
 mesh.material.onBeforeCompile(shader)
 const {plumeFlow,plumeLift,alertCoat}=shader.uniforms
@@ -88,7 +101,7 @@ const {normal,position,pilo,plumeHair,skinIndex}=mesh.geometry.attributes
 const band=mesh.userData.parts.find(p=>p.name==='tailFur')
 const tips=[],start=bones.indexOf(tail[0])
 for(let i=band.vertexStart;i<band.vertexStart+band.vertexCount;i++){
-  if(plumeHair.getX(i)>0&&skinIndex.getX(i)-start<9)tips.push(i)
+  if(plumeHair.getX(i)>0)tips.push(i)
 }
 assert(tips.length>200)
 const offset=new Vector3(),N=new Vector3(),g=new Vector3(),d=new Vector3(),wind=new Vector3(),swing=new Vector3()
@@ -110,6 +123,8 @@ function tipHeight(i){
   v.addScaledVector(offset,plumeLift.value/Math.sqrt(1+(470-206*tip)*offset.lengthSq()))
   return mesh.applyBoneTransform(i,v).applyMatrix4(mesh.matrixWorld).y*METRES*1000
 }
+assertSeat()
+cat.setFur(1)
 let clearance=Infinity
 for(const phase of [0,1.5,3.7]){
   walk.reset(-11,47,0)

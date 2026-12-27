@@ -67,7 +67,12 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     impact=min(3,impact+dt)
     // The flank stays settled while the side wash trades a sit for a loaf.
     const settled=max(.82*sit+.98*nap+.91*loaf,.86*recline)
-    const resting=hero?smooth((sit+nap+loaf-.21)/.78)*(1-recline)*(1-perched):0
+    const floorRest=hero?(1-recline)*(1-perched):0,fold=sit+nap+loaf
+    const resting=floorRest*smooth((fold-.21)/.78)
+    const drape=resting*(.03+.11*fur)*(1-alert)*(1-tailStudy)
+    // A pressed hair can carry its root radius three links down the taper.
+    // Reserve that half millimetre as the tail sweeps across the floor.
+    const margin=.0025*floorRest*smooth(fold*4)
     const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
     radial.copy(up)
     for (let i=0;i<=count;i++) {
@@ -102,8 +107,11 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
         // Gravity loads the first few joints when he lies down. The
         // curve can still flick sideways and the tip follows a ledge.
         target.y-=resting*(.18+.12*(1-fur))*(1-smooth(s*2.5))
+        // Follow the thinning coat down after the seated sweep. Ease the
+        // bend out before the last joints so the black tip can still flick.
+        target.y-=drape*smooth((s-.5)/.23)*(1-smooth((s-.81)/.15))
         target.normalize()
-        const radius=hero?supportRadius(s,fur,alert*fur*fur)+plume.clearance(i,dt):dryRadius(s)
+        const radius=hero?supportRadius(s,fur,alert*fur*fur)+plume.clearance(i,dt)+margin:dryRadius(s)
         if(swimming){
           target.lerp(end.set(.135*sin(2.89*t-5*s),.044-.162*s,-1).normalize(),swimming)
         }
