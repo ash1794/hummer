@@ -1,7 +1,7 @@
 // Local visual references. Run from the game directory. Optional --phone
 // repeats the same input sequence with a portrait viewport and touch.
 import assert from 'node:assert/strict'
-import {mkdir,realpath,writeFile} from 'node:fs/promises'
+import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
 import {createServer} from 'vite'
@@ -14,15 +14,17 @@ const phone=process.argv.includes('--phone')
 const viewport=phone?{width:390,height:844}:{width:1366,height:768}
 
 const out='checks/rest-'+(phone?'phone':'desk')
+// Desktop and phone run concurrently with independent dependency optimizers.
+await mkdir(out,{recursive:true})
+const cacheDir=await mkdtemp(resolve(out,'vite-'))
 const server=await createServer({
-  ...await config({mode:'development'}),configFile:false,cacheDir:resolve('checks/vite-cache'),
+  ...await config({mode:'development'}),configFile:false,cacheDir,
   server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false,
     fs:{allow:[process.cwd(),await realpath('model'),await realpath('node_modules')]}}
 })
 const rows=[],errors=[]
 let browser
 try{
-  await mkdir(out,{recursive:true})
   await server.listen()
   const base='http://127.0.0.1:'+server.httpServer.address().port+'/'
   browser=await chromium.launch(process.platform==='darwin'?{channel:'chrome',args:['--use-angle=metal']}:{})
@@ -194,6 +196,7 @@ try{
 }finally{
   await browser?.close()
   await server.close()
+  await rm(cacheDir,{recursive:true,force:true})
   await writeFile(out+'/shots.json',JSON.stringify({viewport,rows,errors},null,2)+'\n')
   if(errors.length)console.error(errors)
 }
