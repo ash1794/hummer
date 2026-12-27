@@ -222,7 +222,7 @@ for(const fps of [24,60,144])for(const aspect of profiles){
         steady(base,rig,camera,scene+' '+action)
         cat.root.updateMatrixWorld(true)
         point.copy(p).y+=.28
-        assert.equal(ground.sight(point,camera.position,.082,.072),1)
+        assert.equal(ground.sight(point,camera.position,.082,.072),1,'camera obstruction at tick '+i+' · '+scene+' '+action)
         for(const b of markers){
           point.setFromMatrixPosition(b.matrixWorld).project(camera)
           assert(abs(point.x)<1&&abs(point.y)<1&&abs(point.z)<1,scene+' '+action+' cropped '+b.name)
@@ -274,7 +274,7 @@ for(const aspect of profiles){
         point.setFromMatrixPosition(b.matrixWorld).project(camera)
         assert(abs(point.x)<1&&abs(point.y)<1&&abs(point.z)<1,'ledge cropped '+b.name)
       }
-      assert.equal(ground.sight(point.copy(p).setY(p.y+.97*CAT_SCALE),camera.position,.085,.08),1)
+      assert.equal(ground.sight(point.copy(p).setY(p.y+.97*CAT_SCALE),camera.position,.085,.08),1,'camera obstruction at tick '+i+' · ledge')
     }
     assert.equal(p.y,h)
   }
@@ -354,7 +354,7 @@ for(const [kind,x,z,w,d,h,turn,name] of blocks){
           cat.update(i*dt,dt,0,false,state.action,max(0,i-210)*dt)
           rig.frame(i*dt,dt,cat,state)
           assert.equal(ground.sight(point.copy(cat.root.position).setY(cat.root.position.y+.28),
-            camera.position,.082,.072),1,'blocked beside '+name)
+            camera.position,.082,.072),1,'camera obstruction at tick '+i+' · '+name)
           if(i===209)base=shot(rig,camera)
           if(i>=210)steady(base,rig,camera,name+' pose by the wall')
         }

@@ -115,7 +115,7 @@ namespace Hummer.Game
         {
             string outcome=walk.Friends+"/5 Friends";
             if(walk.Best>0)outcome+="   ·   "+walk.Best+" Best chain";
-            if(walk.Combos>0)outcome+="   ·   "+walk.Combos+" Combos";
+            if(walk.Combos>0)outcome+="   ·   "+walk.Combos+(walk.Combos==1?" Combo":" Combos");
             return outcome;
         }
 
@@ -220,7 +220,7 @@ namespace Hummer.Game
                     Record(0,walk.Coins,"Meowcoins");
                     Record(1,walk.Best,"Best chain");
                     Record(2,walk.Longest,"Most moves");
-                    Record(3,walk.Combos,"Combos");
+                    Record(3,walk.Combos,walk.Combos==1?"Combo":"Combos");
                     string finds=walk.Friends+"/5 Friends   ·   "+walk.Butterflies+"/30 Butterflies   ·   "+walk.Perches+"/6 Perches";
                     Label(at(22,124,356,26),finds,15*u,Ink,reading);
                 }

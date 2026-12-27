@@ -174,7 +174,8 @@ export function menu(name,options){
   const screens={
     card:()=>{
       const combos=options.purse?.combos
-      const count=combos?' <small>'+compact.format(combos)+' Combos</small>':''
+      const label=combos===1?'Combo':'Combos'
+      const count=combos?' <small>'+(combos>=10000?compact.format(combos):Number(combos))+' '+label+'</small>':''
       return title('Your run'+count)+'<div id="scorecard" aria-busy="true"></div>'
     },
     coffee:()=>title('Buy me a coffee','Optional support')+

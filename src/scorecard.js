@@ -20,11 +20,12 @@ function summary(state){
     friends?'I found '+friends+' of '+cats.length+' friends.':'I’m exploring as Hummer.'
   const score=best>0?' Beat my '+number.format(best)+'-point line!':' Can you find all five friends?'
   const caption=subject+score
+  const banked=[number.format(combos),combos===1?'Combo':'Combos']
   const stats=complete?[
     [friends+'/'+cats.length,'Friends'],...(best?[[number.format(best),'Best chain']]:[]),
-    ...(combos?[[number.format(combos),'Combos']]:[])
+    ...(combos?[banked]:[])
   ]:[
-    [number.format(coins),'Meowcoins'],[number.format(best),'Best chain'],[number.format(longest),'Most moves'],[number.format(combos),'Combos'],
+    [number.format(coins),'Meowcoins'],[number.format(best),'Best chain'],[number.format(longest),'Most moves'],banked,
     [friends+'/'+cats.length,'Friends'],[found+'/'+flutterSpots.length,'Butterflies'],[perches+'/'+state.perches.length,'Perches']
   ]
   const line=lineName(bestLine)
