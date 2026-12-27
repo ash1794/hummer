@@ -59,6 +59,17 @@ node tests/narrow-controls.mjs http://127.0.0.1:5275/
 
 Only `dist/` contains the candidate website. Browser emulation covers input and layout. Hardware performance needs a handset. See the [handover](HANDOVER.md), [project history](ARCHAEOLOGY.md), [campus audit](design/CAMPUS-AUDIT.md) and [review protocol](design/REVIEW.md).
 
+## Review Hummer in Blender
+
+The game mesh and groom drive the studio views. With Blender 4.5 LTS and the project dependencies installed, run either command from the project root. Set `BLENDER` to the executable if it is outside the default search path.
+
+```sh
+sh model/build.sh --studio --bare --views portrait,profile,side,rearquarter
+sh model/build.sh --studio --scarf sky --views threequarter,side
+```
+
+Each run writes PNGs in `checks/` and replaces the local `model/Hummer.blend` with a static Cycles scene. Use the browser and Unity players to assess deformation, shadows and motion. The studio scene and personal references stay out of the game download.
+
 ## Credits and provenance
 
 - [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park) inspired the idea of seeing a familiar place at animal height. [rea](https://github.com/morluto/rea) was also an early reference. The game was built independently. No code, levels, models, graphics, audio or other assets were imported from either project.
