@@ -1,7 +1,7 @@
 // Ground contact belongs to the body, paws and loose coat independently.
 // Run with node tests/resting-contact.mjs or pass --staged after a bake.
 import assert from 'node:assert/strict'
-import {Matrix4,Vector3,ShaderLib} from 'three'
+import {Matrix4,Raycaster,Vector3,ShaderLib} from 'three'
 import {loadCharacter} from '../model/identity.mjs'
 import {CAT_SCALE,METRES} from '../src/scale.js'
 import {createGround,motor} from '../src/physics.js'
@@ -142,3 +142,21 @@ for(const phase of [0,1.5,3.7]){
 }
 assert(clearance>=0&&clearance<6,'Raised plume, minimum clearance '+clearance+' mm')
 console.log(tips.length+' mobile tips, closest '+clearance.toFixed(3)+' mm')
+
+// At the inward peak of each swat, cast from the curled end towards
+// the open side. Skin in the way means the tip passed into his flank.
+const side=new Raycaster(new Vector3(),new Vector3(1,0,0)),crossings=[]
+for(const action of ['sit','loaf','nap']){
+  walk.reset(16,-35,0)
+  for(let i=-90;i*dt<5.5;i++)tick(i*dt,i<0?'':action)
+  const hiss=action==='sit'
+  cat.react(hiss?callReply.protest:callReply.ignored)
+  for(let i=0;i*dt<=(hiss?.15:.65);i++)tick(5.5+i*dt,action)
+  for(const link of tail.slice(-4)){
+    side.ray.origin.setFromMatrixPosition(link.matrixWorld)
+    if(side.intersectObject(body,false).some(hit=>a._surface.getX(hit.face.a)<.95))
+      crossings.push(action+' '+link.name)
+  }
+}
+assert.deepEqual(crossings,[],'Curled tail crossed the body during a hiss or refusal')
+console.log('Curled tip cleared his flank during the seated hiss and two refusals')

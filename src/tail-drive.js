@@ -83,8 +83,11 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
           .lerp(curl[i],sit).lerp(rest[i],nap).lerp(wrapped[i],loaf).lerp(stretch[i],reach)
         if(recline)target.lerp(reclined[i],smooth(recline*1.78))
         const swish=(.29*purr+.172*tracking+.17*reach+.52*suspension)*sin(4.47*t-4.18*s)
+        // While the tail curls along his flank, let a swat carry it
+        // outwards and the springs bring it back clear of his ribs.
+        const lash=sin(11.63*replyAge-3.02*s)
         target.x+=swish+.56*tipFlick*s**4*sin(t*16-6*s)
-          +(protest*1.56+refuse*.97)*sin(11.63*replyAge-3.02*s)*s**1.4
+          +(protest*1.56+refuse*.97)*(lash-resting*min(0,lash))*s**1.4
         target.y+=protest*(.74-.32*s)+.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
         target.z+=purr*.17*sin(t*2.7-4*s)+.22*tracking*s**4*cos(t*6.1)
         target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)+.341*curve*(1-s)
