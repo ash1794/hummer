@@ -59,12 +59,12 @@ export function secondaryRig(api,head,ears,hero){
   const spin=new Quaternion(),axis=new V(1,0,0)
   part('tongue')
   let last
-  const segments=hero?19:7
+  const segments=hero?19:7,sides=hero?24:10
   for(let i=0;i<=segments;i++){
     const t=i/segments
     const radius=Math.sqrt(max(.0001,1-clamp((t-.685)/.315)**2))
     const w=radius*(.0158+.013*sin(1.94*t)),h=radius*(.0081-.0028*t)
-    const row=ring(hero?24:10,a=>{
+    const row=ring(sides,a=>{
       const x=sin(a),y=cos(a)
       const fold=y*.0017*Math.exp(-64*x*x)
       const pos=new V(x*w,h*y-fold+.0035*x*x,.00001)
@@ -76,10 +76,25 @@ export function secondaryRig(api,head,ears,hero){
     last=row
   }
 
-  // Ear positions in the detail mesh are already relative to the ear
-  // root. Rotate about an interior pivot and transfer only the upper rim.
   function bind(mesh){
     const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+    if(hero){
+      // Four controls carried by the skull. A cubic curve keeps the lip
+      // and pad fixed while eliminating the two rigid hinges in profile.
+      const {vertexStart}=mesh.userData.parts.find(p=>p.name==='tongue')
+      const j=tongue[0].index
+      for(let row=0;row<=segments;row++){
+        const t=row/segments,u=1-t
+        // Round cumulative weights so four UNorm8 components sum to one.
+        const a=Math.round(255*u**3),b=Math.round(255*u*u*(1+2*t)),c=255-Math.round(255*t**3)
+        for(let i=vertexStart+row*sides;i<vertexStart+(row+1)*sides;i++){
+          skinIndex.setXYZW(i,j,j+1,j+2,j+3)
+          skinWeight.setXYZW(i,a/255,(b-a)/255,(c-b)/255,(255-c)/255)
+        }
+      }
+    }
+    // Ear positions are already relative to the ear root. Rotate
+    // about an interior pivot and transfer only the upper rim.
     for(let i=0;i<position.count;i++){
       const original=skinIndex.getX(i)
       const k=original===ears[0].index?0:original===ears[1].index?1:-1
@@ -148,6 +163,19 @@ export function secondaryRig(api,head,ears,hero){
       link.position.set(wash.side*(.012*tr+.013*s*tr),y,z)
       link.rotation.set(extrude*(.29+1.13*s),.084*tr*wash.side,.084*tr*sin(time*8)*wash.side)
       link.scale.setScalar(.001+.949*clamp(2.2*tr+.484*call))
+      if(wash.face&&s&&tr){
+        // With the jaw tipped down, reach along the paw, widen against
+        // it, then draw the tip back. These axes are in head space.
+        const load=wash.face*tr
+        const draw=wash.face*wash.pull
+        const curl=wash.face*wash.curl
+        const reach=(.025*load-.056*draw)*s*s+.028*(draw+.65*curl)*s*(1-s)
+        const lift=(.031*load+.003*draw)*s-.015*curl*s*s
+        link.position.z+=1.11*reach-.76*lift
+        link.position.y+=.83*reach+1.15*lift
+        link.rotation.x+=s*(-.42*load+.86*draw+.34*curl)
+        link.scale.x*=1+.147*load-.087*draw
+      }
     }
   }
   return {bind,pose}

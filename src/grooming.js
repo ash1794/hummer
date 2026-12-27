@@ -27,13 +27,20 @@ export function groomingAt(age,weight,out,side=1,variant=0){
     forward+=w*ramp(t,peak-.022,draw+.057)
   }
   let tongue=0,nod=0,stroke=0
+  let pull=0,curl=0
   for(const start of face?wet:clean){
     const offset=t-start
     const tr=weight*pulse(offset,-.046,.029,.134,.22)
+    if(face&&tr){
+      pull=tr*ramp(offset,.009,.143)
+      curl=tr*ramp(offset,.094,.174)
+    }
     tongue+=tr
     nod+=weight*pulse(offset,-.132,.012,.111,.281)
     stroke+=tr*ramp(offset,-.047,.209)
   }
+  out.pull=pull
+  out.curl=curl
   out.side=phase===1?-side:side
   out.face=face?weight*pulse(t,0,.54,6.63,washDuration):0
   out.chest=phase===2?weight*pulse(t,.127,.772,6.403,7.104):0
@@ -83,8 +90,8 @@ export function seatedWash(){
       yaw=s*(.16-.511*duck+.196*forward)
       tilt=s*(-.091+.414*duck-.21*forward)
       p.set(chest.x+s*(.078-.078*duck+.033*forward),
-        chest.y+.27-.069*nod-.114*duck+.028*stroke,
-        chest.z+.409+.018*stroke+.016*duck-.027*forward)
+        chest.y+.27-.094*nod-.114*duck+.023*stroke,
+        chest.z+.409+.012*nod-.022*care.pull+.016*duck-.027*forward)
     }else if(bib){
       const cross=1-2*shift
       pitch=1.575+.301*nod-.053*stroke

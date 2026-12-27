@@ -133,7 +133,7 @@ for(const touch of [false,true]){
   assert(supports[0].ground>.7&&supports[0].ground<.8&&supports[1].ground===readingLedge.h)
   assert(supports.every(s=>s.count>=3&&s.gap<.0015),JSON.stringify(supports))
   await checkDisplay(page,initial.low,width,height)
-  await checkCornea(page)
+  await checkSkinnedDetails(page)
   assert.deepEqual(errors,[])
   await page.close()
 }
@@ -210,7 +210,7 @@ async function checkDisplay(page,low,width,height){
 // Inspect the coordinate actually used for pigment on a skinned eye.
 // Fixed local UVs look plausible head-on, then paint the pupil on the
 // outside of the glass as the view swings to one side.
-async function checkCornea(page){
+async function checkSkinnedDetails(page){
   const samples=await page.evaluate(()=>{
     const {renderer,world,camera}=window.__hummer
     const {features}=window.inspection
@@ -260,6 +260,40 @@ async function checkCornea(page){
         }
         out.push(values)
       }
+      // A valid CPU tongue tip once appeared detached on the GPU. Draw
+      // just the lifted tongue with the actual detail shader. Compare its
+      // silhouette to Three's full four-weight skinning at the same pose.
+      const {cat}=window.__hummer
+      cat.washSide(1,0)
+      for(let i=0;i<=48;i++)cat.update(i/60,1/60,0,false,'groom',i/60,0,{fullWash:true})
+      cat.root.updateMatrixWorld(true)
+      probe.matrix.copy(features.matrixWorld)
+      const part=features.userData.parts.find(p=>p.name==='tongue')
+      shape.setDrawRange(part.start,part.count)
+      const tip=features.skeleton.getBoneByName('Tongue 3').getWorldPosition(view.position.clone())
+      const lip=features.skeleton.getBoneByName('Tongue 0').getWorldPosition(view.position.clone())
+      const centre=tip.lerp(lip,.5)
+      const ray=view.position.clone().set(1,0,0).transformDirection(head.matrixWorld)
+      view.position.copy(centre).addScaledVector(ray,.32)
+      view.lookAt(centre)
+      const side=128
+      renderer.setSize(side,side,false)
+      function mask(regular){
+        probe.material.onBeforeCompile=(shader,r)=>{
+          if(!regular)features.material.onBeforeCompile(shader,r)
+          shader.fragmentShader='void main(){gl_FragColor=vec4(0.,1.,0.,1.);}'
+        }
+        probe.material.customProgramCacheKey=()=>regular?'reference-lick':'game-lick'
+        probe.material.needsUpdate=true
+        renderer.render(scene,view)
+        const pixels=new Uint8Array(side*side*4)
+        gl.readPixels(0,0,side,side,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+        return pixels.filter((p,i)=>i%4===1).map(p=>Number(p>127))
+      }
+      const reference=mask(true),visible=mask(false)
+      const area=reference.reduce((a,b)=>a+b,0)
+      const diff=reference.reduce((a,b,i)=>a+Math.abs(visible[i]-b),0)
+      if(area<120||diff>.02*area)throw Error('Tongue projection mismatch '+diff+' / '+area)
     }finally{
       shape.setDrawRange(start,count)
       renderer.setPixelRatio(dpr)

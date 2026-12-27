@@ -57,6 +57,31 @@ const paws=wrists.map(start=>surface(body,(_,i)=>i>=start&&i<=start+5))
 const scarf=surface(detail,name=>name==='Bandana'||name==='Ribbon')
 const hz=120,dt=1/hz,fullWash={fullWash:true},pose={}
 const stats={skull:1,neck:1,cloth:1,nose:1,tongue:1,lick:0,wipe:0,headStep:0,pawStep:0}
+// Measure the skinned surface. A correctly placed end bone alone missed
+// both the hinge in the middle and the direction of the stroke.
+const {vertexStart,vertexCount}=detail.userData.parts.find(p=>p.name==='tongue')
+const columns=24,rows=vertexCount/columns,section=new Vector3()
+assert(Number.isInteger(rows)&&rows>=12,'Insufficient tongue sections')
+const line=Array.from({length:rows},()=>new Vector3())
+const tangent=new Vector3(),previous=new Vector3()
+function contactCurve(){
+  let peak=0
+  for(let r=0;r<rows;r++){
+    const center=line[r].set(0,0,0)
+    for(let k=0;k<columns;k+=columns/4){
+      detail.getVertexPosition(vertexStart+r*columns+k,section)
+      center.add(section)
+    }
+    center.multiplyScalar(.25)
+    if(r===0)continue
+    tangent.subVectors(center,line[r-1])
+    if(r>1)peak=Math.max(peak,tangent.angleTo(previous))
+    previous.copy(tangent)
+  }
+  return peak*180/Math.PI
+}
+const offset=new Vector3()
+let start,last,minDraw=Infinity,maxDraw=0,maxBend=0
 const prior=[head.position,...feet].map(v=>v.clone())
 function track(t){
   ;[head.position,...feet].forEach((v,i)=>{
@@ -93,11 +118,21 @@ for(const sign of [1,-1]){
     const pad=pose.hold?paw.sample():null
     if(pad)assert(pad.gap>-.012,'wrist crossed through the cheek at '+t)
     if(pose.tongue>.96){
+      if(phase<2){
+        maxBend=Math.max(maxBend,contactCurve())
+        const wrist=bones[wrists[Number(pose.side>0)]]
+        last=wrist.worldToLocal(offset.copy(line.at(-1)).applyMatrix4(detail.matrixWorld)).y
+        if(!wet)start=last
+      }
       if(!wet)licks[phase]++
       assert(tongue.scale.x>.9,'tongue missing at '+t)
       const gap=(phase<2?paw:trunk).distance(tip)
       stats.lick=Math.max(stats.lick,gap)
       assert(gap<.025,'missed lick at '+t+' by '+gap)
+    }
+    if(wet&&pose.tongue<=.96&&phase<2){
+      minDraw=Math.min(minDraw,last-start)
+      maxDraw=Math.max(maxDraw,last-start)
     }
     if(pose.wipe>.97){
       if(!brush)wipes[phase]++
@@ -112,6 +147,12 @@ for(const sign of [1,-1]){
   assert.deepEqual(licks,[9,9,10,10])
   assert.deepEqual(wipes,[3,3])
 }
+
+// At a 30 Hz sampling interval every loaded pass must draw back across
+// the paw, without spanning its entire length or developing a kink.
+console.log('Paw draw in wrist space and largest angle between rings',{minDraw,maxDraw,maxBend})
+assert(minDraw>.03&&maxDraw<.088,'Tongue slid forward or missed the paw')
+assert(maxBend<12,'Tongue kinked across a joint')
 
 // Cancel mid-lick, with either paw up, and on the two deep turns. The
 // live movement solver starts immediately while the joints unwind.

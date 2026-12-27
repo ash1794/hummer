@@ -158,8 +158,8 @@ def surface(name,data,mat):
     a,b,c=data['p'][f].transpose(1,0,2)
     invert=np.sum(np.cross(b-a,c-a)*data['n'][f].mean(axis=1),axis=1)<0
     if name=='Tongue':
-        # Retraction collapses all 20 rings to the lip. Computing winding
-        # on that near-flat surface flips random faces when it extends.
+        # The initial surface is nearly flat. The motion rig binds its
+        # full-sized sections at the first lick, preserving this winding.
         # Rings advance clockwise along the blade in articulation.js.
         f=f[:,::-1]
     else:
@@ -383,7 +383,7 @@ if args.density>0:
         register(entries,fan,dict(j=j,w=w),True)
     ear_fibres(placed,entries).data.materials.append(hair)
 if args.motion:
-    surface('Tongue',pose(original('tongue'),local=True),material('Hummer • tongue','tongue'))
+    surface('Tongue',original('tongue'),material('Hummer • tongue','tongue'))
     controller=animate(entries,live,args.scarf)
 
 def look(obj,target):

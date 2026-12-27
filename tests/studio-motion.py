@@ -51,6 +51,14 @@ indices=coat['j']
 weights=coat['w']
 MM=1000*info['metresPerUnit']
 
+# Project the joint-local blade independently of Blender's deformation table.
+tongue=scene.objects['Tongue']
+v=np.array(info['tongue'])
+assert len(v)==len(tongue.data.vertices)
+blade=np.column_stack((v[:,0],-v[:,2],v[:,1],np.ones(len(v))))
+controls=v[:,3:7].astype('i4')
+influence=v[:,7:]
+
 def read(seq,cols=3,kind='vector',dtype='f4'):
     a=np.empty((len(seq),cols),dtype)
     seq.foreach_get(kind,a.ravel())
@@ -79,8 +87,8 @@ samples=set(info['markers'].values())|{1,n,41,51,134,199,251,267,336,417,524,612
 for m in info['markers'].values():
     samples.update((m-1,m+1))
 frames=range(1,n+1) if '--all' in sys.argv else sorted(t for t in samples if 1<=t<=n)
-worst={'matrix':0.,'gaze':0.,'skin':0.,'length':0.,'root':0.,'below':0.}
-limits={'matrix':1.e-5,'gaze':1.e-6,'skin':.005,'length':.003,'root':.8,'below':.0001}
+worst={'tongue':0.,'matrix':0.,'gaze':0.,'skin':0.,'length':0.,'root':0.,'below':0.}
+limits={'tongue':.002,'matrix':1.e-5,'gaze':1.e-6,'skin':.005,'length':.003,'root':.8,'below':.0001}
 def check(k,value):
     assert np.isfinite(value) and value<=limits[k],(frame,k,float(value))
     worst[k]=max(worst[k],float(value))
@@ -97,6 +105,11 @@ for frame in frames:
         expected+=np.einsum('ijk,ik->ij',deform[joints],v0)*w[:,None]
     p=read(skin.evaluated_get(graph).data.vertices,3,'co')
     check('skin',np.abs(expected-p).max()*MM)
+    actual=read(tongue.evaluated_get(graph).data.vertices,3,'co')
+    expected=np.zeros_like(actual,dtype='f8')
+    for joints,w in zip(controls.T,influence.T):
+        expected+=np.einsum('ijk,ik->ij',m[joints,:3],blade)*w[:,None]
+    check('tongue',np.abs(expected-actual).max()*MM)
     for obj,count,natural,tri,bary in grooms:
         v=read(obj.evaluated_get(graph).data.position_data).reshape(count,-1,3)
         check('below',-v[:,:,2].min()*MM)

@@ -12,7 +12,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Nose, muzzle, facial markings | `src/nose.js#sculptNose` · `model/cheeks.mjs` | `tests/face-detail.mjs` |
 | Whisker spread, muzzle contact or folded cheek | `src/whiskers.js#whiskerFans` · `src/cat.js#createCat` | `tests/face-detail.mjs` |
 | Offline Cycles portrait, guard hairs or scarf colour | `model/studio.py` · `model/studio_fibres.py` | `tests/authoring-bind.mjs` |
-| Editable Blender wash, tongue winding, loose roots or stretched hair | `model/pose-study.mjs` · `model/studio_rig.py#animate` | `tests/studio-motion.py` in a saved motion scene |
+| Editable Blender wash, tongue bind and winding, loose roots or stretched hair | `model/pose-study.mjs` · `model/studio_rig.py#extended_bind` | `tests/studio-motion.py` in a saved motion scene |
 | Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |
 | Folded forelegs, wrist, elbow or ground contact | `model/haunches.mjs#shape` · `src/cat.js#update` | `tests/hummer-motion.mjs` |
 | Side wash, perched rest and folded paw | `src/cat.js#update` | `tests/side-wash-rig.mjs` · `tests/perch-rest.mjs` |
@@ -20,12 +20,13 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Toe separation, pad size, stance and wrist fur | `model/paws.mjs` · `src/hummer.js#peltMaterial` | `tests/paws.mjs` |
 | Hindquarters, hip, moving thigh, hock | `model/haunches.mjs#haunches` · `src/cat.js#update` | `tests/haunches.mjs` |
 | Jaw, tongue, chin movement and cheek stripes | `model/contour.mjs#weightChin` · `model/cheeks.mjs` | `tests/mandible.mjs` |
-| Tongue root separates during a lick | `src/articulation.js` | `tests/jaw-registration.mjs` |
+| Tongue root separates during a lick | `src/articulation.js#secondaryRig` | `tests/jaw-registration.mjs` |
+| GPU drops a skin weight or distorts the tongue | `src/cat.js#coatShader` | `tests/lighting.mjs#checkSkinnedDetails` |
 | Portrait hairs, pressed shape and coat detail budget | `src/guard-hair.js#guardGeometry` · `src/hummer.js#makeHummer` | `tests/guard-hair.mjs` |
 | Sliding fur at the shoulder or hip | `model/game.py#main` · `model/anchors.mjs#anchorLocks` | `tests/coat-anchors.mjs` after staging |
 | Fur hair, neck groom, wet coat | `model/groom.py#fields` · `model/ruff.mjs` | `tests/ruff-fit.mjs` |
 | Tail sway, loose fibres, tip drag, floor contact | `src/plume.js#loosePlume` · `src/tail-contact.js#tailContact` | `tests/plume-perches.mjs` |
-| Licking, paw wipe, muzzle collision, grooming | `src/grooming.js#seatedWash` · `src/cat.js#update` | `tests/grooming-rig.mjs` |
+| Direction of licks, paw wipe, muzzle collision, grooming | `src/grooming.js#seatedWash` · `src/articulation.js#secondaryRig` | `tests/grooming-rig.mjs` |
 | Shoulder folds, armpit, hair fall, elbow | `model/fall.mjs#fall` · `model/shoulders.mjs#shoulders` | `tests/shoulders.mjs` |
 | Floating rump, sleeping chest, folded hocks or tail | `src/cat.js#update` · `src/tail-drive.js#tailDrive` | `tests/resting-contact.mjs` |
 | Puffed coat, narrower tip, rump, tail carriage | `src/tail-profile.js#startle` · `src/tail-drive.js#tailDrive` | `tests/tail-silhouette.mjs` |

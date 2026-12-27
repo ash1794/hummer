@@ -23,6 +23,18 @@ const start=102,sit=206,wash=sit+Math.round(washDuration*fps)
 const markers={'Look up':1,'Blink':49,'Sit':start+1,'Wash':sit+1,'Lick':sit+41,
   'Wipe':sit+121,'Settle':wash+1,'Rise':wash+46}
 const count=wash+148,stride=bones.length*16+4
+// The tongue is almost collapsed in the opening pose. Keep the original
+// joint-local section and four influences for a full-size editable bind.
+const detail=cat.body.parent
+const {vertexStart,vertexCount}=detail.userData.parts.find(p=>p.name==='tongue')
+const {position,skinIndex,skinWeight}=detail.geometry.attributes
+const tongue=[]
+for(let i=vertexStart;i<vertexStart+vertexCount;i++){
+  const v=[]
+  for(const a of [position,skinIndex,skinWeight])
+    for(let j=0;j<a.itemSize;j++)v.push(a.getComponent(i,j))
+  tongue.push(v)
+}
 const frames=new Float64Array(count*stride)
 for(let i=0;i<count;i++){
   if(i){
@@ -41,5 +53,5 @@ for(let i=0;i<count;i++){
   gaze.toArray(frames,k)
 }
 if(!frames.every(Number.isFinite))throw Error('Invalid joint matrix')
-process.stdout.write(JSON.stringify({fps,markers,count,metresPerUnit:CAT_SCALE*METRES,names:bones.map(b=>b.name)})+'\n')
+process.stdout.write(JSON.stringify({fps,markers,count,tongue,metresPerUnit:CAT_SCALE*METRES,names:bones.map(b=>b.name)})+'\n')
 process.stdout.write(Buffer.from(frames.buffer))

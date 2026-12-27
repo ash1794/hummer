@@ -70,13 +70,13 @@ function coatShader(shader, gaze, whiskerFloor) {
   const optic='#ifdef HUMMER_EYES\n centroid varying vec3 vOptic;\n#endif\n'
   shader.vertexShader = optic+'attribute float surface; uniform vec3 whiskerFloor; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
     shader.vertexShader
-      // At most two joints affect each vertex. Skip unused bone fetches.
+      // Only the tongue needs all four controls. Skip unused bone fetches.
       .replace('#include <skinbase_vertex>', `
         #ifdef USE_SKINNING
           mat4 boneMatX = getBoneMatrix(skinIndex.x);
           mat4 boneMatY = skinWeight.y > 0. ? getBoneMatrix(skinIndex.y) : boneMatX;
-          mat4 boneMatZ = mat4(0.);
-          mat4 boneMatW = mat4(0.);
+          mat4 boneMatZ = skinWeight.z > 0. ? getBoneMatrix(skinIndex.z) : boneMatX;
+          mat4 boneMatW = skinWeight.w > 0. ? getBoneMatrix(skinIndex.w) : boneMatX;
         #endif`)
       .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position; vPigment = color.rgb;')
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>

@@ -33,7 +33,7 @@ def record(swatch,initial):
     scene.render.fps=info['fps']
     for k,v in info['markers'].items():
         scene.timeline_markers.new(k,frame=v)
-    return Z@world@Z.T,data[:,-4:]
+    return Z@world@Z.T,data[:,-4:],info
 
 
 def action(data,name):
@@ -479,10 +479,32 @@ def study_camera(camera):
     s.frame_set(1)
 
 
+def extended_bind(entries,world,info):
+    # A closed tongue is at 1/1000 scale. Inverting that pose amplifies
+    # float32 errors along the lip. Bind only this mesh at the first lick.
+    first=world[0].copy()
+    joint=[i for i,b in enumerate(BONES) if b['name'].startswith('Tongue ')]
+    assert len(joint)==4
+    first[joint]=world[info['markers']['Lick']-1,joint]
+    obj,_,rows=next(e for e in entries if e[0].name=='Tongue')
+    blade=np.asarray(info['tongue'])
+    assert len(rows)==len(blade)
+    xyz=blade[:,[0,2,1]]*[1,-1,1]
+    points=np.column_stack((xyz,np.ones(len(xyz))))
+    ids=blade[:,3:7].astype('i4')
+    assert np.all(ids==joint) and np.allclose(rows[:,4:8],blade[:,7:])
+    blend=np.einsum('ij,ijkl->ikl',blade[:,7:],first[ids])
+    assert np.all(np.abs(np.linalg.det(blend[:,:3,:3]))>.1)
+    posed=np.einsum('ijk,ik->ij',blend[:,:3,:],points)
+    obj.data.vertices.foreach_set('co',posed.astype('f4').ravel())
+    obj.data.update()
+    return first
+
+
 def animate(entries,initial,swatch):
-    world,gaze=record(swatch,initial)
+    world,gaze,info=record(swatch,initial)
     obj,names,rest=skeleton(world)
     eye_motion(gaze)
-    palette(entries,obj,names,rest,world[0])
+    palette(entries,obj,names,rest,extended_bind(entries,world,info))
     bpy.context.scene.frame_set(1)
     return obj
