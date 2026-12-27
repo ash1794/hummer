@@ -1,18 +1,21 @@
-// Coat markings in bind space. The prominent point on his white-paw
-// side reaches lower than the broad mark towards his rump. The reverse
-// side has a differently placed notch and a longer trailing streak.
-// The input curves trace the bottom of each lobe, rump first.
+// Hummer's right side has two rounded lobes above his white wrist.
+// The left has one oval above his marked wrist and a fine streak
+// trailing along the spine. Each pair is a bind-space [z,y] point
+// on the lower edge of the coat marking, starting at the rump.
 import {smooth} from './coat-file.mjs'
 
 const right=[
-  [-.365,1.16],[-.282,1.043],[-.226,1.023],[-.142,.897],
-  [-.078,.855],[-.036,.872],[.026,.986],[.069,.946],
-  [.135,.795],[.176,.734],[.219,.821],[.256,.984],[.28,1.156]
+  [-.326,1.16],[-.276,1.068],[-.232,.982],[-.187,.938],
+  [-.122,.911],[-.075,.899],[-.021,.903],[.021,.915],
+  [.05,.942],[.075,.942],[.106,.889],[.13,.817],
+  [.155,.788],[.18,.776],[.216,.779],[.243,.79],
+  [.27,.846],[.289,.944],[.302,1.14]
 ]
 const left=[
-  [-.439,1.139],[-.352,1.066],[-.295,1.032],[-.227,1.016],
-  [-.182,1.026],[-.116,1.004],[-.034,.936],[.010,.875],
-  [.057,.798],[.115,.759],[.174,.765],[.233,.868],[.27,1.13]
+  [-.375,1.145],[-.285,1.084],[-.219,1.062],[-.082,1.04],
+  [-.019,1.017],[.008,.951],[.034,.834],[.074,.788],
+  [.121,.767],[.162,.773],[.207,.805],[.244,.872],
+  [.277,.983],[.295,1.13]
 ]
 
 function level(outline,z){
@@ -72,10 +75,14 @@ export function saddle({prim,a,pos,array}){
     const w=smooth(-.49,-.421,z)*smooth(.382,.298,z)*smooth(.61,.683,y)*smooth(1.17,1.125,y)
     const side=smooth(-.09,.075,x)
     const noise=sin(57*y-22*x+19*z)*.009+cos(137*z-43*x+17*y)*.004
-    const s=z+.027*(y-.882)+.014*sin(29*x-17*z)+noise
-    const h=mix(level(right,s),level(left,s),side)
-    const edge=y-h+noise+.015*cos(29*x+37*y-27*z)+.005*sin(259*x-119*y)
-    const ink=smooth(-.022,.024,edge)
+    const s=z+.016*(y-.882)+.008*sin(29*x-17*z)+noise
+    const outline=mix(level(right,s),level(left,s),side)
+    // The trailing streak sits just left of the spine. Extending the
+    // whole left outline here paints a second lobe on that flank.
+    const crest=smooth(-.361,-.274,z)*smooth(-.12,-.249,z)
+    const h=outline-.099*crest*smooth(.055,.022,abs(x-.045))
+    const edge=y-h+noise+.009*cos(29*x+37*y-27*z)+.005*sin(259*x-119*y)
+    const ink=smooth(-.034,.039,edge)
     // The colour bands break into ticking at the edges of the patch.
     const arc=abs(x)+.31*(1.07-y)
     const stripe=sin(49*s+9.4*arc+.86*sin(13*x+24*z)+.61*cos(33*x-21*z))
@@ -86,12 +93,16 @@ export function saddle({prim,a,pos,array}){
     const warm=.53+.28*sin(26*z+3.8*y)+.149*fleck
     const tabby=[pigment*(1+.35*warm),pigment*(.908-.042*warm),pigment*(.84-.284*warm)]
     const white=[ivory,ivory*.967,ivory*.926]
+    // Fade the fine ends along the lower border, where longer locks
+    // otherwise pull each rounded lobe into a dark spike.
+    const feather=smooth(.13,.021,edge)*smooth(.985,.86,y)
     for(let j=0;j<ids.length;j++){
       const i=ids[j]
       const along=smooth(1,1.32,surface[i])
       const brightness=ids.length===1?.947:mix(.904,1.069,along)
+      const dyed=ink*(1-.97*Math.sqrt(along)*feather)
       for(let k=0;k<3;k++){
-        const v=255*brightness*mix(white[k],tabby[k],ink)
+        const v=255*brightness*mix(white[k],tabby[k],dyed)
         color[4*i+k]=min(255,Math.round(mix(color[4*i+k],v,w)))
       }
       fade(i,w*(.95*ink+.036))
@@ -99,8 +110,8 @@ export function saddle({prim,a,pos,array}){
   }
   for(let i=0;i<surface.length;i++)
     if(surface[i]<.95)paint(pos[3*i],pos[3*i+1],pos[3*i+2],[i])
-  // One colour per tapered lock. Sampling individual triangle corners
-  // causes white tips over the dark patch when the shoulders roll.
+  // Anchor each lock to a single dye sample. Sampling its triangle
+  // corners separately leaves white flecks when the shoulders roll.
   for(let k=0;k<index.length;k+=3){
     const l=index[k],r=index[k+1],m=index[k+2]
     if(surface[l]<.95)continue
