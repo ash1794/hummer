@@ -206,7 +206,7 @@ float3 DetailColor(float3 vPigment, float3 vRest, float coatSurface, float earCu
     return albedo;
 }
 
-float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 normal, float coatSun, float coatSurface, float3 vRest)
+float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 normal, float coatSun, float coatSurface, float3 vRest, float3 viewWS)
 {
     float grazing = clamp(1. - abs(dot(eye,normal)),0.,1.);
     float fur = max(0.,coatSurface);
@@ -223,6 +223,16 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
     if(coatSurface < -2.5){
       float side = coatSurface < -3.5 ? -1. : 1.;
       float2 st = vRest.xy + float2(side*_Gaze.z,.001) - _Gaze.xy;
+      // Refract toward a recessed iris. Subtract the head-on ray so
+      // the fitted gaze stays registered to the lids in portrait.
+      float3 sight=RotateLock(_EyeFrame,viewWS)*float3(-1.,1.,1.);
+      float3 axisN=normalize(float3(.325*side,.063,1.));
+      float3 surfaceN=normalize(float3(vRest.xy*float2(13.64,14.1),0.)+axisN);
+      float3 lensRay=refract(-sight,surfaceN,.748);
+      float3 primary=refract(float3(0.,0.,-1.),surfaceN,.748);
+      float3 trace=lensRay/max(.48,-dot(lensRay,axisN))-primary/max(.48,-dot(primary,axisN));
+      float depth=max(.0045,.0138-3.18*dot(vRest.xy,vRest.xy));
+      st+=depth*trace.xy;
       float r = length(st * float2(21.1,22.75));
       float a = r>1.e-5?atan2(st.y,st.x):0.;
       // The iris moves behind the cornea. Keep the pupil edge smooth
@@ -232,8 +242,8 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float sunset=1.-smoothstep(.17,.43,_MainLightPosition.y);
       float aperture=_Gaze.w+.013*sunset;
       float dusk=smoothstep(.016,.034,aperture);
-      float2 axis=abs(st+float2(0.,.001))/float2(min(.033,.011+.693*aperture),.028+.005*dusk);
-      float pupil=lerp(axis.x+axis.y*axis.y,length(axis),.79+.21*dusk);
+      float2 axis=abs(st+float2(0.,.001))/float2(min(.033,.008+.738*aperture),.028+.005*dusk);
+      float pupil=lerp(axis.x+axis.y*axis.y,length(axis),.667+.333*dusk);
       float soft=max(.062,.65*fwidth(pupil));
       // Fibres run outward from the contracting iris. A broken warm
       // ring wraps the pupil and light collects under the lower rim.
@@ -257,7 +267,7 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       // on the glass while the pupil looks around beneath it.
       float3 dome=normalize(normal+float3(vRest.xy*float2(7.,6.2)-float2(.29*side,.05),.155));
       float3 reflected=reflect(-eye,dome);
-      float glass=1.-smoothstep(.66,1.04,r);
+      float glass=1.-smoothstep(.72,1.11,length((vRest.xy+float2(side*.004,-.004))*float2(20.6,24.)));
       float sky=smoothstep(.064,.77,reflected.y);
       float2 windowRay=reflected.xy-float2(-.212,.525);
       float2 q=float2(windowRay.x+.17*windowRay.y,windowRay.y-.16*windowRay.x);
@@ -275,6 +285,16 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float fresnel=1.-abs(dot(dome,eye));
       float sheen=fresnel*fresnel*smoothstep(-.32,.49,reflected.y)*glass;
       field+=float3(.011,.019,.031)*(sky+.63*pane)*light+float3(.074,.11,.149)*sheen;
+      // At a shallow angle the dark pupil rolls under the far lip.
+      // A reflected ribbon of sky stays on the exposed glass.
+      float outer=smoothstep(.27,.87,abs(sight.x));
+      float2 ribbon=(reflected.xy-float2(-.864*side,.326))*float2(8.8,14.1);
+      float skylight=exp(-dot(ribbon,ribbon))*smoothstep(-.45,.43,reflected.z);
+      float roll=smoothstep(.64,1.,abs(sight.x));
+      float horizon=smoothstep(-.02,.02,vRest.y+.27*side*vRest.x);
+      float rim=1.-smoothstep(-.042,.008,side*vRest.x);
+      float film=outer*glass*(.042*sky+.46*skylight+.44*roll*rim*(.19+.81*horizon));
+      field+=float3(.43,.57,.69)*film*(.53+.47*coatSun);
       outgoingLight=field+float3(.542,.594,.623)*glint*light;
     }else if(coatSurface < -.5) {
       float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);

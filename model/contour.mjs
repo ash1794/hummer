@@ -32,6 +32,11 @@ function sculpt(p){
   const chin=bell(z-.232,.124)*smooth(.108,.196,z)*smooth(-.173,-.23,y)*smooth(.148,.06,u)
   p.y-=.019*chin
   p.z+=.006*chin
+  // Fill the return from the chin into the neck. Hold the pad split
+  // and lower lip steady as the jaw opens and the tongue comes through.
+  const jawline=smooth(.335,.282,z)*smooth(-.165,-.223,y)
+  p.y+=jawline*(.0098*chin-.029*jaw)
+  p.z+=.010*chin*jawline
   p.z-=(.0093-.004*bell(u,.022))*lip+.012*orbit+.018*jaw
   p.z-=.021*smooth(.212,.306,z)*smooth(-.190,-.226,y)
   p.z+=.024*bell(z-.067,.049)*bell(y+.249,.063)

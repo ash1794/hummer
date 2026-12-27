@@ -8,6 +8,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Ear flicker or pixels changing on repaint | `src/cat.js#coatShader` · `Unity/Assets/Hummer/Character/HummerPigment.hlsl` | `tests/replay.mjs` |
 | Ear rim, inner fringe or cheek clips on a roll | `src/grounding.js#cupContact` · `src/grounding.js#cheekContact` | `tests/ear-contact.mjs` |
 | Eyes, eyelids, expression | `src/skull.js#sculptEye` | `tests/face-registration.mjs` · `tests/eyelids.mjs` |
+| Iris depth, pupil or corneal glare | `src/cat.js#coatShader` · `Unity/Assets/Hummer/Character/HummerPigment.hlsl` | `tests/lighting.mjs` |
 | Nose, muzzle, facial markings | `src/nose.js#sculptNose` · `model/cheeks.mjs` | `tests/face-detail.mjs` |
 | Offline Cycles portrait, guard hairs or scarf colour | `model/studio.py` · `model/studio_fibres.py` | `tests/authoring-bind.mjs` |
 | Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |

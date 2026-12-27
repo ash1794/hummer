@@ -11,6 +11,8 @@ namespace Hummer.Game
         static readonly int Tone = Shader.PropertyToID("_Tint");
         static readonly int Lift = Shader.PropertyToID("_Lift");
         static readonly int Eye = Shader.PropertyToID("_Gaze");
+        static readonly int EyeFrame = Shader.PropertyToID("_EyeFrame");
+        Transform head;
         static readonly int Floor = Shader.PropertyToID("_Whiskers");
         static readonly int PriorFloor = Shader.PropertyToID("_OldWhiskers");
         Vector4 previousFloor;
@@ -78,8 +80,10 @@ namespace Hummer.Game
                     parent.localScale=lid.Stretch;
                 }
                 nodes[i+1] = bones[i] = Child(parent,data.Names[i]);
+                if(data.Names[i]=="Head")head=bones[i];
                 if(lid!=null)bones[i].localRotation=HummerData.LidBasis.Alignment;
             }
+            if(!head)throw new System.IO.InvalidDataException("Missing head for eye alignment");
             int pawCount=0;
             foreach(var bone in bones)
                 if(bone.name=="Paw")pads[pawCount++]=bone;
@@ -316,6 +320,10 @@ namespace Hummer.Game
             previousFloor=current.Whiskers;
             renderers[0].SetPropertyBlock(blocks[0]);
             if(hair && hair.enabled)hair.SetPropertyBlock(blocks[0]);
+            // Pass only the orientation. The animated lids flatten the
+            // eyes briefly during a blink, which must not shear the ray.
+            Quaternion toHead=Quaternion.Inverse(head.rotation);
+            blocks[1].SetVector(EyeFrame,new Vector4(toHead.x,toHead.y,toHead.z,toHead.w));
             blocks[1].SetVector(Eye,current.Gaze);
             blocks[1].SetVector(Floor,current.Whiskers);
             blocks[1].SetVector(Lift,new Vector4(fullness*fullness,lastLift,0f,0f));

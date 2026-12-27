@@ -66,7 +66,8 @@ function coatShader(shader, gaze, whiskerFloor) {
   shader.uniforms.felineGaze={value:gaze}
   shader.uniforms.whiskerFloor={value:whiskerFloor}
   shader.uniforms.coatGrain={value:grain}
-  shader.vertexShader = 'attribute float surface; uniform vec3 whiskerFloor; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
+  const optic='#ifdef HUMMER_EYES\n centroid varying vec3 vOptic;\n#endif\n'
+  shader.vertexShader = optic+'attribute float surface; uniform vec3 whiskerFloor; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
     shader.vertexShader
       // At most two joints affect each vertex. Skip unused bone fetches.
       .replace('#include <skinbase_vertex>', `
@@ -78,6 +79,15 @@ function coatShader(shader, gaze, whiskerFloor) {
         #endif`)
       .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position; vPigment = color.rgb;')
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        #ifdef HUMMER_EYES
+          vOptic=vec3(0.,0.,1.);
+          if(surface < -2.5){
+            mat4 frame=modelViewMatrix*bindMatrixInverse*boneMatX;
+            vec3 ray=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
+            // Strip the lid scale out of the viewing basis during a blink.
+            vOptic=vec3(dot(ray,normalize(frame[0].xyz)),dot(ray,normalize(frame[1].xyz)),dot(ray,normalize(frame[2].xyz)));
+          }
+        #endif
         // Soft contact sweeps the whisker tips back along the floor.
         if(abs(surface-1.16)<.001 || abs(surface-.94)<.001){
           float d=.004-dot(whiskerFloor,vec3(transformed.xy,1.));
@@ -86,7 +96,7 @@ function coatShader(shader, gaze, whiskerFloor) {
           transformed.z-=.78*bend;
         }`)
   exposeSun(shader)
-  shader.fragmentShader = 'centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment; uniform sampler2D coatGrain; uniform vec4 felineGaze;\n' + shader.fragmentShader
+  shader.fragmentShader = optic+'centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment; uniform sampler2D coatGrain; uniform vec4 felineGaze;\n' + shader.fragmentShader
     .replace('#include <color_fragment>', `
       // Centroid interpolation keeps narrow whiskers and eyelid triangles
       // inside their covered samples on a multisampled HDR target.
@@ -150,6 +160,18 @@ function coatShader(shader, gaze, whiskerFloor) {
       if(coatSurface < -2.5){
         float side = coatSurface < -3.5 ? -1. : 1.;
         vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
+        #ifdef HUMMER_EYES
+          // Refract toward a recessed iris. Subtract the head-on ray so
+          // the fitted gaze stays registered to the lids in portrait.
+          vec3 sight=normalize(vOptic);
+          vec3 axisN=normalize(vec3(.325*side,.063,1.));
+          vec3 surfaceN=normalize(vec3(vRest.xy*vec2(13.64,14.1),0.)+axisN);
+          vec3 lensRay=refract(-sight,surfaceN,.748);
+          vec3 primary=refract(vec3(0.,0.,-1.),surfaceN,.748);
+          vec3 trace=lensRay/max(.48,-dot(lensRay,axisN))-primary/max(.48,-dot(primary,axisN));
+          float depth=max(.0045,.0138-3.18*dot(vRest.xy,vRest.xy));
+          st+=depth*trace.xy;
+        #endif
         float r = length(st * vec2(21.1,22.75));
         float a = r>1.e-5?atan(st.y,st.x):0.;
         #ifdef HUMMER_EYES
@@ -157,8 +179,8 @@ function coatShader(shader, gaze, whiskerFloor) {
           // as its fibres contract into the collarette in dim light.
           float aperture=felineGaze.w;
           float dusk=smoothstep(.016,.034,aperture);
-          vec2 axis=abs(st+vec2(0.,.001))/vec2(min(.033,.011+.693*aperture),.028+.005*dusk);
-          float pupil=mix(axis.x+axis.y*axis.y,length(axis),.79+.21*dusk);
+          vec2 axis=abs(st+vec2(0.,.001))/vec2(min(.033,.008+.738*aperture),.028+.005*dusk);
+          float pupil=mix(axis.x+axis.y*axis.y,length(axis),.667+.333*dusk);
           float soft=max(.062,.65*fwidth(pupil));
           // Fibres run outward from the contracting iris. A broken warm
           // ring wraps the pupil and light collects under the lower rim.
@@ -182,7 +204,7 @@ function coatShader(shader, gaze, whiskerFloor) {
           // on the glass while the pupil looks around beneath it.
           vec3 dome=normalize(normal+vec3(vRest.xy*vec2(7.,6.2)-vec2(.29*side,.05),.155));
           vec3 reflected=reflect(-eye,dome);
-          float glass=1.-smoothstep(.66,1.04,r);
+          float glass=1.-smoothstep(.72,1.11,length((vRest.xy+vec2(side*.004,-.004))*vec2(20.6,24.)));
           float sky=smoothstep(.064,.77,reflected.y);
           vec2 windowRay=reflected.xy-vec2(-.212,.525);
           vec2 q=vec2(windowRay.x+.17*windowRay.y,windowRay.y-.16*windowRay.x);
@@ -200,6 +222,16 @@ function coatShader(shader, gaze, whiskerFloor) {
           float fresnel=1.-abs(dot(dome,eye));
           float sheen=fresnel*fresnel*smoothstep(-.32,.49,reflected.y)*glass;
           field+=vec3(.011,.019,.031)*(sky+.63*pane)*light+vec3(.074,.11,.149)*sheen;
+          // At a shallow angle the dark pupil rolls under the far lip.
+          // A reflected ribbon of sky stays on the exposed glass.
+          float outer=smoothstep(.27,.87,abs(sight.x));
+          vec2 ribbon=(reflected.xy-vec2(-.864*side,.326))*vec2(8.8,14.1);
+          float skylight=exp(-dot(ribbon,ribbon))*smoothstep(-.45,.43,reflected.z);
+          float roll=smoothstep(.64,1.,abs(sight.x));
+          float horizon=smoothstep(-.02,.02,vRest.y+.27*side*vRest.x);
+          float rim=1.-smoothstep(-.042,.008,side*vRest.x);
+          float film=outer*glass*(.042*sky+.46*skylight+.44*roll*rim*(.19+.81*horizon));
+          field+=vec3(.43,.57,.69)*film*(.53+.47*coatSun);
           outgoingLight=field+vec3(.542,.594,.623)*glint*light;
         #else
           vec2 fibre=vec2(a*.178,r*.049);

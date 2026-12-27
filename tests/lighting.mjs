@@ -133,6 +133,7 @@ for(const touch of [false,true]){
   assert(supports[0].ground>.7&&supports[0].ground<.8&&supports[1].ground===readingLedge.h)
   assert(supports.every(s=>s.count>=3&&s.gap<.0015),JSON.stringify(supports))
   await checkDisplay(page,initial.low,width,height)
+  await checkCornea(page)
   assert.deepEqual(errors,[])
   await page.close()
 }
@@ -204,4 +205,73 @@ async function checkDisplay(page,low,width,height){
   })
   assert.deepEqual(photo,capped.canvas)
   assert.deepEqual(await frame(scale*1.12,1),base,'native switch retained extra buffers')
+}
+
+// Inspect the coordinate actually used for pigment on a skinned eye.
+// Fixed local UVs look plausible head-on, then paint the pupil on the
+// outside of the glass as the view swings to one side.
+async function checkCornea(page){
+  const samples=await page.evaluate(()=>{
+    const {renderer,world,camera}=window.__hummer
+    const {features}=window.inspection
+    const size=renderer.getSize(camera.position.clone()),dpr=renderer.getPixelRatio()
+    const gl=renderer.getContext(),pixel=new Uint8Array(4)
+    const scene=new world.scene.constructor(),view=camera.clone()
+    const probe=features.clone(false)
+    probe.material=features.material.clone()
+    probe.material.defines={...features.material.defines}
+    probe.material.onBeforeCompile=(shader,r)=>{
+      features.material.onBeforeCompile(shader,r)
+      shader.fragmentShader=shader.fragmentShader.replace('float r = length(st *',`
+        float parallax=st.x-(vRest.x+side*felineGaze.z-felineGaze.x);
+        gl_FragColor=vec4(.5+parallax*20.,.25,.75,1.);
+        return;
+        float r = length(st *`)
+    }
+    probe.matrixAutoUpdate=false
+    probe.matrix.copy(features.matrixWorld)
+    probe.frustumCulled=false
+    probe.visible=true
+    scene.add(probe)
+    renderer.setRenderTarget(null)
+    const shape=features.geometry,{start,count}=shape.drawRange
+    const head=features.skeleton.getBoneByName('Head')
+    const out=[]
+    try{
+      view.near=.001;view.far=8;view.fov=8;view.aspect=1;view.updateProjectionMatrix()
+      renderer.setPixelRatio(1)
+      renderer.setSize(65,65,false)
+      for(const part of features.userData.parts.filter(p=>p.name==='iris')){
+        shape.setDrawRange(part.start,part.count)
+        const mid=part.vertexStart+(part.vertexCount-1)/2
+        const centre=features.getVertexPosition(mid,view.position.clone()).applyMatrix4(features.matrixWorld)
+        const side=shape.attributes.surface.getX(mid)<-3.5?-1:1
+        const values=[]
+        for(const theta of [0,.64,1.37]){
+          const ray=view.position.clone().set(side*Math.sin(theta),0,Math.cos(theta))
+          ray.transformDirection(head.matrixWorld)
+          view.position.copy(centre).addScaledVector(ray,.24)
+          view.lookAt(centre)
+          renderer.render(scene,view)
+          gl.readPixels(32,32,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+          if(Math.abs(pixel[1]-64)>2||Math.abs(pixel[2]-191)>2)
+            throw Error('Missing iris sample '+side+' '+theta+' '+pixel)
+          values.push(+((pixel[0]/255-.5)*side/20).toFixed(5))
+        }
+        out.push(values)
+      }
+    }finally{
+      shape.setDrawRange(start,count)
+      renderer.setPixelRatio(dpr)
+      renderer.setSize(size.x,size.y,false)
+      probe.material.dispose()
+    }
+    return out
+  })
+  console.log('Iris offset behind each cornea',samples)
+  assert.equal(samples.length,2)
+  for(const [front,turn,profile] of samples){
+    assert(Math.abs(front)<.001,'Corneal correction moved the front gaze')
+    assert(turn<-.002&&profile<turn-.001&&profile>-.020,'Lost iris depth in profile')
+  }
 }

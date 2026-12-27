@@ -8,6 +8,7 @@ Shader "Hummer/Character"
         [HideInInspector] _Part ("Part",Float) = 0
         [HideInInspector] _Tint ("Coat",Vector) = (1,1,1,1)
         [HideInInspector] _Dye ("Scarf",Vector) = (1,1,1,0)
+        [HideInInspector] _EyeFrame ("World to head",Vector) = (0,0,0,1)
         [HideInInspector] _Gaze ("Iris",Vector) = (0,0,0,.014)
         [HideInInspector] _Lift ("Fibre response",Vector) = (1,1,0,0)
         [HideInInspector] _Whiskers ("Contact",Vector) = (0,1,0,0)
@@ -24,7 +25,7 @@ Shader "Hummer/Character"
         TEXTURE2D(_FibreMap); SAMPLER(sampler_FibreMap);
         TEXTURE2D(_CoatGrain); SAMPLER(sampler_CoatGrain);
         CBUFFER_START(UnityPerMaterial)
-            float4 _Tint, _Dye, _Gaze, _Whiskers, _OldWhiskers, _Lift;
+            float4 _Tint, _Dye, _Gaze, _EyeFrame, _Whiskers, _OldWhiskers, _Lift;
             float4 _PlumeFlow[87], _PlumeRotation[29];
             float4 _OldPlumeFlow[87], _OldPlumeRotation[29];
             float _Part;
@@ -110,7 +111,7 @@ Shader "Hummer/Character"
                 if (_Part<.5)
                     result=CoatLight(result,albedo,v,nView,TransformWorldToViewDir(sun.direction),exposure,surface,i.height);
                 else
-                    result=DetailLight(result,albedo,v,nView,exposure,surface,i.growth.xyz);
+                    result=DetailLight(result,albedo,v,nView,exposure,surface,i.growth.xyz,view);
                 // Give the white coat exposure headroom, with a shoulder
                 // that conserves channel ratios in the highlights.
                 if (_HummerStudio>.5)

@@ -21,10 +21,11 @@ const vertices=name=>detail.userData.parts.filter(p=>p.name===name)
   .flatMap(p=>Array.from({length:p.vertexCount},(_,i)=>p.vertexStart+i))
 for(let i=0;i<90;i++)frame()
 const {skinIndex,_surface}=body.geometry.attributes
-const chin=[],pad=[]
+const chin=[],pad=[],jawline=[]
 for(let i=0;i<_surface.count;i++){
   if(_surface.getX(i)>.95||bones[skinIndex.getX(i)]!==head)continue
   const {x,y,z}=at(body,i)
+  if(Math.abs(x)<.05&&y<-.125&&z>.076&&z<.32)jawline.push(i)
   if(Math.abs(x)<.025&&y<-.22&&z>.195)chin.push(i)
   if(Math.abs(x)<.03&&y>-.174&&y<-.153&&z>.296)pad.push(i)
 }
@@ -39,6 +40,16 @@ const peaks=[.638,.413,.313,.363,.313,.263,.163,.413,.513,.288]
 for(const fur of [1,0]){
   cat.setFur(fur)
   frame()
+  const line=jawline.map(i=>at(body,i))
+  const reach=z=>Math.min(...line.filter(p=>Math.abs(p.z-z)<.012).map(p=>p.y))
+  // Side view, in head space. A deep notch just behind the chin
+  // made it look detached from the cheek even with the lips sealed.
+  const arch=[.132,.166,.205,.249,.286].map(reach)
+  assert(arch.every(Number.isFinite),'Missing underside of the jaw')
+  const rise=arch[0]-arch[3]
+  assert(rise>.012&&rise<.043,'Chin to throat transition outside the fitted profile, rise '+rise)
+  for(let i=1;i<arch.length;i++)
+    assert(Math.abs(arch[i]-arch[i-1])<.018,'Abrupt break under the lower jaw')
   const closed=centre(),pads=fixed(),rest=inside.map(i=>at(detail,i))
   function quiet(){
     assert(centre().distanceTo(closed)<1e-5,'Chin drift while quiet')
