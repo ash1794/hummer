@@ -2,7 +2,8 @@ mergeInto(LibraryManager.library, {
   CampusShare: function(namePtr, ptr, size, share, urlPtr) {
     var name = UTF8ToString(namePtr);
     var link = UTF8ToString(urlPtr);
-    var file = new File([HEAPU8.slice(ptr, ptr + size)], name, { type: 'image/png' });
+    var type = name.slice(-4) === '.jpg' ? 'image/jpeg' : 'image/png';
+    var file = new File([HEAPU8.slice(ptr, ptr + size)], name, { type: type });
     var save = function() {
       var tag=document.createElement('a');
       var href=URL.createObjectURL(file);

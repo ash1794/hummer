@@ -62,7 +62,7 @@ test('only one centred impact plays on the receiving surface at 30, 60 and 120 H
     const heard=[],audio={effect:(...args)=>heard.push(args)}
     sim.reset(x,z,direction*Math.PI/2)
     assert.equal(pawSurface(p,terrain),launch)
-    sim.jump()
+    sim.jump(true) // The two cross-surface shots need a long jump.
     for(let i=0;i<1.5*hz;i++)movementSounds(audio,sim.frame(1/hz,direction,0,false),p,terrain)
     assert.deepEqual(heard,[['takeoff'],landing==='splash'?['splash']:['land',0,1,null,landing]])
   }

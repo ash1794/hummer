@@ -364,11 +364,17 @@ async function exercisePreview(browser,base,names,out,touch,trace){
     await press('#light')
     // A real player can still save a local photo after losing connectivity.
     // Chrome's temporary download disappears when this context closes.
-    const [download]=await Promise.all([page.waitForEvent('download'),press('#capture')])
+    await press('#capture')
+    const frame=await page.locator('.photo-review img').evaluate(async image=>{
+      await image.decode()
+      return [image.naturalWidth,image.naturalHeight]
+    })
+    const [download]=await Promise.all([page.waitForEvent('download'),press('#save-photo')])
     assert(download.url().startsWith('blob:'+base.origin+'/'),'Photo left this browser')
     const image=sharp(await download.path())
     const {format,width,height}=await image.metadata()
-    assert.equal(format,'png')
+    assert.equal(format,'jpeg')
+    assert.deepEqual([width,height],frame)
     assert((await image.stats()).channels.slice(0,3).some(channel=>channel.stdev>5),'Blank photo')
     trace.offlinePhoto={format,width,height}
     await press('#back-photo')

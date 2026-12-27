@@ -32,19 +32,31 @@ async function test(mode){
   })
   await page.addInitScript(({mode,completed})=>{
     if(mode==='saved'||mode==='challenge')localStorage.setItem('hummer.campus.v1',completed)
-    if(!['saved','studio','new','challenge','roam'].includes(mode))return
+    if(!['saved','studio','new','challenge','roam','damaged'].includes(mode))return
     const native=window.fetch
-    // Pause after exactly a quarter of the real decoded GLB. Its hypothetical
-    // compressed Content-Length must never be used to calculate this fraction.
+    // Progress uses decoded GLB bytes, regardless of compressed Content-Length.
     window.fetch=async(input,init)=>{
       const response=await native(input,init)
       if(!response.url.endsWith('.glb')||window.resumeBody)return response
-      const data=new Uint8Array(await response.arrayBuffer()),split=Math.ceil(data.length/4)
+      if(mode==='damaged'){
+        // An immutable HTTP cache replays its bad copy until a fresh fetch.
+        if(init.cache==='reload')return response
+        const bytes=new Uint8Array(await response.arrayBuffer())
+        bytes[bytes.length-1]^=1
+        return new Response(bytes)
+      }
+      const data=new Uint8Array(await response.arrayBuffer())
+      let split=Math.ceil(data.length/(mode==='studio'?50:4))
       return new Response(new ReadableStream({
         start(controller){
           controller.enqueue(data.subarray(0,split))
           window.failBody=()=>controller.error(new Error('Interrupted transfer'))
-          window.resumeBody=()=>{controller.enqueue(data.subarray(split));controller.close()}
+          window.trickle=()=>{controller.enqueue(data.subarray(split,split+1));split++}
+          window.resumeBody=()=>{
+            controller.enqueue(data.subarray(split))
+            if(mode==='studio')window.finishBody=()=>controller.close()
+            else controller.close()
+          }
         }
       }),{headers:{'Content-Encoding':'gzip','Content-Length':String(Math.ceil(data.length/2))}})
     }
@@ -57,7 +69,7 @@ async function test(mode){
   assert.equal(await page.evaluate(()=>'__hummer' in window),false,'Use a production preview')
   if(mode==='offline')await context.setOffline(true)
   await page.tap(studio?'#meet':challenge?'#beat':roam?'#roamStart':'#play')
-  if(mode==='offline'||mode==='failed'){
+  if(mode==='offline'||mode==='failed'||mode==='damaged'){
     await page.waitForSelector('#panel.error')
     assert(await loader.isHidden())
     if(mode==='offline'){
@@ -67,11 +79,12 @@ async function test(mode){
     }
     await page.tap('[data-command=retry]')
   }else{
-    await page.waitForFunction(()=>document.querySelector('#loading progress')?.value===25)
+    const pct=studio?2:25
+    await page.waitForFunction(pct=>document.querySelector('#loading progress')?.value===pct,pct)
     const title=studio?'Meet Hummer':challenge?'Beat 108 pts':roam?'Free roam':mode==='saved'?'Welcome back':'Adventure'
     assert(await page.getByRole('dialog',{name:title}).isVisible())
     assert(await page.getByRole('progressbar',{name:'Loading Hummer’s coat'}).isVisible())
-    assert.equal(await loader.locator('b').textContent(),'25%')
+    assert.equal(await loader.locator('b').textContent(),pct+'%')
     assert(await page.evaluate(()=>document.querySelector('#home').inert&&document.activeElement.id==='loading'))
     await page.waitForFunction(studio=>performance.getEntriesByType('resource').some(r=>
       r.name.includes(studio?'/studio-':'/world-')),studio)
@@ -96,6 +109,21 @@ async function test(mode){
       await page.evaluate(()=>window.resumeBody())
       await page.setViewportSize({width:390,height:844})
       await page.tap('#play')
+    }else if(studio){
+      const back=loader.locator('button')
+      const initial=await back.boundingBox()
+      await page.waitForFunction(()=>document.querySelector('#loading small').textContent.includes('Still waiting'))
+      assert.equal(await loader.locator('b').textContent(),'2%')
+      assert.deepEqual(await back.boundingBox(),initial)
+      await page.evaluate(()=>window.trickle())
+      await page.waitForFunction(()=>!document.querySelector('#loading small').textContent,null,{timeout:1500})
+      assert.equal(await loader.locator('b').textContent(),'2%')
+      await page.evaluate(()=>window.resumeBody())
+      // The last bytes are here, even if stream closure arrives later.
+      await page.waitForFunction(()=>!document.querySelector('#loading progress').hasAttribute('value'),null,{timeout:1500})
+      assert.equal(await loader.locator('small').textContent(),'')
+      assert.equal(await loader.locator('b').textContent(),'')
+      await page.evaluate(()=>window.finishBody())
     }else if(roam){
       await page.tap('#load-back')
       await loader.waitFor({state:'hidden'})
@@ -178,7 +206,7 @@ async function stalledRound(warm){
   }finally{resume();await context.close()}
 }
 try{
-  for(const mode of ['new','saved','roam','studio','challenge','offline','failed'])await test(mode)
+  for(const mode of ['new','saved','roam','studio','challenge','offline','failed','damaged'])await test(mode)
   await stalledRound(false)
   await stalledRound(true)
 }

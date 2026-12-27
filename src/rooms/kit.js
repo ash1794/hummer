@@ -170,7 +170,13 @@ export function makeRoom(name,low,style,build){
   const {solid}=terrain
   let frameShot
   function shot(select){frameShot=interactionView(select)}
-  const r={box,rod,ball,shadow,sign,actor,spot,solid,random,group,low,shot,books}
+  // Share the visible finish with the contact shadows. The walkable
+  // floor remains at zero, including where a carpet covers the slab.
+  function floorFinish(name,material,y=.003){
+    plane(group,name,material,0,y,0,26,28,0,-PI/2).receiveShadow=true
+    terrain.floorFinish=y
+  }
+  const r={box,rod,ball,shadow,sign,actor,spot,solid,random,group,low,shot,books,floorFinish}
   wall(style.floor,0,-.085,0,26.25,.17,28.25)
   wall(style.ceiling,0,6.805,0,26.3,.21,28.3)
   for(const s of [-1,1]){
@@ -224,7 +230,27 @@ export function makeRoom(name,low,style,build){
     return spots.find(s=>Math.abs(player.y-s.y)<.16&&hypot(player.x-s.x,player.z-s.z)<s.radius)
   }
   function nearby(player){return frameShot?.hideHint?undefined:spotAt(player)}
+  // A call or takeoff gets one immediate glance, even on score cooldown.
+  // Test sight up to the near shoulder so the listener's own collider
+  // doesn't hide them. At the recorder the lecturer can hear farther.
+  let lastAction='',lastAge=0
+  function alert(player){
+    const mic=spots.some(s=>s.action==='meow'&&Math.abs(s.y-player.y)<.8&&hypot(s.x-player.x,s.z-player.z)<s.radius)
+    let nearest=mic?6.2:4.9,listener
+    const from={x:player.x,y:player.y+.48,z:player.z}
+    for(const guest of guests){
+      const {position:p,rotation}=guest.mesh
+      const x=player.x-p.x,z=player.z-p.z,d=hypot(x,z)
+      if(d>=nearest||Math.abs(player.y-p.y)>2.7||x*sin(rotation.y)+z*cos(rotation.y)<-.52*d)continue
+      const k=.68/max(.68,d)
+      if(terrain.sight(from,{x:p.x+x*k,y:p.y+2.11,z:p.z+z*k},.015,.01)<.98)continue
+      nearest=d;listener=guest
+    }
+    listener?.replyToCat('glance')
+  }
   function update(time,dt,camera,player,action,age,dusk){
+    if((action==='meow'||action==='pounce')&&(action!==lastAction||age<lastAge))alert(player)
+    lastAction=action;lastAge=age
     key.intensity=1.84-dusk*1.37
     ambient.intensity=1.66-dusk*.14
     ambient.color.copy(day).lerp(night,dusk)
@@ -232,7 +258,7 @@ export function makeRoom(name,low,style,build){
     if(typeof animate==='function')animate(time,dt,player,dusk,action,age)
   }
   const listeners=guests.map((guest,index)=>({
-    id:name+'-'+index,
+    id:name+'-'+index,replyToCat:guest.replyToCat,
     get x(){return guest.mesh.position.x},
     get y(){return guest.mesh.position.y},
     get z(){return guest.mesh.position.z},

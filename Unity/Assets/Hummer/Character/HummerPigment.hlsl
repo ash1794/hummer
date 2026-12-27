@@ -4,6 +4,16 @@ float4 HairTexture(float2 uv) { return SAMPLE_TEXTURE2D(_CoatGrain,sampler_CoatG
 float4 CoatTexture(float2 uv) { return SAMPLE_TEXTURE2D(_FibreMap,sampler_FibreMap,uv); }
 float4 Atlas(float2 uv) { return SAMPLE_TEXTURE2D(_Pigments,sampler_Pigments,uv); }
 
+// The pale friends can need a 2.5x gain on the dark saddle. Roll that
+// gain off in the white bib before applying the individual strand values.
+// Unit and darker tints keep the original linear response.
+float3 FurTint(float3 pigment)
+{
+    if (_Tint.r<=1. && _Tint.g<=1. && _Tint.b<=1.) return pigment*_Tint.rgb;
+    float3 gain = max(0.,_Tint.rgb-1.);
+    return pigment*_Tint.rgb/(1.+gain*saturate(pigment));
+}
+
 float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
 {
     float faceMask = smoothstep(.724,.771,vType)*(1.-step(.95,vType));
@@ -102,8 +112,7 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
       float bars=.5+.5*sin(139.*edge-33.*P.z+2.2*undercoat);
       albedo=lerp(albedo,float3(.153,.101,.072)*(.54+.87*bars),sock*.81);
     }
-    albedo*=response;
-    return albedo*_Tint.rgb;
+    return FurTint(albedo)*response;
 }
 
 float3 CoatLight(float3 outgoingLight, float3 albedo, float3 v, float3 normal, float3 sunView, float coatSun, float vType, float vClearance)
@@ -202,7 +211,7 @@ float3 DetailColor(float3 vPigment, float3 vRest, float coatSurface, float earCu
       albedo+=float3(.059,.023,.014)*transmit;
       albedo*=1.-.23*root;
     }
-    if (_Part < 1.5 && (coatSurface > .55 || earCup > .5)) albedo *= _Tint.rgb;
+    if (_Part < 1.5 && (coatSurface > .55 || earCup > .5)) albedo = FurTint(albedo);
     return albedo;
 }
 

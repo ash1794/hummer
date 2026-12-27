@@ -17,7 +17,7 @@ const atShow=p=>abs(p.y-.734)<.061&&abs(p.x-seatX-.132)<.733&&abs(p.z-screenZ-.1
 // A hone on the pale limestone blurs the source of each highlight. Project
 // the grazing rays to the windows, ceiling lamps and warm panelling so the
 // reflection moves with the viewer without drawing the room a second time.
-function floor({group,random}) {
+function floor({floorFinish,random}) {
   const map=paint(768,768,g=>{
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const k=218+Math.floor(random()*9)
@@ -78,8 +78,7 @@ function floor({group,random}) {
       `)
   }
   mat.customProgramCacheKey=()=> 'student-honed-limestone'
-  const marble=plane(group,'Honed limestone',mat,0,.006,0,26,28,0,-PI/2)
-  marble.receiveShadow=true
+  floorFinish('Honed limestone',mat,.006)
   return dusk=>{evening.value=dusk}
 }
 

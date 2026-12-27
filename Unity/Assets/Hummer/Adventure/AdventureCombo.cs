@@ -15,6 +15,7 @@ namespace Hummer.Game
             public string area,room,site,heard,bench,perch;
             public bool grass,elevated,book,tea,gathering,near;
             public Spot spot;
+            public Action<string> replyToCat;
 
             public static Context Sample(AdventureData map,Room inside,Vector3 p,string area,float ground)
             {
@@ -55,7 +56,7 @@ namespace Hummer.Game
         }
 
         static readonly HashSet<string> Moves=new HashSet<string>{
-            "meow","purr","pounce","nap","roll","groom","stretch","sit","loaf","landing","climb"
+            "meow","purr","pounce","nap","roll","groom","stretch","sit","loaf","landing","climb","bench","perch","soft","leap","race"
         };
         static readonly HashSet<string> Links=new HashSet<string>{
             "Fast friends","Office hours","Study break","Standing ovation","Sun salutation","Front-row seat",
@@ -63,6 +64,11 @@ namespace Hummer.Game
             "Take a bow","Golden hour","Lunch break","Chai for three","Mess Lawns portrait"
         };
         public static bool IsMove(string id) => Moves.Contains(id);
+        public static string LandingName(string id) => id switch {
+            "landing"=>"Jump", "climb"=>"Ledge catch", "bench"=>"Bench landing",
+            "perch"=>"High landing", "soft"=>"Lawn landing", "leap"=>"Running leap",
+            "race"=>"Race landing", _=>null
+        };
         public static bool IsLink(string id) => Links.Contains(id);
 
         const float Window=6;
@@ -104,7 +110,7 @@ namespace Hummer.Game
                 case "library": return move=="nap"?"Window nap":"Quiet reading";
                 case "dining": return move=="sit"?"Saved a seat":"Sunny sill";
                 case "lecture": return move=="meow"?"Class comment":"Front row";
-                case "auditorium": return move=="meow"?"Mic check":"Stage roll";
+                case "auditorium": return move=="meow"?"Mic check":"Curtain call";
                 case "student": return move=="sit"?"Movie night":"Courtyard nap";
                 case "commons": return move=="loaf"?"Blue armchair":"Study stretch";
                 default: return null;
@@ -126,7 +132,7 @@ namespace Hummer.Game
                     desk && id=="meow" && prev=="sit" && same?"Final answer":
                     prev=="landing" && quiet?"Study break":prev=="landing" && f.room=="dining"?"Lunch break":null;
                 bool mic=stage && id=="meow";
-                return new Reward("spot:"+id,SpotName(f.room,id),11,link,mic?"roll":"purr",mic?"Roll on stage":null);
+                return new Reward("spot:"+id,SpotName(f.room,id),11,link,mic?"roll":"purr",mic?"Lounge on stage":null);
             }
             if (id=="meow" && f.heard!=null)
             {
@@ -150,9 +156,9 @@ namespace Hummer.Game
             if (id=="purr" && f.area=="Dhaba") return new Reward("chai","Chai break",6,null,"sit");
             if (id=="sit" && desk) return new Reward("class","Class is in",6,null,"meow","Speak up");
             if (id=="roll" && stage && prev=="meow" && same)
-                return new Reward("stage-roll","Stage roll",8,"Standing ovation","sit");
-            if (id=="roll" && f.grass) return new Reward("lawn","Grass roll",6,prev=="landing"?"Soft landing":null,"stretch","Full stretch");
-            if (id=="roll" && f.area=="Amphitheatre") return new Reward("bow","Stage roll",7,prev=="meow"?"Encore":null,"stretch");
+                return new Reward("stage-roll","Curtain call",8,"Standing ovation","sit");
+            if (id=="roll" && f.grass) return new Reward("lawn","Lawn break",6,prev=="landing"?"Soft landing":null,"stretch","Full stretch");
+            if (id=="roll" && f.area=="Amphitheatre") return new Reward("bow","Curtain call",7,prev=="meow"?"Encore":null,"stretch");
             if (id=="roll") return new Reward(id,move.label,4,null,"stretch");
             if (id=="stretch")
             {
@@ -196,9 +202,12 @@ namespace Hummer.Game
                     purse.bestLine=new List<string>(line);
                 purse.best=Math.Max(purse.best,total);
                 purse.longest=Math.Max(purse.longest,count);
+                // One bank can contain any number of named links, including none.
+                if (count>=2) purse.combos=AdventureSave.Money(purse.combos+1);
             }
-            Score=miss?baseScore+" coins kept":total+" coins"+(prize==null?"":" · "+prize+" bandana unlocked");
-            if (!miss && Link.Length>0) Score=Link+" · "+Score;
+            Score=miss?baseScore+" coins kept":total+" coins banked";
+            if (!miss && Link.Length>0) Score=Link+"\n"+Score;
+            if (!miss && prize!=null) Score+=(Link.Length>0?" · ":"\n")+prize+" bandana unlocked";
             Emit(miss?"miss":prize==null?"bank":"unlock",miss?baseScore:total);
             previousId=previousMove=previousSite=listener=null;
             seen.Clear();
@@ -227,7 +236,7 @@ namespace Hummer.Game
             Credit(points);
             count++;
             if (line.Count<8) line.Add(id=="climb"?"climb":caption);
-            Score=(Link.Length>0?Link:item.label)+" · "+baseScore+" × "+Math.Min(5,count)+" = "+Total;
+            Score=(Link.Length>0?Link:item.label)+"\n"+baseScore+" × "+Math.Min(5,count)+" = "+Total;
             bool tutorial=Link=="Sun salutation" && purse.longest<3;
             suggestion=tutorial?"loaf":item.next;
             suggestionHint=tutorial?"Sphinx to finish":item.hint;
@@ -236,6 +245,7 @@ namespace Hummer.Game
             previousMove=move;
             previousSite=f.site;
             listener=f.heard;
+            if (id=="trust" || id=="blink") f.replyToCat?.Invoke(id);
             Emit("move",points);
             if (map.Find(move)?.rest==true)
             {
@@ -271,11 +281,11 @@ namespace Hummer.Game
             else if (f.bench!=null) item=new Reward("bench","Bench landing",10,null,"sit","Sit on the bench");
             else if (f.perch!=null || f.elevated) item=new Reward("perch","High landing",8,null,"stretch");
             else if (race!=null) item=new Reward("race","Race "+race.name,10,null,"roll");
-            else if (f.grass) item=new Reward("soft","Lawn landing",5,null,"roll","Roll on the grass");
+            else if (f.grass) item=new Reward("soft","Lawn landing",5,null,"roll","Lounge on the grass");
             else if (pounce) item=new Reward("pounce","Pounce",4,null,"roll");
             else if (speed>.1f) item=new Reward("leap","Running leap",3,null,"sit");
             else return;
-            Earn(item,"landing",f,pounce?"pounce":"landing");
+            Earn(item,"landing",f,pounce?"pounce":item.id);
         }
 
         void Cue(string id,string text=null)
@@ -334,7 +344,7 @@ namespace Hummer.Game
             else if (f.near) Cue("meow","Meow hello");
             else if (f.bench!=null) Cue("stretch","Stretch on the bench");
             else if (f.perch!=null) Cue("meow","Call from above");
-            else if (f.grass && (f.area=="Mess Lawns" || f.area=="Sunken Field")) Cue("roll","Roll in the grass");
+            else if (f.grass && (f.area=="Mess Lawns" || f.area=="Sunken Field")) Cue("roll","Lounge in the grass");
             else Cue(null);
         }
     }

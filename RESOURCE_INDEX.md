@@ -34,6 +34,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | First visit, choose mode, title buttons, objectives | `index.html` · `src/cover.css` | `tests/title-browser.mjs` |
 | How to play, Modes, Keyboard, Touch | `src/menus.js#guide` | `tests/title-browser.mjs` · `tests/player-bandanas.mjs` |
 | Support, copy UPI ID | `src/menus.js#menu` · `src/main.js#copyUpi` | `tests/title-browser.mjs` |
+| Touch shortcuts, move labels, All moves, Jump button | `src/hud.js#showMoves` · `src/play.css` | `tests/progression.mjs` |
 | Landscape cutout, notches, rotation, focus, HUD overlap | `src/play.css` · `src/hud.js#createHud` | `tests/reach-browser.mjs` |
 | Gait, pivot, nimble turn, paw slip | `src/cat.js#update` · `src/physics.js#motor` | `tests/walking-turn.mjs` |
 | Pounce, jump, catch, miss, ledge, fall | `src/physics.js#motor` · `src/layout.js#readingLedge` | `tests/required-catch.mjs` |
@@ -55,6 +56,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
 | Free roam, first visits, perches, butterflies | `src/adventure.js#collect` · `src/combos.js#discover` | `tests/save-boundaries.mjs` |
+| Photo mode, review, retake, JPEG download | `src/main.js#capture` · `src/game.js#capture` | `tests/player-ui.mjs` |
 | Free roam, journal, resume Adventure, return from a photo | `src/game.js#roam` · `src/main.js#begin` | `tests/roam-moves.mjs` |
 | Score, combo, coins, rewards, bandana | `src/combos.js#combos` · `src/combos.js#scoreContext` | `tests/combos.mjs` |
 | Bandana disappears, outfit, studio, Meet Hummer | `src/wardrobe.js#dress` · `src/game.js#toggleCloth` | `tests/wardrobe-browser.mjs` |

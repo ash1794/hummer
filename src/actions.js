@@ -16,8 +16,8 @@ export const actions=Object.freeze({
   pounce:{wire:3,key:'F',label:'Pounce',duration:.56,inviteAt:0,mobile:true},
   nap:{wire:4,key:'Z',label:'Nap',duration:Infinity,scoreAt:1.26,inviteAt:1.35,
     rest:true,idle:{after:23.9,next:'stretch'}},
-  roll:{wire:5,key:'R',label:'Roll',duration:5.4,scoreAt:2.13,inviteAt:1.06,keepOnRepeat:true},
-  groom:{wire:6,key:'G',label:'Groom',duration:washDuration,scoreAt:2.01,hintAfter:2,
+  roll:{wire:5,key:'R',label:'Lounge',duration:5.4,scoreAt:2.13,inviteAt:1.06,keepOnRepeat:true},
+  groom:{wire:6,key:'G',label:'Groom',toggle:true,duration:washDuration,scoreAt:2.01,hintAfter:2,
     idle:{after:washPasses*washDuration+sideWashDuration,next:'loaf'}},
   stretch:{wire:7,key:'T',label:'Stretch',duration:stretchDuration,scoreAt:3.25,hintAfter:3,
     idle:{after:stretchDuration,next:''}},
@@ -45,13 +45,13 @@ export function actionHint(id,label=actions[id].label){
 }
 
 // Only a carried invitation can override a repeat. A held pose toggles,
-// a roll finishes, and a greeting gets time to reach its response frame.
+// a lounge finishes, and a greeting gets time to reach its response frame.
 // Decide before changing the rig, spending a call or starting a score.
 export function requestAction(current,next,age,{retry=false,blocked=false,greeting=false}={}){
   if(!Object.hasOwn(actions,next))return 'reject'
   const move=actions[next],repeat=current===next&&!retry
   if(repeat&&move.keepOnRepeat)return 'keep'
-  if(repeat&&move.duration===Infinity)return 'stop'
+  if(repeat&&(move.toggle||move.duration===Infinity))return 'stop'
   if(blocked)return 'reject'
   if(repeat&&greeting&&age<move.greetingDelay)return 'keep'
   return 'start'

@@ -5,6 +5,32 @@ namespace Hummer.Game
     public sealed partial class CampusGame
     {
         int steeringFinger=-1, gazeFinger=-1;
+        const int NoPress=-3, Keyboard=-2, Mouse=-1;
+        int jumpOwner=NoPress;
+        Rect jumpCue, jumpPad, goalCue;
+
+        // A touch keeps ownership while the cue changes to a pose or a ledge
+        // grip. Other fingers can keep steering and aiming independently.
+        bool BeginJump(int id,Vector2 point)
+        {
+            if(!playing||photo||frozen||walk?.Ending==true)return false;
+            if(id!=Keyboard&&!jumpCue.Contains(point)&&!jumpPad.Contains(point))return false;
+            if(jumpOwner==NoPress)
+            {
+                jumpOwner=id;
+                held=true;
+                inactive=0;
+                Jump();
+            }
+            return true;
+        }
+        void EndJump(int id)
+        {
+            if(id!=jumpOwner)return;
+            jumpOwner=NoPress;
+            held=false;
+            motor?.ReleaseJump();
+        }
         Vector2 stickCenter, lastPointer;
         bool running, dragging, touch, expanded;
         float PadRadius=>Mathf.Min(57,Height*.115f);
@@ -15,10 +41,13 @@ namespace Hummer.Game
             stick=Vector2.zero;
             running=dragging=jumpRequested=held=expanded=false;
             steeringFinger=gazeFinger=-1;
+            jumpOwner=NoPress;
+            jumpCue=jumpPad=goalCue=default;
             motor?.ReleaseJump();
         }
         void Back()
         {
+            if(pendingPhoto){DiscardPhoto();return;}
             if(postcard){postcard=false;return;}
             if(panel!=Panel.None)
             {
@@ -29,6 +58,8 @@ namespace Hummer.Game
                 else Open(Panel.Pause);
             }
             else if(photo)ShowPhoto(false);
+            else if(expanded)expanded=false;
+            else if(playing&&!touch&&round==null&&names)ToggleNames();
             else if(playing)
             {
                 if(walk?.Ending!=true)Open(Panel.Pause);
@@ -36,12 +67,20 @@ namespace Hummer.Game
             else if(place==Place.Studio)Enter(Place.Home);
         }
 
+        void FaceGoal()
+        {
+            // The route may turn around a building before reaching the goal.
+            var p=player.position;
+            var target=round?.HasTarget==true?round.Target:walk?.HasTarget==true?walk.Waypoint:p;
+            inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
+        }
+
         void ReadControls()
         {
             bool down(KeyCode key)=>Input.GetKeyDown(key);
             if(down(KeyCode.Escape)){Back();return;}
             if(Input.touchCount>0)touch=true;
-            if(postcard)return;
+            if(postcard||pendingPhoto)return;
             if(down(KeyCode.K))ToggleAudio();
             if(down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(panel!=Panel.None)
@@ -70,8 +109,18 @@ namespace Hummer.Game
             {
                 if(down(KeyCode.M)){Open(Panel.Journal);return;}
                 if(down(KeyCode.O)){walk.FreeRoam=!walk.FreeRoam;return;}
-                if(down(KeyCode.B)){walk.CycleBandana();Outfit();Show(walk.BandanaName==""?"No bandana":walk.BandanaName);}
-                if(down(KeyCode.Return)||down(KeyCode.X)){Door();return;}
+                if(down(KeyCode.B))
+                {
+                    if(motor.InRoom||walk.DoorSlug!=""){Door();return;}
+                    walk.CycleBandana();Outfit();Show(walk.BandanaName==""?"No bandana":walk.BandanaName);
+                    return;
+                }
+                if(down(KeyCode.Return)){Door();return;}
+                if(down(KeyCode.X))
+                {
+                    if(motor.InRoom||walk.DoorSlug!=""){Door();return;}
+                    FaceGoal();
+                }
             }
             if(photo)
             {
@@ -87,22 +136,27 @@ namespace Hummer.Game
             else if(playing)
             {
                 if(down(KeyCode.Q))ToggleNames();
-                if(down(KeyCode.Space)){held=true;Jump();}
-                if(Input.GetKeyUp(KeyCode.Space)){held=false;motor.ReleaseJump();}
+                if(down(KeyCode.Space))BeginJump(Keyboard,default);
+                if(Input.GetKeyUp(KeyCode.Space))EndJump(Keyboard);
                 if(down(KeyCode.X)&&round!=null)Act(round.Request);
             }
             if(!photo)
                 foreach(var move in moves)if(down(KeyCode.A+(move.key[0]-'A')))Act(move.id);
 
+            if(jumpOwner==Mouse&&!Input.GetMouseButton(0))EndJump(Mouse);
             if(Input.touchCount>0)
             {
+                bool owned=false;
                 for(int i=0;i<Input.touchCount;i++)
                 {
                     var tap=Input.GetTouch(i);
                     var screen=new Vector2(tap.position.x,Screen.height-tap.position.y)/Scale;
                     int id=tap.fingerId;
+                    if(id==jumpOwner)owned=true;
                     if(tap.phase==TouchPhase.Began)
                     {
+                        if(BeginJump(id,screen)){owned|=id==jumpOwner;continue;}
+                        if(goalCue.Contains(screen)){FaceGoal();continue;}
                         if(steeringFinger<0&&playing&&!photo&&screen.x<Width*.43f&&screen.y>Height*.48f)
                         {
                             steeringFinger=id;
@@ -112,6 +166,7 @@ namespace Hummer.Game
                     }
                     if(tap.phase==TouchPhase.Canceled||tap.phase==TouchPhase.Ended)
                     {
+                        EndJump(id);
                         if(id==steeringFinger){steeringFinger=-1;stick=Vector2.zero;running=false;}
                         if(id==gazeFinger)gazeFinger=-1;
                         continue;
@@ -126,13 +181,24 @@ namespace Hummer.Game
                     }
                     if(gazeFinger==id&&tap.phase==TouchPhase.Moved)Orbit(tap.deltaPosition);
                 }
+                if(jumpOwner>=0&&!owned)EndJump(jumpOwner);
                 return;
             }
+            if(jumpOwner>=0)EndJump(jumpOwner);
             steeringFinger=gazeFinger=-1;
             var pointer=(Vector2)Input.mousePosition;
             var y=Height-pointer.y/Scale;
-            if(Input.GetMouseButtonDown(0))dragging=y>91&&y<Height-109&&!(photo&&y>Height-167);
-            if(Input.GetMouseButtonUp(0))dragging=false;
+            if(Input.GetMouseButtonDown(0))
+            {
+                var screen=new Vector2(pointer.x/Scale,y);
+                dragging=false;
+                if(!BeginJump(Mouse,screen))
+                {
+                    if(goalCue.Contains(screen))FaceGoal();
+                    else dragging=y>91&&y<Height-109&&!(photo&&y>Height-167);
+                }
+            }
+            if(Input.GetMouseButtonUp(0)){EndJump(Mouse);dragging=false;}
             if(dragging&&!Input.GetMouseButtonDown(0))Orbit(pointer-lastPointer);
             lastPointer=pointer;
             if(Input.mouseScrollDelta.y!=0)zoom=Mathf.Clamp(zoom*Mathf.Exp(-Input.mouseScrollDelta.y*.064f),.63f,1.75f);
@@ -145,8 +211,15 @@ namespace Hummer.Game
             running=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
         }
 
-        void ToggleNames(){names=!names; PlayerPrefs.SetInt("campus.names",names?1:0);}
-        void ToggleAudio(){sound.Muted=!sound.Muted; PlayerPrefs.SetInt("campus.mute",sound.Muted?1:0);}
+        // Settings can change on the title screen without an adventure or
+        // class save. Flush here so the browser need not run a quit callback.
+        void SaveSetting(string key,bool value)
+        {
+            try { PlayerPrefs.SetInt(key,value?1:0); PlayerPrefs.Save(); }
+            catch(PlayerPrefsException) { Show("Setting kept for this session only."); }
+        }
+        void ToggleNames(){names=!names; SaveSetting("campus.names",names);}
+        void ToggleAudio(){sound.Muted=!sound.Muted; SaveSetting("campus.mute",sound.Muted);}
         void ToggleStudioCloth(){CampusAdventure.ToggleCloth(CampusAdventure.SavedBandana==-2); Outfit(); }
         void FacePhoto(){ inputAngle=LookYaw+180;pitch=0;zoom=.69f; }
         void ContinueAfter()
@@ -154,7 +227,7 @@ namespace Hummer.Game
             if(round!=null){Enter(Place.Class);return;}
             if(walk==null)return;
             walk.LeaveSunset();CancelPose();motor.Reset(walk.Stage,walk.StageYaw);
-            ResetView();started=3;Open(Panel.None);
+            ResetView();Open(Panel.None);
         }
     }
 }

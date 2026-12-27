@@ -50,9 +50,13 @@ async function check(touch){
         if(x<0||y<0||right>innerWidth+1||bottom>innerHeight+1)issues.push(b.id+' off screen')
         if(width<24||height<24)issues.push(b.id+' too small')
         if(!b.contains(document.elementFromPoint(x+width/2,y+height/2)))issues.push(b.id+' obstructed')
-        if(b.matches('#actions:is(.named,[data-few]) button')){
+        const touch=document.body.dataset.touch==='true'
+        if(b.matches('#actions:is(.named,[data-few]) button')||touch&&b.matches('#actions button')){
           const label=b.querySelector('span')
-          if(label.offsetWidth>b.clientWidth+1||getComputedStyle(label).opacity!=='1')issues.push(b.id+' label')
+          const r=label.getBoundingClientRect()
+          if(!label.offsetWidth||r.left<x-1||r.right>right+1||r.top<y-1||r.bottom>bottom+1||
+            getComputedStyle(label).opacity!=='1')issues.push(b.id+' label outside button')
+          if(touch&&!b.closest('.named')&&(width<44||height<44))issues.push(b.id+' small shortcut')
         }
         for(const prev of boxes){
           const dx=Math.min(right,prev.right)-Math.max(x,prev.x),dy=Math.min(bottom,prev.bottom)-Math.max(y,prev.y)
@@ -90,9 +94,17 @@ async function check(touch){
     // The render loop is frozen. A player may tap the next action before
     // the next WebGL frame, especially on a phone under load.
     await click('#roam')
-    assert.deepEqual(await moves(),Object.keys(actions),'Free roam must expose the full bar at once')
+    const freeMoves=touch?['meow','purr','sit']:Object.keys(actions)
+    assert.deepEqual(await moves(),freeMoves,'Free roam shortcuts must change immediately')
     await advance()
-    assert.deepEqual(await moves(),Object.keys(actions))
+    assert.deepEqual(await moves(),freeMoves)
+    if(touch){
+      assert.equal(await el('#leap').innerText(),'Jump')
+      await toggle()
+      assert.deepEqual(await moves(),Object.keys(actions))
+      await toggle()
+      assert.deepEqual(await moves(),freeMoves)
+    }
     await click('#roam')
     assert.deepEqual(await moves(),['meow','purr'],'Stale free-roam controls before the next frame')
     await advance()
@@ -117,7 +129,7 @@ async function check(touch){
     await click('#near')
     await advance(1.2)
     assert.deepEqual(await page.evaluate(()=>window.__hummer.quest.state.friends),[cats.indexOf(miso)])
-    assert.ok(await el('#sit').isVisible())
+    if(!touch)assert.ok(await el('#sit').isVisible())
     assert.ok(await el('#roll').isVisible())
 
     // A physical jump remains distinct from the action shortcuts.
@@ -130,6 +142,7 @@ async function check(touch){
     assert.equal(await el('#nap').isVisible(),false)
     let input
     if(touch){
+      assert.deepEqual(await moves(),['meow','purr','sit'])
       await click('#near')
       await advance(1.75)
       assert.ok(await el('#nap.suggested').isVisible(),'The tap cue performs an unheld jump')
@@ -170,9 +183,28 @@ async function check(touch){
     assert.ok(await el('#loaf[aria-pressed=true]').isVisible())
     await page.reload()
     await start()
+    if(touch){
+      assert.deepEqual(await moves(),['meow','purr','sit'])
+      assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('hummer.controls.v1')).tried.includes('loaf')))
+      await toggle()
+    }
     for(const id of ['loaf','pounce','roll','sit'])assert.ok(await el('#'+id).isVisible(),id+' restored')
+    if(touch)await toggle()
     assert.equal(await el('#nap').isVisible(),false)
     await shot('restored')
+    if(touch){
+      // With motion enabled the outgoing Meow tooltip used to fade over
+      // Purr at the edge of the stick on a full Free roam bar.
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await page.waitForFunction(()=>document.body.dataset.motion==='on')
+      await click('#roam')
+      await click('#meow')
+      await click('#purr')
+      await layout('quick-switch',390,844)
+      assert.deepEqual(await moves(),['meow','purr','sit'])
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await click('#roam')
+    }
     await click('#pause')
     await click('[data-command=home]')
     await click('#settings')

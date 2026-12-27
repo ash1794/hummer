@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {chromium,webkit,firefox} from 'playwright'
+import {lineName} from '../src/combos.js'
 
 const url=process.argv[2]||'http://127.0.0.1:5283/'
 const engine=process.env.PLAYER_ENGINE||'chromium'
@@ -262,9 +263,16 @@ async function exercise(touch){
     await wait(340)
     await record('finished')
     assert.equal(await el('.tally b').first().innerText(),'5/5')
-    const records=await el('.finish .earnings b').allTextContents()
-    assert.equal(records.length,4)
-    assert.ok(Number(records[0])>0&&Number(records[1])>0&&Number(records[2])>0)
+    const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('hummer.campus.v1')))
+    const {finished,purse}=await saved()
+    assert.equal(finished,true)
+    const {coins,best,longest,combos,bestLine}=purse
+    assert.ok(coins>0&&best>0&&longest>0)
+    const compact=new Intl.NumberFormat('en',{notation:'compact',maximumSignificantDigits:3})
+    const records=[coins,best,longest,combos].map(n=>n>=10000?compact.format(n):String(n))
+    assert.deepEqual(await el('.finish .tally b').allTextContents(),['5/5',records[1]])
+    assert.equal(await el('.finish .best-line').textContent(),'Best line '+lineName(bestLine))
+    assert(await el('.finish .sunset-photo').isVisible())
     assert.equal(await el('#panel').evaluate(node=>node.scrollHeight-node.clientHeight),0)
     console.log(name,'Meowcoins, best chain, most moves, combos',records.join(', '))
     await activate('.finish .gold')
@@ -278,6 +286,7 @@ async function exercise(touch){
     await shot('resume')
     await activate('#pause')
     assert.deepEqual(await el('.pause .earnings b').allTextContents(),records)
+    assert.deepEqual((await saved()).purse,purse)
     assert.deepEqual(errors,[])
     console.log(name,'sunset and saved free roam passed')
   }catch(error){

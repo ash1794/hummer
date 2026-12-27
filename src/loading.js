@@ -6,31 +6,36 @@ export function showLoading(root,next,resuming,target,late=false,explore=false){
   const stage=root.querySelector('#load-stage'),note=root.querySelector('small')
   const bar=root.querySelector('progress'),percent=root.querySelector('b'),back=root.querySelector('button')
   root.querySelector('h2').textContent=studio?'Meet Hummer':late?'Late to class':target?'Beat '+target+' pts':explore?'Free roam':resuming?'Welcome back':'Adventure'
+  const coat='Loading Hummer’s coat'
   let delay
   function stalled(){
-    note.textContent=navigator.onLine?'Still waiting for game files. You can go back and try again.':
-      'You’re offline. Check your connection.'
+    if(signal.aborted||back.disabled)return
+    note.textContent=!navigator.onLine?'You’re offline. Check your connection.':
+      bar.hasAttribute('value')?'Still waiting for more data. You can go back and retry.':
+      'Still waiting for game files. You can go back and retry.'
   }
   function advance(){
     clearTimeout(delay)
-    note.textContent=''
-    if(!back.disabled)delay=setTimeout(stalled,6500)
+    if(note.textContent)note.textContent=''
+    if(!back.disabled)delay=setTimeout(stalled,3000)
   }
   function preparing(label){
-    stage.textContent=label
+    if(stage.textContent!==label)stage.textContent=label
     bar.removeAttribute('value')
     percent.textContent=''
     advance()
   }
   function progress(fraction){
-    if(signal.aborted||!fraction)return
+    if(signal.aborted)return
+    if(fraction===0)return preparing(coat)
     if(fraction>=1)return preparing('Getting Hummer ready')
+    // Every chunk is activity, even when it adds less than one percent.
+    advance()
     const n=Math.floor(fraction*100)
-    if(!bar.hasAttribute('value'))stage.textContent='Loading Hummer’s coat'
+    if(stage.textContent!==coat)stage.textContent=coat
     if(percent.textContent===n+'%')return
     bar.value=n
     percent.textContent=n+'%'
-    advance()
   }
   back.disabled=false
   preparing('Opening game files')

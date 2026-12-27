@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {Scene,Vector3,Quaternion} from 'three'
 import {createBellCast} from '../src/bell-cast.js'
-import {studentFigure} from '../src/students.js'
+import {studentExpression,studentFigure} from '../src/students.js'
 import {CAT_SCALE} from '../src/scale.js'
 
 const {sin,cos,min,max,abs}=Math
@@ -12,6 +12,38 @@ const close=(a,b)=>assert.ok(abs(a-b)<1e-5)
 const original=studentFigure(3)
 assert.ok(original.part.frame&&!studentFigure(3,'pedestrian').part.frame)
 assert.equal(original.near,studentFigure(3).near)
+
+// Inspect the skinned face, including a blink during the reaction. The
+// hair joint must stay free for the two animated long hairstyles.
+for(let id=0;id<8;id++){
+  const {mesh,near,part:p}=studentFigure(id,id===4?'phone':'pedestrian')
+  assert.equal(mesh.skeleton.bones.length,17)
+  mesh.geometry=near
+  const {position,skinIndex}=near.attributes
+  const moving=[]
+  for(let i=0;i<position.count;i++)if(skinIndex.getX(i)===p.plait.index)moving.push(i)
+  const rest=p.plait.position.clone()
+  const height=i=>mesh.getVertexPosition(i,new Vector3()).y
+  studentExpression(p,id,1,1)
+  mesh.updateMatrixWorld()
+  assert.ok(p.eyes.scale.y>.5&&p.eyes.scale.y<.96)
+  if(id===0||id===7){
+    assert.ok(p.plait.position.equals(rest)&&p.plait.scale.equals(new Vector3(1,1,1)))
+    continue
+  }
+  const rises=(i,h)=>height(i)-position.getY(i)>h
+  const brow=moving.find(i=>position.getY(i)>p.head.bindPos.y&&rises(i,.0001))
+  const corner=moving.find(i=>position.getY(i)<p.head.bindPos.y&&abs(position.getX(i))>.025&&rises(i,.003))
+  assert.ok(brow!==undefined&&corner!==undefined,'brow and mouth should lift')
+  const smile=height(corner)
+  studentExpression(p,id,.04,1)
+  mesh.updateMatrixWorld()
+  assert.ok(p.eyes.scale.y<.05)
+  close(height(corner),smile)
+  studentExpression(p,id,1,0)
+  mesh.updateMatrixWorld()
+  close(height(corner),position.getY(corner))
+}
 
 for(const hz of [24,60,120]){
   const scene=new Scene(),cast=createBellCast(scene),root=scene.children[0]
@@ -56,6 +88,7 @@ for(const hz of [24,60,120]){
         if(id===0)assert.ok(head.y<1.6&&position(m,'hand1').y<.7)
         if(id===5)assert.ok(position(m,'hand-1').y>2.53&&position(m,'hand1').y>2.53)
         if(id===4){
+          assert.ok(m.getObjectByName('plait').position.y>-.097,'photographer smiles after the pose')
           const phone=new Vector3(-.09,-.17,-.026).applyMatrix4(m.getObjectByName('hand1').matrixWorld)
           assert.ok(forward(m,'hand1',-1).dot(target.clone().sub(phone).normalize())>.97)
         }

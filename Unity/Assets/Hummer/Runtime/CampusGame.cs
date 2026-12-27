@@ -33,8 +33,9 @@ namespace Hummer.Game
         bool auto, attempted, dimmed, reduced;
         int lastScore, lastFriends, unanswered;
         string pose="", toast="";
+        bool awaitingRoom,autoEntered,doorFade;
         float poseTime, rest, delay, lastCall=-10, inactive, toastTime, sinceDoor;
-        float started, time, lastMovement;
+        float time, lastMovement;
         double accumulator;
         Vector2 stick;
         float LookYaw => player.eulerAngles.y;
@@ -90,11 +91,13 @@ namespace Hummer.Game
             if(contact)contact.SetActive(false);
             if(studio)studio.SetActive(false);
             if(player)player.gameObject.SetActive(false);
+            DiscardPhoto();
             if(group){Destroy(group);group=null;}
             if(card){Destroy(card);card=null;}
             ClearInput();
             pose=toast="";
-            started=time=lastMovement=poseTime=rest=delay=toastTime=inactive=sinceDoor=0;
+            awaitingRoom=autoEntered=doorFade=false;
+            time=lastMovement=poseTime=rest=delay=toastTime=inactive=sinceDoor=0;
             accumulator=0;
             lastScore=lastFriends=unanswered=0;
             lastCall=-10;
@@ -195,7 +198,7 @@ namespace Hummer.Game
             inactive+=dt;
             if(working||takingPicture)return;
             ReadControls();
-            if(working||takingPicture||place==Place.Home||panel!=Panel.None)return;
+            if(working||takingPicture||pendingPhoto||place==Place.Home||panel!=Panel.None)return;
             if(!photo)
             {
                 accumulator+=dt;
@@ -220,6 +223,7 @@ namespace Hummer.Game
             if(frozen||place==Place.Home||walk?.Ending==true)return;
             if(playing&&(motor.Jumping||motor.Swimming||motor.Phase=="gather"))return;
             if(id=="jump"){Jump();return;}
+            if(!idle&&id=="groom"&&(pose=="groom"||pose=="fullGroom")){CancelPose();rest=0;return;}
             if(pose==id&&!auto&&!idle&&walk?.CarriedPose!=true)
             {
                 if(round!=null||id=="roll"||walk?.Request==id)return;
@@ -288,8 +292,10 @@ namespace Hummer.Game
             else if(!moving&&round==null&&(place==Place.Studio||motor.Grounded)&&(rest+=Tick)>8.7f)Act("sit",true);
         }
 
+        float photoAt=-5;
         void Simulate()
         {
+            if(awaitingRoom)return;
             time+=Tick;sinceDoor+=Tick;
             if(place==Place.Studio)
             {
@@ -304,13 +310,11 @@ namespace Hummer.Game
             if(!ending)
             {
                 bool moving=stick.sqrMagnitude>.0025f;
-                if(moving)started=2;
-                started+=Tick;
                 if(jumpRequested)
                 {
                     if(motor.Grounded)CancelPose();
                     motor.Jump(held);
-                    jumpRequested=false;rest=0;started=2;
+                    jumpRequested=false;rest=0;
                 }
                 Poses(moving);
                 float theta=bearing*Mathf.Deg2Rad;
@@ -331,16 +335,18 @@ namespace Hummer.Game
             {
                 int before=round.Count;
                 round.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,action,poseTime);
-                if(round.Count>before)sound.Cue("coin");
+                if(round.Count>before){photoAt=round.Elapsed;sound.Cue("shutter");}
                 if(round.Done){StartCoroutine(FinishRound());return;}
             }
             else
             {
+                int wings=walk.Butterflies;
                 walk.Yaw=Radians;
                 walk.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,motor.Caught,
                     action,poseTime,motor.Missed,motor.Splash);
                 if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreKind=="bank"?"wallet":"coin");}
-                if(lastFriends!=walk.Friends){lastFriends=walk.Friends;sound.Cue("reply");}
+                if(walk.Butterflies>wings)sound.Cue("butterfly");
+                if(lastFriends!=walk.Friends){lastFriends=walk.Friends;sound.Cue("heart");sound.Cue("reply");}
                 if(walk.Ending)
                 {
                     if(!ending)
@@ -349,18 +355,19 @@ namespace Hummer.Game
                         player.SetPositionAndRotation(walk.Stage,Quaternion.Euler(0,walk.StageYaw*Mathf.Rad2Deg,0));
                     }
                     pose="nap";poseTime=walk.EndingTime;
-                    if(walk.Finished){Open(Panel.End);return;}
+                    if(walk.Finished){StartCoroutine(KeepSunset());return;}
                 }
                 if(!ending&&sinceDoor>.7f&&movingThroughDoor())
                 {
                     delay+=Tick;
-                    if(delay>.24f)Door();
+                    if(delay>.24f)Door(true);
                 }
                 else delay=0;
             }
             string phase=motor.Motion;
             bool gesture=string.IsNullOrEmpty(phase)||walk?.Ending==true;
-            hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick,movement,running);
+            var chair=gesture&&(pose=="sit"||pose=="stretch")?motor.ChairSupport():default;
+            hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick,movement,running,chair);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }
 
@@ -371,9 +378,18 @@ namespace Hummer.Game
             return walk.DoorSlug!=""&&Vector3.Dot(player.forward,walk.DoorDirection)>.64f;
         }
 
-        void Door()
+        IEnumerator ConfirmRoom(string slug,GameObject loaded)
         {
-            if(walk==null||motor.Jumping||walk.Ending)return;
+            yield return new WaitForEndOfFrame();
+            if(!loaded||loaded!=room||!motor.InRoom)yield break;
+            awaitingRoom=false;
+            walk.Visit(slug);
+        }
+
+        void Door(bool automatic=false,bool tracking=false)
+        {
+            if(walk==null||motor.Jumping||walk.Ending||awaitingRoom||
+                (!tracking&&autoEntered&&sinceDoor<.4f))return;
             if(motor.InRoom)
             {
                 motor.ExitRoom();walk.LeaveRoom();
@@ -384,9 +400,15 @@ namespace Hummer.Game
                 string slug=walk.DoorSlug;
                 if(string.IsNullOrEmpty(slug))return;
                 room=CampusWorld.LoadRoom(transform,slug);
-                motor.EnterRoom(slug);walk.Visit(slug);campus.SetActive(false);
+                if(!room)return;
+                motor.EnterRoom(slug);
+                campus.SetActive(false);
+                awaitingRoom=true;
+                StartCoroutine(ConfirmRoom(slug,room));
             }
-            ResetView(); CancelPose();ClearInput();sinceDoor=delay=0;started=2;
+            ResetView(); CancelPose();ClearInput();sinceDoor=delay=0;
+            autoEntered=automatic;doorFade=!reduced;
+            UpdateCamera(0,true);
         }
     }
 }

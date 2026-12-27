@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {Group,PerspectiveCamera,Scene} from 'three'
 import {createAdventure} from '../src/adventure.js'
 import {building} from '../src/architecture.js'
+import {placement,siteBox} from '../src/campus-props.js'
+import {destinations} from '../src/doors.js'
 import {createCamera} from '../src/camera.js'
 import {blocks,cats,readingLedge,surfaces} from '../src/layout.js'
 import {createGround,motor,navigatorFor} from '../src/physics.js'
@@ -13,10 +15,10 @@ import {CAT_SCALE,bodyRadius,mapPoint,metres} from '../src/scale.js'
 // envelope would hide the difference between a wall and a clear passage.
 const terrain=createGround()
 for(const [kind,x,z,w,d,h,turn,name] of blocks){
-  if(name!=='AC 02'&&name!=='AC 04')continue
-  const sign=Math.sign(turn)
+  if(name!=='AC 02'&&name!=='AC 04'&&name!=='Mess')continue
+  const site=placement(x,z,turn*Math.PI/2)
   for(const [u,v,width,depth,top] of building(kind,w,d,h,name).userData.solids)
-    terrain.solid(x+sign*v,z-sign*u,depth,width,top)
+    siteBox(terrain.solid,site,u,v,width,depth,top)
 }
 const shelf=readingLedge
 terrain.solid(shelf.x,shelf.z,shelf.w,shelf.d,shelf.h).readingLedge=true
@@ -58,6 +60,17 @@ function sprint(start,target,fps,label){
     const t=i/n
     assert(!terrain.water(p.x+(point.x-p.x)*t,p.z+(point.z-p.z)*t,.25),label+' aimed across the pool')
   }
+  if(target.type==='room'){
+    // The first grid segment feeds the prints. The tracker can look
+    // farther along the trail. Neither may cut through the pier.
+    for(const end of [quest.snapshot().route[1],point]){
+      const n=Math.ceil(distance(p,end)/.04)
+      for(let i=1;i<=n;i++){
+        const x=p.x+(end.x-p.x)*i/n,z=p.z+(end.z-p.z)*i/n
+        assert(terrain.floor(x,z,Infinity,bodyRadius(CAT_SCALE))<=p.y+.26,label+' aimed through a pier')
+      }
+    }
+  }
   rig.face(Math.atan2(point.x-p.x,point.z-p.z))
   advance(.9)
   advance(.7,true)
@@ -89,6 +102,17 @@ try{
     }
     console.log(name,'advanced at least',shortest.toFixed(2),'m in 0.7 s')
   }
+
+  // Reopening the Dining Hall trail beside an arcade pier used to
+  // select a cheaper cell on the opposite side of the column.
+  const dining={type:'room',index:destinations.findIndex(d=>d.slug==='dining')}
+  for(const [name,x,z,angle] of [
+    ['AC 02',27.2123,115.7968,0],
+    ['Dining Hall',95.1294,173.4226,-Math.PI/2],
+  ])for(const fps of [30,60,120]){
+    sprint({x,z,angle},dining,fps,name+' pier at '+fps+' Hz')
+  }
+  console.log('Dining Hall prints and tracker cleared both piers.')
 
   for(const [x,z,goal] of [
     [east,pool.z,mapPoint(-55,-93)],

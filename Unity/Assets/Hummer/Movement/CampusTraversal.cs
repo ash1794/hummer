@@ -27,7 +27,7 @@ namespace Hummer.Game
 
         // Aim between the armrests. The score favors the closest reachable
         // portion of a seat that doesn't require crossing another obstacle.
-        private Vault SeatAhead(double angle, bool pouncing)
+        private Vault SeatAhead(double angle, bool pouncing, double charge = 0)
         {
             double fx = Sin(angle), fz = Cos(angle), reach = pouncing ? 4.45 : 3.05;
             Vault choice = null;
@@ -60,8 +60,9 @@ namespace Hummer.Game
                 }
                 if (blocked) continue;
                 double side = Abs(along) > .22 ? Sign(along) : s > 0 ? -1 : 1;
-                double peak = pouncing ? Max(t < map.Back ? 1.69 : Abs(s) > map.Arm - .26 ? 1.38 : 1.07,
-                    .91 + .11 * distance) : y + jumpHeight;
+                double clearance = Max(t < map.Back ? 1.69 : Abs(s) > map.Arm - .26 ? 1.38 : 1.07,
+                    .91 + .11 * distance);
+                double peak = Mix(clearance, y + jumpHeight, charge);
                 double up = Sqrt(2 * (peak - y) / gravity), down = Sqrt(2 * (peak - b.H) / gravity);
                 choice = new Vault
                 {
@@ -109,6 +110,17 @@ namespace Hummer.Game
                 return new Approach { Box = box, Mx = mx, Mz = mz, X = px, Z = pz };
             }
             return null;
+        }
+
+        private double Charge() => Ease(Unit((age - Gather) / (FullGather - Gather)));
+
+        private double JumpSpeed(double magnitude, double speed, double power)
+        {
+            if (reading != null || vault != null) return launchSpeed;
+            const double metresPerUnit = .60;
+            double stride = speed * Min(1, magnitude) / map.Sprint;
+            double low = (.30 + .13 * stride + .10 * stride * stride) / metresPerUnit;
+            return Sqrt(2 * gravity * Mix(low, jumpHeight, power));
         }
 
         private void GuideJump(double sub, double dt)

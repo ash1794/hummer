@@ -12,6 +12,35 @@ export function stickPace(distance,width){
   return {stride:walk*(.28+.72*walk*walk),run:outer*outer*(3-2*outer)}
 }
 
+// Start the gather on contact, including on the context-sensitive buttons.
+// Keep ownership until release even if the same button now offers a pose.
+export function bindLeap(button,canJump,game){
+  let owner=null,consume=false
+  button.addEventListener('pointerdown',e=>{
+    if(owner!==null||e.button!==0)return
+    consume=false
+    if(!canJump())return
+    e.preventDefault()
+    owner=e.pointerId
+    consume=true
+    button.setPointerCapture(owner)
+    game()?.jump(true)
+  })
+  function end(e){
+    if(e.pointerId!==owner)return
+    owner=null
+    game()?.releaseJump()
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,end)
+  button.addEventListener('click',e=>{
+    if(consume&&e.detail!==0){
+      consume=false
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  },true)
+}
+
 // Camera fingers belong to the canvas. A second thumb can stay on the
 // stick or press jump without becoming part of an orbit or pinch.
 export function createControls({canvas,pad,leap,active,playing}){
@@ -114,18 +143,9 @@ export function createControls({canvas,pad,leap,active,playing}){
     padDrag(event)
   })
   pad.addEventListener('pointermove',padDrag)
-  leap.addEventListener('pointerdown',event=>{
-    if(playing()&&event.button===0){
-      event.preventDefault()
-      leap.setPointerCapture(event.pointerId)
-      active()?.jump(true)
-    }
-  })
-  for(const type of ['pointerup','pointercancel','lostpointercapture']){
-    leap.addEventListener(type,()=>active()?.releaseJump())
-  }
+  bindLeap(leap,playing,active)
   leap.addEventListener('click',event=>{
-    if(playing()&&event.detail===0)active()?.jump()
+    if(playing()&&event.detail===0)active()?.jump(false)
   })
 
   function span(){

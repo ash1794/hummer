@@ -172,7 +172,7 @@ test('Base coins save immediately and only the unbanked bonus is paid at the fin
   assert.equal(s.frame.unlock,'Brick bandana')
   assert.equal(s.frame.newBest,true)
   assert.deepEqual(s.purse.bestLine,['roll','stretch','loaf'])
-  assert.equal(lineName(s.purse.bestLine),'Roll → Stretch → Sphinx')
+  assert.equal(lineName(s.purse.bestLine),'Lounge → Stretch → Sphinx')
   assert.equal(s.purse.longest,3)
   s.finish()
   assert.equal(s.writes.length,4)
@@ -384,7 +384,7 @@ test('All six room interiors recognise their own spots even when an invitation h
     library:{nap:'Window nap',loaf:'Quiet reading'},
     dining:{sit:'Saved a seat',stretch:'Sunny sill'},
     lecture:{meow:'Class comment',sit:'Front row'},
-    auditorium:{meow:'Mic check',roll:'Stage roll'},
+    auditorium:{meow:'Mic check',roll:'Curtain call'},
     student:{sit:'Movie night',nap:'Courtyard nap'},
     commons:{loaf:'Blue armchair',stretch:'Study stretch'}
   }
@@ -454,6 +454,7 @@ test('Repeated full routines raise the balance without duplicating discoveries',
     for(const id of ['roll','stretch','groom','nap'])s.act(id)
     assert.deepEqual(s.purse.discoveries,['Sun salutation','Clean sweep','Bedtime ritual'])
     assert.equal(s.purse.coins,128*i)
+    assert.equal(s.purse.combos,i)
     assert.equal(s.frame.newBest,i===1)
     s.advance(23)
   }
@@ -473,8 +474,62 @@ test('A standing hop pays nothing, a running leap pays once and a pounce keeps i
   assert.deepEqual(s.frame.labels,['Running leap','Pounce'])
   s.finish()
   assert.equal(s.purse.coins,14)
-  assert.deepEqual(s.purse.bestLine,['landing','pounce'])
-  assert.equal(lineName(s.purse.bestLine),'Jump → Pounce')
+  assert.deepEqual(s.purse.bestLine,['leap','pounce'])
+  assert.equal(lineName(s.purse.bestLine),'Running leap → Pounce')
+})
+
+test('A banked chain keeps its real landing labels without inventing a named combo',()=>{
+  const s=session()
+  s.jump({bench:'Library seat'})
+  s.jump(outside,{speed:2})
+  assert.deepEqual(s.frame.labels,['Bench landing','Running leap'])
+  s.finish()
+  const saved=wallet(s.writes.at(-1))
+  assert.deepEqual([saved.coins,saved.best,saved.longest],[26,26,2])
+  assert.equal(saved.combos,1)
+  assert.deepEqual(saved.discoveries,[])
+  assert.deepEqual(saved.bestLine,['bench','leap'])
+  assert.equal(lineName(saved.bestLine),'Bench landing → Running leap')
+  const other=session()
+  other.jump(lawn)
+  other.jump({perch:'Library roof'})
+  other.finish()
+  assert.equal(lineName(wallet(other.purse).bestLine),'Lawn landing → High landing')
+  assert.equal(lineName(wallet({best:10,bestLine:['race']}).bestLine),'Race landing')
+  assert.equal(lineName(wallet({best:26,bestLine:['landing','landing']}).bestLine),'Jump ×2')
+  assert.equal(lineName(['sit','landing','landing','nap']),'Sit → Jump ×2 → Nap')
+})
+
+test('Only banked multi-move chains count, once per finish and across reloads',()=>{
+  // No historical count can be inferred from a best line or named links.
+  const legacy={coins:56,best:26,longest:2,bestLine:['landing','landing'],discoveries:['Duet']}
+  const s=session(legacy)
+  assert.equal(s.purse.combos,0)
+  s.jump({bench:'Library seat'})
+  s.jump(outside,{speed:2})
+  assert.equal(s.writes.at(-1).combos,0)
+  s.advance(6.2)
+  assert.equal(s.writes.at(-1).combos,1)
+  s.finish()
+  s.finish(true)
+  assert.equal(s.purse.combos,1)
+  const reloaded=session(s.writes.at(-1))
+  reloaded.jump(lawn)
+  reloaded.jump({perch:'Library roof'})
+  reloaded.finish()
+  reloaded.finish()
+  assert.equal(reloaded.writes.at(-1).combos,2)
+  assert.deepEqual(reloaded.purse.discoveries,['Duet'])
+  reloaded.act('nap')
+  assert.equal(reloaded.writes.at(-1).combos,2)
+  reloaded.act('roll')
+  reloaded.act('stretch')
+  reloaded.event('miss')
+  reloaded.finish()
+  assert.equal(reloaded.frame.kind,'miss')
+  assert.equal(reloaded.writes.at(-1).combos,2)
+  for(const combos of [null,{},'2',.25,Infinity,NaN,-1])assert.equal(wallet({combos}).combos,0)
+  assert.equal(wallet({combos:1e10}).combos,999999999)
 })
 
 test('Holding a ledge only stops the clock briefly and stale flights cannot claim a later landing',()=>{

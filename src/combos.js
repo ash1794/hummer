@@ -23,17 +23,29 @@ export function discover(purse,kind,message){
   return message+' · +'+added
 }
 // Save a short replay caption as action IDs. Never trust saved display text.
-const landingNames={landing:'Jump',climb:'Ledge catch'}
+const landingNames={
+  landing:'Jump',climb:'Ledge catch',bench:'Bench landing',
+  perch:'High landing',race:'Race landing',soft:'Lawn landing',leap:'Running leap'
+}
 const validMove=id=>typeof id==='string'&&(Object.hasOwn(actions,id)||Object.hasOwn(landingNames,id))
 export function lineName(line){
   if(!Array.isArray(line))return ''
-  return line.slice(0,8).filter(validMove).map(id=>actions[id]?.label??landingNames[id]).join(' → ')
+  const moves=line.slice(0,8).filter(validMove)
+  // Older saves only recorded the jump, not the kind of landing.
+  const labels=[]
+  for(let i=0;i<moves.length;i++){
+    const id=moves[i],first=i
+    if(id==='landing')while(moves[i+1]===id)i++
+    const label=actions[id]?.label??landingNames[id]
+    labels.push(i===first?label:label+' ×'+(i-first+1))
+  }
+  return labels.join(' → ')
 }
 export function wallet(data={}){
   const coins=money(data?.coins)
   const best=money(data?.best)
   const bestLine=best&&Array.isArray(data?.bestLine)?data.bestLine.slice(0,8).filter(validMove):[]
-  return {coins,...restoreCloth(data,coins),best,bestLine,longest:money(data?.longest),
+  return {coins,...restoreCloth(data,coins),best,bestLine,longest:money(data?.longest),combos:money(data?.combos),
     discoveries:[...new Set((Array.isArray(data?.discoveries)?data.discoveries:[]).filter(name=>links.has(name)))]}
 }
 
@@ -43,7 +55,7 @@ const spots={
   library:{nap:'Window nap',loaf:'Quiet reading'},
   dining:{sit:'Saved a seat',stretch:'Sunny sill'},
   lecture:{meow:'Class comment',sit:'Front row'},
-  auditorium:{meow:'Mic check',roll:'Stage roll'},
+  auditorium:{meow:'Mic check',roll:'Curtain call'},
   student:{sit:'Movie night',nap:'Courtyard nap'},
   commons:{loaf:'Blue armchair',stretch:'Study stretch'}
 }
@@ -56,7 +68,7 @@ const cue=(id,label)=>label?actionHint(id,label):suggestions[id]
 const nearbyHints={
   book:cue('nap','Keep their place'),visitor:cue('meow','Greet another cat'),
   person:cue('meow','Meow hello'),bench:cue('stretch','Stretch on the bench'),
-  perch:cue('meow','Call from above'),grass:cue('roll','Roll in the grass')
+  perch:cue('meow','Call from above'),grass:cue('roll','Lounge in the grass')
 }
 const finishHint=cue('loaf','Rest to finish')
 function showHint(frame,source){
@@ -82,7 +94,7 @@ function evaluate(move,f,previous){
       const link=stage&&move==='roll'&&prev==='meow'&&sameSpace?'Standing ovation':
         desk&&move==='meow'&&prev==='sit'&&sameSpace?'Final answer':
         prev==='landing'&&quiet?'Study break':prev==='landing'&&f.room==='dining'?'Lunch break':''
-      return reward('spot:'+move,name,11,link,stage&&move==='meow'?cue('roll','Roll on stage'):cue('purr'))
+      return reward('spot:'+move,name,11,link,stage&&move==='meow'?cue('roll','Lounge on stage'):cue('purr'))
     }
   }
   if(move==='meow'&&f.visitor!=null)return reward('visitor','Cat hello',8,f.reply?'Duet':'',cue('purr','Purr together'))
@@ -107,9 +119,9 @@ function evaluate(move,f,previous){
   if(move==='meow'&&f.perch)return reward('lookout','Lookout call',9,prev==='landing'?'Room with a view':'',cue('groom'))
   if(move==='purr'&&f.area==='Dhaba')return reward('chai','Chai break',6,'',cue('sit'))
   if(move==='sit'&&desk)return reward('class','Class is in',6,'',cue('meow','Speak up'))
-  if(move==='roll'&&stage&&prev==='meow'&&sameSpace)return reward('stage-roll','Stage roll',8,'Standing ovation',cue('sit'))
-  if(move==='roll'&&f.grass)return reward('lawn','Grass roll',6,prev==='landing'?'Soft landing':'',cue('stretch','Full stretch'))
-  if(move==='roll'&&f.area==='Amphitheatre')return reward('bow','Stage roll',7,prev==='meow'?'Encore':'',cue('stretch'))
+  if(move==='roll'&&stage&&prev==='meow'&&sameSpace)return reward('stage-roll','Curtain call',8,'Standing ovation',cue('sit'))
+  if(move==='roll'&&f.grass)return reward('lawn','Lawn break',6,prev==='landing'?'Soft landing':'',cue('stretch','Full stretch'))
+  if(move==='roll'&&f.area==='Amphitheatre')return reward('bow','Curtain call',7,prev==='meow'?'Encore':'',cue('stretch'))
   if(move==='roll')return reward(move,actions.roll.label,values.roll,'',cue('stretch'))
   if(move==='stretch'){
     const link=prev==='roll'?(stage?'Take a bow':'Sun salutation'):
@@ -157,6 +169,9 @@ export function combos(purse,save,play){
       }
       purse.best=Math.max(purse.best,total)
       purse.longest=Math.max(purse.longest,count)
+      // Count only completed multi-move chains. A chain can discover
+      // several named links, repeat an old one, or have no name at all.
+      if(count>=2)purse.combos=money(purse.combos+1)
     }
     frame.unlock=prize?prize.name+' bandana':''
     emit(miss?'miss':prize?'unlock':'bank',miss?base:total)
@@ -201,6 +216,8 @@ export function combos(purse,save,play){
     seconds=windowSeconds
     previous={id,move,site:f.site,listener:f.heard}
     if(id==='blink')blinkAt=time
+    // Return the slow blink and purr to the actual listener, once.
+    if(id==='blink'||id==='trust')f.replyToCat?.(id)
     // Some discoveries bank in the same frame as the move. Carry their
     // names onto the receipt so the player can actually see what they did.
     const settle=actions[move]?.rest
@@ -237,14 +254,14 @@ export function combos(purse,save,play){
         const jump=flight
         flight=null
         let item
-        if(jump.caught||events.includes('climb'))item=reward('climb','Ledge catch',12,'',cue('meow','Call from above'))
-        else if(f.bench)item=reward('bench','Bench landing',10,'',cue('sit','Sit on the bench'))
-        else if(f.perch||f.elevated)item=reward('perch','High landing',8,'',cue('stretch'))
+        if(jump.caught||events.includes('climb'))item=reward('climb',landingNames.climb,12,'',cue('meow','Call from above'))
+        else if(f.bench)item=reward('bench',landingNames.bench,10,'',cue('sit','Sit on the bench'))
+        else if(f.perch||f.elevated)item=reward('perch',landingNames.perch,8,'',cue('stretch'))
         else if(jump.invite)item=reward('race','Race '+jump.invite.name,10,'',cue('roll'))
-        else if(f.grass)item=reward('soft','Lawn landing',5,'',cue('roll','Roll on the grass'))
+        else if(f.grass)item=reward('soft',landingNames.soft,5,'',cue('roll','Lounge on the grass'))
         else if(jump.pounce)item=reward('pounce',actions.pounce.label,4,'',cue('roll'))
-        else if(m.speed>.1)item=reward('leap','Running leap',3,'',cue('sit'))
-        if(item)earn(item,'landing',f,jump.pounce?'pounce':'landing')
+        else if(m.speed>.1)item=reward('leap',landingNames.leap,3,'',cue('sit'))
+        if(item)earn(item,'landing',f,jump.pounce?'pounce':item.id)
       }else if(flight.age>3&&!m.jumping)flight=null
       else frame.holding=flight.age<1.6
     }
@@ -318,11 +335,13 @@ export function scoreContext(world,p,area,room,ground,peer=null){
       f.gathering=!!person.gathering?.available
       f.heard=f.gathering?'lawn-photo':person.id
       f.teaTable=!!person.teaTable
+      if(room)f.replyToCat=person.replyToCat
       noticed=d
     }
   }
   if(peer&&metres(peer.d)<2.4){
     f.teaTable=f.gathering=false
+    f.replyToCat=undefined
     f.heard=f.visitor='visitor'+peer.slot
     f.reply=peer.move==='meow'
   }

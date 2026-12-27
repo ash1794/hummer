@@ -52,6 +52,12 @@ Shader "Hummer/Class Fabric"
                 Light main = GetMainLight(sc);
                 half3 shade = SampleSH(n);
                 half light = saturate(dot(n, main.direction)) * main.shadowAttenuation * main.distanceAttenuation;
+                // Open shade on the walk. Mirror the browser's (3,4,-4) sky
+                // light across X, with a little paving bounce under the chin.
+                // Keep the sunlit side intact and let the return warm at dusk.
+                half sky = saturate(dot(n, half3(-.469h, .625h, -.625h)));
+                half bounce = (.40h + .60h * sky) * (1.0h - smoothstep(0.0h, .65h, light));
+                shade += half3(.10h, .21h, .45h) * main.color * bounce;
                 return half4(f.colour * (shade + light * main.color), 1);
             }
             ENDHLSL

@@ -22,13 +22,14 @@ try{
     page.on('websocket',ws=>errors.push(ws.url()))
     const el=s=>page.locator(s)
     const activate=s=>touch?el(s).tap():el(s).click()
-    await page.addInitScript(({x,z})=>{
+    await page.addInitScript(({x,z,touch})=>{
       const key='hummer.campus.v1'
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({
         version:1,physical:true,player:{x,z:z+.32,angle:Math.PI},finished:false,
-        target:{type:'stage',index:0},friends:[0,1,2,3,4],found:[9,23],climbs:[]
+        target:{type:'stage',index:0},friends:[0,1,2,3,4],found:touch?[]:[9,23],climbs:[],
+        purse:touch?{coins:89,best:44,longest:2,bestLine:['climb','nap']}:undefined
       }))
-    },centre)
+    },{...centre,touch})
     await page.goto(url.href)
     await activate('#play')
     await el('#near').filter({hasText:'Nap with your friends'}).waitFor()
@@ -72,9 +73,57 @@ try{
     await page.setViewportSize(viewport)
     await page.waitForTimeout(240)
     if(touch){
+      // Follow the actual canvas into both exports, without encoding or
+      // persisting an image when the player opens the keepsake.
+      await page.evaluate(()=>{
+        const draw=CanvasRenderingContext2D.prototype.drawImage
+        const trace=window.sunsetTest={sizes:[]}
+        CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+          if(source===document.querySelector('#world'))trace.still=this.canvas
+          if(source===trace.still)trace.sizes.push([this.canvas.width,this.canvas.height])
+          return draw.call(this,source,...args)
+        }
+      })
       await activate('#your-run')
       await el('#panel.finish').waitFor()
-      assert.equal(await el('.tally b').first().innerText(),'5/5')
+      const still=el('.finish canvas[role=img]')
+      assert.match(await still.getAttribute('aria-label'),/Hummer and all five friends/)
+      assert(await still.evaluate(n=>n===window.sunsetTest.still))
+      assert.deepEqual(await el('.tally b').allTextContents(),['5/5','44'])
+      assert.equal(await el('.best-line').textContent(),'Best line Ledge catch → Nap')
+      const trimmed=async()=>{
+        assert.doesNotMatch(await el('#panel').innerText(),/\b0\b|Butterflies|Perches|Combos/)
+        assert.doesNotMatch(await el('#panel').ariaSnapshot(),/\b0\b|Butterflies|Perches|Combos/)
+      }
+      await trimmed()
+      for(const [width,height] of sizes){
+        await page.setViewportSize({width,height})
+        await page.waitForTimeout(80)
+        const fit=await el('#panel').evaluate(n=>n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth&&
+          [...n.querySelectorAll('button')].every(b=>{
+            const r=b.getBoundingClientRect()
+            return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+          }))
+        assert(fit,'Finish controls clipped or covered at '+width+'×'+height)
+      }
+      await page.setViewportSize(viewport)
+      await page.screenshot({path:out+'/keepsake.png'})
+      await activate('.finish [data-command=card]')
+      for(const [name,height] of [['post',1350],['story',1920]]){
+        if(name==='story')await activate('[data-size=story]')
+        const art=el('#scorecard[aria-busy=false] canvas[height="'+height+'"]')
+        await art.waitFor()
+        const alt=await art.getAttribute('aria-label')
+        assert.match(alt,/5\/5 Friends, 44 Best chain/)
+        assert.match(alt,/Ledge catch → Nap/)
+        assert.match(alt,/Hummer and all five friends/)
+        await trimmed()
+        await page.screenshot({path:out+'/'+name+'.png'})
+      }
+      assert.deepEqual(await page.evaluate(()=>window.sunsetTest.sizes),[[1080,1350],[1080,1920]])
+      await activate('.card .close-btn')
+      assert(await still.evaluate(n=>n===window.sunsetTest.still))
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.command),'card')
       await activate('.finish .gold')
     }else await page.keyboard.press('Escape')
     await el('#hud').waitFor()
@@ -86,6 +135,21 @@ try{
     await el('#hud').waitFor()
     await el('#task').filter({hasText:'Explore campus'}).waitFor()
     assert.equal(await el('#score').innerText(),'5/5')
+    if(touch){
+      await activate('#pause')
+      assert.deepEqual(await el('.pause .earnings b').allTextContents(),[
+        String(data.purse.coins),'44','2','0'
+      ])
+      await activate('.pause [data-command=card]')
+      const art=el('#scorecard[aria-busy=false] canvas[height="1350"]')
+      await art.waitFor()
+      const alt=await art.getAttribute('aria-label')
+      assert.match(alt,/5\/5 Friends, 44 Best chain/)
+      assert.doesNotMatch(alt,/\b0\b|Butterflies|Perches|Combos|asleep at the amphitheatre/)
+      assert(await el('[data-export=save]').isEnabled())
+      await activate('.card .close-btn')
+      await el('#panel.pause').waitFor()
+    }
     assert.deepEqual(errors,[])
     console.log(profile,sizes.length,'layouts, group photo',info.width,info.height,'and completed save verified')
     await context.close()

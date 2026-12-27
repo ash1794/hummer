@@ -9,10 +9,11 @@ const smooth=x=>(x=clamp(x),x*x*(3-2*x))
 const ramp=(t,a,b)=>smooth((t-a)/(b-a))
 const pulse=(t,a,b,c,d)=>ramp(t,a,b)*(1-ramp(t,c,d))
 
+// R retains its wire name. He folds onto the marked foreleg and stays
+// on that flank until his chin lifts and he pushes back up.
 const rollKeys=[
-  [0,0],[.34,5],[.49,18],[.725,77],[.936,99],[1.33,106],[1.91,184],
-  [2.191,238],[2.463,246],[2.714,238],[2.952,247],[3.377,190],
-  [3.842,105],[4.271,87],[4.52,72],[4.941,12],[actions.roll.duration,0]
+  [0,0],[.59,0],[.82,-10],[1.22,-59],[1.54,-78],[1.94,-84],
+  [3.68,-84],[4.01,-74],[4.42,-30],[4.82,0],[actions.roll.duration,0]
 ]
 // Tangents stop where the direction changes. Between those points the
 // angular speed carries through an entire weight transfer.

@@ -6,7 +6,7 @@ namespace Hummer.Game
     {
         static readonly string[] Poses = { "sit", "roll", "stretch", "nap", "meow" };
         static readonly string[] Cues = {
-            "Sit for the photo", "Roll for the photo", "Stretch for the photo", "Nap for the photo", "Meow for the photo"
+            "Sit for the photo", "Lounge for the photo", "Stretch for the photo", "Nap for the photo", "Meow for the photo"
         };
         static readonly string[] Invitations = {
             "Wait, let me get my phone!", "One for my lock screen?", "Can you fit that tail in the shot?",
@@ -59,7 +59,8 @@ namespace Hummer.Game
                 launchTime = elapsed;
                 foreach (Student a in students) a.InFrame = false;
             }
-            bool peak = flight && !passed && height > 1.45f && cat.y < height;
+            // The 42 cm threshold separates a running tap from a pounce or trot.
+            bool peak = flight && !passed && height > .70f && cat.y < height;
             if (peak) passed = true;
             height = cat.y;
             bool longJump = landed && flight && Length(cat.x - launch.x, cat.z - launch.z) > 4.8f;
@@ -143,8 +144,7 @@ namespace Hummer.Game
             else
             {
                 Request = "jump";
-                Hint = score == 0 ? "Jump near them, then pose" :
-                    nearest.Range > 5.45f ? "Run and jump past them" : "Jump past for a flying shot";
+                Hint = "Jump near them, then pose";
             }
         }
     }

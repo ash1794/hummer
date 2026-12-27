@@ -386,15 +386,15 @@ export function showJournal(panel,state,onSelect,onClose) {
       <button type="button" class="j-view"></button>
       <button type="button" class="j-close" aria-label="Close field journal">${icon('close')}</button>
     </header>
-    <nav class="j-tabs" aria-label="Journal categories">
-      ${tabs.map(tab=>`<button type="button" data-show="${tab.type}">
+    <nav class="j-tabs" role="tablist" aria-label="Journal categories">
+      ${tabs.map(tab=>`<button type="button" role="tab" aria-controls="journal-points" id="tab-${tab.type}" data-show="${tab.type}">
         <span class="j-tab-icon">${tab.art}</span>
         <span><span class="j-label">${tab.label}</span>
           <b>${tab.type==='room'?tab.places.length+'<span> open</span>':tab.places.filter(p=>p.done).length+'<span>/'+tab.places.length+'</span>'}</b></span>
       </button>`).join('')}
     </nav>
     <div class="j-atlas"></div>
-    <div class="j-list" role="group"></div>
+    <div class="j-list" id="journal-points" role="tabpanel"></div>
     <div class="j-footer"></div>
   </div>`
   const sheet=panel.firstElementChild
@@ -424,7 +424,12 @@ export function showJournal(panel,state,onSelect,onClose) {
   }
   function draw() {
     const {type,places,label}=chosen
-    for(const button of buttons)button.setAttribute('aria-pressed',button.dataset.show===type)
+    list.setAttribute('aria-labelledby','tab-'+type)
+    for(const button of buttons){
+      const selected=button.dataset.show===type
+      button.setAttribute('aria-selected',selected)
+      button.tabIndex=selected?0:-1
+    }
     sheet.dataset.category=type
     highlighted=[]
     const rooms=type==='room'
@@ -501,6 +506,17 @@ export function showJournal(panel,state,onSelect,onClose) {
     pages(true)
     drawList(near)
   }
+  sheet.addEventListener('keydown',event=>{
+    const i=buttons.indexOf(event.target)
+    if(i<0)return
+    const n=buttons.length
+    const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[event.key]
+    if(next===undefined)return
+    event.preventDefault()
+    event.stopPropagation()
+    buttons[next].click()
+    buttons[next].focus()
+  })
   sheet.addEventListener('click',event=>{
     const button=event.target.closest('button')
     const start=touch

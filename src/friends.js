@@ -125,12 +125,13 @@ export function catShadows(scene,terrain) {
   for(let y=0;y<side;y++)for(let x=0;x<side;x++){
     const a=(2*x+1)/side-1,b=(2*y+1)/side-1,k=4*(y*side+x)
     data[k]=data[k+1]=data[k+2]=255
-    data[k+3]=Math.round(max(0,1-a*a-b*b)**2.7*100)
+    data[k+3]=Math.round(max(0,1-a*a-b*b)**2.85*171)
   }
   const tex=new T.DataTexture(data,side,side)
   tex.magFilter=tex.minFilter=T.LinearFilter
   tex.needsUpdate=true
-  const mat=new T.MeshBasicMaterial({color:0x361920,map:tex,transparent:true,depthWrite:false})
+  const mat=new T.MeshBasicMaterial({color:0x16151a,map:tex,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetUnits:-1})
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-PI/2),mat,cats.length*5)
   mesh.name='Paws on the ground'
   mesh.frustumCulled=false
@@ -147,11 +148,12 @@ export function catShadows(scene,terrain) {
     const {root,feet}=f.rig, body=root.children[0],p=root.position
     const size=f.scale,s=sin(root.rotation.y),c=cos(root.rotation.y)
     const h=terrain.floor(p.x,p.z)
+    const finish=f.pose.terrain?.floorFinish??0
     const slopeX=(terrain.base(p.x+.15,p.z)-terrain.base(p.x-.15,p.z))/.3
     const slopeZ=(terrain.base(p.x,p.z+.15)-terrain.base(p.x,p.z-.15))/.3
     const spread=size*clamp(1-.6*(p.y-h),.48,1)
     const offset=body.position.x*size
-    stamp(p.x+offset*c,h,p.z-offset*s,spread*.69,spread*1.43,s,c,slopeX,slopeZ)
+    stamp(p.x+offset*c,h===0?finish:h,p.z-offset*s,spread*.623,spread*1.23,s,c,slopeX,slopeZ)
     const tilt=body.rotation.z
     for(let i=0;i<4;i++) {
       const pad=feet[i],dx=(pad.x*cos(tilt)-pad.y*sin(tilt))*size+offset,dz=pad.z*size
@@ -160,7 +162,7 @@ export function catShadows(scene,terrain) {
       f.pose.feet[i]=(floor-h)/size
       const y=p.y+(pad.y*cos(tilt)+pad.x*sin(tilt)+body.position.y)*size
       const weight=size*clamp(1-(y-floor)*6.2,0,1)
-      if(weight>.05)stamp(x,floor,z,.22*weight,.274*weight,s,c,slopeX,slopeZ)
+      if(weight>.05)stamp(x,floor===0?finish:floor,z,.209*weight,.258*weight,s,c,slopeX,slopeZ)
     }
   }
   return {mesh,paint}
@@ -197,6 +199,7 @@ export function createFriends(world,audio,camera) {
     f.p.set(point.x,world.terrain.floor(point.x,point.z),point.z)
     f.rig.root.rotation.y=atStage?f.seatAngle:f.facing
     f.rig.root.visible=true
+    f.rig.root.scale.setScalar(f.scale)
     f.pose.aim=null
     f.pose.blink=0
     f.pose.feet.fill(0)
@@ -265,10 +268,14 @@ export function createFriends(world,audio,camera) {
   function trot(f,dt) {
     const point=f.path[f.step]
     const heading=atan2(point.x-f.p.x,point.z-f.p.z)
-    const turning=turn(f,heading,dt,8.8)
+    // Hold the last look, turn the shoulders, then push off on the path.
+    f.age+=dt
+    if(f.age<.16)return 0
+    const takingOff=f.age<.95
+    const turning=turn(f,heading,dt,takingOff?4.7:8.8)
     const angle=abs(wrap(heading-f.rig.root.rotation.y)), d=distance(f.p,f.destination)
-    const pace=min(f.personality.pace,Math.sqrt(13*d))*clamp(1.58-angle,0,1)
-    f.speed=toward(f.speed,pace,13,dt)
+    const pace=min(f.personality.pace,Math.sqrt(13*d))*clamp((takingOff?1.1:1.58)-angle,0,1)
+    f.speed=toward(f.speed,pace,takingOff?6.4:13,dt)
     let travel=f.speed*dt
     while(travel>0) {
       const next=f.path[f.step],gap=distance(next,f.p)
@@ -290,7 +297,7 @@ export function createFriends(world,audio,camera) {
 
   function leave(f,player){
     f.path=walkToStage(world,f.p,f.destination,player)
-    f.phase='trot'
+    f.phase='trot';f.speed=0
     f.action='';f.age=0
   }
   // Footnote crosses to the sunlit edge and hops down before joining the
@@ -372,9 +379,12 @@ export function createFriends(world,audio,camera) {
       f.rig.root.visible=visible
       f.elapsed+=dt
       if(!visible)continue
+      // Taper only the distant silhouette in the last few metres of draw range.
+      const far=clamp((78-range)/10,0,1)
+      if(far<1||f.rig.root.scale.x!==f.scale)f.rig.root.scale.setScalar(f.scale*far*far*(3-2*far))
       if(range<35 || f.elapsed>=.084) {
         const {p,scale,rig,pose}=f
-        if(watches && f.phase!=='trot' && !f.drop && range>.4) {
+        if(watches && (f.phase!=='trot'||f.age<.38) && !f.drop && range>.4) {
           const c=cos(rig.root.rotation.y),s=sin(rig.root.rotation.y)
           const x=player.x-p.x,z=player.z-p.z
           const eye=(action==='nap'?.46:action==='roll'?.69:1.23)*CAT_SCALE

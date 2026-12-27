@@ -101,6 +101,7 @@ namespace Hummer.Game
         void Leave(Cat c,Vector3 player)
         {
             c.phase=Phase.Trot;
+            c.speed=0;
             c.action="";
             c.age=0;
             c.step=0;
@@ -133,10 +134,14 @@ namespace Hummer.Game
         float Trot(Cat c,float dt)
         {
             float heading=Bearing(c.at,c.path[c.step]);
-            float turning=Turn(c,heading,8.8f,dt);
+            // Let the reply settle, then turn before accelerating.
+            c.age+=dt;
+            if (c.age<.16f) return 0;
+            bool takingOff=c.age<.95f;
+            float turning=Turn(c,heading,takingOff?4.7f:8.8f,dt);
             float angle=Mathf.Abs(Wrap(heading-c.yaw)),d=Distance(c.at,c.profile.seat);
-            float pace=Mathf.Min(c.profile.pace,Mathf.Sqrt(13*d))*Mathf.Clamp01(1.58f-angle);
-            c.speed=Damp(c.speed,pace,13,dt);
+            float pace=Mathf.Min(c.profile.pace,Mathf.Sqrt(13*d))*Mathf.Clamp01((takingOff?1.1f:1.58f)-angle);
+            c.speed=Damp(c.speed,pace,takingOff?6.4f:13,dt);
             float travel=c.speed*dt;
             while (travel>0)
             {
@@ -211,6 +216,8 @@ namespace Hummer.Game
                 float Channel(float a,float b) => Mathf.Clamp(Mathf.Pow(a/b,.76f),.16f,2.5f);
                 c.rig.Tint(new Color(Channel(dest.r,source.r),Channel(dest.g,source.g),Channel(dest.b,source.b)));
             }
+            float scale=c.profile.scale*Ease((78-range)/10);
+            if (c.root.localScale.x!=scale) c.root.localScale=Vector3.one*scale;
             if (range>=35 && c.elapsed<.084f) return;
             string pose=c.phase==Phase.Descend && c.drop>.874f?"fall":c.action;
             c.rig.Pose(pose,c.age,c.speed/9.25f,turn,Mathf.Min(c.elapsed,.1f));

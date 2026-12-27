@@ -100,7 +100,7 @@ function edging(){
   return box
 }
 
-function shapes(){
+function shapes(tintLeaves=false){
   const positions=[], colors=[], normals=[], uv=[], detail=[], anchors=[], index=[]
   const shade = new T.Color()
   // Each shoot leans as a unit. A flower shares the joint at its base, so
@@ -119,7 +119,7 @@ function shapes(){
     shade.setHex(hex).multiplyScalar(light)
     colors.push(shade.r,shade.g,shade.b)
     uv.push(((cell%2)+.02+u*.96)*.5,(1-floor(cell/2)+.02+v*.96)*.5)
-    detail.push(tint,cell===1?1:0)
+    detail.push(tintLeaves&&cell===0?1:tint,cell===1?1:0)
     anchors.push(anchorX,jointY??p.y,anchorZ)
     return positions.length/3-1
   }
@@ -142,10 +142,10 @@ function shapes(){
 function shrub(form,simple){
   const random=randomSeed(8123+form*53083)
   const signed=()=>random()*2-1
-  const {vertex,quad,index,finish,stalk,joint}=shapes()
+  const {vertex,quad,index,finish,stalk,joint}=shapes(form===0)
   const broad=form===1, flowering=form!==0
   const palette=[
-    [0x294932,0x3a633e,0x4b773a,0x698941,0x8a9f51],
+    [0x325233,0x457e46,0x67944c,0x8bb34d,0xb8d263],
     [0x273f31,0x305735,0x386c36,0x547f37,0x779648],
     [0x375b37,0x507740,0x60813b,0x7a9340,0x94a751]
   ][form]
@@ -280,7 +280,8 @@ function shrub(form,simple){
     }
   }
 
-  const stalks=22
+  // The clipped foliage has broader leaves on fewer shoots.
+  const stalks=form===0?14:22
   for(let i=0;i<stalks;i++){
     const f=(i+.5)/stalks,a=i*goldenAngle+signed()*.24
     const r=.72*Math.sqrt(f)+.032*signed()
@@ -301,7 +302,7 @@ function shrub(form,simple){
       const b=a+(j%2?1:-1)*(.48+random()*1.11)
       const length=(broad?.43:.4)*(.84+.37*random())
       const lift=(.12+.12*signed())*t-.087*f
-      const width=length*(broad?.353:form===0?.235:.292)
+      const width=length*(broad?.353:form===0?.326:.292)
       const arch=.092+.052*random()
       const color=palette[min(4,floor(t*2.2+2.51*random()))]
       const brightness=.63+.37*t+.18*signed()
@@ -588,18 +589,36 @@ function clearances(){
 
 const blooms=[0xe44c34,0xe27258,0xedb453,0xf5eed9,0xd35a71,0xe29788,0xf6e7c9,0xe59d32]
 
-function planting(beds,room){
+function planting(beds,room,terrain,ao){
   const plants=[],edges=[],random=randomSeed(7807)
   const tint=new T.Color()
-  function plant(x,z,r,form,flower){
-    const size=r*(.87+.28*random())
+  function plant(x,z,r,form,flower,height=1){
+    const size=r*height*(.87+.28*random())
+    if(form!==3)ao?.(x,z,r*1.6,r*1.5,.54)
     plants.push({x,z,r,form,flower,matrix:new T.Matrix4().makeRotationY(tau*random())
       .scale(new V(r,size,r)).setPosition(x,0,z)})
   }
   function brick(x,z,a,len,w,h,tone){
-    if(room(x,z)<hypot(len,w)*.5)return
+    const radius=hypot(len,w)*.5
+    if(room(x,z)<radius)return
     const matrix=new T.Matrix4().makeRotationY(-a).scale(new V(len,h,w)).setPosition(x,h*.5,z)
-    edges.push({x,z,matrix,tone:tint.setHex(tone).clone()})
+    edges.push({x,z,radius,matrix,tone:tint.setHex(tone).clone()})
+  }
+  // The taller flowers occupy the inside of each crescent. Smaller,
+  // paler blooms trail away from them, leaving stretches of plain grass.
+  function drift(x,z,a,count,tone,accent){
+    const span=count*.092,width=.19+span*.37,phase=random()*tau
+    if(count>=12&&room(x,z)>.78&&terrain.floor(x,z,Infinity,.62)<.08){
+      plant(x,z,.48+.13*random(),count%2?1:2,tone)
+    }
+    for(let i=0;i<count;i++){
+      const q=Math.sqrt((i+.35)/count),t=i*goldenAngle+phase+.38*random()
+      const u=q*cos(t),v=q*sin(t)+.61*u*u
+      const X=x+cos(a)*span*u-sin(a)*width*v,Z=z+sin(a)*span*u+cos(a)*width*v
+      const r=(.33+.093*random()-.15*q)*(count<7?.79:1)
+      if(room(X,Z)<r+.07||terrain.floor(X,Z,Infinity,r)>.08)continue
+      plant(X,Z,r,3,q>.71&&random()<.53?accent:tone)
+    }
   }
   function nearby(b,x,z){
     return b&&hypot(b[0]-x,b[1]-z)<1.31
@@ -619,11 +638,11 @@ function planting(beds,room){
         if(space>clear+.07){ x=X; z=Z; clear=space }
       }
     }
-    if(clear<.26)continue
+    if(clear<.26||terrain.floor(x,z,Infinity,.1)>.08)continue
     const size=min(r,clear*.87)
     const color=floor(i/4+abs(x)*.12+abs(z)*.19)%blooms.length
     const form=bloom?(color===2||color===3||color>5?2:1):0
-    plant(x,z,size,form,blooms[color])
+    plant(x,z,size,form,form===0?0xdaebd3:blooms[color])
     const length=hypot(to[0]-from[0],to[1]-from[1])/(prev&&next?2:1)||1.08
     const radius=.72
     // Low fired-clay coping, with a darker loam strip under the leaves.
@@ -638,40 +657,47 @@ function planting(beds,room){
       if((side<0&&!prev)||(side>0&&!next)){
         brick(x+cos(a)*length*.5*side,z+sin(a)*length*.5*side,a,.13,radius*2,.11,0xcd865e)
       }
-      const u=side*(radius+.14*random()),v=(random()-.5)*.82
-      const xx=x+cos(a)*v-sin(a)*u, zz=z+sin(a)*v+cos(a)*u
-      if(room(xx,zz)>.32&&random()<.69){
-        plant(xx,zz,.205+random()*.14,3,blooms[(color+2)%8])
+      if(bloom&&random()<.1){
+        const u=side*(radius+.08)
+        drift(x-sin(a)*u,z+cos(a)*u,a,4,blooms[color],blooms[(color+1)%blooms.length])
       }
     }
   }
-  // Pockets of low flowers spill along the two central lawns, interrupted
-  // at every crossing and the gaps in front of the benches.
-  const halfWidth=streets.find(([x,z,X])=>x===centre.x&&X===centre.x&&z>0)[4]/2
-  for(const side of [-1,1])for(const start of [14,19,22,27,32,35,40,44,47,50,54,-17,-22,-26,-34]){
-    for(let j=0;j<21;j++){
-      const x=centre.x+side*(halfWidth+.67+.42*random())
-      const z=start*PLAN+.35*j+.17*random()
-      const r=.188+random()*.242
-      if(room(x,z)<r+.03 || random()<.19)continue
-      const color=(abs(start)+floor(j/5)+(side>0?3:0))%8
-      plant(x,z,r,3,blooms[color])
-      if(j===3||j===9){
-        const xx=x+.5*side
-        if(room(xx,z)>.51)plant(xx,z,.37,3,blooms[(color+1)%8])
+  // Central Pathway, Mess Lawns, the court trees and the Library benches.
+  // Stagger these groups across the walk. Keep the crossing students,
+  // bench approaches and the seated pair's patch of lawn in the clear.
+  for(const [x,z,a,n,tone,accent] of [
+    [-14.6,54.76,.32,16,4,5],[-6.42,52.68,-1,14,2,3],[-14.3,50.15,-.94,14,1,5],
+    [-5.43,45.91,-.56,10,0,1],[-14.11,36.8,.23,15,2,6],[-14.03,33.41,1,12,0,1],
+    [-5.12,30.16,-.43,11,4,6],[-16.36,23.11,1.63,13,5,6],[-4.59,22.72,-1.26,12,2,3],
+    [-15.2,14.52,-.78,13,4,5],[-16.68,69.14,.94,14,2,6],[-.76,69.13,1.29,12,0,5],
+    [-18.37,65.23,-.59,17,0,1],[-4.8,-23.28,.21,13,4,5],[-3.12,-26.92,1.21,14,1,6],
+    [-.61,-31.65,.8,11,2,3],[7.41,-32.88,1.59,12,5,6],
+    [39.5,49.31,.67,15,1,5],[34.97,50.1,1.16,8,2,6],[38.6,6.55,-.68,12,5,6],
+    [37.52,-20.35,-.71,13,4,6],[37.57,-51.4,-.75,14,5,6],[36.07,-58.1,.3,11,2,6],
+    [40.48,-76.38,1.5,12,4,5],[40.8,-103.35,-.43,13,0,2]
+  ])drift(x*PLAN,z*PLAN,a,n,blooms[tone],blooms[accent])
+
+  // Ashoka Farm Fresh tends vegetable plots on the lawns of RH 1–3.
+  // Reuse broad green foliage in short, uneven rows over furrows of soil.
+  for(const [x,z,count] of [[36.7,42.8,7],[37.5,8.2,6],[35.6,-28,8]]){
+    const X=x*PLAN,Z=z*PLAN
+    for(let row=-1;row<=1;row++){
+      const zz=Z+row*.87,span=count*.84
+      brick(X,zz,0,span,.87,.019,0x543725)
+      brick(X,zz,0,span-.08,.66,.048,0x805635)
+      const color=[0xbdf2ed,0xe1a8b0,0xf6ffbe][row+1]
+      for(let i=0;i<count;i++){
+        const xx=X+(i-(count-1)/2)*.84
+        const r=.31+random()*.11
+        plant(xx+random()*.11-.055,zz+random()*.14-.07,r,0,color,.73+row*.2)
+        // Loose mulch breaks up the ridges at paw height.
+        for(const side of [-1,1]){
+          brick(xx+side*.32,zz+random()*.48-.24,tau*random(),.06+.09*random(),.034,.058,
+            random()<.75?0x5f3928:0xb58150)
+        }
       }
     }
-  }
-  // Dense patches of taller flowers punctuate the ribbon of small ones.
-  // Leave the sides of the benches open and the two walks unobstructed.
-  for(const [side,z,r,tone] of [
-    [-1,45.42,.69,0xe65b35],[1,45.06,.61,0xeb6d4c],
-    [-1,50.29,.56,0xebac52],[1,51.85,.54,0xe97761],
-    [-1,22.47,.6,0xdd5132],[1,22.82,.59,0xec7b46],
-    [-1,-21.74,.55,0xca4259],[1,-21.21,.59,0xde502f]
-  ]){
-    const x=centre.x+side*(halfWidth+1.71)
-    if(room(x,z*PLAN)>r*1.17)plant(x,z*PLAN,r,1,tone)
   }
   return {plants,edges}
 }
@@ -732,12 +758,12 @@ function lawn(terrain,mask,low,plants){
   return {patch,step}
 }
 
-export function createGarden(scene,beds,terrain,low=false){
+export function createGarden(scene,beds,terrain,low=false,ao){
   const garden=new T.Group()
   garden.name='Campus gardens'
   scene.add(garden)
   const map=gardenMap(), time={value:0}, player={value:new V()}
-  const mask=clearances(), {plants,edges}=planting(beds,mask.room)
+  const mask=clearances(), {plants,edges}=planting(beds,mask.room,terrain,ao)
   const grass=lawn(terrain,mask,low,plants)
   const ray={value:new V()},leaves=materials(map,time,player,ray)
   const all=[]
@@ -806,7 +832,7 @@ export function createGarden(scene,beds,terrain,low=false){
       m.setColorAt(m.count++,tint.setHex(p.flower))
     }
     for(const e of edges){
-      if((e.x-eye.x)**2+(e.z-eye.z)**2>55*55||!inView(e.x,e.z,1.4))continue
+      if((e.x-eye.x)**2+(e.z-eye.z)**2>55*55||!inView(e.x,e.z,max(1.4,e.radius+.3)))continue
       curb.setMatrixAt(curb.count,e.matrix)
       curb.setColorAt(curb.count++,e.tone)
     }

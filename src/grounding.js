@@ -1,4 +1,4 @@
-import {Vector3,Quaternion} from 'three'
+import {Vector3,Quaternion,Matrix3} from 'three'
 
 // Locations on the bind-pose sculpt, in the same units as the skeleton.
 // Sample both sides of the shoulders, back, hips and hocks. The reference
@@ -6,6 +6,8 @@ import {Vector3,Quaternion} from 'three'
 // can change its vertex ordering, shape and blend weights.
 const landmarks=[
   [.223,.504,.341],[.241,.633,.388],[.237,.574,.384],[.179,.982,.314],[.219,.872,.288],
+  // The extended marked forearm rests on its outside edge midway down.
+  [.234,.653,.447],[.24,.662,.42],[.237,.78,.404],[.243,.847,-.555],
   [.24,.605,.386],[.24,.744,.397],[.23,.81,.406],[.221,.85,.36],
   [.1465,1.032,.281],[.22,.92,-.525],
   [.202,.931,.32],[.166,1.012,.28],[.121,1.074,.261],[.061,1.108,.229],[.028,1.12,.237],
@@ -16,6 +18,7 @@ const landmarks=[
 ].flatMap(([x,y,z])=>[[x,y,z],[-x,y,z]])
 for(const [side,z] of [[-1,.484],[1,.561],[-1,-.246],[1,-.699]]){
   for(const x of [.105,.15,.205])landmarks.push([side*x,.003,z])
+  landmarks.push([side*.227,.019,z-.024],[side*.224,.008,z-.006])
   // The centre toes reach past the bounding pads as the paw rolls over.
   landmarks.push([side*.228,.03,z],[side*.217,.003,z+.007],[side*.132,.004,z+.031],[side*.168,.004,z+.028])
 }
@@ -23,6 +26,9 @@ for(const [side,z] of [[-1,.484],[1,.561],[-1,-.246],[1,-.699]]){
 function bind(coat){
   const {position,skinIndex,skinWeight,_surface}=coat.geometry.attributes
   const {bones,boneInverses}=coat.skeleton
+  // The wet coat stores a relative shape key. Transform its displacement
+  // with the linear part of the inverse bind, without translating twice.
+  const pressed=coat.geometry.morphAttributes.position[0],linear=new Matrix3()
   const nearest=landmarks.map(()=>({index:0,distance:Infinity}))
   for(let i=0;i<position.count;i++){
     if(_surface.getX(i)>.95)continue
@@ -44,7 +50,8 @@ function bind(coat){
       if(!weight)continue
       const k=skinIndex.getComponent(index,j)
       const offset=new Vector3().fromBufferAttribute(position,index).applyMatrix4(boneInverses[k])
-      sample.push({bone:bones[k],offset,weight})
+      const delta=new Vector3().fromBufferAttribute(pressed,index).applyMatrix3(linear.setFromMatrix4(boneInverses[k]))
+      sample.push({bone:bones[k],offset,delta,weight})
     }
     return sample
   })
@@ -139,7 +146,7 @@ function cupContact(mesh){
 export function rollSupport(mesh,ears){
   const p=new Vector3()
   let samples,settle,cheeks
-  return (theta,weight,slope)=>{
+  return (theta,weight,slope,wet=0)=>{
     const s=Math.sin(theta),c=Math.cos(theta)
     const dx=slope?.x||0,dz=slope?.z||0
     const nx=s+c*dx,ny=c-s*dx,bias=dx*mesh.position.x
@@ -151,8 +158,8 @@ export function rollSupport(mesh,ears){
     let floor=Infinity
     for(const sample of samples){
       let height=0
-      for(const {bone,offset,weight:w} of sample){
-        p.copy(offset).multiply(bone.scale).applyQuaternion(bone.quaternion).add(bone.position)
+      for(const {bone,offset,delta,weight:w} of sample){
+        p.copy(offset).addScaledVector(delta,wet).multiply(bone.scale).applyQuaternion(bone.quaternion).add(bone.position)
         height+=w*(nx*p.x+ny*p.y+dz*p.z+bias)
       }
       floor=Math.min(floor,height)

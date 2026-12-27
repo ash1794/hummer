@@ -41,8 +41,8 @@ export function plan(world,index,seed){
     spec.hz=[30,60,120,24][k%4]
     start({x:pool.x-pool.waterW/2+(k<4?.54:between(.21,.56)),
       z:pool.z-sign*(pool.d/2-(k<4?.04:between(.01,.12)))},sign>0?0:PI)
-    jump()
-    frames(.92,0,sign,true)
+    jump(true)
+    frames(1.17,0,sign,true)
     expect('rail')
     frames(.41,0,sign,true)
     frames(4)

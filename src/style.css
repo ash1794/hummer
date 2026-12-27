@@ -54,6 +54,7 @@ h2,h3,.display,.studio-title{font:620 1rem/1.05 Newsreader,Georgia,serif;letter-
 .link-button:hover{color:var(--gold)}
 @keyframes appear{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
 #shade{z-index:8;display:grid;place-items:center;padding:12px;background:#062427a8;backdrop-filter:blur(6px);animation:veil .2s both}
+#shade:has(.panel.how){background:#061e21e0;backdrop-filter:blur(14px)}
 @keyframes veil{from{opacity:0}to{opacity:1}}
 .panel{
   background-color:#fff1d1;background-image:url(/paper.png),radial-gradient(ellipse at 50% 0,#fff9e9aa,#fddda355);
@@ -129,16 +130,15 @@ button{touch-action:manipulation}
 #panel.pause{width:min(94vw,432px);padding:clamp(20px,3.7vh,34px) clamp(16px,5vw,34px) 20px}
 #panel.pause .gold{margin:14px 0 24px;max-width:none}
 .panel .stack{grid-template-columns:1fr 1fr;gap:9px;margin:0 auto 8px}
-.earnings{display:grid;grid-template-columns:1.12fr 1.04fr 1.22fr .88fr;line-height:1.2;text-align:center;border-bottom:1px solid #a269414d;padding-block:7px 12px}
+.earnings{display:grid;grid-template-columns:repeat(4,1fr);line-height:1.2;text-align:center;border-bottom:1px solid #a269414d;padding-block:7px 12px}
 .earnings div+div{border-left:1px solid #a269414d}
 .earnings b{display:block;font:720 23px/1 'Atkinson',sans-serif;color:#993e2b}
-.earnings small{font-size:13px}
-.finish .earnings{padding-block:14px}
+.earnings small{display:block;margin-top:3px;padding-inline:3px;font-size:13px;line-height:1.04;text-wrap:balance}
 .bandanas{margin:15px auto 23px}
 .scarf-heading{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:7px}
 .scarf-heading b{font:650 19px/1.2 'Atkinson',sans-serif}
 .scarf-status{font-size:13px;color:#5b5743;text-align:right}
-.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.swatches{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr)) repeat(2,minmax(49px,1fr));gap:6px}
 .swatches button{
   position:relative;flex-direction:column;gap:3px;min-height:59px;background:#fff8e1;
   border:1.5px solid #b59361;border-radius:16px;font-size:13px;box-shadow:0 2px 0 #ab835850
@@ -159,7 +159,7 @@ button{touch-action:manipulation}
 }
 .paper-button:hover{background:#ffe7a3}
 .panel .link-button{min-height:42px}
-.panel.restart .link-button,.panel.error .link-button,.panel.finish .link-button{margin-top:16px}
+.panel.restart .link-button,.panel.error .link-button{margin-top:16px}
 #panel.error h2{font-size:clamp(27px,4.5vw,37px)}
 #panel.how{width:min(94vw,546px);padding-block:clamp(22px,3.1vh,36px)}
 #panel.how h2{margin-bottom:8px}
@@ -195,14 +195,6 @@ body[data-touch=true] #panel.how:has([data-guide=modes][aria-pressed=true]) .gui
 .option input:checked{background:var(--ink)}
 .option input:checked::after{background:#ffcd52;transform:translateX(20px)}
 .option input:focus-visible{outline-color:var(--rust)}
-.sun-medal{display:grid;place-items:center;margin:0 auto 20px;color:#65291d;background:linear-gradient(#fce38a,#ff9f28);width:74px;height:74px;border-radius:50%;font-size:34px;border:2px solid #c16e2a;box-shadow:inset 0 0 0 4px #fff2bb,0 4px 0 #c26b26}
-.sun-medal .icon{stroke-width:1.55}
-.tally{display:grid;grid-template-columns:repeat(3,1fr);margin:17px auto 0;padding:14px 0;border-block:1px solid #a269413d}
-.tally div{display:grid;justify-items:center;gap:3px}
-.tally div+div{border-left:1px solid #a269413d}
-.tally .icon{color:#a04230;font-size:19px}
-.tally b{font:720 24px/1.1 'Atkinson',sans-serif}
-.tally small{font-size:13px}
 @media(max-width:480px){
   .guide-note{font-size:13px;gap:10px}
   .guide-note .icon{font-size:19px}
@@ -210,19 +202,18 @@ body[data-touch=true] #panel.how:has([data-guide=modes][aria-pressed=true]) .gui
   .panel kbd{font-size:12px;padding:.1em .28em}
   .option{font-size:16px}
   .option small{font-size:13px}
-  .tally small{font-size:12px}
 }
 @media(max-width:409px),(max-height:560px){
   #panel.pause .paper-button{font-size:14px;gap:5px;min-height:43px}
   .earnings b{font-size:20px}
   .earnings small,.scarf-status,.swatches button{font-size:12px}
-  .swatches{gap:6px}
+  .swatches{gap:4px}
   .scarf-heading b{font-size:17px}
 }
 @media(max-width:350px){
   #panel.pause .paper-button{font-size:13px}
   .earnings small,.scarf-status,.swatches button{font-size:11px}
-  .swatches{gap:5px}
+  .swatches{gap:3px}
   .swatches button>.icon:last-child{width:13px;height:13px;top:2px;right:2px}
 }
 @media(max-height:560px){
@@ -264,56 +255,89 @@ body[data-touch=true] #panel.how:has([data-guide=modes][aria-pressed=true]) .gui
   #panel.pause .paper-button,#panel.pause .link-button{min-height:32px}
 }
 @media(max-height:335px) and (min-width:460px),(max-height:560px) and (min-width:460px) and (max-width:572px){
-  #panel.pause{padding:11px 13px;column-gap:3%;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  #panel.pause{padding:11px 13px;column-gap:3%;grid-template-columns:minmax(244px,1.35fr) minmax(0,1fr)}
   #panel.pause .paper-button{min-height:40px}
   #panel.pause .earnings small,#panel.pause .scarf-status,#panel.pause .swatches button{font-size:11px}
-  #panel.pause .swatches{gap:4px}
+  #panel.pause .swatches{gap:3px}
   .swatches button>.icon:last-child{width:13px;height:13px;top:2px;right:2px}
 }
 @media(max-height:570px) and (min-width:460px) and (max-width:520px){
-  .earnings small{letter-spacing:-.03em}
+  .earnings small,.swatches span{letter-spacing:-.03em}
   #panel.pause .gold{font-size:17px}
 }
-@media(max-height:650px){
-  #panel.finish{padding:18px 15px}
-  .sun-medal{width:54px;height:54px;font-size:25px;margin-bottom:13px}
-  .tally{margin-top:11px;padding-block:9px}
-  .finish .earnings{padding-block:9px}
-  #panel.finish .gold{margin-top:14px}
-  #panel.finish .link-button{margin-top:12px;min-height:36px}
+/* A print from the last Adventure frame. Keep the credit and actions on
+   the same sheet when a phone rotates, even after returning from Share. */
+#panel.finish{padding:22px clamp(15px,5vw,32px) 15px}
+.finish:has(.storage-note){--note:43px}
+.finish .center{display:grid;align-items:center;gap:clamp(10px,1.7dvh,16px);--frame:min(39dvh,100dvh - 465px)}
+.finish h2{font-size:clamp(31px,9vw,46px);margin:5px 0 0}
+.finish figure{
+  --photo-height:max(64px,var(--frame) - var(--note,0px));
+  margin:0 auto;width:100%;max-width:min(420px,1.6 * var(--photo-height))
 }
-@media(max-height:570px) and (min-width:460px){
-  #panel.finish{width:min(94vw,712px);padding:14px}
-  #panel.finish .center{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.28fr);column-gap:3%;align-items:center}
-  .finish .sun-medal{margin-bottom:18px}
-  .finish h2{margin:6px 0 14px;font-size:clamp(23px,4.25vw,35px)}
-  .finish p{margin:0;line-height:1.3}
-  .finish .tally{margin:27px 0 0;border-top:none}
-  .finish .center .gold{padding:6px 8px;min-height:40px}
-  #panel.finish .link-button{margin-top:9px;min-height:34px}
+.finish figure:has(.sunset-photo){
+  padding:8px 8px 0;background:#fffaf0;box-shadow:0 2px 3px #652c1b25,0 5px 13px #642f211a;
+  border:1px solid #95532827;transform:rotate(-1.25deg)
 }
-@media(max-height:340px) and (min-width:460px),(max-height:570px) and (min-width:460px) and (max-width:580px){
-  #panel.finish{padding:8px 12px}
-  .finish .tally,.finish .earnings{padding-block:6px}
-  .finish .tally .icon{font-size:15px}
-  .finish .tally b{font-size:19px}
-  .finish .tally small,.finish .earnings small{font-size:11px}
-  #panel.finish .gold{font-size:18px}
-  #panel.finish .link-button{min-height:30px}
-  .finish p{font-size:13px}
+.sunset-photo{display:block;width:100%;max-height:var(--photo-height);object-fit:cover;object-position:50% 81%}
+.finish figcaption{font:italic 520 clamp(17px,4.6vw,21px)/1.1 Newsreader,Georgia,serif;padding:.58em 0 .5em}
+.sun-medal{display:grid;place-items:center;margin:8px auto;color:#65291d;background:linear-gradient(#fce38a,#ff9f28);width:74px;height:74px;border-radius:50%;font-size:34px;border:2px solid #c16e2a;box-shadow:inset 0 0 0 4px #fff2bb,0 4px 0 #c26b26}
+.sun-medal .icon{stroke-width:1.55}
+.finish .tally,.finish .tally span{display:flex;align-items:center;justify-content:center;gap:.35em}
+.finish .tally{gap:0;font-size:clamp(13px,3.8vw,16px)}
+.finish .tally span+span{border-left:1px solid #a2694166;padding-left:1em;margin-left:1em}
+.finish .tally .icon,.finish .tally b{color:#a04230}
+.finish .tally b{font:730 1.35em/1.1 Atkinson,sans-serif}
+.finish p.best-line{font-size:15px;line-height:1.25;margin:.55em 0 0;text-wrap:balance}
+.finish .best-line strong{color:#9a4322;margin-right:.45em}
+#panel.finish .gold{margin:16px auto 3px}
+#panel.finish .card-links .link-button{margin-top:0;min-height:44px}
+.end-credit .maker{font-size:14px;font-weight:500}
+.end-credit .maker svg{color:var(--rust);width:1.55em;height:1.55em}
+@media(max-width:560px),(max-height:700px){
+  #panel.finish{padding:18px 14px 14px}
+  .finish .center{gap:11px;--frame:min(39dvh,100dvh - 431px)}
+  .finish figure:has(.sunset-photo){padding:6px 6px 0}
+  .finish p.best-line,.end-credit .maker{font-size:13px}
+  #panel.finish .gold{font-size:19px;min-height:45px;margin:10px auto 0;padding:7px}
 }
-@media(max-height:535px) and (max-width:459px){
-  .finish .sun-medal{display:none}
-  .finish h2{font-size:27px}
-  .finish .tally,.finish .earnings{padding-block:6px}
-  .finish .tally b{font-size:20px}
-  #panel.finish .gold{font-size:18px;min-height:40px;padding:6px}
+@media(max-width:355px){
+  #panel.finish .close-btn{top:10px;right:10px;width:34px;height:34px}
+  .finish h2{font-size:28px}
 }
-@media(max-height:440px) and (max-width:459px){
-  #panel.finish{padding:10px 14px}
-  #panel.finish .kicker,.finish .tally .icon{display:none}
-  #panel.finish .gold{margin-top:10px}
-  #panel.finish .link-button{margin-top:7px}
+@media(max-height:600px) and (min-width:460px){
+  #panel.finish{width:min(94vw,802px);padding:15px}
+  .finish .center{grid-template-columns:minmax(0,1fr) minmax(224px,1fr);gap:10px 4%;--frame:46dvh}
+  .finish header,.finish figure,.end-credit{grid-column:1}
+  .finish .highlights{grid-area:1/2/4;padding-top:22px}
+  .finish h2{font-size:clamp(25px,4.5vw,36px)}
+  .finish .tally{font-size:clamp(13px,2.1vw,16px)}
+  .finish figcaption{font-size:clamp(15px,2.4vw,19px)}
+  .finish:has(.storage-note) figcaption{display:none}
+  .finish:has(.storage-note) figure:has(.sunset-photo){padding:4px}
+}
+@media(max-height:445px) and (min-width:460px){
+  #panel.finish{padding:10px 12px}
+  #panel.finish .kicker{display:none}
+  .finish .center{row-gap:7px;--frame:43dvh}
+  .finish h2{margin:0}
+}
+@media(max-height:600px) and (max-width:459px){
+  #panel.finish{padding:12px 14px 8px}
+  #panel.finish .kicker{display:none}
+  .finish h2{margin:0;font-size:26px}
+  .finish .center{gap:6px;--frame:min(40dvh,100dvh - 366px)}
+  .finish .sun-medal{width:42px;height:42px;font-size:19px}
+}
+@media(max-height:480px) and (max-width:459px),(max-height:360px) and (min-width:460px) and (max-width:520px){
+  .finish figcaption{display:none}
+  .finish figure:has(.sunset-photo){padding:4px}
+}
+@media(max-height:410px) and (max-width:459px){
+  .finish .center{gap:3px}
+  .finish .center figure{display:none}
+  .finish p.best-line{margin-top:3px}
+  #panel.finish .gold{margin-top:5px}
 }
 @media(hover:none){button:hover{transform:none}}
 

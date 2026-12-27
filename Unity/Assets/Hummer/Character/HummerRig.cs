@@ -364,7 +364,7 @@ namespace Hummer.Game
             }
         }
 
-        public void Pose(string state,float age,float speed,float turn,float dt,Vector2 drive=default,bool sprint=false)
+        public void Pose(string state,float age,float speed,float turn,float dt,Vector2 drive=default,bool sprint=false,Rect chair=default)
         {
             if (initialized && dt <= 0f) return;
             dt = Mathf.Clamp(dt,0f,.08f);
@@ -435,6 +435,7 @@ namespace Hummer.Game
                 current.Mix(outgoing,1f-Ramp(0f,blendTime,transition));
             }
             if (fading || take == null) HummerTail.Restore(current.Joints,data.Tail+1);
+            if(chair.width>0f)footing.Settle(transform,current.Joints,chair,state=="stretch",age);
             footing.Apply(transform,current.Joints,dt,take==null,pace>=.002f||drive.sqrMagnitude>.0025f,pace,flight);
             for (int i = 0; i < nodes.Length; i++)
             {

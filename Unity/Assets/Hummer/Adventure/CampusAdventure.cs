@@ -49,6 +49,7 @@ namespace Hummer.Game
         public int Coins => state.purse.coins;
         public int Best => state.purse.best;
         public int Longest => state.purse.longest;
+        public int Combos => state.purse.combos;
         public int Combo => combo.Count;
         public int Total => combo.Total;
         public float Remaining => combo.Remaining;
@@ -450,6 +451,28 @@ namespace Hummer.Game
             wasAir=airborne;
         }
 
+        public string BestLine
+        {
+            get
+            {
+                var moves=state.purse.bestLine;
+                if (moves.Count==0) return "";
+                var text=new StringBuilder();
+                for (int i=0;i<moves.Count;i++)
+                {
+                    if (i>0) text.Append(" → ");
+                    string id=moves[i];
+                    text.Append(AdventureCombo.LandingName(id)??map.Find(id)?.label);
+                    // Legacy saves knew only that a jump landed.
+                    if (id!="landing") continue;
+                    int first=i;
+                    while (i+1<moves.Count && moves[i+1]==id) i++;
+                    if (i!=first) text.Append(" ×").Append(i-first+1);
+                }
+                return text.ToString();
+            }
+        }
+
         public string Journal
         {
             get
@@ -467,16 +490,8 @@ namespace Hummer.Game
                     .Append("     Perches  ").Append(Perches).Append('/').Append(map.perches.Length)
                     .Append("     Rooms  ").Append(state.visits.Count).Append('/').Append(map.rooms.Length);
                 text.AppendLine().Append("Coins  ").Append(Coins).Append("     Best chain  ").Append(Best);
-                if (state.purse.bestLine.Count>0)
-                {
-                    text.AppendLine();
-                    for (int i=0;i<state.purse.bestLine.Count;i++)
-                    {
-                        string id=state.purse.bestLine[i];
-                        if (i>0) text.Append(" → ");
-                        text.Append(id=="landing"?"Jump":id=="climb"?"Ledge catch":map.Find(id)?.label);
-                    }
-                }
+                text.Append("     Most moves  ").Append(Longest).Append("     Combos  ").Append(Combos);
+                if (state.purse.bestLine.Count>0) text.AppendLine().Append(BestLine);
                 return journal=text.ToString();
             }
         }

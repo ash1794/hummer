@@ -19,7 +19,7 @@ import {showJournal} from './journal.js'
 import {createAudio} from './audio.js'
 import {setupSharing} from './sharing.js'
 import {menu,moveButtons,switchGuide,updateBandanas} from './menus.js'
-import {createControls} from './controls.js'
+import {createControls,bindLeap} from './controls.js'
 import {createHud} from './hud.js'
 import {showLoading} from './loading.js'
 
@@ -38,7 +38,7 @@ const score=scoreHud($('#hud'))
 const bellHud=classHud($('#hud'),friend=>begin('game',false,0,{friend}),trigger,()=>{
   active()?.face()
   focus(canvas)
-})
+},()=>active())
 const rng=randomSeed()
 drawIcons()
 for(let i=0;i<24;i++){
@@ -81,8 +81,7 @@ function setPreference(key,value){
 function applyPreferences(){
   body.dataset.motion=motion()?'on':'off'
   body.dataset.touch=String(touch())
-  pressed($('#acts'),!!prefs.names)
-  $('#actions').classList.toggle('named',!!prefs.names)
+  hud.setMoves(!!prefs.names)
   audio.setEnabled(enabled())
   game?.motion(motion())
   const speaker=$('#audio')
@@ -230,10 +229,12 @@ function win(){
   focus(canvas)
 }
 function leaveSunset(showRun){
-  if(!ending||!game.leaveSunset())return
+  if(!ending)return
+  const photo=showRun?game.sunsetPhoto():null
+  if(!game.leaveSunset())return
   setEnding(false)
   focus(canvas)
-  if(showRun)openPanel('finish')
+  if(showRun)openPanel('finish',{photo})
 }
 onClick('#your-run',()=>leaveSunset(true))
 onClick('#explore-again',()=>leaveSunset(false))
@@ -366,11 +367,12 @@ function openPanel(name,options={}){
   if(late)name=late.result?'classResult':'classPause'
   notify('')
   controls.clear()
+  const photo=dialog==='finish'?panel.querySelector('.sunset-photo'):options.photo
   if(!dialog)returnTo=document.activeElement
-  else stack.push({name:dialog,trigger:document.activeElement?.dataset.command})
+  else stack.push({name:dialog,trigger:document.activeElement?.dataset.command,photo})
   dialog=name
   cueScreen(name)
-  if(!paused&&mode==='game'){
+  if(!paused&&(mode==='game'||name==='photo-review')){
     paused=true
     game.pause(true)
     if(name==='classResult')audio.setScene('home')
@@ -383,7 +385,17 @@ function openPanel(name,options={}){
     if(late.result)results(panel,game.groupPhoto(),late.result)
     else intermission(panel,game.classState)
   }else if(challenge)showAttempt(panel,challenge.target,options.result,game.purse.bestLine)
-  else if(name==='journal'){
+  else if(name==='photo-review'){
+    panel.innerHTML=`<span class="sr-only" id="panel-name">Review photo</span>
+      <img alt="Your captured photo of Hummer">
+      <div><button id="retake" class="small-button" data-command="close">Retake</button>
+        <button id="save-photo" class="gold">Save</button></div>`
+    panel.querySelector('img').src=URL.createObjectURL(photo)
+    onClick('#save-photo',()=>{
+      savePhoto(photo)
+      dismiss()
+    })
+  }else if(name==='journal'){
     showJournal(panel,game.snapshot(),target=>{
       dismiss(false)
       game.track(target)
@@ -402,13 +414,22 @@ function openPanel(name,options={}){
     panel.querySelector('h2').append(note)
   }
   if(name==='coffee')$('#upi').value=$('#coffee').dataset.upi
-  if(name==='card')showCard($('#scorecard'),game.snapshot())
-  if(name==='finish')$('.end-credit').append($('#home .maker').cloneNode(true))
+  if(name==='card')showCard($('#scorecard'),game.snapshot(),photo)
+  if(name==='finish'){
+    if(photo){
+      photo.className='sunset-photo'
+      photo.setAttribute('role','img')
+      photo.setAttribute('aria-label','Hummer and all five friends asleep at the amphitheatre at sunset.')
+      $('.sun-medal').replaceWith(photo)
+    }
+    $('.end-credit').append($('#home .maker').cloneNode(true))
+  }
   shade.hidden=false
   panel.scrollTop=0
   focus(options.trigger?panel.querySelector('[data-command="'+options.trigger+'"]'):panel)
 }
 function dismiss(restore=true){
+  if(dialog==='photo-review')URL.revokeObjectURL(panel.querySelector('img').src)
   stack=[]
   dialog=''
   cueScreen(challenge||late?'line':mode)
@@ -519,6 +540,7 @@ onClick('#tracker',()=>{active()?.face();focus(canvas)})
 onClick('#acts',()=>setPreference('names',!prefs.names))
 onClick('#roam',toggleRoam)
 onClick('#door',useDoor)
+bindLeap($('#near'),()=>!!active()&&near?.action==='jump'&&!near.holding,()=>game)
 onClick('#near',()=>{
   if(!near)return
   if(near.action==='jump'){
@@ -566,14 +588,23 @@ function photo(on){
   pressed($('#light'),sunset)
   notify('')
 }
+function savePhoto(file){
+  const a=document.createElement('a')
+  const url=a.href=URL.createObjectURL(file)
+  a.download=file.name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  notify('Photo saved')
+}
 async function capture(group=false){
-  if(capturing||(group?$('#reunion').hidden:mode!=='photo'))return
+  if(capturing||dialog||(group?$('#reunion').hidden:mode!=='photo'))return
   const button=$(group?'#save-sunset':'#capture')
   capturing=true
   button.setAttribute('aria-busy','true')
   try{
-    await game.capture()
-    notify('Photo saved')
+    const photo=await game.capture()
+    if(group)savePhoto(photo)
+    else if(mode==='photo')openPanel('photo-review',{photo})
   }catch(error){
     console.error(error)
     notify('Couldn’t save the photo. Try again.')
@@ -605,7 +636,7 @@ function trap(event){
 }
 window.addEventListener('keydown',event=>{
   if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||loading)return
-  const {code}=event
+  const code=event.code||(/^[a-z]$/i.test(event.key)?'Key'+event.key.toUpperCase():event.key)
   if(ending){
     if(code==='Escape'&&!event.repeat&&!$('#reunion').hidden){
       event.preventDefault()
@@ -639,7 +670,10 @@ window.addEventListener('keydown',event=>{
   }
   if(event.repeat)return
   if(code==='Escape'){
-    if(mode==='game')openPanel('pause')
+    if(mode==='game'&&!late&&!challenge&&prefs.names){
+      setPreference('names',false)
+      focus(canvas)
+    }else if(mode==='game')openPanel('pause')
     else if(mode==='photo')photo(false)
     else home()
   }else if(mode==='photo'){

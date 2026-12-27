@@ -88,11 +88,18 @@ try{
         frames.length=finish+1
       }
       cases.push({name,slug,start:[-x,z,-angle],frames})
+      return frames
     }
     const benchStart=(s,side=0)=>{const p=onSite(s,side,2.2);return point(p.x,p.z,s.yaw+Math.PI)}
     run('campus walk and sprint',0,point(spawn.x,spawn.z),[[62,0,1],[139,0,-1,true],[45,.8,-.6],[72,-1,0,true],[46]])
     run('braking and pivot',0,point(spawn.x,spawn.z),[[68,.37,.22],[19,1,0],[52,-.81,.07],[20],[53,1,-1,true],[60]])
     run('running jump',0,point(spawn.x,spawn.z,Math.PI),[[42,0,-1,true],[85,.14,-1,true,'jump'],[45]])
+    // Exercise the short tap, early release and full windup in the native
+    // replay. The same command stream must produce the same arc every tick.
+    const start=point(spawn.x,spawn.z)
+    run('jump tap',0,start,[[110,0,0,false,'jump']])
+    run('jump release',0,start,[[12,0,0,false,'hold'],[98,0,0,false,'release']])
+    run('jump hold',0,start,[[110,0,0,false,'hold']])
     run('ground pounce',0,point(spawn.x,spawn.z),[[44,0,0,false,'pounce'],[44]])
     for(const [i,seat] of campus.benches.entries()){
       run('bench '+i,0,benchStart(seat,.24),[[92,0,0,false,i%2?'jump':'pounce'],[48,-seat.nx,-seat.nz],[42,seat.nz,-seat.nx],[38]])
@@ -101,6 +108,35 @@ try{
     run('library catch release',0,point(ledge.x,ledge.z,Math.PI),[[90,0,0,false,'hold'],[80,0,0,false,'release']])
     run('library miss retreat',0,point(ledge.x,ledge.z,Math.PI),[[73,0,0,false,'hold'],[12,0,1,false,'release'],[108]])
     run('library corner',0,point(readingLedge.x-3.4,readingLedge.z-2.55,.8),[[148,0,0,false,'jump']])
+    // A 30 degree diagonal from Footnote's marker and a full sprint
+    // from 1.8 metres away exercise guided and unassisted catches.
+    const {offsetFor}=await import('/src/architecture.js')
+    for(const sign of [-1,1]){
+      const yaw=Math.PI+sign*Math.PI/6
+      for(const sprint of [false,true]){
+        const startZ=sprint?readingLedge.z+readingLedge.d/2+fromMetres(1.8):ledge.z
+        const name='library diagonal '+sign+(sprint?' sprint':' tap')
+        const trace=run(name,0,point(ledge.x,startZ,yaw),[
+          [60,Math.sin(yaw),Math.cos(yaw),sprint,sprint?'hold':'jump'],[10],[85,0,0,false,'release']])
+        if(!trace.some(t=>t.flags&16)||Math.abs(trace.at(-1).output[1]-readingLedge.h)>.001)
+          throw Error('Failed catch '+name)
+      }
+      // Turn into each recessed wall while moving along it. Stop before
+      // the end wall, where a stop would be correct.
+      for(const label of ['AC 04','RH 1']){
+        const [kind,x,z,,d,,turn]=blocks.find(b=>b[7]===label)
+        const wall=x+turn*(d/2+offsetFor(kind,label))
+        for(const angle of [15,30,45]){
+          const dx=-turn*Math.sin(angle*Math.PI/180),dz=sign*Math.cos(angle*Math.PI/180)
+          const name=label+' wall slide '+sign*angle
+          const from=point(wall+turn*.33,z-sign*(label==='AC 04'?1:2.6),Math.atan2(dx,dz))
+          const stride=Math.abs(dz*TROT)/60
+          const trace=run(name,0,from,[[Math.ceil(6/stride),dx,dz]])
+          if(trace.some((t,i)=>i>12&&(t.output[2]-trace[i-1].output[2])*sign<stride/2))
+            throw Error('Stalled '+name)
+        }
+      }
+    }
     run('stairs',0,point(centre.x+5.85*PLAN-1,0,Math.PI/2),[[69,1,0],[70,1,0,false,'jump'],[89,1,0,true],[18]])
     run('sunken field',0,point(cricket.x,cricket.z,0),[[397,0,1,true],[58]])
     run('water rim',0,point(pool.x+pool.waterW/2+.8,pool.z,-Math.PI/2),[[72,-1,.12,true],[32]])
@@ -108,12 +144,12 @@ try{
     run('swim around handrail',0,point(pool.x,pool.z-pool.waterD/2+.71),[[280]])
     for(const sign of [-1,1]){
       const x=pool.x-pool.waterW/2+.54,z=pool.z-sign*(pool.d/2-.04)
-      run('pool handrail '+sign,0,point(x,z,sign>0?0:Math.PI),[[80,0,sign,true,'jump'],[240]])
+      run('pool handrail '+sign,0,point(x,z,sign>0?0:Math.PI),[[95,0,sign,true,'hold'],[240]])
     }
     for(const i of [0,4]){
       const b=perches[i],dx=i?1:0,dz=1-dx
       run('raised perch '+i,0,point(b.x-2.52*dx,b.z-2.52*dz,Math.atan2(dx,dz)),
-        [[58,dx,dz,false,'hold'],[22,0,0,false,'release'],[40]])
+        [[73,dx,dz,false,'hold'],[22,0,0,false,'release'],[40]])
     }
     // Use the benchmark's real crossings, including the tightest lanes.
     const {lines}=await import('/tests/swarm/crossings.mjs')

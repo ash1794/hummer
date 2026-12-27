@@ -83,6 +83,37 @@ namespace Hummer.Game
             pose[paw].P+=offset;
         }
 
+        // Shift only the animated pivot, turning along a narrow rail.
+        // Clamp the remaining reach at the toe pad and share its correction
+        // over the entire leg chain. Preserve the vertical kneading motion.
+        internal void Settle(Transform rig,HummerJoint[] pose,Rect chair,bool stretch,float age)
+        {
+            var f=rig.forward;
+            float turn=chair.height<.16f?Mathf.Atan2(f.z*(f.x>0?1:-1),Mathf.Abs(f.x)):
+                chair.width<.16f?Mathf.Atan2(-f.x*Mathf.Sign(f.z),Mathf.Abs(f.z)):0f;
+            float mid=stretch?.107f:0f,span=stretch?.326f:.249f;
+            f=Quaternion.AngleAxis(turn*Mathf.Rad2Deg,Vector3.up)*f;
+            float rx=Mathf.Max(0f,chair.width*.5f-Mathf.Abs(f.x)*span-Mathf.Abs(f.z)*.075f);
+            float rz=Mathf.Max(0f,chair.height*.5f-Mathf.Abs(f.z)*span-Mathf.Abs(f.x)*.075f);
+            float x=chair.center.x-rig.position.x-f.x*mid,z=chair.center.y-rig.position.z-f.z*mid;
+            var shift=new Vector3(x-Mathf.Clamp(x,-rx,rx),0,z-Mathf.Clamp(z,-rz,rz));
+            float blend=1f-Mathf.Exp(-26f*age);
+            ref var pivot=ref pose[0];
+            pivot.P+=rig.InverseTransformVector(shift*blend);
+            pivot.Q=Quaternion.AngleAxis(turn*Mathf.Rad2Deg*blend,Vector3.up)*pivot.Q;
+            var world=rig.localToWorldMatrix*Matrix4x4.TRS(pivot.P,pivot.Q,pivot.S);
+            var local=world.inverse;
+            float weight=Mathf.SmoothStep(0f,1f,age/.21f);
+            foreach(var foot in feet)
+            {
+                var paw=pose[foot.paw];
+                var p=world.MultiplyPoint3x4(paw.P+paw.Q*(Vector3.forward*.086f));
+                var delta=new Vector3(Mathf.Clamp(p.x,chair.xMin,chair.xMax)-p.x,0,
+                    Mathf.Clamp(p.z,chair.yMin,chair.yMax)-p.z);
+                Offset(pose,foot.paw,local.MultiplyVector(delta*weight));
+            }
+        }
+
         // Every node in the chain is in the animated body pivot's frame.
         // The measured contact is the centre of the toe pad, not the ankle.
         internal void Apply(Transform rig,HummerJoint[] pose,float dt,bool locomotion,bool moving,float pace,float flight)

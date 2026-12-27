@@ -112,7 +112,7 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
     const drape=resting*(.03+.11*fur)*(1-alert)*(1-tailStudy)
     // A pressed hair can carry its root radius three links down the taper.
     // Reserve that half millimetre as the tail sweeps across the floor.
-    const margin=.0025*floorRest*smooth(fold*4)
+    const margin=(.005+.012*(1-fur))*roll+.0025*floorRest*smooth(fold*4)
     const avoid=!wading&&collision.begin(pose?.terrain,root,mesh,settled,dt)
     // Unwind the curl from the saddle outwards. Reversing all the
     // links at once whips the black tip past the shoulder.
@@ -135,10 +135,16 @@ export function tailDrive({hero,root,mesh,tail,length,perch,dryRadius}){
         target.y+=protest*(.74-.32*s)+.34*stretchLift*s+.187*purr*sin(t*3.93-6*s)+flyingLift*s
         target.z+=purr*.17*sin(t*2.7-4*s)+.22*tracking*s**4*cos(t*6.1)
         target.x+=gait*((.123+.146*s)*sin(t*2.32-3.8*s)+.058*sin(t*4.59-1.43*s)+yaw*s)+.341*curve*(1-s)
-          +(nap+sit+loaf)*.24*sin(t*3.31-5*s)*s**5+roll*.23*sin(t*11-5*s)
+          +(nap+sit+loaf)*.24*sin(t*3.31-5*s)*s**5
         target.y+=gait*(.065*cos(t*2.193-4*s)+.094*sin(beat-3*s)*running+.188*jump-.077*flying)
         target.z+=.154*gait*sin(t*2.216-2*s)*(1-trailAmount)
         target.lerp(lowPlume[i],studioRest*(1-aside)*.85*gait*(1-trailAmount)).lerp(sweepAside[i],aside*.85*gait*(1-trailAmount))
+        // The plume follows his hips onto the grass. Leave just the
+        // taper free to drift, with the black tip arriving last.
+        if(roll){
+          target.lerp(trail[i],roll)
+          target.y+=roll*(.055*sin(t*2.3-4*s)*s**5-.084-.428*smooth((s-.628)/.295))
+        }
         if(perched)perch.plume(target,s)
         // As the tip turns forward, keep a flick from folding it back
         // through the plume. Let the settled tip move freely again.

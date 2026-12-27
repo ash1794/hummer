@@ -69,6 +69,7 @@ namespace Hummer.Game
             yield return Snap("greeting");
             Advance(132);
             yield return Snap("story");
+            yield return ReviewControls();
             Open(Panel.Journal);
             yield return Snap("map");
             Open(Panel.None);
@@ -88,9 +89,13 @@ namespace Hummer.Game
             yield return Snap("pause");
             Open(Panel.None);
             yield return ReviewAdventure();
+            yield return ReviewDoors();
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
+            var startView=eye.transform.forward;
+            float fixedLens=eye.fieldOfView, maxDolly=0, maxFov=0, maxOrbit=0;
+            float fixedDistance=distance;
             int seen=0;
             float lastJump=-2;
             for(int i=0;i<=2760&&!round.Done;i++)
@@ -113,16 +118,25 @@ namespace Hummer.Game
                         Act(round.Request);
                 }
                 Simulate();
-                if(!round.Done)UpdateCamera(Tick,false);
+                if(!round.Done)
+                {
+                    UpdateCamera(Tick,false);
+                    maxFov=Mathf.Max(maxFov,Mathf.Abs(fixedLens-eye.fieldOfView));
+                    maxDolly=Mathf.Max(maxDolly,Mathf.Abs(fixedDistance-distance));
+                    if(cameraLift<.001f)maxOrbit=Mathf.Max(maxOrbit,Vector3.Angle(startView,eye.transform.forward));
+                }
                 if(round.Count>seen)
                 {
                     seen=round.Count;
                     Debug.Log("HUMMER_PAIR "+seen+" at "+round.Elapsed);
-                    if(seen==1||seen==2||seen==6)yield return Snap("class-"+seen);
+                    yield return Snap("class-"+seen);
                 }
+                if(i==31||i==58||i==170||i==267||i==480||i==711)yield return Snap("stride-"+i);
                 if(i%15==0)yield return null;
             }
             for(int i=0;i<30&&takingPicture;i++)yield return null;
+            Debug.Log($"HUMMER_LANE dolly={maxDolly} angle={maxOrbit} lens={maxFov}");
+            if(maxFov>.02f||maxOrbit>.05f||maxDolly>.002f)Debug.LogError("A student moved the camera.");
             yield return Snap("results");
             if(group)File.WriteAllBytes(Path.Combine(folder,"group.png"),group.EncodeToPNG());
             SaveCard();
@@ -138,6 +152,58 @@ namespace Hummer.Game
             if(working){Debug.LogError("Scene did not open");Application.Quit(2);yield break;}
             yield return null;
             yield return null;
+        }
+        // The player should keep the orbit and lens they chose through a
+        // full grooming bout or a rapid change of mind on the same spot.
+        IEnumerator ReviewControls()
+        {
+            inputAngle=LookYaw+94; pitch=1.5f; zoom=1.08f;
+            UpdateCamera(0,true);
+            var start=eye.transform.position;
+            var direction=eye.transform.forward;
+            float lens=eye.fieldOfView,maxTravel=0,maxAngle=0,maxLens=0;
+            foreach(string id in new[]{"sit","groom","loaf","roll","stretch","groom","nap"})
+            {
+                Act(id);
+                int samples=id=="roll"?330:id=="groom"?143:57;
+                for(int i=0;i<samples;i++)
+                {
+                    Advance(1);
+                    maxTravel=Mathf.Max(maxTravel,Vector3.Distance(start,eye.transform.position));
+                    maxAngle=Mathf.Max(maxAngle,Vector3.Angle(direction,eye.transform.forward));
+                    maxLens=Mathf.Max(maxLens,Mathf.Abs(lens-eye.fieldOfView));
+                    if(id=="roll"&&i==150)yield return Snap("lounge");
+                }
+            }
+            Debug.Log($"HUMMER_STEADY translation={maxTravel} angle={maxAngle} lens={maxLens}");
+            if(maxTravel>.002f||maxAngle>.05f||maxLens>.01f)Debug.LogError("An action moved the camera.");
+            CancelPose(); Advance(90);
+            touch=true;
+            yield return Snap("touch-before");
+            var region=jumpPad.width>0?jumpPad:jumpCue;
+            if(region.width<=0){Debug.LogError("Missing touch jump control.");yield break;}
+            float small=0,large=0;
+            foreach(int ticks in new[]{2,25})
+            {
+                float ground=player.position.y,peak=0;
+                if(!BeginJump(16,region.center))Debug.LogError("Missed the jump button.");
+                EndJump(17);
+                if(!held)Debug.LogError("The steering thumb released the jump.");
+                for(int i=0;i<100;i++)
+                {
+                    if(i==ticks)EndJump(16);
+                    Advance(1);
+                    peak=Mathf.Max(peak,player.position.y-ground);
+                    if(ticks==25&&i==14)yield return Snap("held-gather");
+                    if(ticks==25&&i==44)yield return Snap("held-leap");
+                    if(ticks==2&&i==18)yield return Snap("tap-hop");
+                }
+                if(ticks==2)small=peak;else large=peak;
+                region=jumpPad.width>0?jumpPad:jumpCue;
+            }
+            Debug.Log($"HUMMER_PRESS tap={small} held={large}");
+            if(small<=0||large<small*2||held||!motor.Grounded)Debug.LogError("Pressed jump lost tap or hold.");
+            touch=false;ClearInput();ResetView();UpdateCamera(0,true);
         }
         void Advance(int n)
         {

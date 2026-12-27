@@ -5,6 +5,7 @@ import {PLAN,CAT_SCALE,fromMetres,bodyRadius} from './scale.js'
 const {abs,hypot,sin,cos,max,min}=Math
 const gravity=fromMetres(9.81),jumpHeight=fromMetres(1.14)
 const launchSpeed=Math.sqrt(2*gravity*jumpHeight),riseTime=launchSpeed/gravity
+const gather=.083,fullGather=.333
 export const TROT=3.4,SPRINT=9.25
 const {basketball,volleyball,pool,football,food,cricket}=surfaces
 const courts=[basketball,volleyball,football,pool,food]
@@ -218,7 +219,7 @@ export function motor(root,terrain){
   let vx,vz,vy,touch,coyote,buffer,stopped,phase,age,grab,launch,flight,impact,cancel,vault
   const events=[]
   let held=false,yawRate=0,pivotX=0,pivotZ=0
-  let swim=null,launched=false,reading=null
+  let swim=null,launched=false,reading=null,arcTime=riseTime
   const state={events}
   function transition(next){
     phase=next;age=0
@@ -245,7 +246,7 @@ export function motor(root,terrain){
     }
     root.rotation.y=angle
     vx=vz=vy=buffer=stopped=age=flight=impact=cancel=yawRate=0
-    grab=vault=swim=reading=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y
+    grab=vault=swim=reading=null;held=launched=false;phase='';touch=true;coyote=.105;launch=p.y;arcTime=riseTime
     events.length=0
     Object.assign(state,{speed:0,jumping:false,gripping:false,holding:false,turn:0,floor:p.y,land:0,idle:0,jump:null,seat:null,reading:null,
       swim:0,swimPhase:'',swimAge:0,swimHeading:angle})
@@ -310,7 +311,7 @@ export function motor(root,terrain){
   // A normal pounce peaks below the seat. Aimed pounces and short
   // jump taps use the reachable piece of seat in front of Hummer.
   // Ignore a bench behind us, across a wall or already under our feet.
-  function seatAhead(a,pouncing){
+  function seatAhead(a,pouncing,charge=0){
     const fx=sin(a),fz=cos(a),reach=pouncing?4.45:3.05
     let choice=null,best=Infinity
     for(const b of terrain.benches){
@@ -341,7 +342,8 @@ export function motor(root,terrain){
       // the rails. Crossing the backrest requires a higher arc.
       const side=abs(along)>.22?Math.sign(along):s>0?-1:1
       const yaw=Math.atan2(side*b.nz,-side*b.nx)
-      const peak=pouncing?max(t<design.back.t?1.69:abs(s)>design.arm.s-.26?1.38:1.07,.91+.11*distance):p.y+jumpHeight
+      const clearance=max(t<design.back.t?1.69:abs(s)>design.arm.s-.26?1.38:1.07,.91+.11*distance)
+      const peak=mix(clearance,p.y+jumpHeight,charge)
       const up=Math.sqrt(2*(peak-p.y)/gravity),down=Math.sqrt(2*(peak-b.h)/gravity)
       choice={x,z,seat:b,fromX:p.x,fromZ:p.z,yaw,fromYaw:root.rotation.y,up,duration:up+down,
         delay:gap<1.3?(t<design.back.t?.29:.18):0}
@@ -397,6 +399,16 @@ export function motor(root,terrain){
       return {box,mx,mz,x,z}
     }
     return null
+  }
+  // A tap loads the hind legs immediately. Holding deepens the crouch
+  // before takeoff. Once airborne the arc is entirely ballistic.
+  function charge(){return ease(clamp((age-gather)/(fullGather-gather),0,1))}
+  function jumpSpeed(mag,speed,power){
+    if(reading||vault)return launchSpeed
+    // Clear 30 cm from rest, 36 at a trot, 53 at a sprint on a tap.
+    const stride=speed*min(1,mag)/SPRINT
+    const low=fromMetres(.30+.13*stride+.10*stride*stride)
+    return Math.sqrt(2*gravity*mix(low,jumpHeight,power))
   }
   function guideJump(sub,dt){
     const {x,z,mx,mz}=reading
@@ -512,12 +524,13 @@ export function motor(root,terrain){
     if(vault)return {phase,u:clamp(phase==='rise'?flight/vault.up:(flight-vault.up)/(vault.duration-vault.up),0,1),
       vy,grip:null,landingYaw:vault.yaw}
     let grip=null
-    const duration={gather:.083,rise:riseTime,reach:.106,hang:.248,pull:.328,slip:.19,fall:riseTime,land:.215,crest:.174}
+    if(phase==='gather')return {phase,u:.68*min(1,age/gather)+.32*charge(),vy,grip}
+    const duration={rise:arcTime,reach:.106,hang:.248,pull:.328,slip:.19,fall:arcTime,land:.215,crest:.174}
     if(grab&&phase!=='crest'&&phase!=='slip'&&(phase!=='reach'||grab.success)){
       const a=root.rotation.y,dx=grab.gx-p.x,dz=grab.gz-p.z
       grip={x:(dx*cos(a)-dz*sin(a))/scale,y:(grab.top-p.y)/scale,z:(dx*sin(a)+dz*cos(a))/scale}
     }
-    return {phase:phase==='crest'?'land':phase,u:clamp(age/duration[phase],0,1),vy,grip,
+    return {phase:phase==='crest'?'land':phase,u:clamp((phase==='rise'?flight:age)/duration[phase],0,1),vy,grip,
       wallYaw:grab?.normal,dropDistance:grab?grab.recoil*dropTravel:0}
   }
   // Walk the arc traced by the paws. At low speed a planted hind foot
@@ -560,7 +573,7 @@ export function motor(root,terrain){
       // A launch keeps its selected trajectory. In flight the body can
       // turn more quickly than its ballistic momentum can change course.
       const response=touch?18:(active?5.6:2.2)
-      const amount=phase==='gather'?.34:1
+      const amount=phase==='gather'?(age<gather?.34:0):1
       vx=toward(vx,speed*x*amount,response,sub)
       vz=toward(vz,speed*z*amount,response,sub)
       return
@@ -601,7 +614,9 @@ export function motor(root,terrain){
     const speed=analog?mix(TROT,SPRINT,clamp(sprint,0,1)):sprint?SPRINT:TROT
     if(mag>.05||!touch)stopped=0;else stopped+=dt
     state.turn=0
-    const steps=max(1,Math.ceil(dt*120)),sub=dt/steps
+    // Allow the same timestamp rounding as the frame clock. Otherwise
+    // a 120 Hz display alternates one and two steering steps per frame.
+    const steps=max(1,Math.ceil(dt/.0085)),sub=dt/steps
     let traveled=0
     for(let i=0;i<steps;i++){
       age+=sub
@@ -623,10 +638,12 @@ export function motor(root,terrain){
         transition('gather')
       }
       buffer=max(0,buffer-sub)
-      if(phase==='gather'&&age>=.083){
+      if(phase==='gather'&&age>=gather&&(!held||age>=fullGather||!touch)){
+        const power=charge()
         launched=true
-        if(!reading&&touch&&!sprint&&(!held||mag<.05))vault=seatAhead(mag>.05?Math.atan2(x,z):root.rotation.y,false)
-        vy=launchSpeed;touch=false;launch=p.y;coyote=flight=0;transition('rise')
+        if(!reading&&touch&&!sprint&&(!held||mag<.05))vault=seatAhead(mag>.05?Math.atan2(x,z):root.rotation.y,false,power)
+        vy=jumpSpeed(mag,speed,power);arcTime=vy/gravity
+        touch=false;launch=p.y;coyote=flight=0;transition('rise')
         if(vault){vaultStep(sub);continue}
         // Push from the hind paws at takeoff. A short approach still
         // reaches the next ledge, and neutral Space stays vertical.
@@ -645,7 +662,7 @@ export function motor(root,terrain){
       state.floor=floor
       if(touch&&floor>=p.y-.38)p.y=floor
       else if(touch){
-        touch=false;launch=p.y;flight=0
+        touch=false;launch=p.y;flight=0;arcTime=riseTime
         if(phase!=='gather')transition('fall')
       }
       if(!touch){
@@ -658,7 +675,8 @@ export function motor(root,terrain){
         }
         if(p.y<=floor){
           reading=null
-          if(floor<=pool.deck+.01&&terrain.water(p.x,p.z)){
+          // A paw can still land on the rim after the centre crosses it.
+          if(floor<=pool.y+.01&&terrain.water(p.x,p.z)){
             enterWater()
             if(swim)continue
           }
@@ -684,6 +702,48 @@ export function motor(root,terrain){
   }
   reset(p.x,p.z,root.rotation.y)
   return {state,frame,jump,releaseJump,pounce,reset}
+}
+
+// A clear view over the seats can still point straight through a riser.
+// Sweep a shoulder on either side of the intended stride. Start narrow so
+// Hummer can steer away even if his paws are already against the corner.
+export function aisleClear(p,q){
+  const {x,z}=p,dx=q.x-x,dz=q.z-z
+  if(abs(x-centre.x)>abs(dx)+14*PLAN||abs(z-centre.z)>abs(dz)+13*PLAN)return true
+  const len=hypot(dx,dz),n=Math.ceil(len/.16)
+  let footing=amphitheatreHeight(x,z)
+  // Start with a centimetre near a polygon corner and double to full steps.
+  for(let i=1/16;i<=n;i+=min(i,1)){
+    const t=i/n,u=x+t*dx,v=z+t*dz,r=min(.34/len,t*.32)
+    const next=amphitheatreHeight(u,v)
+    if(next>footing+.26||amphitheatreHeight(u-dz*r,v+dx*r)>footing+.26||
+      amphitheatreHeight(u+dz*r,v-dx*r)>footing+.26)return false
+    footing=next
+  }
+  return true
+}
+
+// Use the same wall, step and water checks for joining a trail and
+// looking ahead along it. Grid points omit the ground height.
+export function trailClear(terrain,grounded,point,margin=.325){
+  const origin={x:grounded.x,y:(grounded.y??terrain.base(grounded.x,grounded.z))+.48,z:grounded.z}
+  // A cat at the edge of a wall can already be inside the route's
+  // extra clearance. Allow him to leave along the actual movement
+  // radius for one short stride, then require the full margin again.
+  const end={x:point.x,z:point.z,y:(point.y??terrain.base(point.x,point.z))+.48}
+  if(terrain.sight(origin,end,margin,.06)<1){
+    if(terrain.floor(origin.x,origin.z,Infinity,.325)<=origin.y-.06)return false
+    const f=Math.min(1,2.8/hypot(origin.x-end.x,origin.z-end.z))
+    const edge={x:origin.x+(end.x-origin.x)*f,y:origin.y+(end.y-origin.y)*f,z:origin.z+(end.z-origin.z)*f}
+    if(terrain.sight(origin,edge,bodyRadius(CAT_SCALE),.06)<1||terrain.sight(edge,end,.325,.06)<1)return false
+  }
+  if(!aisleClear(origin,end))return false
+  // A line of sight across the pool need not be a walking route.
+  if(terrain.water&&!terrain.water(origin.x,origin.z)&&!terrain.water(end.x,end.z)){
+    const n=Math.ceil(hypot(origin.x-end.x,origin.z-end.z)/.56)
+    for(let i=1;i<n;i++)if(terrain.water(origin.x+(end.x-origin.x)*i/n,origin.z+(end.z-origin.z)*i/n,.36))return false
+  }
+  return true
 }
 
 // A coarse walkable graph yields breadcrumbs that also lead around blind corners.
@@ -730,15 +790,19 @@ export function navigatorFor(terrain){
     const path=[]
     let cell=index(p.x,p.z)
     if(dist[cell]===99999){
-      // A perch is above the walking grid. Search from its original cell
-      // throughout, without wrapping between the east and west boundaries.
+      // A cheaper cell can be behind a pier. Check shoulder clearance
+      // plus half a sight sample on the way out of a narrow recess.
+      // Dropping off a perch may cross its support in the sight test.
+      const raised=p.y>terrain.base(p.x,p.z)+.26,margin=bodyRadius(CAT_SCALE)+.09
       const origin=cell,column=origin%w
       let near=Infinity
       for(let a=-6;a<=6;a++)for(let b=-6;b<=6;b++){
         const j=origin+a+w*b
         if(column+a<0||column+a>=w||j<0||j>=n||dist[j]===99999)continue
         const cost=a*a+b*b+dist[j]*.9
-        if(cost<near){near=cost;cell=j}
+        if(cost>=near)continue
+        const point=world(j)
+        if(raised?aisleClear(p,point):trailClear(terrain,p,point,margin)){near=cost;cell=j}
       }
     }
     for(let j=0;j<n&&dist[cell]<99999&&dist[cell]>0;j++){

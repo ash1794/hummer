@@ -341,7 +341,7 @@ try{
       else sim.jump(true)
       const counts={}
       let hold=0
-      for(let i=0;i<340;i++){
+      for(let i=0;i<400;i++){
         const away=type==='slip'&&sim.state.jump?.phase==='hang'&&hold>.35
         const m=sim.frame(1/120,0,away?1:0)
         const phase=m.jump?.phase==='land'&&m.jumping?'crest':m.jump?.phase

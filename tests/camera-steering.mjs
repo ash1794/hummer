@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {Group,PerspectiveCamera} from 'three'
 import {createGround,motor,TROT,SPRINT} from '../src/physics.js'
 import {createCamera} from '../src/camera.js'
+import {simulationClock} from '../src/simulation.js'
 import {CAT_SCALE} from '../src/scale.js'
 import {wrap} from '../src/layout.js'
 
@@ -73,6 +74,25 @@ for(const fps of [24,30,60,90,120,144]){
     }
   }
 }
+// Real RAF timestamps straddle a 1/120 s motor step even at a steady
+// refresh rate. A constant turn should stay smooth through that rounding.
+for(const intervals of [[1000/120],[8.3,8.4,8.3],[16.6,16.7,16.7]]){
+  move.reset(0,0,0)
+  const rate=1.4
+  let time=0,now=5000
+  const clock=simulationClock(dt=>{
+    const a=rate*time
+    move.frame(dt,sin(a),cos(a))
+    time+=dt
+  },()=>{},()=>true)
+  clock.reset(now)
+  for(let i=0;i<360;i++){
+    const ms=intervals[i%intervals.length],old=root.rotation.y
+    clock.frame(now+=ms)
+    if(time>1)assert(abs((root.rotation.y-old)*1000/ms-rate)<.01,'RAF rounding changed the turn rate')
+  }
+}
+
 console.table(rows.filter(r=>r.fps===60&&r.start===0&&r.degrees>0))
 console.log(rows.length,'turns')
 

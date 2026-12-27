@@ -42,6 +42,8 @@ namespace Hummer.Game
                 motor.Reset(start, Read());
                 int ticks = reader.ReadInt32();
                 bool first = true, seated = false;
+                int lift = -1, touches = 0;
+                double apex = 0, rise = 0, fall = 0;
                 for (int tick = 0; tick < ticks; tick++)
                 {
                     var input = new Vector2(Read(), Read());
@@ -63,7 +65,11 @@ namespace Hummer.Game
                     if (motor.Caught) catches++;
                     if (motor.Missed) misses++;
                     if (motor.Splash) splashes++;
-                    if (motor.Landed) landings++;
+                    if (motor.Landed) { landings++; touches++; }
+                    if (motor.Jumping && lift < 0) lift = tick + 1;
+                    apex = Max(apex, p.y - start.y);
+                    if (motor.Phase == "rise") rise = Max(rise, motor.MotionAge - Gather);
+                    if (motor.Phase == "fall") fall = Max(fall, motor.MotionAge);
                     if (motor.Landed && name.StartsWith("bench ") && Abs(p.y - .742f) < .001) seated = true;
                     bool ok = position <= .00015 && heading <= .00015 && pace <= .00015 &&
                         expected == actual && motor.Grounded == (!motor.Jumping && !motor.Swimming) &&
@@ -74,6 +80,16 @@ namespace Hummer.Game
                         first = false;
                     }
                     frames++;
+                }
+                if (name.StartsWith("jump "))
+                {
+                    (int tick, double metres) = name switch
+                    {
+                        "jump tap" => (6, .30), "jump release" => (13, .68), "jump hold" => (21, 1.14),
+                        _ => throw new InvalidDataException(name)
+                    };
+                    Check(lift == tick && touches == 1 && Abs(.60 * apex - metres) < .003 &&
+                        rise > .44 && fall > .44 && motor.Grounded, $"{name} lift {lift}, contacts {touches}, height {.60 * apex}, playback {rise}, {fall}");
                 }
                 if (seated) benches++;
                 if (room.Length != 0)

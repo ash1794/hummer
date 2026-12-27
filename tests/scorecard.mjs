@@ -12,7 +12,7 @@ origin.hash='private-fragment'
 const dir='checks/share/'
 mkdirSync(dir,{recursive:true})
 const sample={version:1,physical:true,friends:[0,1,2],found:Array.from({length:14},(_,i)=>i),climbs:[0,1,2],
-  purse:{coins:438,best:108,longest:6,bestLine:['meow','sit','purr','stretch','groom','loaf'],
+  purse:{coins:438,best:108,longest:6,combos:2,bestLine:['meow','sit','purr','stretch','groom','loaf'],
     discoveries:['Fast friends','Study break','Office hours']}}
 const sizes={post:[1080,1350],story:[1080,1920]}
 const issues=[]
@@ -68,7 +68,13 @@ async function check(touch){
     window.open=()=>{log.blocked.push('open');return null}
     const toBlob=HTMLCanvasElement.prototype.toBlob
     HTMLCanvasElement.prototype.toBlob=function(...args){
-      if(this.width===1080&&[1350,1920].includes(this.height))log.renders++
+      if(this.width===1080&&[1350,1920].includes(this.height)){
+        log.renders++
+        if(log.renders===1){
+          window.finishFirstPost=()=>toBlob.apply(this,args)
+          return
+        }
+      }
       return toBlob.apply(this,args)
     }
   },{sample,touch})
@@ -118,8 +124,9 @@ async function check(touch){
     assert.equal(await q('[data-size][aria-pressed=true]').count(),1)
     assert.equal(await q(save).isEnabled(),true)
     assert.equal(await q(share).isVisible(),touch)
+    assert.equal(await q('.card h2 small').innerText(),'2 Combos')
     const alt=await art.getAttribute('aria-label')
-    for(const stat of ['438 Meowcoins','108 Best chain','6 Most moves','3/5 Friends','14/30 Butterflies','3/','Meow → Sit → Purr → Stretch → Groom → Sphinx'])
+    for(const stat of ['438 Meowcoins','108 Best chain','6 Most moves','2 Combos','3/5 Friends','14/30 Butterflies','3/','Meow → Sit → Purr → Stretch → Groom → Sphinx'])
       assert.ok(alt.includes(stat),stat+' missing from '+alt)
     assert.match(await status.innerText(),/not.*automatic/i)
   }
@@ -279,6 +286,13 @@ async function check(touch){
       assert.ok(await cue.evaluate(node=>node===document.activeElement))
       await press('Enter')
     }
+    // Even on a slow encoder the actual card is visible. No stale export
+    // can be handed to the browser before this revision is ready.
+    await q('#scorecard[aria-busy=true] canvas[aria-label][height="1350"]').waitFor()
+    assert.match(await art.getAttribute('aria-label'),/108 Best chain/)
+    assert(await q(save).isDisabled()&&await q(share).isDisabled())
+    assert.match(await status.innerText(),/Preparing/)
+    await page.evaluate(()=>window.finishFirstPost())
     await ready('post')
     await advance(65000)
     assert.equal(await cue.isVisible(),false)

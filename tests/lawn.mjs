@@ -20,6 +20,8 @@ for(const hz of [24,60,120]){
   const [photo,friend]=root.children[0].children
   const triangles=()=>[photo,friend].reduce((n,m)=>n+m.geometry.index.count/3,0)
   assert.ok(triangles()<4500)
+  const expressions=[photo,friend].map(m=>m.getObjectByName('plait'))
+  const neutral=expressions.map(j=>j.position.y)
   const hand=photo.getObjectByName('hand1'),head=photo.getObjectByName('head')
   const last=new Vector3(),aim=new Vector3(),eye=new Vector3(),lens=new Vector3(),center=new Vector3()
   let minGap=1,speed=0
@@ -44,7 +46,11 @@ for(const hz of [24,60,120]){
     eye.set(0,0,1).transformDirection(head.matrixWorld)
     const score=scoreContext(world,p,'Mess Lawns',null,'grass')
     samples[t]={height:center.y,gaze:eye.dot(aim),cat:lens.dot(aim),sky:lens.dot(sun),heard:score.heard}
-    if(t===4)assert.ok(triangles()<17000&&triangles()>12000)
+    if(t===4){
+      assert.ok(triangles()<17000&&triangles()>12000)
+      assert.ok(expressions.every((j,i)=>j.position.y>neutral[i]+.006),'both smile for Hummer')
+    }
+    if(t===14)assert.ok(expressions.every((j,i)=>Math.abs(j.position.y-neutral[i])<.0001))
   }
   assert.ok(samples[2].sky>.965)
   assert.ok(samples[2.5].gaze>.88&&samples[2.5].cat<.2,'eyes should lead the phone')

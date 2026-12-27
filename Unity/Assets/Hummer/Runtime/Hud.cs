@@ -24,18 +24,32 @@ namespace Hummer.Game
             offset.y=0;
             bool ahead=offset.magnitude>5.45f;
             bool jumping=round.Request=="jump";
-            if(jumping)hint=round.Count>0&&ahead?"Run and jump past":"Jump near them";
+            if(jumping)hint=touch?"Jump then pose":"Jump near them, then pose";
             if(round.Count==0||round.Count>2||motor.Jumping)return;
             // Leave live pose requests and student replies alone. Teach the
             // running shot on the way from the first pair to the next.
             bool approach=round.Request==""&&offset.magnitude>8.8f;
             if(approach)hint=touch?"Run to the next pair":"Shift    Run to the next pair";
             if((approach||jumping&&ahead)&&string.IsNullOrEmpty(msg))
-                msg=touch?"Push the stick fully. Jump past them.":"Hold Shift. Jump past them for a midair photo.";
+                msg="Or run and hold Jump for a flying shot.";
+        }
+
+        void MoveButton(Rect box,string move,string caption,bool gold,float font,bool pad=false)
+        {
+            if(move!="jump")
+            {
+                if(Button(box,caption,gold,font))Act(move);
+                return;
+            }
+            // ReadControls handles the down and up edges, even with a second
+            // finger on the stick. GUI.Button would only fire on release.
+            if(pad)jumpPad=box;else jumpCue=box;
+            Chip(box,caption,font,gold||held);
         }
 
         void Dashboard()
         {
+            jumpCue=jumpPad=goalCue=default;
             float w=Width,h=Height,x=Left,y=Top,right=w-Right;
             bool late=round!=null;
             if(walk?.Ending==true)return;
@@ -45,6 +59,22 @@ namespace Hummer.Game
             string msg=late?round.Message:walk.Message;
             if(late)
             {
+                float age=round.Count==0?5:round.Elapsed-photoAt;
+                if(!reduced&&age>=0&&age<.31f&&Event.current.type==EventType.Repaint)
+                {
+                    // Expose only the edges. The clock, lens and paw contacts keep moving.
+                    float gain=Mathf.Min(age/.05f,(.31f-age)/.26f);
+                    float step=Mathf.Min(w,h)*.009f;
+                    for(int i=0;i<8;i++)
+                    {
+                        float edge=i*step;
+                        var tint=new Color(1,.95f,.79f,.35f*gain*(1-i/8f));
+                        Fill(R(edge,edge,w-2*edge,step),tint);
+                        Fill(R(edge,h-edge-step,w-2*edge,step),tint);
+                        Fill(R(edge,edge+step,step,h-2*(edge+step)),tint);
+                        Fill(R(w-edge-step,edge+step,step,h-2*(edge+step)),tint);
+                    }
+                }
                 ClassGuide(ref hint,ref msg);
                 string clock="0:"+Mathf.CeilToInt(Mathf.Max(0,45-round.Elapsed)).ToString("00");
                 Chip(R(x,y,Slim?183:240,48),round.Count+" / 8    Late      "+clock,20);
@@ -68,7 +98,19 @@ namespace Hummer.Game
                 if(Button(R(right-77,y+50,77,40),touch?"Photo":"Photo   V",false,15))ShowPhoto(true);
                 string change=(walk.FreeRoam?"Adventure":"Free roam")+(touch?"":"   O");
                 if(!Slim&&Button(R(right-213,y,128,42),change,walk.FreeRoam,15))walk.FreeRoam=!walk.FreeRoam;
-                if(walk.Score.Length>0)Chip(R(right-190,y+99,190,41),walk.Score,16,true);
+                if(walk.Score.Length>0)
+                {
+                    // Give the calculation its own line, with a live six-second clock.
+                    float wide=Mathf.Min(right-x,Mathf.Clamp(walk.Score.Length*6+28,180,314));
+                    float start=right-wide;
+                    Fill(R(start,y+110,wide,46),Gold,13);
+                    Label(R(start+12,y+110,wide-24,walk.Combo>0?40:46),walk.Score,15,Ink,display);
+                    if(walk.Combo>0)
+                    {
+                        Fill(R(start+12,y+150,wide-24,3),Milk,2);
+                        Fill(R(start+12,y+150,(wide-24)*walk.Remaining,3),Rust,2);
+                    }
+                }
                 if(!string.IsNullOrEmpty(walk.DoorSlug)||motor.InRoom)
                 {
                     bool exit=motor.InRoom;
@@ -77,8 +119,8 @@ namespace Hummer.Game
             }
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
-            float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+112:y);
-            bool mark=late?round.HasTarget:walk.HasTarget;
+            float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(walk.Score.Length>0?162:112):y);
+            bool mark=late?round.HasTarget&&(round.Count==0||round.Elapsed-photoAt>=.62f||wanted!=""&&wanted!="jump"):walk.HasTarget;
             if(mark)
             {
                 Vector3 dest=late?round.Target:walk.Waypoint;
@@ -91,9 +133,14 @@ namespace Hummer.Game
                 if(m>1.45f&&(!late||m>3.85f||centre.z<=0||pos<x||pos>right))
                 {
                     float minY=late?y+57:Slim?y+132:y+78;
+                    if(!late&&walk.Score.Length>0)minY=Mathf.Max(minY,y+162);
                     if(!string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
-                    float baseY=Mathf.Clamp(h-centre.y/Scale,minY,h-180);
-                    Chip(R(Mathf.Clamp(pos-mw/2,x,right-mw),baseY,mw,34),
+                    // Keep the touch target above Moves, hints and the door prompt.
+                    float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
+                    float baseY=Mathf.Clamp(h-centre.y/Scale,minY,h-reserve);
+                    var bounds=R(Mathf.Clamp(pos-mw/2,x,right-mw),baseY,mw,34);
+                    if(!expanded&&!photo)goalCue=bounds;
+                    Chip(bounds,
                         (pos<0?arrow:"")+(late?"":"Paws   ")+Mathf.RoundToInt(m)+" m"+(pos>w?arrow:""),14);
                 }
             }
@@ -121,18 +168,18 @@ namespace Hummer.Game
                     {
                         var cue=R(right-span,by-63,span,54);
                         if(!prompt)Chip(cue,hint,16);
-                        else if(Button(cue,hint,true,18))Act(wanted);
+                        else MoveButton(cue,wanted,hint,true,18);
                     }
-                    if(Button(R(right-76,by,76,59),"Jump",false,17))Act("jump");
+                    MoveButton(R(right-76,by,76,59),"jump","Jump",false,17,true);
                     if(Button(R(right-161,by,78,59),expanded?"Close":"Moves",false,15))expanded=!expanded;
                 }
                 else
                 {
                     float bx=right-98;
                     string primary=prompt?wanted:"meow";
-                    if(Button(R(bx,h-100,98,64),KeyHint(primary,false),true,19))Act(primary);
+                    MoveButton(R(bx,h-100,98,64),primary,KeyHint(primary,false),true,19);
                     string secondary=primary=="jump"?"meow":"jump";
-                    if(Button(R(bx-80,h-87,74,50),KeyHint(secondary,false),false,15))Act(secondary);
+                    MoveButton(R(bx-80,h-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
                     if(Button(R(bx+8,h-161,90,49),expanded?"Close":"Moves",false,16))expanded=!expanded;
                 }
                 if(expanded)
@@ -144,7 +191,7 @@ namespace Hummer.Game
                         {expanded=false;Act(a.id);}
                     }
                 }
-                else if(!late&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);
+                else if(!late&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);
             }
             else if(late)
             {
@@ -153,7 +200,7 @@ namespace Hummer.Game
                 if(cue.x>x+246)Chip(R(x,h-71,238,46),"WASD   Move     Shift   Run",16);
                 if(cue.xMax+180<right)Chip(R(right-172,h-71,172,46),"Drag to look",16);
                 if(!prompt)Chip(cue,hint,18);
-                else if(Button(cue,wanted=="jump"?"Space    "+hint:KeyHint(wanted)+" for the photo",true,19))Act(wanted);
+                else MoveButton(cue,wanted,wanted=="jump"?"Space    "+hint:KeyHint(wanted)+" for the photo",true,19);
             }
             else
             {
@@ -162,17 +209,18 @@ namespace Hummer.Game
                 for(int i=0;i<moves.Length;i++)
                 {
                     var a=moves[i];
-                    if(Button(R(baseX+unit*i,h-66,unit-4,45),names||unit<60?a.key:KeyHint(a.id),a.id==wanted||pose==a.id,14))Act(a.id);
+                    string label=names||unit<52?a.key:unit<88?a.key+"\n"+a.label:KeyHint(a.id);
+                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||pose==a.id,14))Act(a.id);
                 }
-                if(!string.IsNullOrEmpty(hint))Notice(hint,h-120);
-                else if(!motor.InRoom&&string.IsNullOrEmpty(walk.DoorSlug))Notice("WASD   Move     Shift   Run     Space   Jump     Drag to look",h-119);
+                if(!motor.InRoom&&walk.DoorSlug=="")
+                    Notice(!string.IsNullOrEmpty(hint)?hint:"WASD   Move     Shift   Run     Space   Hop   /   Hold to leap",h-120);
             }
         }
 
         void Darkroom()
         {
             float w=Width,h=Height;
-            Fill(R(0,0,w,h),new Color(.025f,.084f,.097f,.82f));
+            Fill(R(0,0,w,h),new Color(.025f,.084f,.097f,panel==Panel.Rules?.94f:.82f));
             if(panel==Panel.End){EndPage();return;}
             if(panel==Panel.Journal){JournalPage();return;}
             if(panel==Panel.License)
@@ -186,40 +234,52 @@ namespace Hummer.Game
                 GUI.EndScrollView();
                 return;
             }
-            float width=Mathf.Min(w-2*Left,457),height=Mathf.Min(564,h-2*Top);
+            bool records=panel==Panel.Pause&&walk!=null;
+            float width=Mathf.Min(w-2*Left,457),height=Mathf.Min(records?640:564,h-2*Top);
             float x=(w-width)/2,y=(h-height)/2;
             Fill(R(x,y,width,height),Milk,22);
-            x+=24; width-=48;
+            float inset=records&&width<370?12:24;
+            x+=inset; width-=inset*2;
             string title=panel==Panel.Settings?"Settings":panel==Panel.Rules?"How to play":panel==Panel.Again?"Start over?":"Take a breather";
-            Head(R(x,y+20,width,57),title,37,Ink);
-            float step=(height-103)/8;
-            y+=82;
+            bool compact=records&&height<558;
+            bool warning=records&&walk.SessionOnly;
+            float header=compact?57:82;
+            Head(R(x,y+(compact?3:15),width,warning?header*.56f:header*.75f),title,compact?29:37,Ink);
+            if(warning)Label(R(x,y+header-20,width,18),"Saving is unavailable on this device.",13,Rust,reading,TextAnchor.MiddleLeft);
+            float step=(height-header-(compact?10:21))/(records?9.5f:8);
+            y+=header;
             Rect Row(int i,int n=1)=>R(x,y+step*i,width,n*step-7);
             if(panel==Panel.Rules)
             {
-                void Guide(int index,string mode,string first,string next)
+                void Guide(int index,string mode,string first,string next,string tip)
                 {
                     var block=Row(index,2);
-                    float line=block.height*.29f;
-                    Label(R(x,block.y,width,line),mode,19,Rust,display,TextAnchor.MiddleLeft);
-                    Label(R(x,block.y+line,width,line),first,17,Ink,reading,TextAnchor.MiddleLeft);
-                    Label(R(x,block.y+2*line,width,line),next,17,Ink,reading,TextAnchor.MiddleLeft);
+                    float line=block.height/4;
+                    Label(R(x,block.y,width,line),mode,18,Rust,display,TextAnchor.MiddleLeft);
+                    Label(R(x,block.y+line,width,line),first,16,Ink,reading,TextAnchor.MiddleLeft);
+                    Label(R(x,block.y+2*line,width,line),next,16,Ink,reading,TextAnchor.MiddleLeft);
+                    Label(R(x,block.y+3*line,width,line),tip,16,Ink,reading,TextAnchor.MiddleLeft);
                 }
                 Guide(0,"Late to class   ·   8 students in 45 seconds",
-                    "Jump by the first pair. Sit for a photo.","Run and jump past the next pair.");
+                    "Jump by the first pair. Sit for a photo.","Run and hold Jump for a longer leap.",
+                    touch?"Tap the gold move by each pair.":"X   Use the requested move.");
                 Guide(2,"Adventure   ·   Sunset catnap",
-                    "Follow the pawprints. Use the gold moves.","Invite 5 cats to a sunset nap.");
+                    "Follow the pawprints. Invite five cats.",
+                    touch?"Tap the marker to face the next turn.":"X   Face the next turn or use a door.",
+                    touch?"Tap the gold move to invite a cat.":"Q   Show move names or just the keys.");
                 Guide(4,"Free roam   ·   No timer",
-                    "Find butterflies. Earn coins for bandanas.","Adventure and Free roam share a save.");
+                    "Find butterflies for coins. Dress in Pause.",
+                    "Try Lounge › Stretch. Rest to bank a combo.",
+                    "Adventure and Free roam share a save.");
                 var keys=Row(6);
                 Label(R(x,keys.y,width,step*.46f),touch?"Steer with your left thumb. Drag to look.":"WASD   Move    Shift   Run    Space   Jump",16,Ink,display);
-                Label(R(x,keys.y+step*.46f,width,step*.46f),touch?"Tap Jump to climb and Moves to pose.":"Drag to look    M   Map    O   Switch modes",16,Ink,display);
+                Label(R(x,keys.y+step*.46f,width,step*.46f),touch?"Tap Jump to hop. Hold for a leap.":"Drag to look    M   Map    O   Switch modes",16,Ink,display);
                 if(Button(Row(7),"Back",true))Back();
             }
             else if(panel==Panel.Settings)
             {
                 if(Button(Row(0),sound.Muted?"Sound off":"Sound on"))ToggleAudio();
-                if(Button(Row(1),reduced?"Reduced motion":"Full camera motion")){reduced=!reduced;PlayerPrefs.SetInt("campus.reduced",reduced?1:0);}
+                if(Button(Row(1),reduced?"Reduced motion":"Full camera motion")){reduced=!reduced;SaveSetting("campus.reduced",reduced);}
                 if(Button(Row(2),names?"Show move names":"Show keys only"))ToggleNames();
                 if(Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;
                 if(Button(Row(4),"Credits and licenses",false,16,true))Open(Panel.License);
@@ -248,11 +308,26 @@ namespace Hummer.Game
                 }
                 if(Button(Row(4),"Settings",false,16,true))Open(Panel.Settings);
                 if(Button(Row(5),"Home",false,16,true))Enter(Place.Home);
-                if(inactive>30&&walk!=null)
+                if(walk!=null)
                 {
-                    if(Button(Row(6,2),"Save your scorecard    ·    "+walk.Best+" best",true,17))SaveCard();
+                    var stats=Row(6);
+                    void Stat(int column,int value,string name)
+                    {
+                        float cell=width/4,at=x+cell*column;
+                        Label(R(at,stats.y,cell,stats.height*.56f),value.ToString(),Mathf.Min(19,stats.height*.42f),Rust,display);
+                        Label(R(at,stats.y+stats.height*.56f,cell,stats.height*.44f),name,Mathf.Min(13,stats.height*.33f),Ink,display);
+                    }
+                    Stat(0,walk.Coins,"Meowcoins");
+                    Stat(1,walk.Best,"Best chain");
+                    Stat(2,walk.Longest,"Most moves");
+                    Stat(3,walk.Combos,"Combos");
+                    Label(R(x,Row(7).y,width,step*.44f),"Bandanas   ·   "+(walk.BandanaName==""?"Off":walk.BandanaName),14,Rust,display);
+                    Bandanas(R(x,Row(7).y+step*.5f,width,step-7));
+                    float last=Row(8).y+step*.5f;
+                    if(Button(R(x,last,width*.55f,step-7),"My card",true))SaveCard();
+                    Label(R(x+width*.55f,last,width*.45f,step-7),"Game by Ashwin\nash1794",13,Ink,display);
                 }
-                else Label(Row(6,2),walk?.SessionOnly==true?"Saving is unavailable on this device.":"Game by Ashwin\nash1794",16,Ink,reading,TextAnchor.MiddleCenter,true);
+                else Label(Row(6,2),"Game by Ashwin\nash1794",16,Ink,reading,TextAnchor.MiddleCenter,true);
             }
         }
 
@@ -279,7 +354,8 @@ namespace Hummer.Game
                 if(!motor.InRoom)Mark(player.position,Pigment(0x0788bf),9);
                 x+=mapWidth+22;
             }
-            x+=21;span-=x-baseX+21;
+            float inset=span<370?12:21;
+            x+=inset;span-=x-baseX+inset;
             Head(R(x,y+13,span-77,50),"Field journal",35,Ink);
             if(Button(R(x+span-70,y+15,70,40),"Close",false,14))Open(Panel.None);
             string[] titles={"Friends","Wings","Perches","Places"};
@@ -298,22 +374,38 @@ namespace Hummer.Game
                 bool chosen=walk.TargetType==type&&walk.TargetIndex==id;
                 if(Button(R(x,y+116+line*n,span,line-4),name+(done?"   ·   Done":chosen?"   ·   Tracking":""),
                     chosen,16,!chosen)&&(!done||type=="room"))
-                    if(walk.Track(type,id))Open(Panel.None);
+                {
+                    if(!walk.Track(type,id))continue;
+                    if(motor.InRoom)Door(false,true);
+                    Open(Panel.None);
+                    FaceGoal();
+                    return;
+                }
             }
             float bottom=y+height-135;
             if(page>0&&Button(R(x,bottom,51,32),"<"))page--;
             if((page+1)*per<total&&Button(R(x+span-51,bottom,51,32),">"))page++;
-            Label(R(x+54,bottom,span-108,32),walk.Friends+"/5 cats   ·   "+walk.Butterflies+"/30 wings   ·   "+walk.Perches+"/6 perches",16,Ink,display);
+            string space=span<410?"   ":"   ·   ";
+            Label(R(x+54,bottom,span-108,32),walk.Friends+"/5 cats"+space+walk.Butterflies+"/30 wings"+space+walk.Perches+"/6 perches",16,Ink,display);
             Label(R(x,bottom+35,span,29),walk.Coins+" coins    ·    Bandana    "+(walk.BandanaName==""?"Off":walk.BandanaName),15,Rust,display);
+            Bandanas(R(x,bottom+70,span,41));
+        }
+
+        void Bandanas(Rect row)
+        {
+            float x=row.x,unit=(row.width-15)/6;
             for(int i=-2;i<=3;i++)
             {
                 string text=i==-2?"Off":AdventureSave.Name(i);
                 if(i>=0&&walk.Coins<AdventureSave.Costs[i])text=AdventureSave.Costs[i]+"";
-                if(Button(R(x+(i+2)*span/6,bottom+70,span/6-3,41),text,walk.Bandana==i,13,true))
+                // Short labels leave room for Peacock and Marigold on a small phone.
+                float wide=unit*(i<0?.83f:i<2?.96f:1.21f);
+                if(Button(R(x,row.y,wide,row.height),text,walk.Bandana==i,13,true))
                 {
                     if(walk.SelectBandana(i))Outfit();
                     else Show(AdventureSave.Costs[i]+" coins to unlock");
                 }
+                x+=wide+3;
             }
         }
     }

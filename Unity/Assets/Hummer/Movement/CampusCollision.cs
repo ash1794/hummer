@@ -13,6 +13,64 @@ namespace Hummer.Game
         public float Sight(Vector3 a, Vector3 b, float margin, float extra) =>
             (float)SightLine(-a.x, a.y, a.z, -b.x, b.y, b.z, margin, extra);
 
+        // Slide a wide lens away from a facade even when its centre ray is clear.
+        // Unity's +X mirrors the exported plan. Use the same boxes as movement.
+        public Vector3 WallOffset(Vector3 origin, Vector3 forward, Vector3 right, float aspect, float lens, float depth)
+        {
+            Vector3 move=Vector3.zero;
+            float room=1;
+            foreach(var b in level.Near(-origin.x,origin.z))
+            {
+                if(b.H<=origin.y-.24f)continue;
+                float x=origin.x+Mathf.Clamp(-origin.x,(float)b.Left,(float)b.Right);
+                float z=origin.z-Mathf.Clamp(origin.z,(float)b.Front,(float)b.Back);
+                float d=Mathf.Sqrt(x*x+z*z);
+                if(d>=1||d<.001f)continue;
+                float height=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.24f,.36f,(float)b.H-origin.y));
+                if(Max(b.Right-b.Left,b.Back-b.Front)<3.9)
+                {
+                    room=Mathf.Min(room,1-height*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.92f,d))));
+                    continue;
+                }
+                Vector3 normal=new Vector3(x,0,z)/d;
+                float lateral=aspect*Vector3.Dot(right,normal),along=Vector3.Dot(forward,normal);
+                float up=Vector3.Dot(Vector3.Cross(forward,right),normal);
+                float gap=.35f+Mathf.Min(.65f,.87f*lens*Mathf.Sqrt(lateral*lateral+up*up));
+                move+=normal*(height*Mathf.Max(0,gap-d)*(1-along*along));
+            }
+            return Vector3.ClampMagnitude(move*room,lens*depth*Mathf.Min(.83f,.52f*aspect));
+        }
+
+        // Return only the usable top. Backrests and higher furniture cut
+        // into a cushion, and the landing radius can overhang its edges.
+        public Rect ChairSupport()
+        {
+            if(!InRoom||!Grounded||y<=0)return default;
+            var local=level.Near(x,z);
+            foreach(var b in local)
+            {
+                if(b.Occupied||Abs(b.H-y)>.012||!b.Contains(x,z,.16))continue;
+                double l=b.Left,r=b.Right,f=b.Front,k=b.Back,w=r-l,d=k-f;
+                if(Max(w,d)>1.75||Max(w,d)<.54||Min(w,d)<.11)continue;
+                foreach(var a in local)
+                {
+                    if(a.H<=y+.035||a.Left>=r||a.Right<=l||a.Front>=k||a.Back<=f)continue;
+                    if(a.Front>=z)k=a.Front;
+                    else if(a.Back<=z)f=a.Back;
+                    else if(a.Left>=x)r=a.Left;
+                    else if(a.Right<=x)l=a.Right;
+                }
+                if(Min(r-l,k-f)<.11)continue;
+                // The lecture chair's sloping red crown only touches the
+                // top of its box at the middle of the arc.
+                if(Abs(w-.91)<.001&&Abs(d-.145)<.001)
+                    return new Rect((float)(-b.X-.163),(float)(b.Z+.003),.326f,.056f);
+                double dx=Min(.081,(r-l)*.23),dz=Min(.081,(k-f)*.23);
+                return Rect.MinMaxRect((float)(dx-r),(float)(f+dz),(float)(-l-dx),(float)(k-dz));
+            }
+            return default;
+        }
+
         private double BaseAt(double px, double pz) => InRoom ? 0 : map.Base(px, pz);
         private bool Water(double px, double pz, double pad = 0) => !InRoom && map.Water(px, pz, pad);
         private double FloorAt(double px, double pz, double ceiling = double.PositiveInfinity, double pad = .11)

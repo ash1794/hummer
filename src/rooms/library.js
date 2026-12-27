@@ -15,7 +15,7 @@ const jackets = [
 
 // Low contrast woven carpet, with coloured bays and a blue circular inset.
 // Paint the whole floor in one pass so foot shadows fall across the inlay.
-function carpet({group}) {
+function carpet({floorFinish}) {
   if(typeof document==='undefined')return
   const cv=document.createElement('canvas')
   cv.width=1248
@@ -77,12 +77,7 @@ function carpet({group}) {
   const map=new T.CanvasTexture(cv)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=8
-  const mesh=new T.Mesh(new T.PlaneGeometry(26,28),new T.MeshLambertMaterial({map}))
-  mesh.rotation.x=-PI/2
-  mesh.position.y=.003
-  mesh.name='Library · woven carpet'
-  mesh.receiveShadow=true
-  group.add(mesh)
+  floorFinish('Library · woven carpet',new T.MeshLambertMaterial({map}))
 }
 
 // Two cylindrical views share the same glazing. Projecting the sightline

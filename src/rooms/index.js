@@ -16,8 +16,8 @@ export function doorways(low){
     const exit={inside:true,label:'Back to campus',name}
     const near=(p,threshold=false)=>{
       const qx=p.x-x,qz=p.z-z,depth=qx*nx+qz*nz
-      return p.y<(library?1.54:.69)&&depth>-.63&&depth<(threshold?.92:gap+1.22)&&
-        Math.abs(qx*nz-qz*nx)<(threshold?1.2:2.74)
+      return p.y<(library?1.54:.69)&&depth>-.63&&depth<(threshold?.97:gap+1.42)&&
+        Math.abs(qx*nz-qz*nx)<(threshold?1.3:2.94)
     }
     doors.push({index,x,z,nx,nz,slug,angle,name,getRoom,label,inside:false,exit,near,
       outside:{x:x+nx*gap,z:z+nz*gap,angle}})

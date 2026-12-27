@@ -54,7 +54,7 @@ test('Each action round trips through multiplayer, including idle slot zero',()=
 
 test('Repeat, invitation retries and movement priority',()=>{
   for(const id of Object.keys(actions)){
-    const repeat=id==='roll'?'keep':['nap','sit','loaf'].includes(id)?'stop':'start'
+    const repeat=id==='roll'?'keep':['nap','sit','loaf','groom'].includes(id)?'stop':'start'
     assert.equal(requestAction(id,id,.1),repeat)
     assert.equal(requestAction(id,id,.1,{retry:true,greeting:true}),'start')
     assert.equal(requestAction('',id,0,{blocked:true}),'reject')

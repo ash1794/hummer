@@ -1,8 +1,10 @@
 # Hummer on Campus
 
-[Play Hummer on Campus](https://hummer.ash1794.me/). Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
+[Play Hummer on Campus](https://hummer.ash1794.me/). There’s also a [Unity Web edition](https://hummer.ash1794.me/unity/). Each edition keeps a separate local save.
 
-**Late to class** starts with your first input. Jump near the first students and hold the pose they ask for. Try a running jump past the next pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
+
+**Late to class** starts with your first input. Jump near each pair, then hold the requested pose. For a flying shot, run and hold Jump before releasing. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
 **Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
@@ -25,10 +27,13 @@ Open the address Vite prints. Choose a mode to play or **Meet Hummer** for a clo
 | --- | --- | --- |
 | Walk or run | WASD or arrows, hold Shift to run | Push the stick further to run |
 | Look or face the goal | Drag the view or press X | Drag the view or tap the marker |
-| Reach a ledge | Hold Space to hang, release to climb | Hold ↑, then release |
+| Reach a ledge | Hold Space to hang, release to climb | Hold Jump to hang, release to climb |
+| Find every move | Q opens All moves | Tap All beside the shortcuts |
 | Invite a friend | Use the move in gold | Tap the nearby invitation |
 | Explore | M for the journal, O for free roam | Map or compass |
-| Take a picture | V, then Space | Camera, then shutter |
+| Review a photo | V, then Space | Camera, then shutter |
+
+Choose **Save** to keep the full frame as a JPEG or **Retake** to return to the camera.
 
 **Free roam** pauses invitations and the ending. Link cat moves, visit six rooms, find thirty butterflies and climb six perches. Each new butterfly earns 5 Meowcoins. A first climb or room visit earns 15. Each discovery pays once across both modes. Equip Brick at 30 coins in Pause. Take a picture or leave Hummer in the sun to wash. After sunset, save a group photograph, review your best line or keep exploring.
 

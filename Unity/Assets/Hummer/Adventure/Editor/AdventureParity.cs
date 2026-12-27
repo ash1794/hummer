@@ -310,10 +310,16 @@ namespace Hummer.Game
             Check(game.Coins==14 && game.Total==28 && game.Link=="Sun salutation","stretch link");
             Step(game,p,"loaf",1.12f);
             Check(game.Coins==51 && game.Best==51 && game.Longest==3 && game.ScoreKind=="unlock","base/bonus paid once");
-            Check(game.Journal.Contains("Roll → Stretch → Sphinx"),"saved caption");
+            Check(game.Journal.Contains("Lounge → Stretch → Sphinx"),"saved caption");
+            Check(game.Combos==1,"banked chain missing");
+            const string saved="\"roll\",\"stretch\",\"loaf\"";
+            using var jumps=CampusAdventure.Isolated(game.Snapshot.Replace(saved,"\"bench\",\"leap\""));
+            Check(jumps.Journal.Contains("Bench landing → Running leap"),"different landings retain their names");
+            using var legacy=CampusAdventure.Isolated(game.Snapshot.Replace(saved,"\"landing\",\"landing\""));
+            Check(legacy.Journal.Contains("Jump ×2"),"legacy jump details are unknown");
             Check(game.SelectBandana(0) && !game.SelectBandana(1) && game.BandanaName=="Brick","unlock thresholds");
             using var restored=CampusAdventure.Isolated(game.Snapshot);
-            Check(restored.Bandana==0 && restored.Best==51 && restored.Coins==51,"wallet restoration");
+            Check(restored.Bandana==0 && restored.Best==51 && restored.Coins==51 && restored.Combos==1,"wallet restoration");
             Step(game,p);
             Step(game,p,"roll",2.13f);
             Check(game.Coins==51,"repeat inside cooldown");

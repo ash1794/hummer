@@ -6,6 +6,48 @@ namespace Hummer.Game
 {
     public sealed partial class CampusGame
     {
+        // Run only in the isolated review profile. Wait through a real
+        // end-of-frame before accepting a location or its one-time reward.
+        IEnumerator ReviewDoors()
+        {
+            Enter(Place.Adventure,true,false);
+            yield return WaitScene();
+            int passed=0;
+            var rooms=AdventureData.Load().rooms;
+            for(int pass=0;pass<2;pass++)
+            {
+                walk.FreeRoam=pass==1;
+                foreach(var d in rooms)
+                {
+                    ClearInput();
+                    motor.Reset(d.at,Mathf.Atan2(-d.nx,-d.nz));
+                    ResetView();
+                    Advance(3);
+                    if(walk.DoorSlug!=d.slug)
+                    {
+                        Debug.LogError($"No prompt for {d.slug} at {player.position}, got {walk.DoorSlug}");
+                        continue;
+                    }
+                    int before=walk.Coins;
+                    Door();
+                    if(!motor.InRoom||walk.Coins!=before||!awaitingRoom)
+                        Debug.LogError($"Premature credit or missed door for {d.slug}");
+                    yield return new WaitForEndOfFrame();
+                    yield return null;
+                    Advance(23);
+                    if(pass==0)yield return Snap("room-"+d.slug);
+                    bool inside=room&&room.activeInHierarchy&&walk.Area==d.name&&motor.InRoom;
+                    int paid=walk.Coins-before;
+                    Door();
+                    Advance(3);
+                    if(!inside||motor.InRoom||!campus.activeInHierarchy||paid!=(pass==0?15:0))
+                        Debug.LogError($"Door {d.slug} in pass {pass}, inside {inside}, outside {!motor.InRoom}, paid {paid}");
+                    else passed++;
+                }
+            }
+            Debug.Log($"HUMMER_DOORS passed={passed}/12");
+        }
+
         // Follow the same trail and prompts as a player. Convert each heading
         // back to stick space because Simulate rotates input with the camera.
         IEnumerator ReviewAdventure()
@@ -80,6 +122,8 @@ namespace Hummer.Game
                 }
                 if (ticks % 24 == 0) yield return null;
             }
+            while (takingPicture) yield return null;
+            if (!group) Debug.LogError("Missing in-game sunset on the keepsake");
             ClearInput();
             if (!caught || !sunset || walk.Friends != 5 || !walk.Finished || panel != Panel.End)
             {

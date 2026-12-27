@@ -164,9 +164,14 @@ if(process.argv[2]){
       await page.waitForFunction(n=>window.stick?.[2]===1&&window.__hummer.rig.lookCount>n,count,{timeout:2000})
       const state=await page.evaluate(()=>{
         const h=window.__hummer
+        // The thumb is still down. A charged jump gathers for a third
+        // of a second while the other two fingers steer and orbit.
         h.simulate(.17,1/120)
-        return {input:window.stick,phase:h.move.state.jump?.phase,look:h.rig.lookCount,y:h.cat.root.position.y}
+        const charging=h.move.state.jump?.phase
+        h.simulate(.2,1/120)
+        return {input:window.stick,charging,phase:h.move.state.jump?.phase,look:h.rig.lookCount,y:h.cat.root.position.y}
       })
+      assert.equal(state.charging,'gather','Jump lost the held touch')
       assert.deepEqual(state.input,[0,1,1])
       assert(state.phase==='rise'&&state.y>0&&state.look>count,'Move, jump and orbit must coexist')
       await stop()

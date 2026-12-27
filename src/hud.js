@@ -41,15 +41,36 @@ export function createHud(){
   let location='',areaTimer,previousPrompt='',destination='',markerName='',symbol=''
   let roaming,inside,entry='',suggested,revealed,revealTimer,points
   let width=0,height=0,top=0,dock=0,bottom=0,half=0,left=0,right=0
-  let available=firstMoves,shown=0,current=null
+  let available=0,shown=0,current=null,request=0,combo=0
+  let compact=false,showAll=false
   const upper=[],lower=[],columns=[]
   let shift=0,previousX=0,edge=0
 
   toggle.innerHTML=icon('paw')+'<span>All<span> moves</span></span><kbd>Q</kbd>'
   toggle.setAttribute('aria-label','All moves')
   toggle.title='All moves (Q)'
+  function setMoves(all=showAll){
+    showAll=all
+    const touch=document.body.dataset.touch==='true'
+    // A score challenge has no All button. Keep every move labelled there.
+    const expanded=all||touch&&document.body.hasAttribute('data-line')
+    compact=touch&&!expanded
+    toggle.setAttribute('aria-pressed',String(expanded))
+    bar.classList.toggle('named',expanded)
+    showMoves()
+  }
   function showMoves(){
-    const next=bar.classList.contains('named')?allMoves:available|bits[revealed?.dataset.action]
+    const recent=bits[revealed?.dataset.action]
+    let next=bar.classList.contains('named')?allMoves:firstMoves|available|request|combo|recent
+    if(compact){
+      // Keep Meow and Purr under the same fingers. A nearby invitation
+      // takes the third spot ahead of a quiet hint, combo or resting pose.
+      const extras=next&~firstMoves
+      // The lowest set bit is the first remaining move in menu order.
+      const third=request||(recent&extras)||combo||(bits[current?.action]&extras)||
+        (extras&bits.sit)||(extras&-extras)
+      next=firstMoves|third
+    }
     if(shown===next)return
     shown=next
     let count=0
@@ -62,9 +83,6 @@ export function createHud(){
     bar.style.setProperty('--move-count',count)
     bar.toggleAttribute('data-few',count<=4)
   }
-  // The saved All moves setting can also change via Q while paused between frames.
-  new MutationObserver(showMoves).observe(bar,{attributes:true,attributeFilter:['class']})
-  showMoves()
 
   // Read layout only after a resize or when the label changes. The tracker
   // can then follow each frame using just a translation and an angle.
@@ -271,11 +289,15 @@ export function createHud(){
     const room=type==='room'
     const atEntrance=room&&entryPoint?.slug===place.slug
     if(roaming!==free||inside!==indoors)setRoaming(free,indoors)
-    // Mirror the next move from the chain hint and any nearby interaction.
-    // Trying a shortcut keeps it on the bar after the suggestion ends.
-    const hint=hints&&!result?.hidden&&result?.hintAction
-    available=discoveries(state,free,tried)|bits[near?.action]|bits[hint]
-    showMoves()
+    request=bits[near?.action]&~firstMoves
+    combo=hints&&!result?.hidden?bits[result?.hintAction]&~firstMoves:0
+    const learned=discoveries(state,free,tried)
+    const added=learned&~available
+    // A new discovery can teach a shortcut even after Sit fills the row.
+    const teach=compact&&hints&&available&&added&&!near&&!free&&!state.finished&&!revealed
+    available=learned
+    if(teach)reveal(names.find(name=>bits[name]&added))
+    else showMoves()
     showDoor(entryPoint)
     // At the right door the entry button takes the place of both labels.
     // Show an explorer's own destination while invitations stay paused.
@@ -315,6 +337,7 @@ export function createHud(){
     if(cue!==previousPrompt){
       previousPrompt=cue
       prompt.hidden=!cue
+      prompt.setAttribute('aria-label',cue||'Nearby action')
       prompt.classList.toggle('optional',!!near?.optional)
       prompt.replaceChildren()
       prompt.removeAttribute('aria-keyshortcuts')
@@ -351,7 +374,8 @@ export function createHud(){
   function reset(){
     current=null
     showArea('')
-    available=firstMoves
+    available=request=combo=0
+    setMoves()
     reveal()
     suggested?.classList.remove('suggested')
     leap.removeAttribute('aria-describedby')
@@ -361,5 +385,5 @@ export function createHud(){
     roaming=undefined
     announcement.textContent=''
   }
-  return {update,reset,reveal,changeRoam}
+  return {update,reset,reveal,changeRoam,setMoves}
 }

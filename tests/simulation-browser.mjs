@@ -128,7 +128,14 @@ try{
         h.simulate(1/hz,1/hz)
       }
       const result=[h.entry?.slug,...painted]
-      if(h.entry)h.game.door()
+      if(h.entry){
+        if(h.game.door())throw Error('A late B press undid the walk-in')
+        if(hz===20&&h.quest.state.visits.includes(door.index))throw Error('Room credited before render')
+        h.render()
+        if(!h.quest.state.visits.includes(door.index))throw Error('No visit after room render')
+        h.simulate(.44)
+        if(!h.game.door())throw Error('A deliberate B press could not exit')
+      }
       return result
     })
   })

@@ -97,7 +97,8 @@ export function scoreHud(host){
     if(root.hidden)root.hidden=false
     // The game clock also pauses when a journal or a menu is open.
     if(receipt&&(!kind||changed||active))settle()
-    if(coins!==lastWallet||best!==lastBest){
+    const balanceChanged=coins!==lastWallet
+    if(balanceChanged||best!==lastBest){
       text(wallet,number(coins))
       root.setAttribute('aria-label',coins+' coins. Best chain '+best+'.')
       lastWallet=coins
@@ -131,10 +132,6 @@ export function scoreHud(host){
           text(labels[i],name)
         }
         shown(trail,!!moves.length)
-        const digits=wallet.textContent.length+base.textContent.length+total.textContent.length
-        root.classList.toggle('long-sum',digits>8)
-        root.classList.toggle('large-values',digits>12)
-        root.classList.toggle('short-sum',digits<=7&&frame.multiplier<10)
         const count=frame.count+' move'+(frame.count===1?'':'s')
         text(live,[moves[0],combo,count,frame.base+' times '+frame.multiplier+' equals '+frame.total,spokenHint()].filter(Boolean).join('. '))
         if(changed)pulse(total)
@@ -157,6 +154,13 @@ export function scoreHud(host){
       }
     }
     if(!active)return
+    // A discovery can change the width of the wallet mid-chain.
+    if(changed||entering||balanceChanged){
+      const digits=wallet.textContent.length+base.textContent.length+total.textContent.length
+      root.classList.toggle('long-sum',digits>8)
+      root.classList.toggle('large-values',digits>12)
+      root.classList.toggle('short-sum',digits<=7&&frame.multiplier<10)
+    }
     const time=Math.round(Math.min(1,Math.max(0,remaining))*300)
     if(time!==lastTime){
       fill.style.transform='scaleX('+time/300+')'

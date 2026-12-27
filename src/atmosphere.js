@@ -73,13 +73,28 @@ export function skyLight(scene,low=false,studio=false){
   const day=new T.Color(studio?0xffd4a7:0xe9d9c2),evening=new T.Color(0xe2aa96),baseKey=new T.Color(0xffe0bd),nightKey=new T.Color(0xff975c)
   const normalSky=new T.Color(0xbcdcff),lateSky=new T.Color(0xb1b5e4)
   const cool=new T.Color(0xb2d4ff),warm=new T.Color(0xffcca3)
+  // The sun is oblique. A whole world-grid step still moves a fixed
+  // shadow edge by a fraction of a pixel. Snap in the light's image plane.
+  const right=new T.Vector3(),up=new T.Vector3()
+  function snap(axis,unit){
+    const d=key.target.position.dot(axis)
+    key.target.position.addScaledVector(axis,Math.round(d/unit)*unit-d)
+  }
   function update(t,camera,target,dusk=0){
     const unit=size*2/key.shadow.mapSize.x
-    key.target.position.set(Math.round(target.x/unit)*unit,0,Math.round(target.z/unit)*unit)
     sunPos.set(-.60-.12*dusk,.47-.303*dusk,.78).normalize()
     skySun.copy(sunPos)
-    key.position.copy(key.target.position).addScaledVector(sunPos,94)
-    if(studio)key.position.set(-36,38,42)
+    if(studio){
+      key.target.position.set(Math.round(target.x/unit)*unit,0,Math.round(target.z/unit)*unit)
+      key.position.set(-36,38,42)
+    }else{
+      right.crossVectors(key.shadow.camera.up,sunPos).normalize()
+      up.crossVectors(sunPos,right)
+      key.target.position.set(target.x,0,target.z)
+      snap(right,unit)
+      snap(up,unit)
+      key.position.copy(key.target.position).addScaledVector(sunPos,94)
+    }
     sky.position.copy(camera.position)
     uniforms.time.value=t;uniforms.dusk.value=dusk
     scene.fog.color.copy(day).lerp(evening,dusk)

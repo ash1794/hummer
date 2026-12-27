@@ -63,8 +63,8 @@ namespace Hummer.Game
             {
                 var q=p-door;
                 float depth=q.x*nx+q.z*nz;
-                return p.y<(slug=="library"?1.54f:.69f) && depth>-.63f && depth<gap+1.22f
-                    && Mathf.Abs(q.x*nz-q.z*nx)<2.74f;
+                return p.y<(slug=="library"?1.54f:.69f) && depth>-.63f && depth<gap+1.42f
+                    && Mathf.Abs(q.x*nz-q.z*nx)<2.94f;
             }
         }
 

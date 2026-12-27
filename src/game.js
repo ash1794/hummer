@@ -108,6 +108,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   let bank=null
   let carriedAction=false,carriedJump=false
   let nextIdle=9,manualGrooms=0,automatic=false,finishing=false
+  let pendingVisit=null,automaticDoorUntil=-1,doorFade
   let run,manual=false,lastFrame,free=false,voice=temperament(),groomSide=1
   let practice=false,preferredRoam=false,round
   try{preferredRoam=localStorage.getItem('hummer.roam')==='on'}catch{}
@@ -222,13 +223,18 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     contact=world.contact??=contactRig(cat,area)
     active=rig=round?.rig??(world.rig??=createCamera(area,camera))
     pose.terrain=world.terrain
+    pendingVisit=null
+    doorFade?.cancel()
     if(allowMotion&&mode==='game'&&!manual){
-      canvas.animate([{opacity:.13},{opacity:1}],{duration:235,easing:'ease-out'})
+      doorFade=canvas.animate([{opacity:.04},{opacity:1}],{duration:270,easing:'cubic-bezier(.38,0,.22,1)'})
     }
     doorHold=0
     entryTime=time
   }
-  function door(){
+  function door(walkIn=false){
+    // A press intended for the outdoor prompt can land just after a walk-in.
+    // Consume that edge without interpreting it as a request to leave.
+    if(pendingVisit||time<automaticDoorUntil)return false
     if(practice||mode!=='game'||paused||finishing||photo||move.state.jumping||move.state.gripping)return false
     if(entry){
       const {x,z,angle}=entry.outside
@@ -239,17 +245,19 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
       const portal=places.find(p)
       if(!portal)return false
       const inside=portal.getRoom()
-      quest.visit(portal.index)
       entry=portal
       stage(inside)
       place(0,9.53,PI)
+      pendingVisit=portal
     }
+    automaticDoorUntil=walkIn?time+.40:-1
     return true
   }
   function cycleBandana(index){
     if(mode!=='game'||!Number.isInteger(index))return false
     const {purse}=quest.state
-    if(practice||!scarves[index]||!selectCloth(purse,purse.worn===index?null:scarves[index]))return false
+    const item=index===-1?starter:scarves[index]
+    if(practice||!item||!selectCloth(purse,outfit(purse)===item?null:item))return false
     dress(cat,purse)
     quest.save()
     if(paused)paint()
@@ -317,7 +325,8 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(round)place(round.start.x,round.start.z,round.start.angle)
     else if(practice)place(campus.lawnSpot.x+3.4,campus.lawnSpot.z+.3,-PI/2)
     else if(resume&&world.terrain.floor(player.x,player.z)<5)place(player.x,player.z,player.angle)
-    else place(spawn.x,spawn.z,154*PI/180,true)
+    else place(spawn.x,spawn.z,spawn.angle)
+    automaticDoorUntil=-1
     active=rig
     mode='game'
     peers.play(!practice)
@@ -383,7 +392,6 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(m.events.length)events.push(...m.events)
     movementSounds(audio,m,p,world.terrain)
     if(interrupted(action,moving,m))setAction()
-    if(bank&&!m.jump)bank.advance(age,m)
     pose.bank=bank
     // Only a deliberate move can win a friend. Idle behaviour runs in
     // the same rig and can be interrupted at any point with movement.
@@ -486,7 +494,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     const portal=entry?.exit??places.find(p)
     const atDoor=entry?abs(p.x)<1.44&&p.z>12.93&&dz>.64:portal&&portal.near(p,true)&&dx*portal.nx+dz*portal.nz<-.64
     doorHold=atDoor&&moving&&!m.jumping&&!m.gripping&&time>entryTime+.61?doorHold+dt:0
-    if(doorHold>.24&&door())return null
+    if(doorHold>.24&&door(true))return null
     return {stage:world,params,area,portal,ending,result}
   }
   function display(dt,view){
@@ -510,6 +518,12 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     if(!lastFrame)return
     const {stage,params}=lastFrame
     optics.draw(stage.scene,camera,stage.lights.sun,params)
+    // Commit the visit only after the camera actually rendered this room.
+    if(pendingVisit&&entry===pendingVisit&&world===stage&&mode==='game'){
+      const {index}=pendingVisit
+      pendingVisit=null
+      quest.visit(index)
+    }
   }
   function animate(now){
     animation=0
@@ -524,15 +538,33 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     clock.reset(performance.now())
     if(!manual)animation=requestAnimationFrame(animate)
   }
+  // The WebGL drawing buffer is transient. Copy the last sunset frame in the
+  // same task as paint(), before the friends move back to their usual places.
+  function sunsetPhoto(){
+    try{
+      const {width,height}=canvas
+      if(!finishing||!lastFrame||!width||!height||renderer.getContext().isContextLost())return null
+      const still=document.createElement('canvas')
+      // Keep the group and skyline. Tall phones have extra foreground, while
+      // the last cat sits a little right of centre on widescreen displays.
+      const w=min(width,Math.round(height*1.6)),h=min(height,width)
+      const x=min(width-w,Math.round((width-w)/2+.08*height))
+      const y=max(0,Math.round((height-h)/2-.16*w))
+      still.width=min(1280,w)
+      still.height=Math.round(h*still.width/w)
+      const ctx=still.getContext('2d',{alpha:false})
+      if(!ctx)return null
+      paint()
+      ctx.drawImage(canvas,x,y,w,h,0,0,still.width,still.height)
+      return still
+    }catch{return null}
+  }
   async function capture(){
     paint()
-    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+    const name='Hummer – '+(entry?.name||getArea(p.x,p.z))
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,photo?'image/jpeg':'image/png',.92))
     if(!blob)throw Error('Canvas capture failed')
-    const a=document.createElement('a')
-    const url=a.href=URL.createObjectURL(blob)
-    a.download='Hummer – '+(entry?.name||getArea(p.x,p.z))+'.png'
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(url),30000)
+    return new File([blob],name+(blob.type==='image/jpeg'?'.jpg':'.png'),{type:blob.type})
   }
   function track(target){
     if(!quest.track(target)||target===null)return
@@ -547,7 +579,7 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
   }
   addEventListener('pagehide',()=>{if(mode==='game')quest.save()})
   document.addEventListener('visibilitychange',()=>clock.reset(performance.now()))
-  const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,track,door,roam,roaming:()=>free,
+  const game={start,studio,home,pause,input,jump,act,face,setPhoto,capture,sunsetPhoto,track,door,roam,roaming:()=>free,
     leaveSunset(){
       if(!finishing||!quest.leaveSunset())return false
       finishing=false

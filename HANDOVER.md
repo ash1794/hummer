@@ -2,6 +2,19 @@
 
 **27 December 2026.** Ash approved the single-player game on its existing public site. Keep the source private. A public repository, social post or contest entry still needs a separate decision. Verify the exact public build against its release receipt.
 
+### Paired public builds
+
+The main game at [the root](https://hummer.ash1794.me/) and the [Unity Web player](https://hummer.ash1794.me/unity/) share the authored campus and cat. Saves are local and separate. Release each from the same revision. Keep the old static assets available for tabs opened before the switch. Social posts, public source and submissions remain on hold. The film render is paused.
+
+The complete route covers the timed photo round, all five invitations through sunset, a resumed free roam and a visit to each of the six rooms. Check both engines for the following regressions.
+
+- Start behind Hummer with Chai ahead. Move along the paw trail around the AC 02 and Mess piers. Turn the lens beside AC 04. Watch the wall edges and the landing shadow, including a held jump.
+- Press B near each threshold, including during automatic entry. Verify a real interior frame before awarding a first visit. Leave and return. Check the upstairs reader, lecturer and diner reactions on repeat inputs.
+- Finish two chains of at least two moves. Check the Pause and card count after a reload. Old records retain known moves. Equip Sky again after Brick. Retake a photograph before saving.
+- Review the eight student arrivals, shutter timing, timeout, retry, pause, sound and reduced-motion settings. Preserve a fixed lens on poses. Use the action cue for every pair.
+- Use `node production/campus-views.mjs candidate` for the reproducible 109 camera marks, including returns and service elevations. Our gate canopy details, rear window bays and cash machine design are original approximations. The [campus facilities page](https://www.ashoka.edu.in/campus-facilities/) is the location reference.
+- Use `node Unity/sync.mjs`, `node Unity/cli.mjs check`, the isolated player review and `node Unity/cli.mjs web`. Package with [the Unity web guide](Unity/Web/README.md) and `Unity/Web/terms.txt`. Verify the compressed player in an actual browser. The Mac review player and emulated phone view cannot establish performance on a handset.
+
 ### Hummer model review
 
 The dated notes below document earlier iterations. For the latest character start with [the resource index](RESOURCE_INDEX.md), the [Unity export checks](Unity/Assets/Hummer/Character/README.md) and the [identity targets](model/intended-character.json). Use the same camera, pupil spacing, age and coat settings for visual comparisons. Check the dark left wrist and hind sock from both sides. During a lick the tongue needs to stay connected at its base as well as touch the paw. Test the ear fringe while rolling and the tail on the floor in both directions. The authoring machine keeps the private camera fits and paired review frames under ignored `checks/director/`.

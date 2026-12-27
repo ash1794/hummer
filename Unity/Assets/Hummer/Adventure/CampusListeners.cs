@@ -14,6 +14,7 @@ namespace Hummer.Game
             public Person person;
             public int style;
             public string id;
+            public Action<string> replyToCat;
             public Vector3 at;
             public float yaw,attention,avoid,watch,age,since,speed,walk;
             public bool lawn,tea,photo;
@@ -32,7 +33,9 @@ namespace Hummer.Game
         readonly List<Walk> walks=new List<Walk>();
         readonly List<Listener> people=new List<Listener>();
         StudentCast cast;
-        float time;
+        float time,lastAge;
+        string lastAction;
+        Room inside;
 
         public CampusListeners(Transform parent,AdventureData map,Func<Vector3,Vector3,float> sight)
         {
@@ -46,7 +49,9 @@ namespace Hummer.Game
             Dispose();
             people.Clear();
             walks.Clear();
-            time=0;
+            time=lastAge=0;
+            lastAction=null;
+            inside=room;
             if (room==null)
             {
                 foreach (var route in map.routes)
@@ -67,6 +72,8 @@ namespace Hummer.Game
             var styles=new int[people.Count];
             for (int i=0;i<styles.Length;i++) styles[i]=people[i].style;
             cast=new StudentCast(parent,styles);
+            // Bind once per room, in the same order as the exported anchors.
+            if (room!=null) for (int i=0;i<people.Count;i++) people[i].replyToCat=cast.RoomListener(i);
         }
 
         void Stroll(Walk walk,float dt,Vector3 p,bool meow,bool purr)
@@ -146,9 +153,37 @@ namespace Hummer.Game
             return actor.photo && actor.attention>.32f && d<6.12f && turn<1.65f;
         }
 
+        float Visible(Vector3 from,Vector3 to) => sight?.Target is CampusMotor motor
+            ?motor.Sight(from,to,.015f,.01f):sight?.Invoke(from,to)??1;
+
+        // Match the visual check in rooms/kit.js. The reward ray still
+        // uses its original endpoint and rules.
+        void Alert(Vector3 p)
+        {
+            float nearest=4.9f;
+            foreach (var s in inside.spots)
+                if (s.action=="meow" && Mathf.Abs(s.at.y-p.y)<.8f && Distance(s.at,p)<s.radius) nearest=6.2f;
+            Listener listener=null;
+            var from=p+Vector3.up*.48f;
+            foreach (var a in people)
+            {
+                var delta=p-a.at;
+                float d=Distance(p,a.at);
+                if (d>=nearest || Mathf.Abs(delta.y)>2.7f ||
+                    delta.x*Mathf.Sin(a.yaw)+delta.z*Mathf.Cos(a.yaw)<-.52f*d) continue;
+                delta.y=0;
+                if (Visible(from,a.at+Vector3.up*2.11f+delta*(.68f/Mathf.Max(.68f,d)))<.98f) continue;
+                nearest=d;
+                listener=a;
+            }
+            listener?.replyToCat?.Invoke("glance");
+        }
+
         public void Step(float dt,Vector3 p,string action,float age,ref AdventureCombo.Context context)
         {
             time+=dt;
+            if (inside!=null && (action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p);
+            lastAge=age; lastAction=action;
             bool meow=action=="meow" && age<.72f,purr=action=="purr";
             foreach (var walk in walks) Stroll(walk,dt,p,meow,purr);
             bool photo=false;
@@ -173,14 +208,14 @@ namespace Hummer.Game
                     eye+=edge.normalized*.43f;
                 }
                 var from=p+Vector3.up*.48f;
-                float visible=sight?.Target is CampusMotor motor?motor.Sight(from,eye,.015f,.01f):sight?.Invoke(from,eye)??1;
-                if (visible<.98f) continue;
+                if (Visible(from,eye)<.98f) continue;
                 context.near=true;
                 if (a.attention<=.32f) continue;
                 nearest=d;
                 context.tea=a.tea;
                 context.gathering=a.lawn && photo;
                 context.heard=context.gathering?"lawn-photo":a.id;
+                context.replyToCat=a.replyToCat;
             }
             cast.End();
         }

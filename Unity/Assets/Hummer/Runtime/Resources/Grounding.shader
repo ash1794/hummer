@@ -15,6 +15,7 @@ Shader "Hummer/Grounding"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _PawContact[4];
+            float _Airborne;
             CBUFFER_END
             struct V { float4 p:SV_POSITION; float2 uv:TEXCOORD0; float3 pos:TEXCOORD1; };
             V vert(float4 p:POSITION,float2 uv:TEXCOORD0)
@@ -24,17 +25,18 @@ Shader "Hummer/Grounding"
             half4 frag(V v):SV_Target
             {
                 float r=dot(v.uv,v.uv);
-                float contact=.31*(1.-smoothstep(0.,.95,r))*(1.-saturate(r));
+                // Keep the darker centre under the chest, clear of the toes.
+                float contact=lerp(.41,.17,saturate(_Airborne*.79))*(1.-smoothstep(0.,.78,r))*(1.-saturate(r));
                 // Core contact softens and disappears when the paw lifts.
                 [unroll] for(int i=0;i<4;i++){
                     float3 pad=_PawContact[i].xyz;
                     float dz=max(0.,pad.y-v.pos.y+.008);
                     float2 delta=v.pos.xz-pad.xz;
                     float d2=dot(delta,delta);
-                    float s=.024+.58*dz;
-                    float penumbra=.055+.62*dz;
-                    contact+=.68*exp(-d2/(s*s)-54.*dz)
-                            +.25*exp(-d2/(penumbra*penumbra)-25.*dz);
+                    float s=.023+.58*dz;
+                    float penumbra=.049+.62*dz;
+                    contact+=.765*exp(-d2/(s*s)-54.*dz)
+                            +.29*exp(-d2/(penumbra*penumbra)-25.*dz);
                 }
                 contact*=1.-smoothstep(.84,1.,max(abs(v.uv.x),abs(v.uv.y)));
                 return half4(.019,.014,.012,min(.9,contact));

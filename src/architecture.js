@@ -710,6 +710,74 @@ function arcade(a,w,h,inset,count,room) {
   }
 }
 
+// A fin abuts the wall along its back and is captured between a sill and
+// a head. Only the two shaded returns and the sunlit edge are exposed.
+function wallFin(a,p,x,b,t,back,front,w) {
+  const l=x-w/2,r=x+w/2
+  a.panel(p,x,(b+t)/2,front,w,t-b)
+  a.quad(p,[l,b,back],[l,b,front],[l,t,front],[l,t,back],[.48,.87,.81,.39])
+  a.quad(p,[r,b,front],[r,b,back],[r,t,back],[r,t,front],[.87,.48,.39,.81])
+}
+
+// Glazed doors need a readable jamb against the busy room behind them.
+// The handrail-height enamel bands sit on the glass, clear of the pulls.
+function casing(a,x,base,z,w,h,trim,landing) {
+  const {panel,box,quad}=a
+  const head=base+h
+  for(const sign of [-1,1]){
+    const post=x+sign*(w/2+.13),leaf=x+sign*w*.25
+    wallFin(a,trim,post,base,head+.03,z+.025,z+.142,.19)
+    panel(lintel,post-sign*.071,base+h/2,z+.151,.028,h,.86)
+    panel(bronze,post,base+.151,z+.156,.192,.302)
+    panel(stone,leaf,base+1.172,z+.139,w*.343,.048,.86)
+    panel(lintel,leaf,base+1.116,z+.139,w*.343,.021,.71)
+  }
+  box(trim,x,head+.052,z+.159,w+.54,.137,.295)
+  panel(lintel,x,head-.012,z+.316,w+.49,.032)
+  if(landing===undefined)return
+  const y=landing+.007,near=z+.273,far=near+.73
+  const l=x-w*.49,r=x+w*.49
+  quad(0x513933,[l,y,far],[r,y,far],[r,y,near],[l,y,near],[.98,.98,.57,.57])
+  for(const edge of [near+.066,far-.064])
+    quad(0xb88b58,[l,y+.004,edge],[r,y+.004,edge],[r,y+.004,edge-.025],[l,y+.004,edge-.025])
+}
+
+// Two student prints in shallow timber cases. The same round sun sets
+// behind a proscenium at the auditorium and a skyline at the Commons.
+function playbill(a,x,y,z,film=false) {
+  const {panel,box,quad}=a
+  const gold=0xf2bc68,ink=0x27393b
+  box(timber,x,y,z,1.13,1.67,.086)
+  panel(0xe4d5ac,x,y,z+.049,1.039,1.574)
+  const face=z+.056
+  panel(film?0x315858:0xa9422b,x,y+.072,face,.926,1.279,[.71,.72,1.21,1.12])
+  const disc=(t)=>[x+.256*Math.sin(t),y+.229+.256*Math.cos(t),face+.005]
+  for(let i=0;i<6;i++){
+    const u=Math.PI*(i+.5)/7,v=Math.PI*(i+1.5)/7
+    quad(gold,disc(-v),disc(v),disc(u),disc(-u))
+  }
+  if(film){
+    for(let i=-3;i<=3;i++){
+      const h=.267+.27*(((i+3)*13+1)%5)/4
+      panel(ink,x+.13*i,y-.55+h/2,face+.011,.131,h)
+      panel(gold,x+.13*i,y-.61+h,face+.018,.043,.06)
+    }
+    for(const s of [-1,1])for(let i=-4;i<=4;i++)panel(0xf6dea6,x+s*.417,y+.09+i*.127,face+.021,.043,.064)
+  }else{
+    for(const s of [-1,1]){
+      const edge=x+s*.459
+      const curtain=[[edge,y-.31,face+.011],[x+s*.404,y-.31,face+.011],
+        [x+s*.081,y+.705,face+.011],[edge,y+.705,face+.011]]
+      quad(0x6f1f2a,...(s<0?curtain:curtain.reverse()))
+      panel(gold,x+s*.399,y-.326,face+.015,.099,.035)
+    }
+    panel(ink,x,y-.458,face+.019,.78,.151)
+    panel(gold,x,y-.358,face+.019,.67,.04)
+  }
+  panel(ink,x-.101,y-.653,face,.721,.041)
+  panel(ink,x-.19,y-.708,face,.55,.017)
+}
+
 // Narrow vertical windows punctuate a nearly continuous suspended stone
 // veil. A few openings run through multiple storeys, exposing the landings.
 function academicFour(a,w,h,inset,floors,label) {
@@ -717,7 +785,19 @@ function academicFour(a,w,h,inset,floors,label) {
   const bottom=4.97,top=h-4.18,rows=Math.max(2,floors-2)
   const cols=Math.max(8,Math.round((w-.85)/3.57)),bay=(w-.85)/cols
   const floor=(top-bottom)/rows
-  arcade(a,w,bottom,inset,Math.round(w/4.28),finishId.lobby)
+  const piers=Math.round(w/4.28),pitch=(w-.69)/piers
+  arcade(a,w,bottom,inset,piers,finishId.lobby)
+  casing(a,0,.11,-inset+.15,2.61,2.54,bronze,.14)
+  // A reading café at the library end of the sheltered walk.
+  const cafeX=w/2-.345-pitch*1.5
+  curtainWall(a,cafeX,.14,-inset+.108,3*pitch-.32,bottom-.32,9,2,true,finishId.cafe)
+  box(timber,cafeX,.433,-inset+.164,3*pitch-.32,.65,.11)
+  box(lintel,cafeX,.798,-inset+.224,3*pitch-.32,.092,.245)
+  box(timber,cafeX,3.196,-inset+.308,3*pitch-.32,.197,.576)
+  for(let i=-1;i<=1;i++){
+    const x=cafeX+pitch*i
+    box(glow,x,3.076,-inset+.481,pitch*.715,.049,.072,.54)
+  }
   box(stone,0,bottom,-.81,w-.011,.28,2.06)
   box(brick,0,(h+top)/2-.14,-inset+.23,w-.19,h-top-.28,.58,.78)
   box(brick,0,h-.32,-1.01,w+.05,.64,1.78)
@@ -729,12 +809,13 @@ function academicFour(a,w,h,inset,floors,label) {
   }
   const front=.035,back=-.54
   for(let i=0;i<cols;i++){
-    const x=(i+.5-cols/2)*bay,wide=(i===2||i===cols-3)
-    const slot=bay*(wide?.44:i%4===1?.28:.342)
+    const x=(i+.5-cols/2)*bay,centre=Math.abs(x)<bay
+    const wide=centre||i===2||i===cols-3
+    const slot=bay*(centre?.64:wide?.44:i%4===1?.28:.342)
     pane(a,x,h-2.37,-inset+.526,bay*.5,2.43,i)
     for(const s of [-1,1]){
       const dx=x+s*(slot+bay)*.25
-      panel(lace,dx,(bottom+top)/2,front,(bay-slot)/2,top-bottom)
+      panel(lace,dx,(bottom+top)/2,front,(bay-slot)/2,top-bottom,[.81,.81,1.02,1.02])
     }
     const n=wide?1:rows,rh=(top-bottom)/n
     for(let j=0;j<n;j++){
@@ -749,10 +830,17 @@ function academicFour(a,w,h,inset,floors,label) {
       quad(lintel,[l,b,front],[l,b,back],[l,t,back],[l,t,front],[.94,.25,.21,.74])
       quad(lintel,[r,b,back],[r,b,front],[r,t,front],[r,t,back],[.25,.94,.74,.21])
       curtainWall(a,x,b,back-.029,slot,hh,1,wide?rows*2:2,j%3===0)
-      if(wide)for(let k=1;k<rows;k++)box(stone,x,bottom+k*floor,-.39,slot+.023,.19,.43)
+      if(wide)for(let k=1;k<rows;k++){
+        const y=bottom+k*floor
+        box(stone,x,y,-.39,slot+.023,.19,.43)
+        if(centre)railing(a,x,y+.103,-.139,slot-.07)
+      }
     }
   }
-  plaque(a,label||'AC 04',0,bottom+.044,.277,3.14,.78)
+  box(timber,0,bottom-.267,-.358,bay*2.09,.191,2.78)
+  box(lintel,0,bottom-.191,1.021,bay*2.11,.074,.079)
+  for(const x of [-bay*.71,0,bay*.71])box(glow,x,bottom-.379,.28,bay*.58,.031,.128,.57)
+  plaque(a,label||'AC 04',0,bottom+.044,1.057,3.14,.78)
 }
 
 // A steel-and-glass double-height common room floats over the colonnade.
@@ -761,7 +849,16 @@ function commons(a,w,h,inset) {
   const {box}=a
   const base=4.91,top=h-4.41,tall=top-base,span=w-.96
   const bays=Math.round(span/1.88)
-  arcade(a,w,base,inset,Math.round(w/5.71),finishId.cafe)
+  arcade(a,w,base,inset,Math.round(w/5.71),finishId.lobby)
+  casing(a,0,.11,-inset+.15,2.61,2.54,timber,.14)
+  playbill(a,4.58,1.861,-inset+.117,true)
+  for(const sign of [-1,1]){
+    const width=w/2-1.59,x=sign*(1.561+width/2)
+    box(timber,x,.336,-inset+.109,width,.435,.076)
+    a.panel(lintel,x,.568,-inset+.156,width,.043)
+  }
+  box(timber,0,3.11,-inset+.421,4.77,.187,.82)
+  box(glow,0,2.989,-inset+.575,3.72,.061,.075,.39)
   curtainWall(a,0,base+.17,-.64,span,tall-.36,bays,3,true)
   for(const end of [-1,1]){
     box(brick,end*(w/2-.28),(top+base)/2,-.75,.56,tall+.092,2.09)
@@ -771,7 +868,18 @@ function commons(a,w,h,inset) {
   box(ivory,0,base-.088,-.78,w+.01,.11,2.35)
   box(brick,0,top-.17,-.78,w+.015,.72,2.28)
   box(rust,0,top+.19,-.76,w+.077,.144,2.36)
-  for(let i=1;i<bays;i++)box(0x443732,(i/bays-.5)*span,(top+base)/2,-.566,.043,tall-.82,.15)
+  // Projecting timber brise-soleil shade the outer tables. Leave the
+  // double-height glass unobstructed at the middle of the common room.
+  for(let i=1;i<bays;i++){
+    const x=(i/bays-.5)*span,shade=i<7||i>bays-7
+    wallFin(a,shade?timber:0x443732,x,base+.47,top-.47,-.625,shade?.168:-.491,shade?.123:.043)
+  }
+  for(const end of [-1,1]){
+    const width=span*6/bays,x=end*(span-width)/2
+    box(timber,x,(top+base)/2,-.208,width,.21,1.066)
+    a.panel(lintel,x,(top+base)/2+.064,.339,width,.046)
+    a.panel(lace,x,base+1.11,.084,width,1.21,.88,0xe2a06b,finishId.copper)
+  }
   railing(a,0,base+.497,.117,span-.13)
   curtainWall(a,0,top+.17,-inset+.058,w-.62,h-top-.63,Math.ceil(w/1.46),2)
   for(let i=0;i<=4;i++)box(stone,(i/4-.5)*(w-.71),(top+h)/2,-.58,.24,h-top,.29)
@@ -794,42 +902,55 @@ function tower(a,x,z,w,h,slots=3) {
   }
   for(let i=0;i<=slots;i++){
     const cx=x+(i-slots/2)*bw
-    box(brick,cx,h/2-.017,z+.13,bw*.45,h-.034,.46)
+    wallFin(a,brick,cx,0,h-.074,z-.01,z+.36,bw*.45)
+    panel(oxide,cx,.144,z+.368,bw*.45,.288,.71)
     box(clay,cx,h-.07,z+.14,bw*.45+.06,.1,.51)
   }
   box(oxide,x,h+.013,z-.97,w+.12,.11,2.83)
+  box(lintel,x,h+.103,z-.98,w+.14,.074,2.88,.77)
   box(0x632c29,x,h-.14,z-.95,w+.154,.09,2.74)
 }
 
+
+// Flush lights in the covered walk have only downward-facing surfaces.
+function downlight(a,x,y,z) {
+  function face(p,y,w,d,value){
+    a.quad(p,[x-w,y,z-d],[x+w,y,z-d],[x+w,y,z+d],[x-w,y,z+d],value)
+  }
+  face(bronze,y,.164,.168,.71)
+  face(glow,y-.007,.122,.123,.52)
+}
 
 function chandelier(a,top,z,radius) {
   // Strands of brass with suspended concentric light rings.
   for(let i=0;i<4;i++){
     const r=radius*(1-i*.218),y=top-.71-i*.24
-    for(let k=0;k<32;k++){
-      const u=k*Math.PI/16,v=u+Math.PI/16
+    const segments=i<2?40:32
+    for(let k=0;k<segments;k++){
+      const u=k*2*Math.PI/segments,v=u+2*Math.PI/segments
       const p=(t,h,d=r)=>[Math.sin(t)*d,h,z+Math.cos(t)*d]
       a.quad(0xb47739,p(u,y),p(v,y),p(v,y+.135),p(u,y+.135),[.84,1.23,.81,.61])
       a.quad(glow,p(u,y),p(u,y,r-.14),p(v,y,r-.14),p(v,y),i%2?.82:.97)
       a.quad(0xeab359,p(u,y+.137),p(v,y+.137),p(v,y+.17),p(u,y+.17))
       a.quad(glow,p(v,y,r-.14),p(u,y,r-.14),p(u,y+.089,r-.14),p(v,y+.089,r-.14),.68)
-      if(k%8===0) a.box(bronze,...p(u,(top+y)/2),.031,top-y,.031)
+      if(k%(segments/4)===0){
+        a.box(0xd09760,...p(u,(top+y)/2,r-.047),.042,top-y,.042)
+        a.box(0xd19154,...p(u,y+.083,r-.069),.131,.103,.131)
+      }
     }
   }
 }
 
 // The upper crossing joins the two wings above the public passage. Its
 // handrail is split into six pierced bronze panels on each side.
-function gallery({face,box,panel},clear,width) {
+function gallery(a,clear,width) {
+  const {face,box,panel}=a
   const underside=7.76,deck=underside+.49,head=clear-.78
   const height=head-deck,mid=(head+deck)/2,span=width-.107,bay=span/6
   face(0)
   box(stone,0,underside+.264,0,span,.452,4.63)
   box(timber,0,underside+.023,0,span-.13,.049,4.41,1.43)
-  for(let j=-3;j<=3;j++)for(const z of [-1.41,1.41]){
-    box(bronze,2.74*j,underside-.014,z,.327,.035,.333)
-    box(glow,2.74*j,underside-.034,z,.239,.009,.257,.71)
-  }
+  for(let j=-3;j<=3;j++)for(const z of [-1.41,1.41])downlight(a,2.74*j,underside-.012,z)
   for(const side of [0,2]){
     face(side,2.223)
     box(bronze,0,mid,-.135,span,height,.132,.57)
@@ -839,7 +960,9 @@ function gallery({face,box,panel},clear,width) {
     box(glow,0,head+.081,.091,span-.32,.038,.034,.41)
     for(let i=0;i<6;i++){
       const x=(i-2.5)*bay
-      panel(lace,x,mid,.044,bay-.052,height-.061,1.07,0xc7804f,finishId.copper)
+      panel(lace,x,mid,.044,bay-.052,height-.061,1.13,0xe7ae70,finishId.copper)
+      panel(bronze,x,deck+1.079,.068,bay-.071,.077)
+      panel(lintel,x,deck+1.133,.076,bay-.092,.044,.85)
       for(const k of [-1,1]){
         box(0x93502e,x+k*(bay/2-.043),mid,.032,.055,height,.129)
         box(0xcb8350,x+k*(bay/2-.049),mid,.101,.024,height-.078,.011)
@@ -867,10 +990,7 @@ function passage(a,d,clear,opening) {
     box(lintel,s*(half-1.78),.021,0,.25,.006,2*edge)
     box(timber,s*(half-.763),clear-.125,0,1.52,.22,d-.019,1.39)
     box(lintel,s*(half-1.52),clear-.192,0,.071,.127,d-.041)
-    for(let i=-8;i<=8;i++){
-      box(0x5f3c2d,s*(half-.72),clear-.249,i*d/17,.31,.051,.29)
-      box(glow,s*(half-.72),clear-.278,i*d/17,.256,.012,.24,.78)
-    }
+    for(let i=-8;i<=8;i++)downlight(a,s*(half-.72),clear-.241,i*d/17)
     chandelier(a,clear,s*(d/2-6.31),4.35)
     face(s>0?1:3,-half)
     // Floor-level glass and hardware are flush with the collision plane.
@@ -901,12 +1021,19 @@ function passage(a,d,clear,opening) {
     }
     panel(timber,0,clear/2,.044,door*2-.123,clear,.79)
     doors(a,0,.031,.079,2.5,2.85)
+    casing(a,0,.031,.079,2.5,2.85,bronze)
     for(const sign of [-1,1])curtainWall(a,sign*1.83,.27,.068,.88,2.613,1,1,false,finishId.lobby)
     curtainWall(a,0,3.24,.092,door*2-.28,clear-4.15,3,4)
     box(timber,0,3.07,.113,2*wall,.26,.16)
     box(lintel,0,2.931,.129,2*wall+.017,.042,.18,.84)
     box(oxide,0,.15,.107,d-.038,.27,.17)
     box(lintel,0,.29,.112,d-.044,.059,.19)
+    for(const side of [-1,1]){
+      const x=side*(door+wall)/2,width=wall-door-.15
+      panel(bronze,x,7.788,.155,width,.153)
+      panel(lintel,x,7.701,.164,width,.038)
+      panel(stone,x,1.283,.151,width,.036,.67)
+    }
     face(0)
   }
   gallery(a,clear,opening)
@@ -1005,10 +1132,16 @@ function atrium(a,w,h,inset,d) {
     const cx=s*(span+opening)/4
     box(stone,cx,clear/2,-.89,flank-.023,clear,2.19)
     a.solid(cx,-.89,flank+.186,2.19,clear)
-    panel(lace,cx,clear/2+.053,.226,flank-.16,clear-.106,[.91,.94,1,1],0xffffff,finishId.atrium)
-    box(ivory,s*(opening/2+.016),clear/2,.226,.14,clear,.169)
+    panel(lace,cx,clear/2+.053,.226,flank-.16,clear-.106,[.78,.82,1,1],0xffffff,finishId.atrium)
+    // Cast jambs step out toward the lawn. The brass arris is continuous
+    // around both reveals and the lintel, leaving the full opening clear.
+    box(ivory,s*(opening/2+.091),(clear-.069)/2,.236,.28,clear-.069,.306)
+    wallFin(a,lintel,s*(opening/2+.293),.41,clear+.17,.207,.305,.131)
     box(stone,s*(span/2-.026),top/2,.118,.21,top,.32)
-    box(0xb89471,cx,.108,.19,flank,.19,.21)
+    box(0xae7951,cx,.202,.195,flank,.404,.225)
+    box(lintel,cx,.415,.226,flank+.019,.092,.224)
+    box(bronze,s*(opening/2+.161),.324,.268,.458,.648,.327)
+    box(lintel,s*(opening/2+.161),.681,.265,.472,.066,.346)
     // The screen continues around the corner.
     face(s>0?1:3,span/2)
     panel(lace,s*(-d/2+.89),top/2,.021,2.1,top,.84)
@@ -1017,7 +1150,8 @@ function atrium(a,w,h,inset,d) {
   box(stone,0,(top+clear)/2+.006,-.89,span,top-clear-.012,2.19)
   panel(lace,0,(top+clear)/2-.054,.226,span-.18,top-clear-.108,[1,1,.89,.89],0xffffff,finishId.atrium)
   box(ivory,0,top,-.77,span+.09,.18,2.34)
-  box(ivory,0,clear,.226,opening+.18,.148,.169)
+  box(ivory,0,clear+.035,.236,opening+.459,.208,.306)
+  box(lintel,0,clear+.186,.257,opening+.706,.116,.094)
   box(timber,0,clear-.142,-.61,opening-.15,.173,1.59)
   box(0xddab76,0,clear-.237,-.51,opening-.19,.053,1.49)
   for(const sign of [-1,1]){
@@ -1044,6 +1178,9 @@ function atrium(a,w,h,inset,d) {
   }
   curtainWall(a,0,clear+.37,.039,opening-.18,top-clear-.54,11,4)
   box(stone,0,clear+.07,.12,opening+.32,.34,.36)
+  box(timber,0,clear-.177,.094,opening-.16,.142,.625)
+  box(glow,0,clear-.267,.179,opening-.48,.038,.102,.67)
+  for(let i=-4;i<=4;i+=2)wallFin(a,bronze,i*opening/11,clear+.227,top,.036,.289,.091)
   box(brick,0,top,.1,opening+.23,.87,.52)
 }
 
@@ -1062,6 +1199,15 @@ function library(a,w,h,inset,floors) {
         const y=fh*(j+.47)
         const wide=!j||i%3===1
         const width=module*(wide?.594:narrow?.243:.367)
+        if(!j&&i<3){
+          const front=-inset+.068
+          curtainWall(a,cx,.985,front,width,3.5,2,1,false,finishId.stacks)
+          for(const side of [-1,1])wallFin(a,oxide,cx+side*(width/2+.066),.966,4.522,front-.075,front+.21,.148)
+          box(stone,cx,.925,front+.117,width+.399,.148,.421)
+          box(stone,cx,4.547,front+.188,width+.477,.142,.514)
+          panel(bronze,cx,3.724,front+.041,width,.084)
+          continue
+        }
         pane(a,cx,y,-inset,width,fh*(wide?.54:.59),i+j*11)
         if(wide)panel(metal,cx,y,-inset+.094,.081,fh*.54)
         if(!narrow)box(stone,cx,y+fh*.329,-inset+.32,width+.43,.106,.73)
@@ -1074,7 +1220,10 @@ function library(a,w,h,inset,floors) {
     a.solid(x,-inset/2,bw,inset,top)
     a.solid(s*(span/2-.1),-1.04,.52,2.62,top+.34)
     box(brick,x,top/2,-inset*.5,bw,top,inset,.72)
-    panel(lace,x,top/2,.021,bw-.48,top-.61)
+    panel(lace,x,top/2,.021,bw-.48,top-.61,[.82,.82,1,1])
+    wallFin(a,ivory,s*(opening/2+.17),clear,top,-.021,.144,.132)
+    box(oxide,x,.193,.069,bw-.23,.356,.173)
+    panel(lintel,x,.394,.156,bw-.22,.058,.86)
     box(stone,s*(opening/2+.16),clear/2,.092,.336,clear,.28)
     box(brick,s*(span/2-.1),top/2,-1.04,.52,top+.68,2.62)
     box(oxide,s*(span/2-.1),top+.35,-1.04,.61,.14,2.74)
@@ -1087,11 +1236,32 @@ function library(a,w,h,inset,floors) {
   panel(lace,0,(top+clear)/2-.045,.021,opening-.12,top-clear-.29)
   box(ivory,0,clear+.041,-inset*.5,opening+.23,.194,inset+.49)
   box(ivory,0,top+.06,-inset*.5,span+.44,.22,inset+.55)
-  box(glow,0,clear-.145,-.35,opening-.25,.064,.112,.64)
+  box(timber,0,clear-.143,-.784,opening-.14,.167,2.841)
+  box(lintel,0,clear-.076,.639,opening,.138,.084)
+  box(glow,0,clear-.248,-.35,opening-.25,.064,.112,.64)
   curtainWall(a,0,.93,-inset+.045,opening,clear-1.12,6,5,true,finishId.stacks)
   for(let j=1;j<6;j++)box(0x302727,(j-3)*opening/6,7.06,-inset+.115,.059,6.95,.085)
   for(const y of [3.559,7.101])box(metal,0,y,-inset+.135,opening,.129,.156)
-  doors(a,0,.98,offsetFor('library'),2.75,2.48,finishId.stacks)
+  const door=offsetFor('library')
+  doors(a,0,.98,door,2.75,2.48,finishId.stacks)
+  casing(a,0,.98,door,2.75,2.48,bronze,.98)
+  // A small returns hatch and a few unshelved volumes in the right light.
+  const hatch=2.48
+  box(timber,hatch,1.771,door+.066,1.31,1.58,.121)
+  panel(bronze,hatch,2.318,door+.139,1.148,.31)
+  panel(dark,hatch,2.309,door+.147,1.036,.194)
+  panel(lintel,hatch,2.18,door+.155,1.122,.038)
+  box(0xb57e49,hatch,2.057,door+.157,1.36,.074,.213)
+  for(const s of [-1,1]){
+    const x=hatch+s*.022,y=1.57,front=door+.136
+    const leaf=[[x,y-.143,front],[x+s*.221,y-.088,front],[x+s*.221,y+.178,front],[x,y+.123,front]]
+    a.quad(lintel,...(s>0?leaf:leaf.reverse()))
+  }
+  for(let j=0;j<3;j++){
+    const x=hatch+.186-j*.043,y=2.6065+j*.091
+    box([0x3e6262,0x9a4339,0x334659][j],x,y,door+.057,.61-j*.046,.091,.213)
+    panel(stone,x+.031,y,door+.17,.47-j*.046,.049,.79)
+  }
   steps(a,8.6,7,inset+1.2,1.2,.37)
   planters(a,opening,.98,-inset+.49)
   plaque(a,'HDFC LIBRARY',0,clear+.94,.12,7.64,1.06)
@@ -1135,6 +1305,16 @@ function crossWing(a,w,d,h,inset,cross) {
       }else{
         curtainWall(a,u,1.006,.143,4.146,2.61,3,2,false,i%3?finishId.lobby:finishId.tinted)
       }
+      if(!i&&s>0){
+        // The little row of mail slots sits behind the sill of one bay.
+        box(timber,u,1.88,.175,3.98,1.61,.056)
+        for(let j=0;j<3;j++)for(let k=-3;k<=3;k++){
+          const x=u+k*.548,y=1.883+j*.486-.486
+          panel(0x4a322d,x,y,.21,.487,.427,[.85,.84,.49,.51])
+          panel(lintel,x,y-.113,.219,.178,.046)
+          if((k+7*j+5)%5===0)panel(stone,x,y+.072,.223,.33,.046)
+        }
+      }
       box(0xc89058,u,.919,.142,4.316,.143,.237,.82)
       if(i<3)lantern(a,u+d/14,2.861,.117)
     }
@@ -1166,87 +1346,162 @@ function crossWing(a,w,d,h,inset,cross) {
   }
 }
 
+// AC 01 faces Mess Lawns with two open gallery levels. The long west
+// walk of AC 02 sits behind tall slots. AC 03 has individual study bays
+// set in a deeper screen, with a pair of shaded lecture rooms below.
+function teachingBay(a,x,bay,fh,high,inset,floors,s,foyer,lecture) {
+  const {box,panel}=a
+  const slit=bay*(foyer?.52:lecture?.45:.264),gap=x-s*bay*(lecture?.035:.11)
+  for(let j=1;j<floors;j++){
+    const y=j*fh
+    const open=foyer&&j<Math.min(3,floors-1)
+    curtainWall(a,x,y+.2,-inset+.079,bay-.15,fh-.42,3,2,open&&j===2)
+    box(open?brick:stone,x,y,-.96,bay-.06,.31,1.57,.79)
+    if(open){
+      panel(lace,x,y+.77,-.234,bay-.51,1.144,.86,0xd38f55,finishId.copper)
+      box(bronze,x,y+1.36,-.297,bay-.45,.082,.237)
+      panel(lintel,x,y+1.386,-.163,bay-.48,.031)
+    }else if(!lecture)railing(a,x,y+.17,-.49,bay-.15)
+    if(!lecture)box(glow,x,y-.20,-1.27,bay*.57,.054,.11,.56)
+  }
+  const start=foyer?Math.min(3,floors-1)*fh:fh
+  for(const sign of [-1,1]){
+    const inside=gap+sign*slit/2,outside=x+sign*(bay/2-.18)
+    const cx=(inside+outside)/2,width=Math.abs(inside-outside)
+    panel(lace,cx,(high+start)/2,-.245,width,high-start,[.83,.83,1,1])
+    wallFin(a,ivory,inside,start,high,-.61,-.201,.101)
+  }
+  if(lecture){
+    // Carry the screen across the floor slabs so a window reads as one
+    // punched opening per storey, instead of a run of identical slots.
+    for(let j=1;j<floors;j++){
+      const low=j*fh,top=j===floors-1?high:low+fh
+      panel(lace,gap,low+.62,-.245,slit,1.24)
+      panel(lace,gap,top-.323,-.245,slit,.646)
+      box(stone,gap,low+1.242,-.376,slit+.15,.111,.635)
+      panel(metal,gap,top-.742,-.31,slit,.187)
+    }
+  }else{
+    panel(lace,gap,start+.33,-.245,slit,.66)
+    panel(lace,gap,high-.48,-.245,slit,.96)
+    box(stone,gap,start+.65,-.38,slit,.12,.44)
+    box(stone,gap,high-.96,-.38,slit,.12,.44)
+  }
+}
+
 function academicTwo(a,w,h,inset,floors,label,cross) {
   const {box,panel}=a
   const opening=Math.max(4.4,Math.min(w*.146,11.21))
   const wing=(w-opening)/2
   const shaft=Math.min(4.54,wing*.16)
   const width=wing-shaft*2
-  const count=label==='AC 01'?3:Math.max(1,Math.round(width/5.96))
+  const foyer=label==='AC 01',lecture=label==='AC 03'
+  const count=foyer?3:Math.max(1,Math.round(width/5.96))
   const bay=width/count
   const fh=(h-.69)/floors
   for(const s of [-1,1]){
     const edge=opening/2
-    tower(a,s*(edge+shaft/2),-.22,shaft,h+.79)
-    tower(a,s*(w/2-shaft/2),-.32,shaft,h+.46)
+    tower(a,s*(edge+shaft/2),-.22,shaft,h+.79,lecture?2:3)
+    tower(a,s*(w/2-shaft/2),-.32,shaft,h+.46,foyer?2:3)
     a.solid(s*(edge+shaft/2),-.774,shaft+.079,1.834,h+.79)
     a.solid(s*(w/2-shaft/2),-.824,shaft+.079,1.733,h+.46)
     const mid=s*(w+opening)/4
-    const shanghvi=label==='AC 01'&&s>0
+    const shanghvi=foyer&&s>0
     const passage=cross&&s>0
     const bottom=passage?cross.clear:0
     panel(brick,mid,(h+bottom)/2,-inset+.021,width,h-bottom,.41)
-    if(passage){
-      for(const k of [-1,1]){
-        const low=k<0?mid-width/2:cross.x+cross.width/2
-        const high=k<0?cross.x-cross.width/2:mid+width/2
-        curtainWall(a,(low+high)/2,.08,-inset+.069,high-low,fh-.38,Math.round((high-low)/1.89),2,true,finishId.lobby)
-      }
-    }else curtainWall(a,mid,.08,-inset+.069,width,fh-.38,count*3,2,true,shanghvi?finishId.bookroom:finishId.lobby)
     if(shanghvi){
-      const x=6*PLAN
-      doors(a,x,.023,offsetFor('ac02','Shanghvi Library'),2.48,2.54,finishId.bookroom)
+      const x=6*PLAN,z=offsetFor('ac02','Shanghvi Library')
+      doors(a,x,.023,z,2.48,2.54,finishId.bookroom)
+      casing(a,x,.023,z,2.48,2.54,timber)
       box(timber,x,fh-.219,-.84,3.99,.21,1.97)
       box(glow,x,fh-.34,-.41,3.42,.032,.093,.71)
       plaque(a,'SHANGHVI LIBRARY',x,fh-.119,.206,4.19,.56)
     }
     for(let i=0;i<count;i++){
       const x=s*(edge+shaft+bay*(i+.5))
-      const slit=Math.min(1.58,bay*.35),gap=x-s*bay*.11
-      const high=h-.81
-      for(let j=1;j<floors;j++){
-        const y=j*fh
-        curtainWall(a,x,y+.2,-inset+.079,bay-.15,fh-.42,3,2)
-        box(stone,x,y,-.96,bay-.06,.31,1.57,.79)
-        railing(a,x,y+.17,-.49,bay-.15)
-        box(glow,x,y-.20,-1.27,bay*.57,.054,.11,.56)
+      const low=x-bay/2,high=x+bay/2
+      // A continuous brick dado under the glazing ends at each jamb.
+      // The open link takes a full bay plus part of its two neighbours.
+      const left=passage?cross.x-cross.width/2:x
+      const right=passage?cross.x+cross.width/2:x
+      const ranges=passage?[[low,Math.min(left,high)],[Math.max(right,low),high]]:[[low,high]]
+      for(const [l,r] of ranges){
+        if(r-l<.27)continue
+        const cx=(l+r)/2,bw=r-l
+        const hall=lecture&&i<2
+        const room=shanghvi?finishId.bookroom:hall?finishId.tinted:finishId.lobby
+        curtainWall(a,cx,.08,-inset+.069,bw,fh-.38,Math.max(1,Math.round(bw/1.89)),2,!hall,room)
+        if(!shanghvi||Math.abs(cx-6*PLAN)>bay/2){
+          box(hall?bronze:oxide,cx,.178,-inset+.124,bw,.356,.15,.71)
+          panel(lintel,cx,.362,-inset+.207,bw,.054)
+        }
+        if(hall){
+          panel(0x647977,cx,1.27,-inset+.13,bw,.091,.81)
+          panel(0x647977,cx,1.177,-inset+.13,bw,.029,.73)
+          panel(bronze,cx,3.128,-inset+.122,bw,.297)
+          panel(glow,cx,3.041,-inset+.139,bw*.73,.048,.46)
+        }
       }
-      // A tall open slot reveals landings and rails behind the cast screen.
-      for(const sign of [-1,1]){
-        const inside=gap+sign*slit/2, outside=x+sign*(bay/2-.18)
-        const cx=(inside+outside)/2, width=Math.abs(inside-outside)
-        panel(lace,cx,(high+fh)/2,-.245,width,high-fh)
-        box(ivory,inside,(high+fh)/2,-.38,.101,high-fh,.34)
-      }
-      panel(lace,gap,fh+.33,-.245,slit,.66)
-      panel(lace,gap,high-.48,-.245,slit,.96)
-      box(stone,gap,fh+.65,-.38,slit,.12,.44)
-      box(stone,gap,high-.96,-.38,slit,.12,.44)
+      teachingBay(a,x,bay,fh,h-.81,inset,floors,s,foyer,lecture)
       const px=x+s*(bay/2-.083)
       const start=passage&&Math.abs(px-cross.x)<cross.width/2+.58?cross.clear:0
       box(brick,px,(h+start)/2,-.71,.587,h-start,1.62)
-      if(!start)a.solid(px,-.71,.587,1.62,h)
+      if(!start){
+        a.solid(px,-.71,.587,1.62,h)
+        panel(oxide,px,.214,.109,.587,.428,.67)
+        panel(lintel,px,.431,.112,.587,.046,.78)
+      }
     }
     box(stone,mid,fh-.03,-.74,width,.19,1.45)
+    box(foyer?brick:lecture?bronze:ivory,mid,fh-.19,-.316,width,.13,.94)
     box(ivory,mid,h-.61,-.54,width+.12,.35,2.39)
     box(oxide,mid,h-.28,-.74,width+.12,.29,1.61)
   }
+  const z=offsetFor('ac02')
   curtainWall(a,0,.05,-inset+.042,opening,h-.45,Math.floor(opening/1.43),floors*2,true,finishId.lobby)
-  doors(a,0,.14,offsetFor('ac02'),2.43,2.48)
-  if(label==='AC 01')plaque(a,'AUDITORIUM',0,2.795,-inset+.19,2.58,.382)
-  if(label==='AC 02')plaque(a,'LECTURE ROOM 1',0,2.795,-inset+.19,2.58,.382)
+  doors(a,0,.14,z,2.43,2.48)
+  casing(a,0,.14,z,2.43,2.48,foyer?timber:lecture?rain:bronze,.14)
+  if(foyer){
+    plaque(a,'AUDITORIUM',0,2.896,z+.345,2.73,.382)
+    playbill(a,-opening*.3,1.76,z+.051)
+  }
+  if(label==='AC 02')plaque(a,'LECTURE ROOM 1',0,2.896,z+.345,2.91,.382)
   const base=fh+.69,top=h*.76
-  for(let i=-1;i<=1;i++){
-    panel(lace,i*opening/3,(top+base)/2,-.51,opening/3-.094,top-base,.81)
-    box(lintel,i*opening/3,base,-.54,opening/3-.06,.15,.21)
+  for(const sign of [-1,1]){
+    const side=opening/2-1.508,cx=sign*(opening/2-side/2)
+    box(foyer?timber:bronze,cx,.197,z-.031,side,.394,.147)
+    panel(lintel,cx,.412,z+.059,side,.047,.73)
+    wallFin(a,foyer?timber:lecture?rain:bronze,sign*1.345,2.73,base,z-.092,z+.166,.12)
+  }
+  if(lecture){
+    for(const sign of [-1,1]){
+      const x=sign*opening*.35
+      panel(lace,x,(base+top)/2,-.153,opening*.3,top-base,.94)
+      wallFin(a,stone,sign*opening*.203,base,top,-1.37,.116,.193)
+    }
+    box(brick,0,(base+top)/2,-.83,opening*.40,.642,1.22)
+    for(let j=-1;j<=1;j++)wallFin(a,bronze,j*opening*.117,base,top,-1.49,-.47,.139)
+  }else if(foyer){
+    for(const y of [base,base+fh]){
+      panel(lace,0,y+.676,-.181,opening-.15,1.323,.89,0xe3a868,finishId.copper)
+      box(lintel,0,y+1.36,-.203,opening,.091,.224)
+      box(timber,0,y-.073,-.69,opening-.14,.189,1.47)
+      panel(glow,0,y-.143,.062,opening*.86,.027,.48)
+    }
+  }else{
+    for(let i=-1;i<=1;i++){
+      panel(lace,i*opening/3,(top+base)/2,-.51,opening/3-.094,top-base,.81)
+      box(lintel,i*opening/3,base,-.54,opening/3-.06,.15,.21)
+    }
   }
   box(stone,0,top,-.51,opening,.22,inset+.67)
   railing(a,0,top+.13,-.12,opening)
   box(ivory,0,h-.43,-.51,opening,.31,inset+.69)
-  box(bronze,0,base-.18,-.74,opening,.23,inset+.49)
+  box(foyer?timber:bronze,0,base-.18,-.74,opening,.23,inset+.49)
   box(glow,0,base-.34,-.52,opening-.67,.09,.12,.66)
   steps(a,3.77,1,inset+.29,.29)
-  plaque(a,label||'AC 02',0,base-.22,.37,3.14,.86)
+  plaque(a,label||'AC 02',0,base-.22,.464,3.14,.86)
 }
 
 function dining(a,w,h,inset) {
@@ -1256,8 +1511,32 @@ function dining(a,w,h,inset) {
   const count=Math.round(wing/1.89)
   tower(a,-wing/2,-.27,shaft,h+1.45,4)
   a.solid(-wing/2,-.8,shaft+.08,1.79,h+1.45)
-  curtainWall(a,mid,.1,-inset+.036,wing,floor-.19,count,2,true,finishId.cafe)
-  doors(a,0,.14,offsetFor('dining'),2.65,2.51,finishId.cafe)
+  const tables=wing*.31
+  for(const sign of [-1,1]){
+    const x=mid+sign*(wing-tables)/2
+    curtainWall(a,x,.1,-inset+.036,tables,floor-.19,Math.round(count*.31),2,true,finishId.lobby)
+    const width=wing/2-1.631+mid*sign
+    box(timber,sign*(1.603+width/2),.336,-inset+.107,width,.647,.075,.88)
+    a.panel(lintel,sign*(1.603+width/2),.663,-inset+.151,width,.041,.86)
+  }
+  curtainWall(a,mid,.1,-inset+.036,wing-2*tables,floor-.19,Math.round(count*.38),2,true,finishId.cafe)
+  const door=offsetFor('dining')
+  doors(a,0,.14,door,2.65,2.51,finishId.cafe)
+  casing(a,0,.14,door,2.65,2.51,timber,.14)
+  // A framed chalkboard with two sittings beside the serving windows.
+  box(timber,-3.39,1.884,door+.025,1.536,1.896,.107)
+  a.panel(0x26423b,-3.39,1.884,door+.086,1.398,1.758)
+  for(let i=0;i<2;i++){
+    const y=2.592-i*.81
+    a.panel(0xffca7f,-3.579,y,door+.097,.733,.059)
+    for(let j=0;j<4;j++){
+      const width=.515+.121*((j*5+i)%4),line=y-.139-j*.133
+      a.panel(stone,-3.9+width/2,line,door+.098,width,.025,.76)
+      a.panel(stone,-2.882,line,door+.098,.127,.025,.76)
+    }
+  }
+  box(lintel,-3.39,.969,door+.101,1.556,.071,.166)
+  for(const sign of [-1,1])wallFin(a,bronze,-3.39+sign*.536,.643,3.219,door-.118,door-.012,.089)
   const cols=Math.round(wing/5.8)
   for(let i=0;i<=cols;i++){
     let x=mid-wing/2+.25+i*(wing-.5)/cols
@@ -1271,131 +1550,547 @@ function dining(a,w,h,inset) {
   box(ivory,mid,floor,-.65,wing+.056,.108,inset+.55)
   curtainWall(a,mid,floor+.62,-.94,wing-.44,h-floor-1.58,count,6,true)
   box(brick,w/2-.29,(h+floor)/2,-.71,.58,h-floor,1.57)
-  for(let i=1;i<cols;i++)box(bronze,mid-wing*.5+wing*i/cols,(floor+h)/2,-.66,.104,h-floor-.31,.69)
+  for(let i=1;i<cols;i++){
+    const x=mid-wing*.5+wing*i/cols
+    wallFin(a,bronze,x,floor+.57,h-.83,-.93,-.315,.104)
+    if([3,4,9,13,18,19].includes(i)){
+      const bay=wing/cols,base=floor+.62
+      a.panel(lace,x-bay/2,(h+base)/2-.43,-.372,bay-.155,h-base-.94,.91,0xd69968,finishId.copper)
+    }
+  }
   for(let j=1;j<3;j++){
     const y=floor+.62+(h-floor-1.58)*j/3
     box(0x4e3732,mid,y,-.731,wing-.63,.42,.57)
     box(0xa77752,mid,y-.207,-.662,wing-.64,.079,.59)
     for(let i=0;i<cols;i++){
       const x=mid+wing*((i+.5)/cols-.5)
-      if(i%4!==3)box(glow,x,y-.271,-.771,wing*.537/cols,.041,.096,.29)
+      if(i%4!==3)a.panel(glow,x,y-.271,-.724,wing*.537/cols,.041,.29)
     }
   }
   box(brick,mid,h-.47,-.63,wing,.95,inset+.61)
   box(clay,mid,h-.04,-.59,wing+.18,.13,inset+.74)
   railing(a,mid,floor+.63,.061,wing-.82)
   steps(a,3.77,1,inset+.29,.29)
-  plaque(a,'DINING HALL',0,floor+.28,.493,6.71,.87)
+  box(timber,0,floor-.177,-.11,8.263,.204,3.19)
+  box(0xb17b4a,0,floor-.097,1.481,8.382,.137,.132)
+  for(const x of [-2.69,0,2.69])box(glow,x,floor-.297,.93,1.49,.038,.123,.61)
+  plaque(a,'DINING HALL',0,floor+.28,1.497,6.71,.87)
 }
 
+// Terracotta troughs sit on the slab or the sill. Split leaf fans and a
+// trailing stem break up the straight rail without a second material.
 function leafyBox(a,x,y,z,seed) {
-  const {box,quad}=a
-  box(lintel,x,y+.13,z,1.21,.26,.34)
-  box(oxide,x,y+.24,z,1.26,.12,.37)
-  for(let i=0;i<14;i++){
-    const l=x-.52+i*.083,h=.22+.19*Math.sin(i*13+seed)
-    quad(i%3?0x467841:0x6c9a43,[l-.11,y+.28,z],[l+.135,y+.22,z],[l+.17,y+.34+h,z+.06],[l-.03,y+.46+h,z+.078],[.34,.35,1.05,.91])
+  const {box,quad,panel}=a, rng=random(137+seed*113)
+  box(0xa95134,x,y+.16,z,1.25,.32,.41)
+  panel(0xed9c65,x,y+.29,z+.219,1.31,.091)
+  for(let i=0;i<11;i++){
+    const u=x+(rng()-.5)*.94,v=y+.28,r=.23+rng()*.47
+    const dx=(rng()-.5)*.77,dy=i<9?r:-r*.96
+    const tip=[u+dx,v+dy,z+.32+rng()*.19]
+    const mid=[u+dx*.57,v+dy*.69+.065,z+.37]
+    const leaf=[[u,v,z+.22],[mid[0]+.095,mid[1],mid[2]],tip,[mid[0]-.11,mid[1],mid[2]]]
+    quad([0x5c933e,0x8eae4a,0x437749][i%3],...(dy<0?leaf.reverse():leaf),[.49,.84,1.24,.68])
   }
+}
+
+// A folding rack just behind the balcony rail. Unequal folds and hems
+// let the cloth catch the low sun, even on the shaded side of a court.
+function dryingRack({panel,quad},x,y,seed){
+  for(const s of [-1,1])panel(rain,x+s*1.07,y+.89,-.48,.05,1.78)
+  panel(stone,x,y+1.78,-.48,2.32,.048)
+  for(let i=0;i<2;i++){
+    const color=[0x548c98,0xeacfa7,0xe09950,0xa74f46,0x536d94][(i+seed)%5]
+    const u=x-.94+i*1.02,t=y+1.81,b=t-.82-((seed+i)%3)*.19
+    for(let k=0;k<3;k++){
+      const l=u+k*.265,r=l+.265
+      quad(color,[l,b+.061*(k%2),-.38-(k%2)*.063],[r,b+.061*((k+1)%2),-.38-((k+1)%2)*.063],
+        [r,t,-.427],[l,t,-.427],k===1?[.44,.7,.93,.68]:[.84,.69,1.04,1.31])
+    }
+    panel(ivory,u+.401,b+.15,-.339,.79,.044,.78)
+  }
+}
+
+// Joint lintel, two narrow lights and a projecting grey drip. RH 5's
+// pool elevation has a wider strip of brick between individual openings.
+function hallWindows(a,x,y,z,bay,fh,seed,pool=false){
+  const {panel,quad}=a
+  const ph=fh*.54,pw=bay*(pool?.184:.203)
+  for(const side of [-1,1]){
+    const u=x+side*bay*(pool?.221:.159)
+    panel(dark,u,y,z+.024,pw+.133,ph+.143)
+    glazing(a,u,y,z+.042,pw,ph,seed+side)
+    panel(metal,u,y+.225*ph,z+.062,pw,.064)
+    for(const s of [-1,1]){
+      const l=u+s*(pw/2+.048),r=l+s*.071,b=y-ph/2,t=y+ph/2
+      const reveal=[[l,b,z+.03],[r,b,z+.19],[r,t,z+.19],[l,t,z+.03]]
+      quad(oxide,...(s>0?reveal:reveal.reverse()),[.31,.93,.77,.26])
+    }
+    if(pool)panel(0xa49182,u,y-ph/2-.062,z+.23,pw+.28,.102)
+  }
+  if(pool)return
+  const l=x-bay*.307,r=x+bay*.307,t=y+ph/2+.055,b=y-ph/2-.03
+  panel(0xb69a83,x,b-.05,z+.22,r-l,.101)
+  panel(rust,x,t+.045,z+.29,r-l,.124)
+  for(const [v,u] of [[b-.1,.22],[t-.015,.29]]){
+    quad(bronze,[l,v,z],[r,v,z],[r,v,z+u],[l,v,z+u],.58)
+  }
+}
+
+function hallBalconies(a,x,bay,fh,floors,h,inset,seed){
+  const {box,panel}=a
+  for(const s of [-1,1])box(brick,x+s*(bay/2-.13),(h+fh)/2,-.81,.283,h-fh,1.67)
+  for(let j=1;j<floors;j++){
+    const y=j*fh
+    curtainWall(a,x,y+.18,-inset+.06,bay-.29,fh-.38,3,2)
+    box(stone,x,y+.02,-.78,bay-.23,.241,1.94)
+    railing(a,x,y+.14,.046,bay-.24)
+    const side=(seed+j)%2?1:-1
+    if((seed+j)%3!==1)dryingRack(a,x+side*bay*.166,y+.14,seed+j)
+    if((seed+j)%4===1)leafyBox(a,x-side*bay*.238,y+.14,-.24,seed*j)
+    panel(0x514044,x,y-.113,.184,bay-.25,.061)
+  }
+}
+
+// Keep the steel balcony trim continuous across adjacent apartments.
+// The lower block has long pale beams, the high rise deeper brick bays.
+function facultyGallery(a,x,bay,fh,floors,h,inset,i,count,tall){
+  const {box,panel}=a
+  box(brick,x-bay/2+.04,(h+fh)/2,-.81,tall?.76:.91,h-fh,1.79)
+  const span=bay-(tall?.71:.86)
+  if(tall?i%4===3:i===0||i===count-1){
+    box(brick,x,(h+fh)/2,-.93,bay-.07,h-fh,1.51)
+    for(let j=1;j<floors;j++)hallWindows(a,x,(j+.52)*fh,-.175,bay,fh,i*31+j)
+    return
+  }
+  for(let j=1;j<floors;j++){
+    const y=j*fh,lit=(i*3+7*j)%11===2
+    curtainWall(a,x,y+.26,-inset+.068,span+.51,fh-.39,3,2,lit)
+    // Partial side walls shelter a table or a planted corner.
+    const side=(i+Number(tall))%2?1:-1
+    panel(tall?brick:lintel,x+side*span*.366,y+fh/2,-1.53,span*.32,fh,.72)
+    box(stone,x,y,-.78,span,.438,1.84)
+    panel(0x816455,x,y-.24,.133,span,.054,.76)
+    panel(tall?0x5e7a85:0x88a09a,x,y+.78,.039,span,1.13,[.59,.78,1,1.37])
+    for(const s of [-1,1])panel(metal,x+s*span/6,y+.78,.061,.047,1.13)
+    panel(lintel,x,y+1.36,.084,span,.058)
+    if(lit||(j===1&&i===4))leafyBox(a,x+side*span*.245,y+1.36,-.071,i*17+j)
+  }
+}
+
+// On the approach from the Atrium the long upper gallery runs between
+// two pale screens. The smaller slots frame shaded landings at the ends.
+function adminGallery(a,mid,width,count,fh,h,floors,inset) {
+  const {panel,box}=a, bay=width/count
+  for(let j=1;j<floors;j++){
+    const y=j*fh
+    curtainWall(a,mid,y+.14,-inset+.061,width-.24,fh-.32,count*3,2,j===floors-1)
+    box(stone,mid,y,-.83,width+.069,.236,1.82)
+    box(brick,mid,y+.48,-.58,width,.86,.51,.84)
+    panel(0xd6c0a2,mid,y+.945,-.301,width,.107)
+  }
+  const high=h-.78
+  for(let i=0;i<count;i++){
+    const x=mid+(i+.5-count*.5)*bay
+    const full=i<3||i>=count-3
+    box(brick,x-bay*.5,(h+fh)/2,-.78,full?.67:.482,h-fh,1.84)
+    if(full){
+      panel(lace,x,(high+fh)/2,-.17,bay-.492,high-fh)
+      box(lintel,x,fh+.129,-.133,bay-.42,.23,.38)
+    }else{
+      const y=(floors-1)*fh
+      panel(lace,x,y+.73,-.264,bay-.46,1.14,.81)
+      panel(stone,x,y+1.31,-.241,bay-.46,.08)
+      panel(0x704035,x,y-.175,-.035,bay-.48,.092)
+      box(glow,x,y-.18,-1.02,bay*.47,.05,.12,.48)
+      for(let j=1;j<floors-1;j++)railing(a,x,j*fh+.55,-.282,bay-.43)
+    }
+  }
+  box(ivory,mid,h-.71,-.8,width+.29,.235,2.14)
+}
+// A narrow view beside each entrance. Keep the whole scene in the
+// glazing rebate, behind the existing collision plane at the doors.
+function lobbyBay(a,x,w,inset,label){
+  const z=-inset+.099,unit=w/3
+  const point=(u,v,k)=>[x+u*unit,v,z+.007*k]
+  const panel=(p,u,v,k,width,height,value=1,tint)=>
+    a.panel(p,...point(u,v,k),width*unit,height,value,tint)
+  const strip=(p,k,l,r,b1,b2,t1,t2,value=1)=>
+    a.quad(p,point(l,b1,k),point(r,b2,k),point(r,t2,k),point(l,t1,k),value)
+  const wash=[.41,.56,1,.78]
+  const open=label==='Admin'||label==='RH 2'||label==='FH 1'
+  if(!open){
+    panel(metal,0,1.77,0,3.1,3.47)
+    panel(timber,0,1.79,1,3,3.32,wash)
+    panel(0x533630,0,.31,1.5,3,.49,[.71,.41,1,1.41])
+  }
+  if(label==='RH 1'){
+    panel(0x284746,0,1.97,2,2.62,2.09)
+    const papers=[ivory,0xe7a13d,0x5895af,0xb94f32,0xffe4b1,0xd4ab83]
+    for(let i=0;i<papers.length;i++){
+      const u=(i%3-1)*.79+.059*Math.sin(i*3),v=i<3?2.42:1.49
+      const dy=.047*Math.cos(i)
+      strip(papers[i],3,u-.311,u+.311,v-.39-dy,v-.39+dy,v+.39-dy,v+.39+dy,[.72,.94,1.03,.82])
+      panel(bronze,u,v+.31,4,.07,.061)
+      panel(i%2?ivory:metal,u,v+.077,4,.44,.19,.78)
+      for(let j=0;j<2;j++)panel(dark,u-.03,v-.141-j*.091,4,j?.24:.36,.027)
+    }
+  }else if(label==='RH 3'||label==='RH 2'){
+    // Turquoise common-room sofas seen from the rear. In RH 3 a
+    // sunset on the wall screen picks up the evening light outside.
+    if(label==='RH 3'){
+      panel(0x191b29,0,2.24,2,2.63,1.57)
+      panel(glow,0,2.24,3,2.46,1.3,[.97,1.2,.42,.32],0xffb581)
+      const ridge=[1.98,2.24,2.03,2.18,1.84,2.14,2.26]
+      for(let i=0;i<6;i++){
+        const u=-1.23+.41*i
+        strip(0x564256,4,u,u+.41,1.59,1.59,ridge[i],ridge[i+1],wash)
+      }
+      panel(0x233a48,0,1.68,5,2.46,.18)
+      const sun=t=>point(.43+Math.cos(t)*.134,2.38+Math.sin(t)*.134,4)
+      for(let i=0;i<8;i++){
+        const t=i*Math.PI/4
+        a.quad(glow,point(.43,2.38,4),sun(t),sun(t+Math.PI/8),sun(t+Math.PI/4),1,0xfff6b9)
+      }
+      for(let i=0;i<4;i++)panel(glow,.46+Math.sin(i*7)*.046,1.633+i*.033,6,.064+i*.04,.013,.57,0xffb469)
+    }
+    for(const s of [-1,1]){
+      panel(bronze,s*1.05,.39,4,.062,.55)
+      panel(0x397787,s*.712,.89,5,1.39,.73,[.31,.47,1.1,1.4])
+      strip(0x538c94,6,s*.712-.691,s*.712+.691,1.253,1.253,1.32,1.32,[.59,.86,1.27,1.05])
+      panel(0x223f48,s*.712,.688,6,1.345,.045)
+      panel(0xb8a487,s*1.221,.386,6,.091,.413)
+      panel(0x74c6ca,s*.712,1.334,7,1.36,.042)
+    }
+    panel(dark,0,.567,7,2.77,.082)
+    if(label==='RH 2'){
+      // A shawl left over one seat back, its two striped ends askew.
+      strip(0xa14734,8,.29,.93,.77,.71,1.424,1.378,[.84,.62,1.09,1.26])
+      strip(0xce6f42,9,.29,.54,.59,.631,1.424,1.41,wash)
+      for(const y of [.68,.731])strip(stone,10,.29,.54,y,y+.041,y+.031,y+.072)
+      for(const y of [.83,.883])strip(stone,10,.54,.93,y,y-.04,y+.028,y-.012)
+    }
+  }else if(label==='RH 4'){
+    panel(0xc4ab8b,0,1.75,2,3,3.29,wash)
+    for(const side of [-1,1]){
+      const u=side*.766
+      panel(0x513d39,u,1.59,3,1.35,2.92)
+      for(const s of [-1,1]){
+        const v=u+s*.291
+        panel(0x9b978e,v,1.54,4,.56,2.75,[.5,.94,1.24,.72])
+        strip(0x737b7a,5,v-.28,v+.28,1.2+s*.132,1.5+s*.132,1.56+s*.132,1.86+s*.132,.84)
+        strip(side===1?glow:lintel,6,u+Math.min(0,s*.094),u+Math.max(0,s*.094),
+          3.12-side*s*.042,3.12+side*s*.042,3.168-side*s*.042,3.168+side*s*.042,.63)
+      }
+      panel(lintel,u,.16,6,1.22,.059)
+    }
+    panel(metal,0,1.58,5,.144,.4)
+    panel(glow,0,1.65,6,.06,.06,.71)
+  }else if(label==='RH 5'){
+    // Two loose canvas bags cinch at the neck above a pile of linen.
+    for(let i=0;i<2;i++){
+      const u=i?.49:-.51,b=.95,t=i?2.47:2.15
+      const cloth=i?0x59848c:0xd2a674
+      for(let j=0;j<5;j++){
+        const edge=k=>{
+          const s=(k-2.5)/2.5
+          return [point(u+.432*s,b+.16*s*s,3),point(u+.476*s,t-.55-.053*s,3),
+            point(u+.108*s,t-.061,3),point(u+.195*s,t+.163+.068*Math.sin(k*7),3)]
+        }
+        const l=edge(j),r=edge(j+1),v=[.46,1.09,.74,1.25,.76,.47]
+        for(let k=0;k<3;k++)a.quad(cloth,l[k],r[k],r[k+1],l[k+1],[v[j]*.69,v[j+1]*.78,v[j+1],v[j]])
+      }
+      panel(ivory,u,t-.048,4,.282,.046)
+      strip(stone,5,u+.063,u+.108,t-.387,t-.42,t-.068,t-.067)
+      strip(ivory,6,u-.036,u+.163,t-.633,t-.591,t-.368,t-.326)
+      panel(oxide,u+.03,t-.436,7,.078,.034)
+    }
+    panel(0x6d3927,0,.87,6,3,.21)
+    panel(0xc69263,0,.942,7,3,.066)
+    for(let j=0;j<3;j++){
+      const v=.57-j*.14,u=.46-.08*(j%2)
+      panel([ivory,0x92372c,0xd69163][j],u,v,3,1.16,.14,wash)
+      panel(stone,u-.246,v,4,.038,.14,.76)
+    }
+  }else if(label==='FH 1'){
+    panel(stone,0,.604,3,1.22,.87,[.53,.82,1.21,.81])
+    panel(clay,0,.15,4,1.37,.119)
+    for(let i=0;i<11;i++){
+      const u=.96*Math.sin(i*2.4),t=1.7+1.08*Math.abs(Math.cos(i*2.4)),k=3+i*.54
+      a.quad(i%3?0x579047:0x91ad5d,point(u*.325,1.04,k),point(u*.8+.11,t-.33,k),
+        point(u,t,k),point(u*.8-.11,t-.33,k),[.23,.61,1.17,.81])
+    }
+  }else if(label==='FH 2'){
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      const u=(i-1.5)*.606,v=1.14+j*.453
+      panel(0x76534b,u,v,2,.578,.427,wash)
+      panel(metal,u,v+.071,3,.374,.049)
+      if((i+3*j)%5===3)strip(stone,4,u-.144,u+.142,v+.081,v+.081,v+.211,v+.176)
+    }
+  }else{
+    panel(0x834735,0,.84,4,3,1.4,wash)
+    for(let i=-7;i<=7;i++)panel(0x512d28,i*.19,.86,5,.047,1.31)
+    panel(ivory,0,1.582,6,3,.126)
+    panel(metal,.39,1.913,4,.104,.687)
+    panel(0x2c3741,.39,2.24,5,1.18,.67,wash)
+    for(let i=0;i<3;i++)panel(i%2?stone:clay,-.819+i*.057,1.718+i*.098,5,.69,.092)
+  }
+  if(open)return
+  // A return on each jamb catches the window light. The narrow metal
+  // frame sits in front of the backing and below the glazed transom.
+  for(const s of [-1,1]){
+    const u=s*1.503
+    strip(0x684b45,8,Math.min(u,u*.928),Math.max(u,u*.928),.183,.183,3.22,3.22,s<0?[.71,.26,.22,.57]:[.28,1.17,.89,.33])
+    a.box(0x43424a,...point(u,1.78,8),.066,3.396,.046)
+  }
+  panel(bronze,0,3.291,8,2.99,.185)
+  if(label!=='RH 4')panel(glow,0,3.206,9,1.96,.047,.55)
+  panel(0xb6ad9b,0,.115,8,3.02,.089)
+}
+
+function entryMat({quad},faculty,admin){
+  function band(color,x,y,z,w,d,value){
+    const l=x-w/2,r=x+w/2
+    quad(color,[l,y,z+d],[r,y,z+d],[r,y,z],[l,y,z],value)
+  }
+  band(0xb79e8c,0,.014,-1.56,4.26,1.93,[.58,.85,1.13,.89])
+  band(0x68504a,0,.019,-1.47,3.53,1.59)
+  band(admin?0x975739:faculty?0x89725d:0x49605a,0,.025,-1.36,3.36,1.37,[.65,1.26,.79,.51])
+  for(let i=-8;i<=8;i++)band(0xd1b383,i*.187,.029,-1.31,.026,1.27,i%3?.41:.54)
+  band(0xd7b894,0,.032,-1.524,3.12,.067)
 }
 
 function residence(a,w,h,inset,floors,label='RH') {
   const {box,panel}=a
-  const faculty=label.startsWith('FH'), admin=label==='Admin'
+  const faculty=label.startsWith('FH'),admin=label==='Admin',pool=label==='RH 5'
   const labelText=admin?'ADMINISTRATION':label.replace('FH','FACULTY HOUSING').replace('RH','RESIDENCE HALL')
-  const shaft=Math.min(w*.22,10.11), wing=w-shaft
+  const shaft=Math.min(w*.22,10.11),wing=w-shaft
   const count=Math.max(3,Math.round(wing/(faculty?6.85:5.49)))
-  const bay=wing/count,fh=(h-.56)/floors
-  const mid=-shaft/2
+  const bay=wing/count,fh=(h-.56)/floors,mid=-shaft/2
+  const hall=Number(label.slice(-1))||0
+  // Number bays from the north end as seen from the court. Open the
+  // shared rooms in short runs rather than lighting the entire arcade.
+  const terraces={'RH 1':[2],'RH 3':[3,8],'RH 4':[7],'RH 5':[0]}
+  const common={'RH 1':[3,4],'RH 2':[9],'RH 3':[7,8],'RH 4':[4],'RH 5':[6],'FH 1':[4]}
   panel(brick,mid,h/2,-inset+.022,wing,h,.61)
-  curtainWall(a,mid,.14,-inset+.056,wing-.16,fh-.35,count*3,2,admin,admin?finishId.lobby:finishId.tinted)
+  panel(bronze,mid,.218,-inset+.094,wing-.06,.314)
+  panel(lintel,mid,.347,-inset+.107,wing-.08,.062)
   for(let i=0;i<=count;i++){
     const x=-w/2+bay*i
     if(Math.abs(x)>2.11){
-      box(faculty?brick:stone,x+.03,fh/2,-.71,faculty?1.19:.41,fh,1.43)
-      a.solid(x+.03,-.71,faculty?1.19:.41,1.43,fh)
+      const pw=faculty?1.19:.41
+      box(faculty?brick:stone,x+.03,fh/2,-.71,pw,fh,1.43)
+      a.solid(x+.03,-.71,pw,1.43,fh)
+      panel(faculty?oxide:0x9c705b,x+.03,.214,.018,pw,.428,[.56,.71,.94,1])
+      panel(lintel,x+.03,.461,.023,pw,.061)
     }
-    if(i===count) continue
+    if(i===count)continue
     const cx=x+bay/2
-    if(admin||faculty||i===1){
-      for(let j=1;j<floors;j++){
-        const y=j*fh
-        curtainWall(a,cx,y+.15,-inset+.063,bay-.05,fh-.41,3,2)
-        box(stone,cx,y+.05,-.78,bay,.23,1.72)
-        if(!admin){
-          railing(a,cx,y+.16,-.23,bay-.17)
-          if((i+j)%3===1)leafyBox(a,cx-.13,y+.23,-.13,i*j)
-        }else{
-          box(glow,cx,y-.12,-.89,bay*.61,.056,.16,.57)
-          box(0x974734,cx,y+.37,-.54,bay-.041,.55,.4)
-        }
+    const open=admin?i>1&&i<count-2:common[label]?.includes(i)
+    curtainWall(a,cx,.14,-inset+.056,bay-.012,fh-.35,3,2,open,open?finishId.lobby:finishId.tinted)
+    if(admin)continue
+    if(faculty){
+      facultyGallery(a,cx,bay,fh,floors,h,inset,i,count,hall===2)
+      continue
+    }
+    // Face the open court. The solid paired windows of RH 2 remain
+    // uninterrupted in the view from the path beside Miso.
+    if(terraces[label]?.includes(i)){
+      hallBalconies(a,cx,bay,fh,floors,h,inset,hall+i)
+    }else if(hall===4&&i===4){
+      curtainWall(a,cx,fh,-inset+.067,bay,h-fh-.42,3,(floors-1)*2,true)
+      for(const s of [-1,1]){
+        box(brick,cx+s*bay*.411,(h+fh)/2,-.831,bay*.195,h-fh,1.76)
+        box(0xb49479,cx+s*.712,(h+fh)/2,-.314,.165,h-fh-.64,.407)
       }
-      box(brick,x+.11,(h+fh)/2,-.831,.32,h-fh,1.71)
-      if(i===count-1||!faculty&&!admin)box(brick,x+bay-.05,(h+fh)/2,-.85,.24,h-fh,1.71)
-    }else{
-      box(brick,cx,(h+fh)/2,-.96,bay-.024,h-fh,1.37)
       for(let j=1;j<floors;j++){
-        for(const s of [-1,1])casement(a,cx+s*bay*.146,(j+.526)*fh,-.275,bay*.215,fh*.517,i+s+3*j)
-        box(rust,cx,(j+.79)*fh,-.126,bay*.622,.121,.49)
-        if((i+2*j)%5===2)leafyBox(a,cx,(j+.21)*fh,-.089,i+j)
+        box(stone,cx,j*fh+.03,-.84,bay-.53,.32,1.65)
+        panel(glow,cx,j*fh+.214,-.045,bay*.54,.074,.47)
+        panel(0x302f39,cx,j*fh+.61,-.34,bay-.92,.61)
+        panel(0xba9780,cx,j*fh+.89,-.318,bay-.92,.061)
+      }
+    }else{
+      // The pool-side hall has single lights above double-height glazing.
+      if(pool){
+        curtainWall(a,cx,fh,-inset+.061,bay-.014,fh,3,2)
+        box(brick,x+.11,fh*1.5,-.787,.41,fh,1.51)
+        panel(stone,cx,2*fh-.12,-.21,bay,.243)
+      }
+      const start=pool?2:1,bottom=start*fh
+      box(brick,cx,(h+bottom)/2,-.96,bay,h-bottom,1.37)
+      for(let j=start;j<floors;j++){
+        hallWindows(a,cx,(j+.512)*fh,-.275,bay,fh,i+3*j+hall*5,pool)
+        if(j>start&&(!pool||j===4))panel(pool?stone:rust,cx,j*fh,-.249,bay,.109)
       }
     }
   }
+  if(admin)adminGallery(a,mid,wing,count,fh,h,floors,inset)
   box(brick,mid,h-.41,-.71,wing+.033,.85,1.81)
-  box(stone,mid,h-.86,-.64,wing+.158,.17,1.96)
-  box(oxide,mid,fh-.013,-.58,wing+.092,.5,1.48)
-  box(ivory,mid,fh-.30,-.58,wing+.149,.106,1.61)
-  doors(a,0,.15,offsetFor('residence'),2.51,Math.min(2.48,fh-.59))
-  box(timber,0,fh-.46,-.765,5.57,.168,2.281,1.23)
+  box(faculty?stone:oxide,mid,h-.86,-.64,wing+.158,.17,1.96)
+  box(faculty?stone:oxide,mid,fh-.013,-.58,wing+.092,.5,1.48)
+  box(faculty?lintel:ivory,mid,fh-.30,-.58,wing+.149,.106,1.61)
+
+  const left=label==='RH 1'||label==='RH 4'||label==='FH 1'
+  const station=admin?5.87:faculty?3.14:pool?4.08:3.49
+  lobbyBay(a,left?-station:station,faculty?2.33:pool?4.22:3.07,inset,label)
+  const room=label==='FH 2'?finishId.bookroom:label==='RH 2'||pool?finishId.tinted:finishId.lobby
+  const door=offsetFor('residence')
+  doors(a,0,.069,door,2.95,Math.min(3.43,fh-.86),room)
+  box(bronze,0,.049,door,3.11,.094,.18)
+  for(const s of [-1,1]){
+    panel(0xb6ac97,s*.742,.246,door+.153,1.319,.107,[.49,.79,1.31,1])
+    panel(0xd8c493,s*.742,.318,door+.155,1.319,.027)
+    if(admin||faculty)panel(0xe0d7c6,s*.733,2.019,door+.137,1.335,.037,.81)
+  }
+  entryMat(a,faculty,admin)
+  box(timber,0,fh-.46,-.765,admin?6.51:5.57,.168,2.281,1.23)
   for(const s of [-1,1]){
     box(glow,s*1.36,fh-.555,.225,1.76,.041,.08,.67)
-    lantern(a,s*1.67,2.43,-inset+.17)
+    lantern(a,s*1.743,2.63,-inset+.17)
   }
   if(admin)plaque(a,labelText,0,fh+.024,.27,6.36,.79)
+  else if(faculty)plaque(a,labelText,0,fh-.015,.276,5.93,.652)
   else a.text(labelText,0,fh-.019,.213,8.66,.668)
   a.solid(wing/2,-.82,shaft,1.95,h)
   if(admin) {
     tower(a,wing/2,-.31,shaft,h+1.94,5)
-  } else {
+  }else{
     box(brick,wing/2,(h+1.11)/2,-1.34,shaft,h+1.11,2.34)
     panel(lace,wing/2,h/2,.055,shaft-.63,h-.81,[.78,.85,.94,.87])
-    for(let j=1;j<floors;j++)box(lintel,wing/2,j*fh,-.081,shaft-.35,.078,.307)
-    for(const s of [-1,1])box(brick,wing/2+s*(shaft-.31)*.5,h/2,-.14,.32,h,.61)
+    for(let j=1;j<floors;j++)panel(lintel,wing/2,j*fh,.073,shaft-.35,.078)
+    for(const s of [-1,1])box(faculty?brick:stone,wing/2+s*(shaft-.31)*.5,h/2,-.14,.32,h,.61)
     box(oxide,wing/2,h+1.11,-1.34,shaft+.1,.13,2.43)
   }
 }
 
 
-// Residence courtyard returns repeat the paired openings on the main
-// elevation. Their short ends can abut another block without a second
-// stair tower, door, sign or projecting sill at the junction.
-function courtyardWing(a,w,d,h,floors) {
+// The east return of AC 02 meets the main building on its west edge.
+// Carry its ivory screens around the two exposed corners. Narrow slots
+// give a view all the way back to the framed gallery glazing.
+function academicReturn(a,w,d,h,floors) {
+  const {box,face,panel}=a,fh=(h-.69)/floors
+  box(brick,-.522,(h+fh)/2-.37,0,w-1.156,h-fh-.49,d-2.2,.62)
+  box(brick,0,fh/2,0,w,fh,d)
+  box(oxide,0,.122,0,w+.037,.244,d+.037)
+  box(brick,0,h-.211,0,w+.083,.515,d+.082)
+  box(ivory,0,h-.57,0,w+.46,.189,d+.46)
+  for(const side of [0,1,2]){
+    const span=side===1?d:w,n=Math.round(span/5.87)
+    const bay=(span-2.16)/n
+    face(side,(side===1?w:d)/2)
+    const high=h-.61
+    for(let i=0;i<n;i++){
+      const x=(i+.5-n/2)*bay,slot=x+(i%2?-.34:.34),gap=1.42
+      curtainWall(a,x,.27,.025,bay-.45,fh-.55,3,2,true,i===0||i===n-1?finishId.tinted:finishId.lobby)
+      curtainWall(a,slot,fh,-1.034,gap+.51,high-fh,1,(floors-1)*2)
+      for(let j=1;j<floors;j++){
+        const y=j*fh
+        panel(0x4b4646,slot,y+.16,-.50,gap+.14,.27)
+        railing(a,slot,y+.18,-.43,gap+.12)
+      }
+      for(const s of [-1,1]){
+        const edge=slot+s*gap/2,end=x+s*(bay/2-.17)
+        panel(lace,(edge+end)/2,(fh+high)/2,-.091,Math.abs(end-edge),high-fh)
+        box(stone,edge,(fh+high)/2,-.24,.106,high-fh,.421)
+      }
+      panel(lace,slot,fh+.31,-.091,gap,.62)
+      panel(lace,slot,high-.45,-.091,gap,.9)
+      if(i<n-1)box(brick,x+bay/2,h/2,-.543,.52,h,1.23)
+    }
+    for(const s of [-1,1]){
+      const u=s*(span/2-.54)
+      if(side===1)box(brick,u,h/2,-.51,1.16,h,1.113)
+      else box(brick,u,h/2,-.613,1.09,h,1.28)
+    }
+    box(stone,0,fh-.033,-.19,span+.123,.243,.994)
+    panel(oxide,0,.315,.061,span-.23,.18)
+  }
+}
+
+// At the short ends, the west path sees a screened stair between two
+// window stacks. Keep both ends flush where the handed wings abut a hall.
+function returnStair(a,d,h,fh,levels){
+  const {box,panel}=a,span=d*.287
+  curtainWall(a,0,.264,.024,d-.91,fh-.467,8,2,false,finishId.tinted)
+  panel(lace,0,(h+fh)/2-.19,.074,span,h-fh-.39,[.71,.87,1,.84])
+  for(const s of [-1,1]){
+    const u=s*d*.294
+    box(brick,s*(span/2+.111),(h+fh)/2,.077,.28,h-fh,.43)
+    panel(stone,s*(span/2+.111),fh/2,.071,.291,fh)
+    for(let j=1;j<levels;j++){
+      const v=(j+.49)*fh
+      panel(bronze,u,v,.018,1.61,fh*.56)
+      glazing(a,u,v,.034,1.45,fh*.529,j*3+s)
+      panel(metal,u,v+fh*.106,.052,1.46,.059)
+      panel(rust,u,v-fh*.282,.102,1.78,.136)
+    }
+  }
+  box(oxide,0,fh,.04,d+.042,.217,.332)
+  box(stone,0,fh-.154,.054,d+.041,.087,.356)
+  box(oxide,0,h-.21,.086,span+.93,.147,.513)
+}
+
+function courtyardWing(a,w,d,h,floors,label='') {
   const {face,box,panel}=a
-  const bays=Math.max(2,Math.round(w/5.31)),bw=w/bays,fh=(h-.54)/floors
   face(0)
-  box(brick,0,h/2,0,w,h,d)
+  if(label==='AC 02')return academicReturn(a,w,d,h,floors)
+  const bays=Math.max(3,Math.round(w/5.31)),bw=w/bays
+  // Residential storeys have a lower pitch than the academic return.
+  const levels=Math.max(3,Math.round((h-.56)/4.78)),fh=(h-.56)/levels
+  const inset=1.34
+  box(brick,0,h/2,-inset/2,w,h,d-inset)
   box(oxide,0,.133,0,w-.024,.266,d+.052)
-  box(rust,0,h-.19,0,w-.04,.21,d+.092)
-  box(brick,0,h+.138,0,w+.016,.325,d+.062)
+  box(brick,0,h+.004,0,w+.016,.545,d+.062)
   box(oxide,0,h+.31,0,w+.081,.081,d+.154)
   for(const side of [0,2]){
     face(side,d/2)
+    if(!side)box(brick,0,fh/2,-inset/2,w,fh,inset)
     for(let i=0;i<bays;i++){
       const cx=(i+.5-bays/2)*bw
       curtainWall(a,cx,.23,.036,bw-.21,fh-.55,3,2,false,finishId.tinted)
-      for(let j=1;j<floors;j++){
-        const cy=(j+.52)*fh,pw=bw*.211,ph=fh*.525
-        for(const s of [-1,1]){
-          const x=cx+s*bw*.146
-          panel(0x3c2525,x,cy,.021,pw+.132,ph+.112)
-          glazing(a,x,cy,.036,pw,ph,j*13+s*7+i)
-          panel(rain,x,cy+.18*ph,.052,pw,.045)
-        }
-        box(rust,cx,cy-ph/2-.077,.064,bw*.617,.095,.18)
+      if(i<bays-1)panel(stone,cx+bw/2,fh/2,.072,.183,fh,.81)
+      if(!side&&i===1){
+        hallBalconies(a,cx,bw,fh,levels,h,inset,levels+1)
+        continue
       }
-      if(i<bays-1)box(stone,cx+bw/2,fh/2,.041,.183,fh,.18,.81)
+      if(!side)box(brick,cx,(h+fh)/2,-inset/2,bw,h-fh,inset)
+      for(let j=1;j<levels;j++)hallWindows(a,cx,(j+.512)*fh,0,bw,fh,j*13+i+side)
     }
     box(oxide,0,fh,.058,w-.032,.18,.28)
     box(lintel,0,fh-.134,.072,w-.055,.081,.307)
+  }
+  for(const side of [1,3]){
+    face(side,w/2)
+    returnStair(a,d,h,fh,levels)
+  }
+}
+
+// Three cups on a shelf fixed between the flutes at the sports entrance.
+function trophies(a,x) {
+  const {box,panel,quad}=a
+  box(0x324846,x,1.922,.108,2.286,1.733,.173)
+  panel(0x425355,x,1.922,.205,2.16,1.588,[.41,.47,.93,1.19])
+  box(bronze,x,1.206,.239,2.217,.111,.273)
+  box(0x6b4530,x,2.771,.194,2.355,.088,.321)
+  box(glow,x,2.685,.249,2.028,.042,.087,.36)
+  for(const s of [-1,1])wallFin(a,bronze,x+s*1.092,1.216,2.738,.136,.347,.069)
+  for(let i=-1;i<=1;i++){
+    const cx=x+.693*i,scale=i?.76:1
+    const p=(u,v,z=.259)=>[cx+scale*u,1.251+scale*v,z]
+    const gold=i<0?0xc5c5aa:0xe5ae5c
+    box(0x7b4834,cx,1.33,.269,.42,.149,.172)
+    panel(lintel,cx,1.34,.362,.236,.054)
+    wallFin(a,gold,cx,1.396,1.282+.624*scale,.231,.289,.067)
+    const edge=[-1,-.51,.12,.57,1],shade=[.53,.99,1.58,.73,.39]
+    const bowl=(i,v)=>p(edge[i]*(v-0.19)*.225,v,.26+.072*(1-edge[i]**2))
+    for(let k=0;k<4;k++)quad(gold,bowl(k,.618),bowl(k+1,.618),bowl(k+1,1.116),bowl(k,1.116),
+      [shade[k]*.63,shade[k+1]*.63,shade[k+1],shade[k]])
+    box(0xffdfa1,cx,1.25+1.114*scale,.273,.47*scale,.047,.158)
+    for(const s of [-1,1]){
+      const handle=[p(s*.137,.721),p(s*.216,.794),p(s*.309,1.043),p(s*.185,1.035)]
+      quad(gold,...(s>0?handle:handle.reverse()))
+      const opening=[p(s*.167,.813,.265),p(s*.195,.852,.265),p(s*.262,.994,.265),p(s*.184,.989,.265)]
+      quad(0x354342,...(s>0?opening:opening.reverse()))
+    }
   }
 }
 
@@ -1405,28 +2100,82 @@ function sports(a,w,h,inset) {
   box(ivory,0,h*.5,-.76,span,h,1.19)
   curtainWall(a,0,.22,-.089,span*.43,h-.6,6,8,true,finishId.lobby)
   doors(a,0,.28,offsetFor('sports'),2.45,2.43)
+  casing(a,0,.28,offsetFor('sports'),2.45,2.43,rain)
+  trophies(a,-6.38)
   for(const s of [-1,1]){
     const x=s*(w+span)/4
     box(brick,x,h*.5,-.96,wing,h,1.26)
     curtainWall(a,x,.91,-.305,wing-1.1,2.4,Math.round(wing/1.36),2)
     box(stone,x,3.33,-.18,wing-.85,.16,.53)
     const n=Math.ceil(wing/.678)
+    // High clerestories sit behind the fins. Group the projecting
+    // terracotta blades in pairs to turn the light across the wall.
+    curtainWall(a,x,h-4.332,-.282,wing-.21,3.945,Math.round(wing/2.13),1)
+    box(oxide,x,h-4.322,-.119,wing,.172,.442)
+    box(rain,x,3.856,-.136,wing-.116,.248,.546)
     for(let i=0;i<n;i++){
-      const cx=x-wing/2+(i+.5)*wing/n
-      box(i%5?oxide:clay,cx,(h+4)/2-.022,-.18,.132,h-4-.044,.41)
+      const cx=x-wing/2+(i+.5)*wing/n,deep=i%8<2
+      wallFin(a,deep?clay:oxide,cx,3.967,h-.096,-.297,deep?.173:.044,deep?.16:.119)
     }
-    for(let i=0;i<=9;i++){
-      box(0xd8d0b7,s*span*(.22+i*.03),h/2,-.055,.071,h,.19)
-    }
+    for(let i=0;i<=9;i++)wallFin(a,0xd8d0b7,s*span*(.22+i*.03),0,h,-.162,.04,.071)
     panel(glow,x,3.21,.11,wing-.98,.04,.57)
+    box(0xae8562,s*span*.36,.178,-.06,span*.274,.356,.287)
+    box(lintel,s*span*.36,.362,-.032,span*.274+.037,.044,.291)
   }
-  box(rain,0,3.72,-.1,span*.84,.86,.92)
-  a.text('SPORTS COMPLEX',0,3.76,.376,8.64,.73)
+  for(let i=2;i<4;i++){
+    const y=.22+(h-.6)*i/4
+    box(rain,0,y,-.038,span*.43,.139,.233)
+  }
+  box(rain,0,3.72,.31,span*.84,.86,1.42)
+  box(lintel,0,4.18,.379,span*.849,.083,1.426)
+  box(timber,0,3.275,.42,span*.56,.079,1.156)
+  for(const x of [-3,0,3])downlight(a,x,3.226,.683)
+  a.text('SPORTS COMPLEX',0,3.76,1.038,8.64,.73)
   box(0x607675,0,h,-.4,w+.7,.17,inset+1.17)
   steps(a,span*.49,2,.7,.4)
 }
 
-function endWalls(a,w,d,h,inset,floors,kind,cross) {
+// Secondary elevations stay within the existing plinth. Vary the ground
+// bays by use so that the path around a block is as legible as its front.
+function serviceBay(a,x,w,clear,room,vent){
+  const {panel,box}=a
+  if(vent){
+    const width=Math.min(2.17,w*.64)
+    panel(bronze,x,.969,.031,width+.16,.75)
+    panel(metal,x,.98,.048,width,.61,.48)
+    for(let i=0;i<5;i++)panel(rain,x,.757+i*.115,.073,width-.037,.074,[.39,.39,1,1])
+    panel(lintel,x,1.366,.09,width+.2,.066)
+  }else{
+    const width=Math.min(3.25,w*.68)
+    curtainWall(a,x,1.22,.072,width,Math.min(2.39,clear-1.46),2,2,false,room)
+    box(stone,x,1.17,.072,width+.26,.11,.18)
+    panel(oxide,x,.99,.018,width+.18,.21,[1,1,.31,.31])
+  }
+}
+
+// The campus facilities guide locates an ATM behind RH 2. Keep the
+// face flush with the real collision boundary, with no false open door.
+function cashMachine(a,x,w){
+  const {box,panel,text}=a
+  const width=Math.min(3.25,w-.1)
+  panel(bronze,x,1.97,.052,width+.2,3.36)
+  panel(0x324e54,x,1.94,.067,width,3.27)
+  panel(0x203140,x,1.65,.085,1.86,2.61)
+  panel(0xb0aa9b,x,1.58,.10,1.51,2.43,[.5,.5,.95,.95])
+  panel(metal,x,2.05,.116,1.23,.92)
+  panel(0x8ac7c9,x-.1,2.11,.123,.79,.54,[.61,.61,.97,.97])
+  for(let i=-1;i<=1;i++)panel(ivory,x+.438,2.11+i*.15,.128,.18,.055)
+  panel(dark,x,1.16,.127,.84,.18)
+  panel(0x74ceb8,x,1.2,.136,.65,.035)
+  box(rain,x,1.51,.137,1.57,.096,.16)
+  for(let i=0;i<5;i++)panel(rain,x,.54+i*.064,.112,.93,.024)
+  box(0x17344a,x,3.28,.119,width+.1,.59,.16)
+  text('ATM',x,3.28,.21,1.3,.53)
+  box(stone,x,3.69,.21,width+.34,.138,.57)
+  panel(glow,x,2.973,.142,1.83,.03,.74)
+}
+
+function endWalls(a,w,d,h,inset,floors,kind,cross,label) {
   const {face,box,panel}=a
   const fh=(h-.53)/floors
   for(const side of [1,3]){
@@ -1434,7 +2183,22 @@ function endWalls(a,w,d,h,inset,floors,kind,cross) {
     const sign=side===1?1:-1
     const x=sign*inset/2
     const slot=Math.min(3.81,d*.14)
-    curtainWall(a,x,.57,.089,slot,h-1.56,2,floors*2)
+    const groundRoom=kind==='library'?finishId.stacks:kind==='dining'?finishId.cafe:
+      kind==='residence'?finishId.tinted:finishId.lobby
+    curtainWall(a,x,.57,.089,slot,h-1.56,2,floors*2,false,groundRoom)
+    const band=(d-inset-slot)/2
+    const bays=Math.max(1,Math.floor(band/7))
+    for(const s of [-1,1]){
+      for(let i=0;i<bays;i++){
+        const wx=x+s*(slot/2+(i+.5)*band/bays)
+        const vent=kind==='sports'||(i+side+(s<0?1:0)+label.length)%3===0
+        if(band/bays>3)serviceBay(a,wx,band/bays,fh,groundRoom,vent)
+      }
+      const pipe=x+s*(slot/2+.48)
+      box(bronze,pipe,fh*.5,.077,.082,fh,.11)
+      for(let i=0;i<2;i++)panel(rain,pipe,.63+2.6*i,.141,.163,.083)
+    }
+    panel(oxide,x,fh-.283,.064,d-inset-.148,.29,[1,1,.48,.48])
     for(let j=1;j<floors;j++){
       panel(stone,x,j*fh,.14,slot,.23)
       for(const s of [-1,1]){
@@ -1466,7 +2230,16 @@ function endWalls(a,w,d,h,inset,floors,kind,cross) {
       if(x<-cross.x)right=Math.min(right,-cross.x-cross.width/2-.24)
       else left=Math.max(left,-cross.x+cross.width/2+.24)
     }
-    if(right-left>.55)curtainWall(a,(left+right)/2,.34,.082,right-left,fh*.73,2,2)
+    if(label==='RH 2'&&i===Math.floor(n/2))cashMachine(a,x,bw)
+    else if(right-left>.55){
+      const mid=(left+right)/2,span=right-left
+      const room=kind==='library'?finishId.stacks:kind==='dining'?finishId.cafe:
+        kind==='residence'&&i%3?finishId.tinted:finishId.lobby
+      curtainWall(a,mid,.34,.082,span,fh*.73,2,2,i%7===2,room)
+      panel(0x9da696,mid,1.37,.116,span,.075,.75)
+      panel(bronze,mid,.352,.119,span,.094)
+      if(span>2.8)box(lintel,mid,fh*.73+.42,.133,span+.10,.121,.328)
+    }
     for(let j=1;j<floors;j++){
       const y=fh*(j+.51)
       casement(a,x,y,0,bw*(j%3?.44:.38),fh*.553,3*i+j*5)
@@ -1517,7 +2290,7 @@ export function building(kind,width,depth,height,label='') {
   const w=width,d=depth,h=height
   const cross=label==='AC 02'&&width>80?{x:12.5*PLAN,width:6.89,clear:4.852}:null
   if(kind==='wing'){
-    courtyardWing(a,w,d,h,floors)
+    courtyardWing(a,w,d,h,floors,label)
     return a.finish()
   }
   if(kind==='academic'){
@@ -1537,7 +2310,7 @@ export function building(kind,width,depth,height,label='') {
     ;(fronts[kind]||residence)(a,w,h,inset,floors,label,cross)
   }
   roof(a,w,d,h,inset,kind,label)
-  endWalls(a,w,d,h,inset,floors,kind,cross)
+  endWalls(a,w,d,h,inset,floors,kind,cross,label)
   return a.finish()
 }
 
@@ -1550,18 +2323,23 @@ export function gate(width = 18, number = 1) {
     box(brick, s * center, 1.51, 0, wing, 3.02, 2.74)
     box(oxide, s * center, .16, 0, wing + .08, .32, 2.81)
     box(dark, s * center, 3.03, 0, wing + .06, .15, 2.82)
-    for (const z of [-1.25, 1.25]) {
-      const slats = Math.ceil(wing / .17)
-      for (let i = 0; i <= slats; i++) {
-        box(metal, s * center - wing / 2 + i * wing / slats, 3.51, z, .045, .95, .045)
-      }
-      for (const y of [3.15, 3.84]) box(metal, s * center, y, z, wing, .053, .06)
+    const span=wing+(s<0?(number===2?1.5:.78):.21)
+    const depth=s<0?(number===2?4.8:3.69):2.98
+    box(stone,s*center,3.165,0,span,.127,depth)
+    if(s<0){
+      box(0x3a4343,-center,3.27,0,span+.055,.074,depth+.04)
+      for(let k=-4;k<=4;k++)box(bronze,-center+span*.104*k,3.069,0,.074,.079,depth-.096)
+      for(const v of [-1,1])box(glow,-center,3.012,v*(depth/2-.21),1.67,.041,.109,.72)
     }
     const x = s * (road / 2 - .04)
-    for (let i = 0; i <= 11; i++) {
-      box(i % 2 ? metal : 0x733627, x, 1.7, -1.25 + i * .23, .11, 3.07, i % 2 ? .08 : .17)
+    for (const y of [.25, 2.94]) box(bronze, x, y, 0, .15, .1, 2.76)
+    for (const z of [-1.28,1.28])box(oxide,x,1.55,z,.125,2.94,.163)
+    if(s<0){
+      face(1,road/2)
+      curtainWall(a,0,1.13,.073,2.16,1.37,2,2,true,finishId.lobby)
+      box(stone,0,1.08,.087,2.36,.092,.22)
+      face(0)
     }
-    for (const y of [.25, 2.94, 3.26]) box(metal, x, y, 0, .15, .1, 2.76)
   }
   // The campus ends here. A closed boom marks the edge of the walkable road.
   box(metal,0,1.02,-1.24,road-.16,.148,.14)
@@ -1579,7 +2357,10 @@ export function gate(width = 18, number = 1) {
     const signW = Math.min(wing * .88, 5.4)
     text('ASHOKA', x, 1.87, .035, signW, 1.13)
     text('UNIVERSITY', x, 1.25, .035, signW * .93, .61)
-    curtainWall(a, -x, 1.1, .022, wing * .67, 1.27, 3, 1)
+    curtainWall(a, -x, 1.1, .022, wing * .67, 1.27, 3, 1,true,finishId.lobby)
+    for(const s of [-1,1])box(bronze,-x+s*(wing*.335+.031),1.74,.08,.085,1.34,.132)
+    box(bronze,x,2.69,.104,signW+.12,.082,.24)
+    for(const s of [-1,1])box(glow,x+s*signW*.25,2.635,.168,.67,.041,.11,.83)
     box(stone, -x, 2.45, .14, wing * .74, .115, .48)
     box(stone, -x, 1.09, .09, wing * .71, .09, .32)
     box(0x264c79, -x, .73, .05, Math.min(2.34, wing * .76), .42, .07)

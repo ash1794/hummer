@@ -8,6 +8,29 @@ namespace Hummer.Game
     internal sealed partial class StudentMotion
     {
         float tiltToCat, phoneTrack, lowered, helloWave;
+        float glanceAt=-2,blinkAt=-2,trustAt=-2,glanceLift,carry;
+
+        internal void ReplyToCat(string reply)
+        {
+            if (reply == "glance") { glanceAt = last; carry = glanceLift; }
+            else if (reply == "blink") blinkAt = last;
+            else if (reply == "trust") trustAt = last;
+        }
+
+        // Apply the same additive gaze as indoorGuest, after normal posing.
+        internal void RoomReply(float time, Vector3 cat, bool seated)
+        {
+            float a = time - glanceAt, b = time - blinkAt, c = time - trustAt;
+            if (a >= 1.21f && b >= 1.24f && c >= 1.64f) { glanceLift = 0; return; }
+            float lift = glanceLift = Lerp(carry, 1, Ease(a / .17f)) * Ease((1.21f - a) / .8f);
+            float nod = Beat(b, 0, .48f, .63f, 1.24f);
+            float tilt = Beat(c, 0, .4f, .92f, 1.64f);
+            float shut = Beat(b, .13f, .45f, .69f, 1.15f);
+            float angle = ClassRound.Angle(Atan2(cat.x - Root.x, cat.z - Root.z) - Heading);
+            Q[Head] = Q[Head] * Yaw((1 - attention) * Clamp(angle, -.83f, .83f) * lift)
+                * Pitch((seated ? -.47f : .27f) * lift + .16f * nod + .102f * tilt) * Roll(.155f * lift + .205f * tilt);
+            S[Eyes].y = Lerp(S[Eyes].y, .98f, lift) * (1 - .94f * shut) * (1 - .42f * tilt);
+        }
 
         void Sit(float t, float dt, float angle, float catY, bool lawn, bool reset)
         {
@@ -30,8 +53,8 @@ namespace Hummer.Game
             Q[Head] = YXZ(-tilt + .238f + .062f * Sin(t * .96f) + attention * .31f,
                 .11f * Sin(.763f * t) + attention * Clamp(angle * .69f, -.842f, .842f),
                 .024f * Sin(t * 1.45f) - .12f * attention);
-            S[Eyes].y = 1 - .932f * Pow(Max(0, Sin(t * 1.624f)), 238);
-            Q[Hair] = Pitch(.162f - .1f * attention);
+            Expression(1 - .932f * Pow(Max(0, Sin(t * 1.624f)), 238), .6f * attention);
+            if (HasHairMotion) Q[Hair] = Pitch(.162f - .1f * attention);
             for (int i = 0; i < 2; i++)
             {
                 int s = 2 * i - 1, k = 8 + i * 6;
@@ -116,7 +139,7 @@ namespace Hummer.Game
             Q[Hem] = Pitch(-lean);
             Q[Head] = YXZ(-lean + (1 - attention) * (.31f - .41f * snap + nod) + tiltToCat,
                 .64f * face + .017f * Sin(t * 2.3f + id), .038f * Sin(t * 1.8f + id) - .116f * attention);
-            S[Eyes].y = 1 - .94f * Pow(Max(0, Cos(t * 1.436f + id)), 226);
+            Expression(1 - .94f * Pow(Max(0, Cos(t * 1.436f + id)), 226), attention * (.67f + .33f * phoneTrack));
             for (int i = 0; i < 2; i++)
             {
                 int s = 2 * i - 1, k = 8 + 6 * i;

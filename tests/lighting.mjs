@@ -4,9 +4,32 @@ import assert from 'node:assert/strict'
 import {existsSync,mkdirSync} from 'node:fs'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
-import {UnsignedByteType,NoColorSpace} from 'three'
+import {UnsignedByteType,NoColorSpace,PerspectiveCamera,Scene,Vector3} from 'three'
+import {skyLight} from '../src/atmosphere.js'
 import {PLAN} from '../src/scale.js'
 import {readingLedge} from '../src/layout.js'
+// As Hummer walks, stationary shadows can scroll by whole texels only.
+// Check both map sizes and both sun directions using Three's real light.
+for(const low of [false,true]){
+  const scene=new Scene(),camera=new PerspectiveCamera()
+  const {key,update}=skyLight(scene,low)
+  const player=new Vector3(),fixed=new Vector3(-19.35,.56,166.3)
+  for(const dusk of [0,1]){
+    let last
+    for(let i=0;i<=120;i++){
+      const t=i/120
+      player.set(-20.77+2.4*t,0,163.13+2.4*t)
+      update(t,camera,player,dusk)
+      scene.updateMatrixWorld()
+      key.shadow.updateMatrices(key)
+      const p=fixed.clone().applyMatrix4(key.shadow.matrix).multiplyScalar(key.shadow.mapSize.x)
+      if(last)for(const d of [p.x-last.x,p.y-last.y])
+        assert(Math.abs(d-Math.round(d))<1e-7,'Stationary campus shadow drifted')
+      last=p
+    }
+  }
+}
+
 const base=process.env.URL||process.argv[2]||'http://127.0.0.1:5283/'
 const dir='checks/light'
 mkdirSync(dir,{recursive:true})
@@ -188,18 +211,13 @@ async function checkDisplay(page,low,width,height){
   assert.equal(capped.textures,active.textures)
   const photo=await page.evaluate(async()=>{
     const {game}=__hummer
-    const click=HTMLAnchorElement.prototype.click
-    let download
-    HTMLAnchorElement.prototype.click=function(){download=fetch(this.href).then(r=>r.blob()).then(blob=>createImageBitmap(blob))}
     try{
       game.setPhoto(true)
-      await game.capture()
-      const bmp=await download
+      const bmp=await createImageBitmap(await game.capture())
       const size=[bmp.width,bmp.height]
       bmp.close()
       return size
     }finally{
-      HTMLAnchorElement.prototype.click=click
       game.setPhoto(false)
     }
   })

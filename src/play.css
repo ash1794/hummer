@@ -171,7 +171,8 @@ body[data-mode=photo] #notice{bottom:calc(var(--bottom) + 94px)}
   box-shadow:inset 0 0 0 2px #ffe6b0,var(--hud-shadow)
 }
 body[data-touch=true] #pad{display:grid}
-body[data-touch=true] #leap{display:flex}
+body[data-touch=true] #leap{display:flex;flex-direction:column;gap:1px;font:800 13px/1.05 Atkinson,sans-serif}
+#leap i,#leap .icon{width:28px;height:28px}
 #leap.suggested{outline:3px solid #ffe8a9;outline-offset:3px}
 body[data-touch=true] :is(#hud kbd,#moves){display:none}
 body[data-touch=true] .bottom-bar{
@@ -179,7 +180,10 @@ body[data-touch=true] .bottom-bar{
   width:min(600px,calc(100vw - 2 * var(--edge) - 300px))
 }
 body[data-touch=true] #actions{width:100%;min-width:0}
-body[data-touch=true] #actions button{min-height:43px}
+body[data-touch=true] #actions button{min-height:44px}
+body[data-touch=true] #actions button span{transition:none}
+body[data-touch=true] #actions[data-few] button span{font-size:13px}
+body[data-touch=true] #acts{transition:none}
 @media(min-width:951px) and (max-width:1240px){
   .bottom-bar{grid-template-columns:auto 1fr auto}
   #actions{justify-self:center}
@@ -201,8 +205,9 @@ body[data-touch=true] #actions button{min-height:43px}
   #acts .icon{width:17px;height:17px}
   body[data-touch=false] #acts .icon,#acts span span{display:none}
   #acts kbd{font-size:10px;line-height:1}
-  #actions[data-few]+#acts{width:85px;flex-direction:row;gap:5px}
-  #actions[data-few]+#acts span span{display:inline}
+  body[data-touch=false] #actions[data-few]+#acts{width:85px;flex-direction:row;gap:5px}
+  body[data-touch=false] #actions[data-few]+#acts span span{display:inline}
+  body[data-touch=true] #acts{width:52px;font-size:13px}
 }
 @media(max-width:820px),(max-height:560px){
   .here{display:none}
@@ -257,8 +262,6 @@ body[data-touch=true] #actions button{min-height:43px}
   #leap{bottom:calc(var(--bottom) + 76px)}
   #actions button:first-child span{left:0}
   #actions button:last-child span{right:0}
-  body[data-touch=true] #actions:not(.named,[data-few]) button{position:static}
-  body[data-touch=true] #actions:not(.named,[data-few]) button span{left:50%;right:auto;translate:-50% 0}
 }
 @media(max-width:560px){
   #actions .icon{width:20px;height:20px}
@@ -269,6 +272,13 @@ body[data-touch=true] #actions button{min-height:43px}
   #actions.named button:last-child{grid-column:span 2}
   #actions.named .icon{width:18px;height:18px}
   #actions.named button span{font-size:11px}
+  /* Give the nine moves the full width of the drawer. The All button
+     occupies the tenth cell without leaving its place in the tab order. */
+  body[data-touch=true]:not([data-line]) #actions.named button:last-child{grid-column:auto}
+  body[data-touch=true] #actions.named+#acts{
+    position:absolute;bottom:4px;right:4px;border-radius:17px;min-height:0;
+    width:calc((100% - 12px)/5);height:calc((100% - 9px)/2)
+  }
   #hud:has(.named) #near{bottom:calc(var(--bottom) + 114px)}
 }
 @media(max-width:670px) and (min-height:501px),(max-width:530px){
@@ -336,7 +346,7 @@ body[data-touch=true] #actions button{min-height:43px}
   #pad{--size:92px;left:var(--edge);bottom:var(--bottom)}
   #leap{width:58px;bottom:calc(var(--bottom) + 15px)}
   body[data-touch=true] .bottom-bar{width:min(540px,calc(100vw - 2 * var(--edge) - 198px))}
-  body[data-touch=true] #actions button{min-height:38px}
+  body[data-touch=true] #actions.named button{min-height:40px}
   body[data-touch=true] #hud #near{top:calc(var(--top) + 49px);bottom:auto;padding-inline:11px;font-size:16px}
   body[data-mode=game] #notice{max-width:calc(100% - 419px);top:var(--top);font-size:15px}
   @media(max-width:720px){
@@ -519,6 +529,15 @@ body[data-mode=studio] :is(button,input):focus-visible{outline-color:#af4129}
 }
 #capture:hover{background:#ffd379}
 #capture[aria-busy]{opacity:.6;cursor:progress}
+.panel.photo-review{
+  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:16px;
+  width:100%;height:100%;max-height:none;padding:0 0 var(--bottom);
+  background:none;border:0;box-shadow:none;overflow:visible
+}
+#shade:has(.photo-review){background:var(--dark);padding:var(--top) var(--edge) 0}
+.photo-review img{width:100%;height:100%;object-fit:contain}
+.photo-review div{display:flex;justify-content:center;gap:14px}
+.panel.photo-review button{width:114px;margin:0;font-size:18px}
 @media(max-width:480px),(max-height:500px){
   .photo-dock{gap:10px}
   .photo-dock .small-button{min-width:100px;font-size:14px;padding-inline:10px}

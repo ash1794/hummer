@@ -123,14 +123,12 @@ function streetscape(scene,terrain,ao,low){
   const lamps=instancer(scene,new T.IcosahedronGeometry(1,2),false,new T.MeshStandardMaterial({emissive:0xe29556,emissiveIntensity:.14,roughness:.46}))
   const beds=[]
   const solid=terrain.solid
-  function bush(x,z,r=.76,bloom=false){
-    ao(x,z,r*1.6,r*1.5,.54)
-    beds.push([x,z,r,bloom])
-  }
-  function garden(x1,z1,x2,z2,scale=1,onPlan=true){
-    if(onPlan){x1*=PLAN;z1*=PLAN;x2*=PLAN;z2*=PLAN}
-    const n=Math.ceil(Math.hypot(x1-x2,z1-z2)/1.15)
-    for(let i=0;i<=n;i++)bush(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n,(.67+rng()*.34)*scale,i%4!==2)
+  function garden(x1,z1,x2,z2,scale=1,hedge=false){
+    const n=Math.ceil(Math.hypot(x1-x2,z1-z2)*PLAN/1.15)
+    for(let i=0;i<=n;i++){
+      const r=hedge?.82+rng()*.07:.67+rng()*.34
+      beds.push([(x1+(x2-x1)*i/n)*PLAN,(z1+(z2-z1)*i/n)*PLAN,r*scale,!hedge&&i%4!==2])
+    }
   }
   function bench({x,z,yaw}){
     drawBench(terrain.bench(x,z,yaw),inch,ao)
@@ -180,7 +178,7 @@ function streetscape(scene,terrain,ao,low){
   for(const [x,z,k,s] of [
     [-19,65,'orange',10],[-.9,62.87,'orange',9],[-28,67,'green',9],[1,71,'green',10],[-35,67,'pink',9],[-54,67,'gold',9],
     [-14.8,50,'green',7.6],[-4,54,'pink',8],[-14.65,33.84,'orange',8.5],[1,46,'green',8.8],[-22.23,47.35,'green',8.7],[-1,35,'gold',9.6],
-    [-17,23,'pink',8],[-4,23,'green',9],[-28,14,'green',9.4],[2,11,'orange',8.5],[-24,-14,'gold',9],[3,-14,'pink',8.6],
+    [-17,23,'pink',8],[-4,23,'green',9],[-28,14,'green',9.4],[2,11,'orange',8.5],[-24,-14,'kachnar',9],[3,-14,'pink',8.6],
     [8.4,-20,'green',8.7],[-5,-24,'orange',10],[-7.1,-33,'palm',10],[1.55,-34,'palm',10],
     [-53,19,'pink',9.4],[-58,12,'green',7.4],[-62,-12,'orange',10],[-33,-15,'green',8],
     [-66,21,'green',8.7],[-66.5,54,'orange',9.5],[-47,56,'green',9],[-30,54,'green',8.4],
@@ -193,7 +191,7 @@ function streetscape(scene,terrain,ao,low){
   for(const [x,z] of [
     [40,39],[40,31],[40,19],[39,7],[39,-9],[38,-20],[38,-30],[39,-41],
     [38,-51],[38,-61],[41,-76],[41,-104],[28,45],[28,10],[27,-64],[27,-51]
-  ])tree(x,z,pick(['green','orange','pink','green','palm']),8.2+rng()*2.7)
+  ])tree(x,z,pick(['green','orange','pink','kachnar','palm']),8.2+rng()*2.7)
   // Kachnar line the entry road. Some trees have just begun flowering.
   for(let z=-111;z<101;z+=14)tree(64,z,pick(['kachnar','kachnar','pink']),9.4+rng()*2)
   for(let i=-121;i<=112;i+=12)for(const s of [-1,1])if(s<0||Math.min(abs(i-102),abs(i+112))>10)trees.push([s*(80+rng()*6)*PLAN,i*PLAN,16+rng()*9,'green',true])
@@ -210,17 +208,27 @@ function streetscape(scene,terrain,ao,low){
   for(const [x,z,u,v,s] of [
     [-24,79,-15,79],[-1,79,11,79],[-55,79,-45,79],[-39,79,-31,79],
     [14,79,15,79],[27,79,33,79],[39,79,44,79],[50,79,55,79],
-    [-20,67,-16,67],[0,66,3,66],[-18,64,-14,64],[-5,64,-1,64],
+    [-20,67,-16,67],[0,66,3,66],[-17.4,64,-14,64],[-5,63.48,-1,63.48],
     [-15.8,50,-15.8,53,.85],[-3.5,49,-3.5,54,.82],[-22.9,52,-22.9,56],
     [-15.1,29,-15.1,32],[-4,20,-4,26],[8,30,8,36],[8,41,8,47],[8,5,8,15],[14.3,-33,14.3,-26],[14.3,-20,14.3,-10],
-    [-26,14,-35,14],[-28,-35,-28,-23],
-    [-66,-54,-66,20],[-54,64,-34,64],[12,55,24,55],[44,73,54,73],[10,73,29,73],
+    [-26.8,14,-27.32,14],[-28.7,14,-35,14],[-28,-35,-28,-23],
+    [-66,-54,-66,-44],[-66,-36,-66,-23],[-66,-14,-66,12],[-66,15,-66,20],
+    [-54,64,-34,64],[12,55,24,55],[44,73,54,73],[10,73,29,73],
     [-17,-79,-8,-79],[5,-79,14,-79],[-20,14,-17,14],[-4,14,0,14]
   ])garden(x,z,u,v,s)
   // Keep the paths through the residence courtyards and across every door clear.
   for(const [kind,x,z,w,d,,,name] of blocks){
     if(kind!=='residence'||!name.startsWith('RH'))continue
-    for(const side of [-1,1])garden(x-d/2-1.35,z+3*side,x-d/2-1.35,z+side*(w/2-1.2),.76,false)
+    const front=(x-d/2)/PLAN,mid=z/PLAN
+    for(const side of [-1,1]){
+      // A pair of clipped hedges frames the walk to RH 2.
+      if(name==='RH 2')garden(front-4.8,mid+side*1.85,front-.76,mid+side*1.85,1,true)
+      else if(name==='RH 5'){
+        // The pool lane comes right up to RH 5. Plant the returns instead.
+        const end=mid+side*(w/(2*PLAN)+.69)
+        garden(front+.1,end,front+5.4,end,.85)
+      }else garden(front-.68,mid+side*1.67,front-.68,mid+side*(w/(2*PLAN)-.56),.76,name==='RH 4')
+    }
   }
   // Low planters frame the bottom tread. They also keep through traffic
   // on the crosswalk instead of taking a shortcut over the stairs.
@@ -264,15 +272,15 @@ function streetscape(scene,terrain,ao,low){
     inch(0xe1b571,-46*PLAN,h+1.228,z,.4,.052,.084)
   }
   inch.finish();rod.finish();sprig.finish();lamps.finish()
-  return {woods:createTrees(scene,trees,low,terrain),garden:createGarden(scene,beds,terrain,low)}
+  return {woods:createTrees(scene,trees,low,terrain),garden:createGarden(scene,beds,terrain,low,ao)}
 }
 
 export function createWorld(low){
   const scene=new T.Scene(),terrain=createGround()
   const lights=skyLight(scene,low)
   const ao=drawGround(scene,terrain,low)
-  for(const [kind,x,z,w,d,h,turn,name] of blocks){
-    const block=building(kind,w,d,h,name)
+  for(const [kind,x,z,w,d,h,turn,name,parent] of blocks){
+    const block=building(kind,w,d,h,name||parent)
     block.name=name||kind;block.rotation.y=turn*pi/2;block.position.set(x,0,z)
     scene.add(block)
     // Keep gameplay, routing and the camera on the same recessed wall layout.

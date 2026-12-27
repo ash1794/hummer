@@ -5,14 +5,14 @@ import {placement,readingSite} from './campus-props.js'
 // X points east. The north edge of the campus has negative Z.
 const hallZ = [46,11,-25,-56,-90]
 export const planBlocks = [
-  // facade,     x,   z, width, depth, height, quarter turns, map label
+  // facade,     x,   z, width, depth, height, quarter turns, map label, optional parent façade
   ['residence',-42,89,29,15,13,2,'Admin'],
   ['academic',-7,89,41,16,16,2,'Atrium'],
   ['ac02',24,89,21,16,14,2,'AC 01'],
   ['commons',47,89,18,16,13,2,'Commons'],
   ['dining',32,67,46,10,14,2,'Mess'],
   ['ac02',17,26,47,15,14,-1,'AC 02'],
-  ['wing',29,26,9,15,13,0,''],
+  ['wing',29,26,9,15,13,0,'','AC 02'],
   ['ac02',21.5,-23,31,11,15,-1,'AC 03'],
   ['library',-3,-51,40,18,20,0,'Library'],
   ['ac04',-17.5,-30.5,18,10,18,1,'AC 04'],
@@ -26,14 +26,14 @@ export const planBlocks = [
     const ends=i===0?[1]:i===1?[-1]:[-1,1]
     return [
       ['residence',51,z,23,18,h,-1,'RH '+(i+1)],
-      ...ends.map(side=>['wing',38.5,z+side*8.75,8,5.5,h-2,side>0?2:0,''])
+      ...ends.map(side=>['wing',38.5,z+side*8.75,8,5.5,h-2,side>0?2:0,'','RH '+(i+1)])
     ]
   })
 ]
 export const planLimit = {west:-75,east:74,north:-121,south:111}
 export const limit=Object.fromEntries(Object.entries(planLimit).map(([side,v])=>[side,v*PLAN]))
-export const blocks=planBlocks.map(([kind,x,z,w,d,h,turn,name])=>
-  [kind,x*PLAN,z*PLAN,w*PLAN,d*PLAN,h*1.5,turn,name])
+export const blocks=planBlocks.map(([kind,x,z,w,d,h,turn,...names])=>
+  [kind,x*PLAN,z*PLAN,w*PLAN,d*PLAN,h*1.5,turn,...names])
 
 // The street endpoints use plan coordinates. The last number is the paved
 // width in simulation units, so walkways and roads can be sized independently.
@@ -103,7 +103,7 @@ export const cats = [
   {name:'Toofan', variant:4, x:-51, z:45.5, area:'Dhaba', action:'purr', ask:'Purr beside Toofan', reply:'Toofan picked you.', detail:'Someone calls “Toofan!” Three cats turn. This one doesn’t.'},
   {name:'Nimbu', variant:3, x:-46, z:1, area:'Sunken Field', action:'pounce', ask:'Pounce with Nimbu', reply:'Nimbu declares it a tie.', detail:'Once took a catch at silly mid-on.'},
   {name:'Footnote', variant:2, ledge:readingLedge, area:'HDFC Library', action:'nap', ask:'Nap beside Footnote', reply:'Two more pages, said nobody.', detail:'Sleeps through finals. Still on the dean’s list.'},
-  {name:'Miso', variant:5, x:38, z:12, area:'Residence Hall 2', action:'roll', ask:'Roll over with Miso', reply:'The pavement is exactly the right temperature.', detail:'Always first to find a patch of sun.'}
+  {name:'Miso', variant:5, x:38, z:12, area:'Residence Hall 2', action:'roll', ask:'Lounge with Miso', reply:'The pavement is exactly the right temperature.', detail:'Always first to find a patch of sun.'}
 ].map(cat=>({...cat,...(cat.ledge?.approach??mapPoint(cat.x,cat.z))}))
 // Existing layout consumers can continue to import actions from here.
 export {actions} from './actions.js'

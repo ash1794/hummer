@@ -33,15 +33,18 @@ for(const aspect of [320/740,390/844,1,16/9,844/390]){
     m.moving=walking
     m.motion=true
     step(dt,p,detect(dt,m.action,age,m),m.action,age)
-    rig.frame(t,dt,cat,m,-1,f)
+    const lens=rig.frame(t,dt,cat,m,-1,f)
+    if(i===0)lock={projection:camera.projectionMatrix.clone(),distance:lens.focus,rotation:camera.quaternion.clone()}
+    const pass='aspect '+aspect+', frame '+i
+    assert(lock.projection.equals(camera.projectionMatrix),'Automatic lens shift '+pass)
+    assert.equal(lens.focus,lock.distance,'Automatic zoom '+pass)
+    assert(camera.quaternion.angleTo(lock.rotation)<1e-6,'Automatic orbit '+pass)
     assert.equal(rig.steer(0,1,dt),0)
     inShot(p.x,p.y+.52,p.z+.3,'Hummer')
     for(const a of f.actors.slice(0,2)){
       inShot(a.x,2.54,a.z,'Student head')
       inShot(a.x,1.12,a.z,'Student torso')
     }
-    if(i===135)lock=camera.projectionMatrix.clone()
-    if(i>135)assert(lock.equals(camera.projectionMatrix),'Automatic reframing during a pose')
   }
   assert.equal(f.count,2)
   const before=camera.position.clone()

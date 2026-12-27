@@ -69,20 +69,45 @@ namespace Hummer.Game
             int origin=Cell(p);
             if (cost[origin]!=int.MaxValue) return origin;
             int best=origin,x=origin%width;
+            // Match navigatorFor. Allow shoulder width plus half a sight
+            // sample. A drop from a perch can cross its support.
+            const float margin=.1584f+.09f;
+            bool raised=motor!=null && p.y>motor.BaseHeight(p.x,p.z)+.26f;
             float nearest=float.PositiveInfinity;
             for (int i=-6;i<=6;i++) for (int j=-6;j<=6;j++)
             {
                 int n=origin+i+j*width;
                 if (i+x<0 || i+x>=width || n<0 || n>=cost.Length || cost[n]==int.MaxValue) continue;
                 float d=i*i+j*j+.9f*cost[n];
-                if (d<nearest) { nearest=d; best=n; }
+                if (d>=nearest) continue;
+                var point=Point(n);
+                if (raised?AisleClear(p,point):Visible(p,point,margin)) { nearest=d; best=n; }
             }
             return best;
         }
-        bool Visible(Vector3 p,Vector3 q)
+        // Match aisleClear in physics.js. An eye ray can skim over a riser
+        // or miss its outside corner. Sweep the shoulders at foot height.
+        bool AisleClear(Vector3 p,Vector3 q)
+        {
+            float dx=q.x-p.x,dz=q.z-p.z;
+            if (motor==null || Mathf.Abs(p.x-map.stage.x)>Mathf.Abs(dx)+14*map.plan ||
+                Mathf.Abs(p.z-map.stage.z)>Mathf.Abs(dz)+13*map.plan) return true;
+            float len=Distance(p,q),n=Mathf.Ceil(len/.16f);
+            float footing=motor.BaseHeight(p.x,p.z);
+            for (float i=1f/16;i<=n;i+=Mathf.Min(i,1))
+            {
+                float t=i/n,u=p.x+t*dx,v=p.z+t*dz,r=Mathf.Min(.34f/len,t*.32f);
+                float y=motor.BaseHeight(u,v);
+                if (y>footing+.26f || motor.BaseHeight(u-dz*r,v+dx*r)>footing+.26f ||
+                    motor.BaseHeight(u+dz*r,v-dx*r)>footing+.26f) return false;
+                footing=y;
+            }
+            return true;
+        }
+        bool Visible(Vector3 p,Vector3 q,float margin=.325f)
         {
             var lift=new Vector3(0,.48f,0);
-            float visible=motor!=null?motor.Sight(p+lift,q+lift,.325f,.06f):sight?.Invoke(p+lift,q+lift)??1;
+            float visible=motor!=null?motor.Sight(p+lift,q+lift,margin,.06f):sight?.Invoke(p+lift,q+lift)??1;
             if (visible<1)
             {
                 // The paw margin can be tighter than the walking grid at a wall.
@@ -91,6 +116,7 @@ namespace Hummer.Game
                 var edge=Vector3.Lerp(p,q,Mathf.Min(1,2.8f/Mathf.Max(.001f,Distance(p,q))))+lift;
                 if (motor.Sight(p+lift,edge,.1584f,.06f)<1 || motor.Sight(edge,q+lift,.325f,.06f)<1) return false;
             }
+            if (!AisleClear(p,q)) return false;
             var pool=map.pool;
             if (pool.Contains(p) || pool.Contains(q)) return true;
             if (Mathf.Abs(pool.at.x-p.x)>Mathf.Abs(q.x-p.x)+pool.w*.5f ||
@@ -163,16 +189,14 @@ namespace Hummer.Game
             if (hasBearing) return next;
             hasBearing=true;
             if (Visible(p,target)) return next=target;
-            next=target;
-            bool found=false;
-            for (int i=1;i<route.Count;i++)
+            // Preserve a short first stride when the next cell is hidden.
+            next=route.Count>1?route[1]:target;
+            for (int i=2;i<route.Count;i++)
             {
                 var point=route[i];
                 float distance=Distance(p,point);
-                if (distance<.68f) continue;
-                if (!found) { next=point; found=true; }
                 if (distance>22) break;
-                if (Visible(p,point)) next=point;
+                if (distance>=.68f && Visible(p,point)) next=point;
             }
             return next;
         }

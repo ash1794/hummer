@@ -62,6 +62,7 @@ namespace Hummer.Game
             if(fade)Destroy(fade);
             if(card)Destroy(card);
             if(group)Destroy(group);
+            DiscardPhoto();
             if(sky)Destroy(sky);
             if(shade)Destroy(shade);
             if(floor)Destroy(floor);
@@ -149,6 +150,12 @@ namespace Hummer.Game
                 Darkroom();
                 if(toastTime>0)Notice(toast,Height-59);
                 return;
+            }
+            if(doorFade&&walk!=null&&sinceDoor<.27f)
+            {
+                var amber=Ink;
+                amber.a=.94f*(1-Mathf.SmoothStep(0,1,sinceDoor/.27f));
+                Fill(R(0,0,w,h),amber);
             }
             switch(place)
             {
@@ -366,8 +373,19 @@ namespace Hummer.Game
 
         void PhotoPanel()
         {
+            if(pendingPhoto)
+            {
+                Fill(R(0,0,Width,Height),Ink);
+                float y=Height-Bottom-52, space=y-16-Top;
+                float fit=Mathf.Min((Width-Left-Right)/pendingPhoto.width,space/pendingPhoto.height);
+                float w=pendingPhoto.width*fit,h=pendingPhoto.height*fit;
+                Picture(R(Left+(Width-Left-Right-w)/2,Top+(space-h)/2,w,h),pendingPhoto,false);
+                if(Button(R(Width/2-121,y,114,52),"Retake"))DiscardPhoto();
+                else if(Button(R(Width/2+7,y,114,52),"Save",true))Write(pendingPhoto,false,jpeg:true);
+                return;
+            }
             if(Button(R(Left,Top,96,42),"Return"))ShowPhoto(false);
-            if(Button(R(Width/2-66,Height-80,132,55),"Save photo",true))CapturePhoto();
+            if(Button(R(Width/2-66,Height-80,132,55),"Take photo",true))CapturePhoto();
             if(Button(R(Width/2-160,Height-74,88,44),"Face",false,16))FacePhoto();
             if(Button(R(Width/2+72,Height-74,88,44),dimmed?"Day":"Sunset",false,16))dimmed=!dimmed;
         }

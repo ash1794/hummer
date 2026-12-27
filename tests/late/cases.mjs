@@ -99,7 +99,7 @@ export const cases={
     assert.equal(at(44.2,'meow',.35),6,'Quick response before the bell')
   },
   flying(){
-    for(const mode of ['first','pending','blocked','clear']){
+    for(const mode of ['first','pending','blocked','clear','trot','sprint']){
       const {actors,at,f}=scene()
       actors[7].won=mode!=='first'
       at(.1,mode==='pending'?'landing':'')
@@ -107,15 +107,15 @@ export const cases={
       f.cat.y=.2
       at(.2)
       actors[0].d=actors[1].d=.7
-      Object.assign(f.cat,{z:4,y:1.9})
+      Object.assign(f.cat,{z:4,y:mode==='trot'?.60:mode==='sprint'?.88:1.9})
       at(.6)
       actors[0].clear=mode!=='blocked'
-      f.cat.y=1.87
+      f.cat.y-=.03
       at(.62)
       actors[0].clear=true
       actors[0].d=actors[1].d=3
       Object.assign(f.cat,{z:7,y:0})
-      assert.equal(at(1.12,'landing'),{first:0,pending:1,blocked:2,clear:3}[mode],mode)
+      assert.equal(at(1.12,'landing'),{first:0,pending:1,blocked:2,clear:3,trot:1,sprint:3}[mode],mode)
       if(mode==='pending')assert.equal(actors[0].until,until)
       if(mode==='first'||mode==='pending')assert.equal(f.key,'sit')
     }

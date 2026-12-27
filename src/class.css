@@ -1,3 +1,4 @@
+.late-print{position:absolute;inset:0;opacity:0;pointer-events:none;box-shadow:inset 0 0 clamp(25px,6vmin,80px) 1vmin #fff2c959}
 #lateHud,body[data-late] #hud :is(.quest,.explore,#here,#scoreHud,#near,#tracker,.bottom-bar){display:none}
 body[data-late] #lateHud{display:block;position:absolute;inset:0;pointer-events:none}
 .late-board,.late-note,.late-guide>div,.late-guide small,#latePin{

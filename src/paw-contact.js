@@ -41,12 +41,15 @@ export function movementSounds(audio,m,p,terrain){
 export function contactRig(cat,world){
   const {scene,terrain}=world
   const p=cat.root.position
-  const body=contactShadow(scene,1.38*CAT_SCALE,2.36*CAT_SCALE,.58)
-  const toes=cat.feet.map(()=>contactShadow(scene,.43*CAT_SCALE,.527*CAT_SCALE,.65))
+  const body=contactShadow(scene,1.24*CAT_SCALE,2.22*CAT_SCALE,.6)
+  const toes=cat.feet.map(()=>contactShadow(scene,.39*CAT_SCALE,.492*CAT_SCALE,.78))
   const point=new Vector3(),bodyCenter=new Vector3(),detail=cat.root.children[0]
   // Contact sits just above the receiver. A centimetre here paints a
   // dark stripe across a planted paw at the height of a low camera.
   const lift=.00065
+  // The decorative floor sits over the simulation floor. Furniture
+  // and raised platforms already supply their own contact height.
+  const receiver=y=>(y===0?terrain.floorFinish??0:y)+lift
   for(const [i,s] of [body,...toes].entries()){
     s.name=i?'Hummer paw contact '+i:'Hummer body contact'
     s.material.polygonOffset=true
@@ -75,25 +78,29 @@ export function contactRig(cat,world){
     const root=cat.root
     const drop=max(0,p.y-floor)
     body.visible=drop<3.75
+    // Offset only the airborne disk in depth. The long paving triangles
+    // can otherwise hide it, even from a low hop above a flat path.
+    if(!terrain.indoor)body.material.polygonOffsetFactor=-.5*clamp(drop*6,0,1)
     body.rotation.set(0,root.rotation.y+(perch?detail.rotation.y:0),0)
     root.updateMatrix();detail.updateMatrix()
     spine.updateMatrix()
     bodyCenter.set(0,0,.478).applyMatrix4(spine.matrix).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
-    body.position.set(bodyCenter.x,floor+lift,bodyCenter.z)
+    body.position.set(bodyCenter.x,receiver(floor),bodyCenter.z)
     if(bank){
       body.position.y=terrain.base(bodyCenter.x,bodyCenter.z)+lift
       body.quaternion.premultiply(bank.shadow)
     }
     const settled=clamp((.79-(bodyCenter.y-p.y)/CAT_SCALE)/.45,0,1)
-    body.material.opacity=(.54+.19*settled)/(1+drop*3.45)
+    // Keep the landing visible when a low sun casts the silhouette away.
+    body.material.opacity=(.602+.159*settled)/(1+drop*(terrain.indoor?3.45:1.6))
     body.scale.setScalar(1+drop*.28)
     for(let i=0;i<4;i++){
       const toe=toes[i]
       point.copy(cat.feet[i]).applyMatrix4(detail.matrix).applyMatrix4(root.matrix)
       const y=terrain.floor(point.x,point.z,point.y+.11,.014)
       toe.visible=point.y-y<.37
-      toe.material.opacity=clamp(.79-3.62*abs(y-point.y),0,.79)
-      toe.position.set(point.x,y+lift,point.z)
+      toe.material.opacity=clamp(.852-4.24*abs(y-point.y),0,.852)
+      toe.position.set(point.x,receiver(y),point.z)
       toe.rotation.set(0,root.rotation.y,0)
       if(bank)toe.quaternion.premultiply(bank.shadow)
     }

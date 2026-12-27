@@ -189,3 +189,25 @@ for(const hz of [24,30,60,120]){
   assert(turn<20&&peak<33,'Profile tail kink at '+hz+' Hz')
   assert(gap>=0&&gap<3,'Profile tail lost floor contact at '+hz+' Hz')
 }
+
+// The marked shoulder and the black tip carry different amounts of fur.
+// Measure the pressed shape and the loose ends during the same transfer.
+for(const depth of [1,.5,0]){
+  cat.setFur(depth)
+  walk.reset(16,-35,0)
+  for(let n=-90;n<=324;n++){
+    const t=n*dt
+    tick(t,n<=0?'':'roll')
+    if(n<1||n%6)continue
+    const ground=low(skin)
+    assert(ground>=0&&ground<1,'Side rest skin at '+depth+' and '+t+'s, '+ground+' mm')
+    let gap=Infinity
+    for(const i of tips){
+      const height=tipHeight(i)
+      assert(height>=0,'Tail through the floor at '+depth+' and '+t+'s')
+      if(skinIndex.getX(i)-start>=25)gap=Math.min(gap,height)
+    }
+    if(t>2.2&&t<3.5)assert(gap<3,'Resting tail tip suspended '+gap+' mm')
+  }
+}
+console.log('Side rest and taper checked at three coat lengths')

@@ -55,6 +55,7 @@ namespace Hummer.Game
             Vector3 origin = new Vector3(27.9f, 0, 150);
             Vector3 lens = origin + new Vector3(-Sin(angle) * distance, height, Cos(angle) * distance);
             player.SetPositionAndRotation(origin, StudentMotion.Yaw(-angle - .41f));
+            camera.ResetProjectionMatrix();
             camera.fieldOfView = Count == 0 ? 35 : 38;
             camera.transform.position = lens;
             camera.transform.LookAt(origin + Vector3.up * centre);

@@ -1,5 +1,5 @@
 import {Group,Vector3,Quaternion,Euler,Sphere} from 'three'
-import {guideHand,studentFigure} from './students.js'
+import {guideHand,studentFigure,studentExpression} from './students.js'
 import {PLAN} from './scale.js'
 
 const {abs,atan2,sin,cos,hypot,exp,min,max,PI}=Math
@@ -87,7 +87,7 @@ function companion(group,listeners,gathering,[id,x,z,yaw]){
     p.body.rotation.set(lean,.36*face,.018*sin(t+id),'YXZ')
     p.hem.rotation.set(-lean,0,0)
     p.head.rotation.set(-lean+(1-attention)*(.31-.41*snap+nod)+tilt,.64*face+.017*sin(t*2.3+id),.038*sin(t*1.8+id)-.116*attention,'YXZ')
-    p.eyes.scale.y=1-.94*max(0,cos(t*1.436+id))**226
+    studentExpression(p,id,1-.94*max(0,cos(t*1.436+id))**226,attention*(.67+.33*track))
 
     for(let i=0;i<2;i++){
       const s=2*i-1

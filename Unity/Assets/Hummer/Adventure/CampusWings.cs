@@ -27,6 +27,7 @@ namespace Hummer.Game
         readonly List<Vector2> sizes=new List<Vector2>(512);
         readonly List<Color> tones=new List<Color>(512);
         readonly List<int> indices=new List<int>(768);
+        const float WingDuration=1.39f;
         readonly float[] riseAt;
         static readonly int Beat=Shader.PropertyToID("_Beat");
         static readonly Color Honey=new Color(1,.74f,.12f),Rose=new Color(1,.09f,.15f);
@@ -73,12 +74,15 @@ namespace Hummer.Game
         public void Collect(int index,float time)
         {
             riseAt[index]=time;
-            Burst(map.wings[index].at+Vector3.up*.79f,false,1.39f);
+            var w=map.wings[index];
+            // Start the glints on the moving insect, including its obstacle clearance.
+            Burst(Flight(w,time*w.speed+w.offset,0,out _),false,WingDuration);
         }
         public void Burst(Vector3 at,bool love,float duration=0)
         {
             if (bursts.Count==6) bursts.RemoveAt(0);
-            bursts.Add(new BurstEvent {at=at+Vector3.up*(love?.6f:.1f),love=love,duration=duration>0?duration:love?1.79f:1.14f});
+            float height=love?.6f:duration==WingDuration?0:.1f;
+            bursts.Add(new BurstEvent {at=at+Vector3.up*height,love=love,duration=duration>0?duration:love?1.79f:1.14f});
         }
         public void Finale()
         {
@@ -111,47 +115,51 @@ namespace Hummer.Game
             indices.Add(n); indices.Add(n+2); indices.Add(n+3);
         }
 
-        void Flutter(Wing w,float time,float distance,bool guide,float age)
+        static Vector3 Flight(Wing w,float t,float rise,out float yaw)
         {
-            float u=age/1.39f,rise=age<0?0:Ease(u/.86f);
-            float size=age<0?(.229f+.041f*Ease((distance-5)/19))*(1-Ease((distance-30.81f)/8.19f)):
-                (.23f+.047f*Mathf.Sin(Mathf.PI*u))*(1-Ease((u-.47f)/.41f));
-            float t=time*w.speed+w.offset;
             float a=2.23f*t+w.offset,b=1.83f*t-.46f*w.offset,spin=3.9f*rise+w.offset;
-            var pos=w.at+new Vector3(
+            yaw=Mathf.Atan2(.361f*Mathf.Cos(t)+.252f*Mathf.Cos(a),-.317f*Mathf.Sin(t)-.163f*Mathf.Sin(b));
+            return w.at+new Vector3(
                 -.361f*Mathf.Sin(t)-.113f*Mathf.Sin(a)-.75f*rise*Mathf.Sin(spin),
                 w.height+.22f*Mathf.Sin(t*1.73f)+.115f*Mathf.Cos(2.88f*t+w.offset)+.029f*Mathf.Sin(9.41f*t)+1.85f*rise,
                 .317f*Mathf.Cos(t)+.089f*Mathf.Cos(b)+.75f*rise*Mathf.Cos(spin));
-            float yaw=Mathf.Atan2(.361f*Mathf.Cos(t)+.252f*Mathf.Cos(a),-.317f*Mathf.Sin(t)-.163f*Mathf.Sin(b));
+        }
+        void Flutter(Wing w,float time,float distance,bool guide,float age)
+        {
+            float u=age/WingDuration,rise=.28f*Ease(u/.31f)+.72f*Ease((u-.12f)/.77f);
+            float size=age<0?(.229f+.041f*Ease((distance-5)/19))*(1-Ease((distance-30.81f)/8.19f)):
+                (.23f+.047f*Mathf.Sin(Mathf.PI*u))*(1-Ease((u-.47f)/.41f));
+            float t=time*w.speed+w.offset;
+            var pos=Flight(w,t,rise,out float yaw);
             float beat=time*(27.1f+4*w.hue)+w.offset+1.13f*Mathf.Sin(3.17f*t);
             float glide=Ease((Mathf.Sin(t*2.64f)-.68f)/.28f)*(1-rise);
             Butterfly(pos,size,yaw+3.2f*rise,-.43f+.19f*Mathf.Sin(t*2.11f)-.36f*rise,
-                .31f*Mathf.Cos(t*1.47f)+.19f*rise*Mathf.Sin(spin),beat+4*rise,1-.79f*glide,1.08f+.15f*w.hue+.77f*rise);
+                .31f*Mathf.Cos(t*1.47f)+.19f*rise*Mathf.Sin(3.9f*rise+w.offset),beat+4*rise,1-.79f*glide,1.08f+.15f*w.hue+.77f*rise);
             if (guide) Mote(pos+new Vector3(-.36f*size,.29f*size,-.12f),.092f*size*Ease((Mathf.Sin(t*3.41f)-.24f)/.67f),Honey);
         }
 
         void Celebrate(BurstEvent e)
         {
             float u=e.age/e.duration;
-            bool finale=e.duration>3;
+            bool finale=e.duration>3,wing=e.duration==WingDuration;
             if (e.love) for (int i=0;i<3;i++)
             {
-                float r=(u-i*.071f)/(1-i*.071f);
-                float size=(i==0?.094f:.058f)*Ease(r/.092f)*(1-Ease((r-.51f)/.49f));
+                float r=(u-i*.088f)/(1-i*.088f);
+                float size=(i==0?.118f:.073f)*Ease(r/.092f)*(1-Ease((r-.51f)/.49f));
                 float shift=(i==0?0:i==1?-1:1)*(.09f+.09f*Ease(r/.37f))+.046f*Mathf.Sin(7*r+i);
                 Mote(e.at+new Vector3(shift,.11f+.55f*r+(i==0?.13f:0),.45f*shift),size,Rose,true);
             }
             int count=finale?36:e.love?7:12;
             for (int i=0;i<count;i++)
             {
-                float delay=.14f*Mathf.Repeat(.681f*i,1);
+                float delay=(wing?.06f:.14f)*Mathf.Repeat(.681f*i,1);
                 float v=(u-delay)/(1-delay);
                 if (v<=0) continue;
                 float radius=(1-Mathf.Pow(1-v,3))*(.32f+.82f*Mathf.Repeat(.7548f*i,1))*(finale?2.6f:e.love?.63f:1);
                 float theta=i*2.39996f+v*(finale?4.68f:1.24f);
                 float rise=finale?v*(2.55f+2.63f*Mathf.Repeat(.427f*i,1)):e.love?v*1.43f:
                     e.duration<1.2f?Mathf.Sin(v*Mathf.PI)*.42f:v*.77f+Mathf.Sin(v*Mathf.PI)*.57f;
-                float size=.036f*Ease(v/.084f)*(1-Ease((v-.53f)/.47f));
+                float size=(wing&&i%3==0?.061f:.036f)*Ease(v/(wing?.042f:.084f))*(1-Ease((v-.53f)/.47f));
                 Mote(e.at+new Vector3(-radius*Mathf.Sin(theta),rise,radius*Mathf.Cos(theta)),size,e.love?Rose:Honey);
             }
         }
@@ -165,7 +173,7 @@ namespace Hummer.Game
                 float distance=Distance(w.at,player);
                 if (distance>39) continue;
                 float age=state.found.Contains(i)?time-riseAt[i]:-1;
-                if (age<1.39f) Flutter(w,time,distance,i==target,age);
+                if (age<WingDuration) Flutter(w,time,distance,i==target,age);
             }
             if (ending>=0 && ending<3.72f) for (int i=0;i<7;i++)
             {

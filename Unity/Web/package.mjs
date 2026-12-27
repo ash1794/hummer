@@ -1,0 +1,171 @@
+// Stage a new directory mounted at /unity/. Never copy a whole Unity export.
+import {createHash} from 'node:crypto'
+import {chmodSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs'
+import {dirname,join,resolve,sep} from 'node:path'
+import {parseArgs} from 'node:util'
+import {Script} from 'node:vm'
+import {brotliCompressSync,constants,gzipSync} from 'node:zlib'
+
+const usage='node Unity/Web/package.mjs --build <Web/Build> --main <main-freeze> --terms <terms.txt> --out <new-directory>'
+const player=['Web.data','Web.framework.js','Web.loader.js','Web.wasm']
+const faces=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
+const stat=path=>lstatSync(path,{throwIfNoEntry:false})
+const digest=data=>createHash('sha256').update(data).digest('hex')
+class InputError extends Error {}
+function check(ok,message){if(!ok)throw new InputError(message)}
+function file(path,label){
+  const info=stat(path)
+  check(info?.isFile()&&info.size>0,label+' must be a nonempty regular file')
+  return readFileSync(path)
+}
+function text(bytes,label){
+  let result
+  try{result=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{}
+  check(result?.trim()&&!result.includes('\0'),label+' must contain UTF-8 text')
+  return result
+}
+
+// Unity's stripped IL2CPP runtime can retain editor filenames in diagnostics.
+// Accept only this public handle and engine source files, never project paths.
+function checkPaths(label,bytes){
+  const raw=bytes.toString('latin1')
+  const rejected='Private path or debug information in '+label
+  const paths=/[\\/](?:Users|home|projects|Volumes|private|Documents|Desktop|Downloads|\.ssh|\.codex|Library|var[\\/]folders|tmp|workspace|workspaces)[\\/]/g
+  const diagnostic=/^\/Users\/([^/]+)\/Applications\/Unity\/Hub\/Editor\/[\d.a-z]+\/Unity\.app\/Contents\/Resources\/Scripting\/il2cpp\/libil2cpp\/(?:vm|icalls)\/(?:\w[\w.]*\/)*\w+\.cpp\(\d+\) : Unsupported internal call for IL2CPP/
+  let count=0
+  for(const {index} of raw.matchAll(paths)){
+    const path=raw.slice(index,index+512)
+    if(label==='Web.framework.js'&&path.startsWith('/home/web_user"'))continue
+    if(label==='Web.data'&&path.startsWith('/Library/PackageCache/com.unity.'))continue
+    if(label==='Web.wasm'&&path.startsWith('/tmp/v2_join_div_%s_%x\0'))continue
+    check(label==='Web.wasm'&&diagnostic.exec(path)?.[1]==='ash1794',rejected)
+    count++
+  }
+  for(const path of ['/Users/','\\Users\\','/home/','/projects/'])
+    check(!bytes.includes(Buffer.from(path,'utf16le')),rejected)
+  check(!/[a-z]:[\\/]+(?:users|projects|source|repos|workspace|builds?)[\\/]/i.test(raw),rejected)
+  check(!/sourceMappingURL|external_debug_info|\.symbols\.json|\.debug_(?:info|line|str)\b|Hummer Review/.test(raw),rejected)
+  if(count)console.error('Warning: '+count+' Unity editor diagnostics in Web.wasm contain the public handle ash1794.')
+}
+
+function checkData(data,wasm){
+  const error='Expected the Hummer release Web.data and matching Web.wasm'
+  check(data.length>=20&&data.toString('latin1',0,16)==='UnityWebData1.0\0',error)
+  const required=new Set(['data.unity3d','resources.resource','RuntimeInitializeOnLoads.json',
+    'ScriptingAssemblies.json','boot.config','Il2CppData/Metadata/global-metadata.dat','Resources/unity default resources'])
+  const end=data.readUInt32LE(16)
+  let at=20,position=end
+  while(at<end){
+    check(at+12<=end&&end<=data.length,error)
+    const offset=data.readUInt32LE(at),size=data.readUInt32LE(at+4),length=data.readUInt32LE(at+8)
+    at+=12
+    check(at+length<=end&&offset===position&&size>0&&offset+size<=data.length,error)
+    const name=data.toString('utf8',at,at+length)
+    check(required.delete(name),error)
+    if(name==='boot.config'){
+      const boot=data.toString('utf8',offset,offset+size)
+      check(/^wait-for-native-debugger=0$/m.test(boot)&&!/^(?:development|player-connection-debug|.*debugger.*)=1$/m.test(boot),
+        'Expected a release build with debugging disabled')
+    }
+    if(name==='data.unity3d'){
+      const version=/^UnityFS\0.{4}5\.x\.x\0([\d.a-z]+)\0/s.exec(data.toString('latin1',offset,offset+64))?.[1]
+      check(version&&wasm.includes(version),error)
+    }
+    position+=size
+    at+=length
+  }
+  check(!required.size&&position===data.length,error)
+  for(const marker of ['Game by Ashwin','Hummer on Campus','ThirdPartyNotices','CampusShare','CampusCopy'])
+    check(data.includes(marker),error)
+}
+
+function readPlayer(dir){
+  check(stat(dir)?.isDirectory(),'Supply the uncompressed Web/Build directory')
+  const entries=readdirSync(dir)
+  check(entries.length===player.length&&player.every(n=>entries.includes(n)),
+    'Build must contain only the four uncompressed Web release files. Remove any debug or symbol outputs.')
+  const payload=new Map(player.map(name=>[name,file(join(dir,name),name)]))
+  const wasm=payload.get('Web.wasm')
+  let module
+  try{module=new WebAssembly.Module(wasm)}catch{}
+  check(module,'Invalid Web.wasm')
+  check(!WebAssembly.Module.customSections(module,'name').length,'Expected a stripped release Web.wasm')
+  checkData(payload.get('Web.data'),wasm)
+  const loader=text(payload.get('Web.loader.js'),'Web.loader.js')
+  const framework=text(payload.get('Web.framework.js'),'Web.framework.js')
+  check(/^function createUnityInstance\(/.test(loader)&&Number(/wasmFileSize:(\d+)/.exec(loader)?.[1])===wasm.length,
+    'The release loader and Web.wasm do not match')
+  check(/^var unityFramework=/.test(framework)&&['CampusShare','CampusCopy','Hummer on Campus'].every(s=>framework.includes(s)),
+    'Expected the Hummer Web.framework.js with the sharing plugin')
+  try{new Script(loader);new Script(framework)}catch{throw new InputError('Invalid Unity JavaScript')}
+  for(const [name,bytes] of payload)checkPaths(name,bytes)
+  return payload
+}
+
+function addFonts(main,payload){
+  const assets=join(main,'assets')
+  check(stat(main)?.isDirectory()&&stat(assets)?.isDirectory(),'Supply a main-edition freeze with an assets directory')
+  for(const name of ['hummer.webp','hummer.svg','licenses.txt'])file(join(main,name),name)
+  const files=readdirSync(assets)
+  for(const face of faces){
+    const found=files.filter(name=>name.startsWith(face+'-')&&/^[\w-]+\.woff2$/.test(name))
+    check(found.length===1,'Expected one frozen '+face+' font')
+    const bytes=file(join(assets,found[0]),face)
+    check(bytes.length>=48&&bytes.toString('latin1',0,4)==='wOF2'&&bytes.readUInt32BE(8)===bytes.length,
+      'Invalid WOFF2 file for '+face)
+    payload.set('fonts/'+face+'.woff2',bytes)
+  }
+}
+
+function write(path,data){
+  writeFileSync(path,data,{flag:'wx',mode:0o644})
+  if(path.endsWith('.woff2'))return
+  const br=brotliCompressSync(data,{params:{[constants.BROTLI_PARAM_QUALITY]:8}})
+  writeFileSync(path+'.br',br,{flag:'wx',mode:0o644})
+  writeFileSync(path+'.gz',gzipSync(data,{level:9}),{flag:'wx',mode:0o644})
+}
+
+function pack(){
+  const str={type:'string'}
+  const {values:{build,main,terms,out}}=parseArgs({options:{build:str,main:str,terms:str,out:str}})
+  check(build&&main&&terms&&out,usage)
+  const dest=resolve(out)
+  check(!stat(dest)&&!dest.startsWith(resolve(build)+sep),'Supply a new output directory outside the Unity build')
+  const legal=file(terms,'End-user terms')
+  text(legal,'End-user terms')
+  checkPaths('end-user terms',legal)
+  const template=text(file(new URL('./index.html',import.meta.url),'Loading page'),'Loading page')
+  const payload=readPlayer(build)
+  addFonts(main,payload)
+  // Include names and length-independent hashes. Source paths, Vite suffixes
+  // and filesystem metadata never enter the release ID.
+  const inputs=[...payload,['index.html',template],['terms.txt',legal]]
+  const sha256=digest(JSON.stringify(inputs.map(([name,bytes])=>[name,digest(bytes)])))
+  const id=sha256.slice(0,24)
+  const html=template.replaceAll('@@BUILD@@','/unity/build/'+id)
+  check(!html.includes('@@')&&!html.includes('/assets/')&&faces.every(face=>html.includes('/unity/build/'+id+'/fonts/'+face+'.woff2')),
+    'Unresolved loading page paths')
+  mkdirSync(dirname(dest),{recursive:true})
+  const stage=mkdtempSync(join(dirname(dest),'.unity-'))
+  try{
+    const folder=join(stage,'build',id)
+    mkdirSync(join(folder,'fonts'),{recursive:true})
+    for(const [name,bytes] of payload)write(join(folder,name),bytes)
+    write(join(stage,'index.html'),html)
+    write(join(stage,'terms.txt'),legal)
+    // mkdtemp starts private. A separate static server must be able to traverse the finished tree.
+    chmodSync(stage,0o755)
+    check(!stat(dest),'The output directory was created during packaging')
+    renameSync(stage,dest)
+  }catch(error){
+    rmSync(stage,{recursive:true,force:true})
+    throw error
+  }
+  console.log(JSON.stringify({id,sha256,build:'/unity/build/'+id}))
+}
+
+try{pack()}catch(error){
+  const message=error instanceof InputError?error.message:error.code?.startsWith('ERR_PARSE_ARGS')?usage:'Packaging failed ('+(error.code||'unexpected input')+')'
+  console.error(message)
+  process.exitCode=1
+}

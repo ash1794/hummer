@@ -8,6 +8,7 @@ const browser=await chromium.launch({channel:existsSync('/Applications/Google Ch
   args:process.platform==='darwin'?['--use-angle=metal']:[]})
 const url=process.argv[2]||'http://127.0.0.1:5283/'
 const scarves=['Brick','Jamun','Peacock','Marigold']
+const sky=-1
 const complete=process.env.FULL_PALETTE==='1'
 mkdirSync('checks',{recursive:true})
 async function play(touch){
@@ -26,7 +27,10 @@ async function play(touch){
   const shot=name=>page.screenshot({path:'checks/player-bandanas-'+mode+'-'+name+'.png'})
   const wallet=async()=>{
     const [coins,best,longest,combos]=(await q('.pause .earnings b').allTextContents()).map(Number)
-    const worn=await q('.swatches').evaluate(root=>Number(root.querySelector('[aria-pressed=true]')?.dataset.bandana??-1))
+    const worn=await q('.swatches').evaluate(root=>{
+      const chosen=root.querySelector('[aria-pressed=true]')
+      return chosen?Number(chosen.dataset.bandana):null
+    })
     return {coins,best,longest,combos,worn}
   }
   const checkFocus=selector=>page.evaluate(s=>document.activeElement.matches(s),selector)
@@ -75,11 +79,11 @@ async function play(touch){
       await press(key)
       assert.ok(await checkFocus(selector),'focus stayed on the swatch')
     }
-    const worn=before.worn===i?-1:i
+    const worn=before.worn===i?null:i
     assert.deepEqual(await wallet(),{...before,worn})
     const picked=q('.swatches [aria-pressed=true]')
-    assert.equal(await picked.count(),worn<0?0:1)
-    if(worn>=0)assert.equal(await picked.getAttribute('aria-label'),scarves[worn]+' bandana')
+    assert.equal(await picked.count(),worn===null?0:1)
+    if(worn!==null)assert.equal(await picked.getAttribute('aria-label'),(worn===sky?'Sky':scarves[worn])+' bandana')
     assert.ok(await q('#panel.pause').isVisible())
   }
   try{
@@ -97,6 +101,9 @@ async function play(touch){
     await start()
     await pause()
     assert.equal(await q('[data-bandana]:disabled').count(),scarves.length)
+    assert.equal(await q('.earnings small').last().textContent(),'Combos')
+    assert.equal((await wallet()).worn,null)
+    assert(await q(band(sky)).isEnabled())
     await shot('locked')
     await click('.pause .gold')
     await click('#roam')
@@ -113,6 +120,25 @@ async function play(touch){
     await q('#scoreHud.chaining .chain-clock').waitFor()
     await move('stretch','t')
     await q('.chain-link').filter({hasText:'Sun salutation'}).waitFor()
+    if(touch){
+      // A larger text setting should move the complete sum to its own row
+      // before the total runs out of the pill or off the right edge.
+      const fit=await q('#scoreHud').evaluate(hud=>{
+        const initial=hud.style.webkitTextSizeAdjust
+        try{
+          return ['100%','150%'].map(scale=>{
+            hud.style.webkitTextSizeAdjust=scale
+            const box=hud.getBoundingClientRect()
+            const sum=hud.querySelector('.chain-sum')
+            const result=sum.querySelector('strong')
+            const r=result.getBoundingClientRect()
+            return r.width>0&&r.right<=Math.min(box.right,innerWidth)&&r.bottom<=box.bottom&&
+              Number(sum.querySelector('.chain-base').textContent)*2===Number(result.textContent)
+          })
+        }finally{hud.style.webkitTextSizeAdjust=initial}
+      })
+      assert.deepEqual(fit,[true,true])
+    }
     await shot('combo')
     await move('loaf','l')
     await q('#scoreHud[data-award=unlock]').waitFor()
@@ -125,8 +151,8 @@ async function play(touch){
     assert.equal(earned.best,earned.coins)
     assert.ok(earned.coins>=30&&earned.coins<140)
     assert.equal(earned.combos,1)
-    console.log(mode,'Roll, Stretch, Sphinx earned',earned.coins,'Meowcoins and Brick')
-    assert.equal(await q('[data-bandana]:enabled').count(),1)
+    console.log(mode,'Lounge, Stretch, Sphinx earned',earned.coins,'Meowcoins and Brick')
+    assert.equal(await q('[data-bandana]:enabled').count(),2)
     const records=await q('.earnings b').allTextContents()
     assert.deepEqual(records.map(Number),[earned.coins,earned.best,3,1])
     const locked=await q(band(1)).boundingBox()
@@ -134,9 +160,13 @@ async function play(touch){
     if(touch)await page.touchscreen.tap(x,y)
     else await page.mouse.click(x,y)
     assert.deepEqual(await wallet(),earned)
+    await select(sky)
     await select(0)
     await wait(240)
     await shot('chosen')
+    await select(sky)
+    await shot('sky')
+    await select(0)
     await select(0,'Space')
     await select(0)
     await click('[data-command=how]')
@@ -148,6 +178,13 @@ async function play(touch){
     await pause()
     assert.deepEqual(await q('.earnings b').allTextContents(),records)
     assert.equal(await q(band(0)).getAttribute('aria-pressed'),'true')
+    await select(sky)
+    await press('Escape')
+    await start(true)
+    await pause()
+    assert.equal(await q(band(sky)).getAttribute('aria-pressed'),'true')
+    assert.deepEqual(await q('.earnings b').allTextContents(),records)
+    await select(0)
     await click('[data-command=reset]')
     await wait(420)
     await click('#view')
@@ -177,7 +214,7 @@ async function play(touch){
         await pause()
         console.log(mode,'earned balance',(await wallet()).coins)
       }
-      assert.equal(await q('[data-bandana]:enabled').count(),scarves.length)
+      assert.equal(await q('[data-bandana]:enabled').count(),scarves.length+1)
       for(let i=0;i<scarves.length;i++)await select(i)
       await shot('all')
     }

@@ -22,7 +22,7 @@ namespace Hummer.Game
 
         [Serializable] public sealed class Wallet
         {
-            public int coins,best,longest,worn=-1;
+            public int coins,best,longest,combos,worn=-1;
             public string style="";
             public List<string> bestLine=new List<string>(),discoveries=new List<string>();
             public int Outfit => worn>=0?worn:style=="sky"?-1:-2;
@@ -51,6 +51,7 @@ namespace Hummer.Game
                 coins=Money(coins);
                 best=Money(best);
                 longest=Money(longest);
+                combos=Money(combos);
                 if (!Select(Outfit)) Select(style=="sky"?-1:-2);
                 if (bestLine==null || best==0) bestLine=new List<string>();
                 if (bestLine.Count>8) bestLine.RemoveRange(8,bestLine.Count-8);

@@ -46,7 +46,7 @@ for(const [first,x,z] of routes){
     // Drop back into the gap on purpose, then walk sideways out of it.
     move.reset(a.x+.6*x,a.z+.6*z,Math.atan2(x,z))
     move.jump(true)
-    run(1,x,z)
+    run(1.25,x,z)
     assert.equal(move.state.holding,true)
     run(.1,-x,-z)
     run(1,0,0)

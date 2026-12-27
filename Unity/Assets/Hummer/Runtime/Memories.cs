@@ -29,9 +29,19 @@ namespace Hummer.Game
             record=round.Count>past||(round.Count==past&&round.Count==8&&runTicks<PlayerPrefs.GetInt(RecordKey,450));
             if(record)
             {
-                PlayerPrefs.SetInt(CountKey,round.Count);
-                PlayerPrefs.SetInt(RecordKey,runTicks);
-                PlayerPrefs.Save();
+                // A full preferences store must not prevent the class photo
+                // and leave the player waiting for the results screen.
+                try
+                {
+                    PlayerPrefs.SetInt(CountKey,round.Count);
+                    PlayerPrefs.SetInt(RecordKey,runTicks);
+                    PlayerPrefs.Save();
+                }
+                catch(PlayerPrefsException)
+                {
+                    record=false;
+                    Show("Couldn’t save the class record.",4);
+                }
             }
             sound.Cue("coin");
             // Compose the ensemble at 16:9. No movement or inputs advance during this exposure.
@@ -63,30 +73,88 @@ namespace Hummer.Game
             image.Apply(false);
             return image;
         }
-        void CapturePhoto(){ if(!takingPicture)StartCoroutine(Exposure()); }
+        Texture2D pendingPhoto;
+        void DiscardPhoto()
+        {
+            if(pendingPhoto)Destroy(pendingPhoto);
+            pendingPhoto=null;
+        }
+        void CapturePhoto(){ if(!takingPicture&&!pendingPhoto)StartCoroutine(Exposure()); }
         IEnumerator Exposure()
         {
             takingPicture=true;
+            ClearInput();
             yield return new WaitForEndOfFrame();
-            Texture2D image=null;
-            try{image=Read(new Rect(0,0,Screen.width,Screen.height));Write(image,false);}
-            finally{if(image)Destroy(image);takingPicture=false;}
+            try{pendingPhoto=Read(eye.pixelRect);}
+            catch(Exception){Show("Couldn’t take the photo. Try again.",3);}
+            finally{takingPicture=false;}
+        }
+
+        // Save what the player actually saw, before drawing the paper card.
+        // Keep this texture in the current session only, like the class shot.
+        IEnumerator KeepSunset()
+        {
+            takingPicture=true;
+            yield return new WaitForEndOfFrame();
+            try
+            {
+                if(group)Destroy(group);
+                group=Read(eye.pixelRect);
+            }
+            catch(Exception problem)
+            {
+                Debug.LogWarning("Using the portrait for the sunset card. "+problem.Message);
+            }
+            finally
+            {
+                takingPicture=false;
+                Open(Panel.End);
+            }
+        }
+        string AdventureHighlights()
+        {
+            string outcome=walk.Friends+"/5 Friends";
+            if(walk.Best>0)outcome+="   ·   "+walk.Best+" Best chain";
+            if(walk.Combos>0)outcome+="   ·   "+walk.Combos+" Combos";
+            return outcome;
+        }
+
+        // Keep every move intact and split long lines only at a transition.
+        static string MoveCaption(string line)
+        {
+            // The packaged typefaces include the chevron, but no arrow glyph.
+            line=line.Replace('→','›');
+            if(line.Length<=38)return line;
+            int middle=line.Length/2;
+            int split=line.LastIndexOf('›',middle),next=line.IndexOf('›',middle);
+            if(split<0||next>=0&&next-middle<middle-split)split=next;
+            if(split<0)return line;
+            split--;
+            return line.Substring(0,split+2)+"\n"+line.Substring(split+3);
         }
 
         void EndPage()
         {
             bool late=round!=null;
-            var shot=late?group:portrait;
+            var shot=group?group:portrait;
+            string line=late?"":MoveCaption(walk.BestLine);
+            float extra=line.Length==0?0:49;
             float height=Mathf.Min(Height-Top*2,804);
-            float span=Mathf.Min(Width-Left*2,(height-238)*16/9,816);
+            float span=Mathf.Min(Width-Left*2,(height-238-extra)*16/9,816);
             float h=span*9/16;
-            float x=(Width-span)/2,y=(Height-h-215)/2;
-            Fill(R(x-13,y-10,span+26,h+234),Milk,17);
+            float x=(Width-span)/2,y=(Height-h-215-extra)/2;
+            Fill(R(x-13,y-10,span+26,h+234+extra),Milk,17);
             Head(R(x+8,y,span-16,53),late?(round.Count==8?"Everyone’s late!":round.Count+" of 8 late to class"):"Sunset catnap",35,Ink);
             string result=late?(record?"New best   ·   ":"")+"Best  "+PlayerPrefs.GetInt(CountKey,0)+" / 8"+
                     (PlayerPrefs.GetInt(CountKey,0)==8?"   ·   "+Seconds(PlayerPrefs.GetInt(RecordKey,450)):""):
-                    walk.Coins+" coins    ·    "+walk.Best+" best line    ·    "+walk.Friends+"/5 invited";
+                    AdventureHighlights();
             Label(R(x+8,y+51,span-16,28),result,18,Rust,display,TextAnchor.MiddleLeft);
+            if(line.Length>0)
+            {
+                Label(R(x+8,y+78,span-16,18),"Best line",13,Rust,display,TextAnchor.MiddleLeft);
+                Label(R(x+8,y+96,span-16,35),line,13,Ink,reading,TextAnchor.MiddleLeft);
+                y+=extra;
+            }
             if(shot)Picture(R(x,y+85,span,h),shot);
             y+=h+94;
             if(Button(R(x,y,span*.5f-4,41),"Scorecard"))SaveCard();
@@ -95,12 +163,13 @@ namespace Hummer.Game
             if(Button(R(x,y+49,unit-6,43),"Home",false,16,true))Enter(Place.Home);
             if(late&&Button(R(x+unit,y+49,unit-6,43),"Free roam",false,16,true))Enter(Place.Adventure,explore:true);
             if(Button(R(x+span-unit+6,y+49,unit-6,43),late?"Play again":"Keep exploring",true,16,true))ContinueAfter();
-            Label(R(x,y+94,span,31),"Game by Ashwin\nash1794",13,Ink,display,TextAnchor.MiddleCenter,true);
+            Label(R(x,y+94,span,31),"Game by Ashwin\nash1794",12,Ink,display,TextAnchor.MiddleCenter,true);
         }
 
         void SaveCard()
         {
             if(sending)return;
+            toastTime=0; // A previous message must not be baked into the saved image.
             postcard=true;
             if(card){Destroy(card);card=null;}
             StartCoroutine(WaitForCard());
@@ -115,7 +184,8 @@ namespace Hummer.Game
             yield return new WaitForEndOfFrame();
             if(!postcard)yield break;
             var r=CardRect();
-            card=Read(R(r.x*Scale,(Height-r.yMax)*Scale,r.width*Scale,r.height*Scale));
+            try{card=Read(R(r.x*Scale,(Height-r.yMax)*Scale,r.width*Scale,r.height*Scale));}
+            catch(Exception){postcard=false;Show("Couldn’t prepare the card. Try again.",3);}
         }
         void SharePage()
         {
@@ -125,15 +195,47 @@ namespace Hummer.Game
             Rect at(float x,float y,float w,float h)=>R(r.x+x*u,r.y+y*u,w*u,h*u);
             Fill(r,Milk);
             Label(at(21,12,351,28),"HUMMER  /  ON CAMPUS",14*u,Rust,display,TextAnchor.MiddleLeft);
-            Head(at(21,49,361,63),late?round.Count+" of 8 late":"Five more minutes",44*u,Ink);
-            string result=late?"Class photo   ·   "+Seconds(runTicks):
-                walk.Coins+" coins    ·    "+walk.Friends+"/5 invited    ·    "+walk.Best+" best";
-            Label(at(22,108,354,28),result,19*u,Rust,display,TextAnchor.MiddleLeft);
-            Picture(at(0,155,400,225),late&&group?group:portrait);
-            Label(at(21,395,351,38),late?"Can you get the whole class?":"Can you beat my best line?",23*u,Ink,display,TextAnchor.MiddleLeft);
+            Picture(at(0,155,400,225),group?group:portrait);
+            if(late)
+            {
+                Head(at(21,49,361,63),round.Count+" of 8 late",44*u,Ink);
+                Label(at(22,108,354,28),"Class photo   ·   "+Seconds(runTicks),19*u,Rust,display,TextAnchor.MiddleLeft);
+                Label(at(21,395,351,38),"Can you get the whole class?",23*u,Ink,display,TextAnchor.MiddleLeft);
+            }
+            else
+            {
+                Head(at(21,37,361,48),walk.Finished?"Six cats. One sunset.":"Five more minutes",39*u,Ink);
+                string line=MoveCaption(walk.BestLine);
+                if(walk.Finished)
+                {
+                    Label(at(22,88,356,28),AdventureHighlights(),18*u,Rust,display,TextAnchor.MiddleLeft);
+                    if(line.Length>0)Label(at(22,116,356,28),"Same time tomorrow?",19*u,Ink,reading,TextAnchor.MiddleLeft);
+                }
+                else
+                {
+                    void Record(int i,int value,string label)
+                    {
+                        Label(at(19+i*91,82,89,24),value.ToString(),18*u,Rust,display);
+                        Label(at(19+i*91,106,89,17),label,13*u,Ink,reading);
+                    }
+                    Record(0,walk.Coins,"Meowcoins");
+                    Record(1,walk.Best,"Best chain");
+                    Record(2,walk.Longest,"Most moves");
+                    Record(3,walk.Combos,"Combos");
+                    string finds=walk.Friends+"/5 Friends   ·   "+walk.Butterflies+"/30 Butterflies   ·   "+walk.Perches+"/6 Perches";
+                    Label(at(22,124,356,26),finds,15*u,Ink,reading);
+                }
+                if(line.Length>0)
+                {
+                    Label(at(21,382,357,19),"Best line",14*u,Rust,display,TextAnchor.MiddleLeft);
+                    Label(at(21,401,357,35),line,13*u,Ink,reading,TextAnchor.MiddleLeft);
+                }
+                else Label(at(21,395,351,38),walk.Finished?"Same time tomorrow?":"Can you find all five cats?",23*u,Ink,display,TextAnchor.MiddleLeft);
+            }
             Label(at(21,443,233,36),"hummer.ash1794.me",17*u,Rust,reading,TextAnchor.MiddleLeft);
             Label(at(257,438,124,42),"Game by Ashwin\nash1794",13*u,Ink,display,TextAnchor.MiddleRight,true);
             if(Button(R(r.x,r.yMax+12,r.width*.3f,44),"Back")){postcard=false;return;}
+            if(!card)Label(R(r.x+r.width*.31f,r.yMax+12,r.width*.69f,44),"Preparing image…",15,Milk,reading);
             if(card&&Button(R(r.x+r.width*.31f,r.yMax+12,r.width*.32f,44),"Save"))Write(card,false);
             if(card&&Button(R(r.x+r.width*.64f,r.yMax+12,r.width*.36f,44),"Share",true))Write(card,true);
         }
@@ -146,13 +248,13 @@ namespace Hummer.Game
             Show("Challenge link copied");
             #endif
         }
-        void Write(Texture2D image,bool share)
+        void Write(Texture2D image,bool share,bool jpeg=false)
         {
             if(!image)return;
             try
             {
-                string name="Hummer-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+".png";
-                var data=image.EncodeToPNG();
+                string name="Hummer-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+(jpeg?".jpg":".png");
+                var data=jpeg?image.EncodeToJPG(92):image.EncodeToPNG();
                 #if UNITY_WEBGL && !UNITY_EDITOR
                 CampusShare(name,data,data.Length,share?1:0,ShareUrl);
                 #else
@@ -172,6 +274,7 @@ namespace Hummer.Game
                 }
                 else Show("Saved to "+Path.GetFileName(pictures)+"/Hummer",3);
                 #endif
+                if(jpeg)DiscardPhoto();
             }
             catch(Exception){Show("Couldn’t save. Check storage and try again.",4);}
         }

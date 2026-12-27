@@ -25,7 +25,13 @@ async function check(touch){
   })
   const tap=selector=>touch?page.tap(selector):page.click(selector)
   const toggle=()=>touch?tap('#roam'):page.keyboard.press('o')
-  const perform=id=>touch?tap('#'+id):page.keyboard.press(actions[id].key.toLowerCase())
+  const perform=async id=>{
+    if(!touch)return page.keyboard.press(actions[id].key.toLowerCase())
+    const open=!await page.isVisible('#'+id)
+    if(open)await tap('#acts')
+    await tap('#'+id)
+    if(open)await tap('#acts')
+  }
   const jump=()=>touch?tap('#leap'):page.keyboard.press('Space')
   const place=(x,z,angle=0)=>page.evaluate(args=>__hummer.teleport(...args),[x,z,angle])
   const advance=seconds=>page.evaluate(dt=>{
@@ -124,6 +130,8 @@ async function check(touch){
       assert.equal(await page.getAttribute('#roam','aria-pressed'),'false')
       assert.equal(await page.isVisible('#quest'),true)
       assert.equal(later.near,cat.ask)
+      assert.ok(await page.isVisible('#'+cat.action+'.suggested'),cat.name+' has a shortcut')
+      if(touch)assert.ok(await page.locator('#actions button:visible').count()<=3)
       if(cat.action==='meow'){
         // A second call just after the switch must bypass the normal
         // duplicate-greeting guard while the first call is still audible.

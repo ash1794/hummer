@@ -2,7 +2,7 @@
 // at the top of a running jump and they get the shot on the first try.
 export function createRules(){
   const poses=['sit','roll','stretch','nap']
-  const cue={sit:'Sit',roll:'Roll',stretch:'Stretch',nap:'Nap',meow:'Meow'}
+  const cue={sit:'Sit',roll:'Lounge',stretch:'Stretch',nap:'Nap',meow:'Meow'}
   const request={
     sit:'Wait, let me get my phone!',
     roll:'One for my lock screen?',
@@ -39,7 +39,8 @@ export function createRules(){
     // override a request or replace that first encounter.
     // Judge the pass once, just as Hummer starts to descend. A student
     // who sees a later part of the arc can still ask for a portrait.
-    const peak=flight&&!flight.passed&&height>1.45&&cat.y<height
+    // The 42 cm threshold separates a running tap from a pounce or trot.
+    const peak=flight&&!flight.passed&&height>.70&&cat.y<height
     if(peak)flight.passed=true
     height=cat.y
     const longJump=landed&&flight&&Math.hypot(cat.x-flight.x,cat.z-flight.z)>4.8
@@ -108,7 +109,7 @@ export function createRules(){
     }else{
       f.key='jump'
       if(score&&nearest.d>5.45)f.guide='sprint'
-      f.hint=f.guide==='sprint'?'Sprint and jump past them':'Jump near them, then pose'
+      f.hint='Jump near them, then pose'
     }
   }
 }

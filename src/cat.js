@@ -67,7 +67,13 @@ function coatShader(shader, gaze, whiskerFloor) {
   shader.uniforms.felineGaze={value:gaze}
   shader.uniforms.whiskerFloor={value:whiskerFloor}
   shader.uniforms.coatGrain={value:grain}
-  const optic='#ifdef HUMMER_EYES\n centroid varying vec3 vOptic;\n#endif\n'
+  // Both rigs share the cornea. Only the campus cats draw the entire
+  // coat here. Hummer's separate groom already measures its own clearance.
+  const optic=`centroid varying vec3 vOptic;
+    #ifndef HUMMER_EYES
+      centroid varying float vPadHeight;
+    #endif
+  `
   shader.vertexShader = optic+'attribute float surface; uniform vec3 whiskerFloor; centroid varying float vSurface; centroid varying vec3 vRest; centroid varying vec3 vPigment;\n' +
     shader.vertexShader
       // Only the tongue needs all four controls. Skip unused bone fetches.
@@ -80,14 +86,20 @@ function coatShader(shader, gaze, whiskerFloor) {
         #endif`)
       .replace('#include <color_vertex>', '#include <color_vertex>\n vSurface = surface; vRest = position; vPigment = color.rgb;')
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-        #ifdef HUMMER_EYES
-          vOptic=vec3(0.,0.,1.);
-          if(surface < -2.5){
-            mat4 frame=modelViewMatrix*bindMatrixInverse*boneMatX;
-            vec3 ray=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
-            // Strip the lid scale out of the viewing basis during a blink.
-            vOptic=vec3(dot(ray,normalize(frame[0].xyz)),dot(ray,normalize(frame[1].xyz)),dot(ray,normalize(frame[2].xyz)));
-          }
+        vOptic=vec3(0.,0.,1.);
+        if(surface < -2.5){
+          mat4 frame=modelViewMatrix*bindMatrixInverse*boneMatX;
+          vec3 ray=normalize(-(modelViewMatrix*vec4(transformed,1.)).xyz);
+          // Strip the lid scale out of the viewing basis during a blink.
+          vOptic=vec3(dot(ray,normalize(frame[0].xyz)),dot(ray,normalize(frame[1].xyz)),dot(ray,normalize(frame[2].xyz)));
+        }
+        #ifndef HUMMER_EYES
+          // Leg and plume rings each start at their own bone's origin.
+          // Join their coordinates before interpolating the grain.
+          float link=skinIndex.x+skinWeight.y;
+          if(abs(surface-1.)<.001)vRest.y+=.15*link;
+          if(abs(surface-1.22)<.001)vRest.z+=.091*link;
+          vPadHeight=dot(whiskerFloor,vec3(transformed.xy,1.));
         #endif
         // Soft contact sweeps the whisker tips back along the floor.
         if(abs(surface-1.16)<.001 || abs(surface-.94)<.001){
@@ -124,6 +136,7 @@ function coatShader(shader, gaze, whiskerFloor) {
         float weave=texture2D(coatGrain,threads*vec2(5.,3.)).r;
         diffuseColor.rgb *= .839+.306*weave;
       }
+      #ifdef HUMMER_EYES
       if(coatSurface > .55 && coatSurface < .9){
         vec3 p = vec3(abs(vRest.x),vRest.yz);
         vec2 flow = vec2(p.y - .36*p.z + .25*p.x, p.z+.39*p.x);
@@ -138,14 +151,56 @@ function coatShader(shader, gaze, whiskerFloor) {
           hairs=mix(fore,hairs,smoothstep(-.027,.071,p.x-.15-.46*p.y));
         }
         diffuseColor.rgb *= .815 + .271*hairs + .099*shadow;
-      }`)
+      }
+      #else
+      // Short nap under longer locks. Both scales filter into the same
+      // grain mip chain, keeping the marks attached to the moving coat.
+      float loft=0.;
+      if(coatSurface>.4 && abs(coatSurface-1.16)>.001){
+        vec3 p=vec3(abs(vRest.x),vRest.yz);
+        vec2 flow=vec2(p.y-.39*p.z+.42*p.x,.38*p.z+.12*p.x);
+        if(coatSurface<.63)
+          flow=vec2(vRest.x-.33*p.z,.325*p.y+.124*p.z);
+        if(coatSurface>.73 && coatSurface<.9){
+          vec2 brow=vec2(p.x-.19*p.y*smoothstep(.0,.098,p.x),.29*p.y+.121*p.z);
+          vec2 cheek=vec2(p.y+.34*p.x-.29*p.z,.36*p.x-.177*p.z);
+          flow=mix(brow,cheek,smoothstep(.062,.158,p.x-.32*p.y));
+        }
+        if(abs(coatSurface-1.)<.001)
+          flow=vec2(.094*atan(max(p.x,.0001),p.z),.239*p.y+.19*p.z);
+        if(coatSurface>1.2)flow=vec2(vRest.x+.64*p.y-.23*p.z,.23*p.z);
+        flow.x+=.003*sin(24.*p.y+35.*p.z)+.002*sin(61.*vRest.x+51.*p.z);
+        float locks=texture2D(coatGrain,.763*flow).r-.5;
+        float hairs=texture2D(coatGrain,3.62*flow).r-.5;
+        loft=.256*locks+.447*hairs;
+        diffuseColor.rgb*=1.+loft*(1.-.35*smoothstep(.35,.92,diffuseColor.r));
+      }
+      #endif`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection; if(!(dot(normal,normal)>.001)) normal=vec3(0.,0.,1.);')
     .replace('#include <opaque_fragment>', `
       vec3 eye = vViewPosition*inversesqrt(max(1.e-8,dot(vViewPosition,vViewPosition)));
       float grazing = clamp(1. - abs(dot(eye,normal)),0.,1.);
-      float fur = max(0.,coatSurface);
-      outgoingLight += fur * grazing * grazing * mix(vec3(.24,.29,.34),vec3(1.,.91,.81),coatSun) *
-                     (.056 + .16 * sqrt(max(vec3(0.),diffuseColor.rgb)));
+      #ifdef HUMMER_EYES
+        float fur = max(0.,coatSurface);
+        outgoingLight += fur * grazing * grazing * mix(vec3(.24,.29,.34),vec3(1.,.91,.81),coatSun) *
+                       (.056 + .16 * sqrt(max(vec3(0.),diffuseColor.rgb)));
+      #else
+        // Follow the player's sky, reflected stone and low backlight.
+        // Scatter at the fibre tips, never across the broad face of the coat.
+        if(coatSurface>.4){
+          vec3 sun=vec3(.93,.73,.51);
+          #if NUM_DIR_LIGHTS > 0
+            float back=max(0.,dot(-eye,directionalLights[0].direction));
+            sun+=vec3(1.,.65,.33)*2.3*back*back;
+          #endif
+          vec3 sky=mix(vec3(.19,.235,.28),sun,coatSun);
+          float silk=grazing*grazing*(.62+.38*grazing);
+          outgoingLight+=silk*sky*(.102+.28*loft)*(.37+sqrt(diffuseColor.rgb));
+          outgoingLight+=mix(vec3(.038,.044,.052),vec3(.063,.047,.04),coatSun)*diffuseColor.rgb;
+          outgoingLight=mix(outgoingLight,diffuseColor.rgb*mix(vec3(.62,.663,.705),vec3(.92,.874,.83),coatSun),.155);
+          outgoingLight*=.45+.55*smoothstep(-.003,.092,vPadHeight);
+        }
+      #endif
       if(coatSurface > .055 && coatSurface < .065){
         vec3 ref = reflect(-eye,normal);
         float highlight = max(0.,dot(ref,normalize(vec3(-.136,.65,1.))));
@@ -159,9 +214,8 @@ function coatShader(shader, gaze, whiskerFloor) {
           outgoingLight=mix(outgoingLight,diffuseColor.rgb*(.366+.54*coatSun),.69);
       #endif
       if(coatSurface < -2.5){
-        float side = coatSurface < -3.5 ? -1. : 1.;
-        vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
-        #ifdef HUMMER_EYES
+          float side = coatSurface < -3.5 ? -1. : 1.;
+          vec2 st = vRest.xy + vec2(side*felineGaze.z,.001) - felineGaze.xy;
           // Refract toward a recessed iris. Subtract the head-on ray so
           // the fitted gaze stays registered to the lids in portrait.
           vec3 sight=normalize(vOptic);
@@ -172,10 +226,8 @@ function coatShader(shader, gaze, whiskerFloor) {
           vec3 trace=lensRay/max(.48,-dot(lensRay,axisN))-primary/max(.48,-dot(primary,axisN));
           float depth=max(.0045,.0138-3.18*dot(vRest.xy,vRest.xy));
           st+=depth*trace.xy;
-        #endif
-        float r = length(st * vec2(21.1,22.75));
-        float a = r>1.e-5?atan(st.y,st.x):0.;
-        #ifdef HUMMER_EYES
+          float r = length(st * vec2(21.1,22.75));
+          float a = r>1.e-5?atan(st.y,st.x):0.;
           // The iris moves behind the cornea. Keep the pupil edge smooth
           // as its fibres contract into the collarette in dim light.
           float aperture=felineGaze.w;
@@ -234,36 +286,6 @@ function coatShader(shader, gaze, whiskerFloor) {
           float film=outer*glass*(.042*sky+.46*skylight+.44*roll*rim*(.19+.81*horizon));
           field+=vec3(.43,.57,.69)*film*(.53+.47*coatSun);
           outgoingLight=field+vec3(.542,.594,.623)*glint*light;
-        #else
-          vec2 fibre=vec2(a*.178,r*.049);
-          float ray=texture2D(coatGrain,fibre).r;
-          float strands=texture2D(coatGrain,fibre*.45).r;
-          float dusk=smoothstep(.017,.035,felineGaze.w);
-          float collarette=1.-smoothstep(.31+.13*ray,.66+.13*ray,r);
-          vec3 field=outgoingLight*(.48+.37*ray+.27*strands);
-          field=mix(field,vec3(.236,.18,.078),(.21+.13*coatSun)*collarette);
-          vec3 rim=vec3(.023,.017,.014);
-          float corona=sin(51.*a+.38*strands+4.*r)+sin(96.*a+.53*ray+6.*r);
-          field*=1.+.086*corona*smoothstep(.12,.53,r);
-          field=mix(field,rim,smoothstep(.702,.929,r));
-          field*=mix(vec3(1.077,1.01,.908),vec3(.219,.24,.265),dusk);
-          float luminous=(1.-smoothstep(.485,.84,r))*(.045+.055*strands)*(.14+.86*coatSun);
-          field+=vec3(.63,.61,.284)*luminous*(1.-.67*dusk);
-          float h=abs(st.y+.001)/mix(.027,.033,dusk);
-          float width=abs(st.x)/max(.001,felineGaze.w*(.924+.071*strands));
-          float pupil=mix(width+.13*h+.87*h*h,sqrt(width*width+h*h),.19+.81*dusk);
-          float soft=max(.018,.72*fwidth(pupil));
-          field=mix(vec3(.0024,.0032,.0029),field,smoothstep(1.-soft,1.+soft,pupil));
-          field*=1.-.53*smoothstep(.004,.030,st.y);
-          vec3 reflected=reflect(-eye,normal);
-          float ambient=smoothstep(-.08,.74,reflected.y);
-          field+=vec3(.034,.05,.059)*ambient*ambient*mix(.86,.59,dusk);
-          float offset=clamp(eye.x,-.73,.73)*.009;
-          vec2 sparkle=(st-vec2(-.006+offset,.01))*vec2(476.,548.);
-          vec2 pin=(st-vec2(.001+offset,.013))*810.;
-          float glint=exp(-dot(sparkle,sparkle)*.87)+.81*exp(-dot(pin,pin));
-          outgoingLight=field+vec3(.89,.95,.972)*glint*(.59+.41*coatSun)*(1.-.48*dusk);
-        #endif
       }else if(coatSurface < -.5) {
         float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);
         outgoingLight += vec3(.066,.095,.116) * reflection * reflection;
@@ -441,9 +463,13 @@ function sculpt(hero,gaze,whiskerFloor) {
 const poses = {
   //       hip           shoulder     head          forefeet     hind feet      angles & splay
   stand:  [.746,-.565,   .784,.391,   1.18,.669,    0,.461,        0,-.59,      0, 0,0,0],
-  coil:   [.521,-.465,   .578,.365,   .826,.738,    0,.492,        0,-.48,    -.18, 0,0,.034],
-  push:   [.785,-.456,   1.126,.425,  1.381,.739,   .674,.873,    -.111,-.772,-.284,.44,.51,.035],
-  extend: [.71,-.571,    1.14,.326,   1.349,.689,  1.24,.943,   .151,-1.121, -.194,.126,.705,.019],
+  coil:   [.574,-.48,    .722,.39,    .997,.735,   .083,.489,       0,-.498,  -.105,.335,0,.014],
+  load:   [.491,-.459,   .659,.377,   .941,.739,   .069,.49,        0,-.493,  -.164,.372,0,.019],
+  lift:   [.718,-.481,   .999,.402,  1.207,.755,   .339,.639,    .019,-.689,  -.197,.713,.148,.014],
+  push:   [.699,-.504,  1.078,.377,  1.307,.738,   .529,.752,   -.077,-.809,  -.229,.811,1.23,.009],
+  extend: [.757,-.558,  1.071,.401,  1.281,.764,   .805,.742,    .204,-1.183, -.067,.733,2.01,.009],
+  apex:   [.9,-.565,    1.01,.416,   1.292,.765,   .983,.992,    .343,-1.058,  .052,.191,1.732,.012],
+  brace:  [.892,-.524,   .693,.421,   .9,.79,      .075,.845,    .303,-.671,   .214,.182,.69,.036],
   shelf:  [.721,-.472,   .718,.332,   1.02,.634,    .042,.428,   .218,-.484,  .095,.087,.174,.038],
   hang:   [.348,-.282,   1.08,.314,   1.285,.493,  1.51,.872,   -.195,-.324, -.238,.03,.47,.016],
   lever:  [.485,-.43,    .861,.361,   1.023,.709,   .69,.704,    .073,-.247,  .088,0,.463,.034],
@@ -458,15 +484,28 @@ function poseBetween(p,a,b,u) {
   const f=smooth(u)
   for(let i=0;i<p.length;i++)p[i]=mix(a[i],b[i],f)
 }
-function aerialPose(p,phase,u,vy) {
+function aerialPose(p,phase,u,vy,origin,entry) {
   const k=poses
   switch(phase) {
-    case 'gather': poseBetween(p,k.stand,k.coil,u); return smooth(u*3.3)
+    case 'gather':
+      // A tap releases from the first crouch. A longer hold sinks
+      // onto the hocks, then drives the chest up before toe-off.
+      if(u<.6)poseBetween(p,k.stand,k.coil,u/.6)
+      else if(u<.84)poseBetween(p,k.coil,k.load,(u-.6)/.24)
+      else poseBetween(p,k.load,k.lift,(u-.84)/.16)
+      return smooth(u*2.6)
     case 'rise':
-      if(u<.355) poseBetween(p,k.coil,k.push,u/.355)
-      else poseBetween(p,k.push,k.extend,(u-.355)/.645)
+      // The shoulders lead while both hocks drive back. Unfold the
+      // wrists below his chin and bring the spine level by the apex.
+      if(u<.16)poseBetween(p,origin==='gather'?entry:k.lift,k.push,u/.16)
+      else if(u<.55)poseBetween(p,k.push,k.extend,(u-.16)/.39)
+      else {
+        poseBetween(p,k.extend,k.apex,(u-.55)/.45)
+        // Lift the wrists before reaching out over a high lip.
+        p[7]=mix(k.extend[7],k.apex[7],smooth((u-.85)/.15))
+      }
       break
-    case 'reach': poseBetween(p,k.extend,k.hang,u); break
+    case 'reach': poseBetween(p,origin==='rise'||origin==='fall'?entry:k.apex,k.hang,u); break
     case 'crest':
       if(u<.47) poseBetween(p,k.haul,k.shelf,u/.47)
       else poseBetween(p,k.shelf,k.touch,(u-.47)/.53)
@@ -478,7 +517,11 @@ function aerialPose(p,phase,u,vy) {
       break
     case 'slip': poseBetween(p,k.hang,k.slip,u); break
     case 'fall':
-      if(u>.81) poseBetween(p,k.fall,k.touch,(u-.81)/.19)
+      if(origin==='rise'){
+        // The forepaws reach down as the hind feet fold under the rump.
+        if(u<.65)poseBetween(p,entry,k.brace,u/.65)
+        else poseBetween(p,k.brace,k.touch,(u-.65)/.29)
+      }else if(u>.81) poseBetween(p,k.fall,k.touch,(u-.81)/.19)
       else poseBetween(p,k.right,k.fall,max(u/.81,-vy*.125))
       break
     case 'land':
@@ -488,6 +531,33 @@ function aerialPose(p,phase,u,vy) {
     default:return 0
   }
   return 1
+}
+
+// A landing allows the waist to overhang a cushion. For a rested pose,
+// move the body inside its usable top, leaving the motor where it landed.
+function chairSupport(ground,p) {
+  if(!ground?.indoor||!ground.near||p.y<=0)return
+  const local=ground.near(p.x,p.z)
+  for(const b of local) {
+    if(b.occupied||abs(b.h-p.y)>.012||p.x<b.left-.16||p.x>b.right+.16||p.z<b.front-.16||p.z>b.back+.16)continue
+    let {left,right,front,back}=b
+    const w=right-left,d=back-front
+    if(max(w,d)>1.75||max(w,d)<.54||min(w,d)<.11)continue
+    for(const a of local) {
+      if(a.h<=p.y+.035||a.left>=right||a.right<=left||a.front>=back||a.back<=front)continue
+      if(a.front>=p.z)back=a.front
+      else if(a.back<=p.z)front=a.back
+      else if(a.left>=p.x)right=a.left
+      else if(a.right<=p.x)left=a.right
+    }
+    if(min(right-left,back-front)<.11)continue
+    // The red lecture chair has a curved, rearward-leaning crown.
+    // Only its central arc reaches the flat top of the collision box.
+    if(abs(w-.91)<.001&&abs(d-.145)<.001)
+      return {left:b.x-.163,right:b.x+.163,front:b.z+.003,back:b.z+.059}
+    const x=min(.081,(right-left)*.23),z=min(.081,(back-front)*.23)
+    return {left:left+x,right:right-x,front:front+z,back:back-z}
+  }
 }
 
 // Optional pose.aim is a point relative to the cat's root. pose.feet supplies
@@ -570,7 +640,11 @@ export function createCat(variant=0) {
   skin(neck,(a,t)=>{
     const [y,w,back,front]=loft(ruff,t),c=cos(a)
     return new V(w*sin(a),y,c*(c>0?front:back))
-  },a=>hero?tone(cream,.887-.062*cos(a)):side,hero?42:14,hero?29:9,.591)
+  },(a,t)=>{
+    if(hero)return tone(cream,.887-.062*cos(a))
+    const c=tint(side,coat,.52*smooth(t*2.8)+.28*(1-cos(a)))
+    return c.multiplyScalar(.82+.13*cos(a)-.14*smooth((t-.47)*4))
+  },hero?42:14,hero?29:9,.591)
   part('coatFur')
   for(let i=0; i<(hero?1950:0); i++) {
     const a=rand()*tau,h=.03+1.36*rand(),n=new V(sin(a)*cos(h),sin(h),cos(a)*cos(h))
@@ -759,7 +833,8 @@ export function createCat(variant=0) {
           across.subVectors(cups[min(j+1,rim.length-1)][i],cups[max(0,j-1)][i])
           normal.lerp(tangent.cross(across).normalize().multiplyScalar(sign),.78).normalize()
         }
-        const pigment=hero?pinnaDye(a,j,p,c):j<9?coat:pink
+        const base=hero?c:j<6?coat:j<9?tint(coat,c,.37):tint(c,pink,.24)
+        const pigment=pinnaDye(a,j,p,base)
         // Keep the whole pinna below the .55 body-grain branch. The ear
         // shader blends its own grain over the rim using the .45–.54 span.
         return vert(ear,p,normal,pigment,hero&&j<6?.54:.45)
@@ -1139,17 +1214,17 @@ export function createCat(variant=0) {
     skin(scarf,(a,t)=>{
       const v=PI*(t-.5)
       const fold=.95+.091*sin(t*14+3*a)+.094*sin(22*t+1.58*a)
-      return new V(.198+.071*sin(a)*cos(v)*fold,.128+.071*sin(v)+.015*sin(a),-.145+.073*cos(a)*cos(v)*fold)
+      return new V(.173+.061*sin(a)*cos(v)*fold,.112+.061*sin(v)+.011*sin(a),-.131+.067*cos(a)*cos(v)*fold)
     },(a,t)=>tint(0x990d18,0xee3929,.31+.466*cos(t*14+3*a)),26,13,.19)
     for(let k=0;k<2;k++) {
       const tie=joint('Ribbon',scarf)
       ties.push(tie)
-      const clothLength=k?.396:.443
+      const clothLength=k?.253:.316
       skin(tie,(a,t)=>{
-        const r=(.028+.035*sin(t*PI)**.7)*(1-.973*smooth((t-.643)/.366))
-        const x=cos(a)*r+.019*sin(t*tau)-.024*k*t
-        const curl=.029*cos(a)**2+.004*sin(a*3+8*t)
-        const y=.006*sin(a)+.067*sin(t*4.82+.63*k)+.096*t+.026*sin(8*t-1.22*k)*t+curl
+        const r=(.017+.022*sin(t*PI)**.7)*(1-.973*smooth((t-.643)/.366))
+        const x=cos(a)*r+.008*sin(t*tau)
+        const curl=.008*cos(a)**2+.003*sin(a*3+8*t)
+        const y=.004*sin(a)+.011*sin(t*4.82+.63*k)+.009*sin(8*t-1.22*k)*t+curl
         return new V(x,y,-clothLength*t+.033*cos(a)*sin(PI*t))
       },(a,t)=>tint(0xa61a1f,0xee3928,.51+.31*sin(a*3+t*6)+.233*cos(t*7)),12,18,.19)
     }
@@ -1380,6 +1455,7 @@ export function createCat(variant=0) {
   const lumbar=mesh.skeleton.getBoneByName('Lumbar'),ribs=mesh.skeleton.getBoneByName('Ribcage')
   const blades=['Scapula R','Scapula L'].map(name=>mesh.skeleton.getBoneByName(name))
   let strideSpeed=0,previousHeading=0,steering=0,striding=false,braking=0,lookAhead=0,atRest=false,pivot=0
+  const cushionShift=new V()
   let reachingBank=0,weightShift=0,placing=0,riseTime=1
   function update(time,delta=0,speed=0,airborne=false,action='',actionTime=0,turnRate=0,pose=null) {
     const dt=min(.055,max(0,delta)), t=time+variant*2.318, u=actionTime
@@ -1403,25 +1479,25 @@ export function createCat(variant=0) {
       transitionPose.set(airbornePose)
       lastMode=mode
     }
-    let airborneWeight=aerialPose(airbornePose,mode,progress,vy)
+    let airborneWeight=aerialPose(airbornePose,mode,progress,vy,origin,transitionPose)
     if(mode==='land'&&!origin)airborneWeight*=smooth(progress/.38)
+    // Use hind-paw pitch to stagger the outstretched paws, then
+    // square them up again as the forefeet take the load.
+    const trailing=airborneWeight?smooth((airbornePose[12]-.8)/1.1):0
     const grip=event?.grip
     const catchWeight=!grip?0:mode==='hang'||mode==='pull'?1:mode==='reach'?smooth(progress*1.36):
       mode==='slip'?1-smooth(progress/.41):0
     const support=mode==='pull'?smooth(progress):0
     const brace=mode==='reach'&&grip?smooth((progress-.48)/.52):catchWeight
     let suspension=mode==='hang'||mode==='slip'||mode==='pull'?1-support:mode==='reach'?smooth(progress):0
-    // A slip starts vertical, a free jump starts extended and a missed
-    // step starts with all four feet under the cat. Preserve those origins
-    // until the righting reflex has moved the forepaws under the chest.
-    if(mode==='fall') {
+    // Preserve the vertical release from a slip and the feet under
+    // the chest after a missed step until he rights himself.
+    if(mode==='fall'&&origin!=='rise') {
       const vertical=origin==='slip'||origin==='reach'
       const blend=smooth(progress*(vertical?1.72:2.36))
       const entry=origin?transitionPose:poses.stand
       if(vertical)suspension=1-blend
       for(let i=0;i<airbornePose.length;i++)airbornePose[i]=mix(entry[i],airbornePose[i],blend)
-    }else if(mode==='reach'&&origin==='fall') {
-      poseBetween(airbornePose,transitionPose,poses.hang,progress)
     }else if(mode==='land'&&origin==='fall'&&progress<.325) {
       poseBetween(airbornePose,transitionPose,poses.land,progress/.325)
     }
@@ -1445,16 +1521,15 @@ export function createCat(variant=0) {
       bankRoll=pose?.bank
       rollTime=u
       rolling=rollAngle(rollTime)
-      rollWeight=envelope('roll',5.4,.551,.728)
+      rollWeight=envelope('roll',5.4,.82,.76)
       recovery=null
     }else if(rollWeight>0){
-      // Unwind through the nearer shoulder, then extend the legs. Keep
-      // the same lateral offset and limb pose at the instant of release.
-      recovery??={from:rolling,to:rolling>PI?tau:0,weight:rollWeight,progress:0}
+      // Gather the paws before pushing up, including an early release.
+      recovery??={from:rolling,weight:rollWeight,progress:0}
       const r=recovery
-      const duration=(.18+.084*abs(r.to-r.from))*(mode?.69:1)
+      const duration=(.18+.093*abs(r.from))*(mode?.69:1)
       r.progress=clamp(r.progress+dt/duration)
-      rolling=mix(r.from,r.to,smooth(r.progress*1.33))
+      rolling=r.from*(1-smooth(r.progress*1.33))
       rollWeight=r.weight*(1-smooth((r.progress-.36)/.64))
       if(r.progress>=1){rolling=rollWeight=rollTime=0;recovery=null}
     }
@@ -1593,26 +1668,27 @@ export function createCat(variant=0) {
     const arch=gallop*activity*sin(beat+.18)
     // Contact points update first. The shoulders share a portion of the
     // height difference, and the legs absorb the remainder independently.
+    const cushion=hero&&!airborne&&!mode&&(action==='sit'||action==='stretch')&&chairSupport(pose?.terrain,root.position)
     for(let k=0;k<4;k++) {
-      const h=limit(pose?.feet?.[k]||0,.345)
+      const h=cushion?0:limit(pose?.feet?.[k]||0,.345)
       contact[k]=mix(contact[k],h*floor*(1-down*(1-recline))*(1-airborneWeight),response(31))
     }
     const frontHeight=(contact[0]+contact[1])*.5, hindHeight=(contact[2]+contact[3])*.5
     const grade=frontHeight-hindHeight
     const tilt=limit((contact[0]-contact[1]+contact[2]-contact[3])*.84,.244)
     const lean=tilt-side*care.hold*.033-bank*.36
-    // Ease down to one side, linger belly-up, then bring all four paws under.
+    // The marked shoulder takes his weight first. The pelvis follows.
     const theta=rolling
     const follow=recovery?1-smooth(recovery.progress*2):action==='roll'?1:0
     const lag=follow*(rollAngle(rollTime-.084)-(recovery?.from??theta))
     const lead=follow*(rollAngle(rollTime+.109)-(recovery?.from??theta))
-    const wiggle=sin(9.91*rollTime)*roll
-    const arcLength=recovery?recovery.from*(1-smooth(recovery.progress)):theta
-    const flank=abs(sin(theta)), bellyUp=.5*(1-cos(theta))
+    const flank=abs(sin(theta)),foldSide=.5*(1-cos(theta))
+    const relax=flank*smooth((rollTime-1.02)/.86)*smooth((4.37-rollTime)/.65)
+    const cheek=flank*smooth((rollTime-1.18)/.9)*smooth((4.08-rollTime)/.62)
     mesh.rotation.set(0,0,theta)
     // Water height is the root. Keep his nose and eyes clear, pitching the
     // pelvis down until his front paws take the load again at the coping.
-    mesh.position.set(.322*sin(theta)-.168*arcLength*roll,swimming*(-.757+.028*sin(2*stroke-.33)),0)
+    mesh.position.set(.014*flank*(1-relax),swimming*(-.757+.028*sin(2*stroke-.33)),0)
     hip.set(-lean*.28,.746+.041*gait-.034*loaf+breath*.45+bob+.093*waking.hips+.031*press-.058*waking.settle-.364*sit-.416*down-.097*jump,
       -.565+.079*sit+.034*down+.084*arch)
     chest.set(lean,.784+.045*gait-.035*loaf+breath+bob*(1-.66*gallop)-.39*reach-.034*press+.098*sit-.452*down-.137*jump,
@@ -1639,8 +1715,13 @@ export function createCat(variant=0) {
       chest.y-=restFloor*((.038+.057*damp)*foldChest+(.079+.041*damp)*nap+.024*sit)
     }
     chest.x+=.029*(sin(tau*loafing)-.36*sin(2*tau*loafing))*restWeight
-    hip.x+=.039*lag-.03*roll+.054*roll*bellyUp
-    chest.x-=.056*lead+.049*flank
+    // A pressed coat has less depth between the ribs and the lawn.
+    // Sink into it without dragging the weight-bearing leg sideways.
+    const dampSide=.041*flank*(1-fur)
+    hip.x+=.027*flank-.074*lag+dampSide
+    chest.x+=.021*flank-.11*lead+.051*flank*(1-relax)+dampSide
+    hip.y+=.058*roll*(1-flank)
+    chest.y-=.052*roll*(1-flank)
     chest.y-=.064*waking.settle
     if(swimming){
       // Raise the chest first. The last kick brings the pelvis up and
@@ -1701,13 +1782,13 @@ export function createCat(variant=0) {
     gazePitch=mix(gazePitch,limit(targetPitch,.568),response(10.8))
     focus=mix(focus,wants*(1-smooth((distance-.22)/3.2)),response(8))
     const turnToSit=placing>.001?placing*sitCue.look*look:0
-    const spontaneous=turnToSit+(.102*sin(t*1.22)+.074*sin(t*.686))*look*(1-crouch)+mix(.283*lastTurn,lookAhead,bearing)-.216*nap-.245*roll-.49*refuse
+    const spontaneous=turnToSit+(.102*sin(t*1.22)+.074*sin(t*.686))*look*(1-crouch)+mix(.283*lastTurn,lookAhead,bearing)-.216*nap-.085*roll+.104*cheek-.49*refuse
     let turn=mix(spontaneous+.041*purr*sin(t*3.94)+.168*lead,gazeYaw*.914,tracking*(1-.84*crouch))
     let pitch=.011-.063*look-.029*sin(t*1.95)*look+.086*running-.185*call-
       .115*protest+.091*refuse+
-      .082*nap-.078*flying-.056*purr+.147*roll-.16*grade+.027*sniff+.151*weightShift*look
-    head.position.set(chest.x+turn*.131+.038*roll*sin(theta)**3-.076*lead,
-      1.18+.046*gait+breath+bob*.44+.101*sit-.817*down+.159*loaf-.053*bellyUp-.367*reach-.14*waking.head-.043*press-.093*waking.settle
+      .082*nap-.078*flying-.056*purr+.157*roll+.242*cheek-.16*grade+.027*sniff+.151*weightShift*look
+    head.position.set(chest.x+turn*.131-.109*flank+.137*cheek+.193*lead,
+      1.18+.046*gait+breath+bob*.44+.101*sit-.817*down+.159*loaf+.116*roll-.144*cheek-.367*reach-.14*waking.head-.043*press-.093*waking.settle
       -.137*weightShift*look+.058*call-.137*jump-.112*running+frontHeight-.008*sniff,
       chest.z+.278+.104*reach+.072*running-.062*arch+.097*down-.143*loaf-.104*sit+.072*jump+.012*sniff-.086*turn*turn)
     if(airborneWeight) {
@@ -1744,7 +1825,7 @@ export function createCat(variant=0) {
     if(hero)head.scale.set(.737,.717,.748)
     else head.scale.set(.762,.783,.771)
     head.rotation.set(pitch,turn,.059*sin(t*1.074)*look+.106*call+.257*nap+
-      .096*purr+lean+.168*roll+.51*lead-.045*refuse+.024*tracking*sin(t*3.53),'YXZ')
+      .096*purr+lean+.416*flank-.469*cheek-.58*lead-.045*refuse+.024*tracking*sin(t*3.53),'YXZ')
     if(wash){washCare.face(head,chest,care);turn=head.rotation.y}
     if(recline){
       sideCare.face(head,chest)
@@ -1793,7 +1874,7 @@ export function createCat(variant=0) {
       const elapsed=((t+phase)%period)-.103
       return 1-smooth((abs(elapsed)-.013)/.09)
     }
-    const closed=max(.975*(pose?.blink||0),blink(4.783,1.95),blink(6.13,.36),nap*(1-(visit?.look||0)),waking.eyes,care.blink,.21*protest,.43*refuse,purr*(.975-.026*cos(t*4.88)),.47*roll)
+    const closed=max(.975*(pose?.blink||0),blink(4.783,1.95),blink(6.13,.36),nap*(1-(visit?.look||0)),waking.eyes,care.blink,.21*protest,.43*refuse,purr*(.975-.026*cos(t*4.88)),.23*roll+.76*cheek)
     for(let k=0;k<2;k++) {
       const dir=k?1:-1, ear=ears[k], eye=eyes[k], lid=lids[k]
       const twitch=max(0,sin(t*1.427+dir*1.26))**24*sin(t*32)
@@ -1802,14 +1883,14 @@ export function createCat(variant=0) {
         dir*(.027*sin(t*2.47)+.029*turn)-.098*sniff
       ear.position.set(dir*(landmarks.earRoot[0]-(hero?.007:0)),landmarks.earRoot[1]-(hero?.0195:0),landmarks.earRoot[2]-(hero?.046:0))
       if(hero)ear.scale.set(1.026,.929,.766)
-      ear.rotation.set((hero?.488:0)-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*bellyUp-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*((hero?.732:.297)+.244*twitch)+swivel,
-        -dir*(.186+(dir<0?.052:.013)+.128*(down-loaf)+.18*bellyUp+.476*protest+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
+      ear.rotation.set((hero?.488:0)-.16*running+.157*twitch-.17*(down-loaf)-(dir===side?.45*care.fold:0)-.74*foldSide-.614*protest-(dir>0?.527*refuse:0)-.267*airborneWeight+.105*tracking,dir*((hero?.732:.297)+.244*twitch)+swivel,
+        -dir*(.186+(dir<0?.052:.013)+.128*(down-loaf)+.18*foldSide+.476*protest+.115*running-.09*call+.034*sin(t*2.52+k)-.093*tracking+.11*airborneWeight))
       // In the relaxed, level gaze the pinnae fan out from the crown.
       // Release each pinna to the fold of a wash, roll or landing.
       if(hero){
         ear.rotation.z-=dir*(.013+.090*tracking)*(1-down+loaf)*(1-wash)*(1-airborneWeight)*(1-protest)
         // The near ear folds back before the outer edge touches the floor.
-        ear.rotation.x-=.154*bellyUp+.088*roll*flank
+        ear.rotation.x-=.154*foldSide+.088*roll*flank
         const rest=clamp(1-aperture-4.8*(gaze.y-.006))
         closeEye(eye,lid,dir,mix(rest,1,clamp(1.04*closed)))
       }else{
@@ -1829,8 +1910,12 @@ export function createCat(variant=0) {
     if(wash)washCare.collar(neck,scarf,chest,head,care)
     if(recline)sideCare.cloth(scarf,chest,head)
     for(let k=0;k<ties.length;k++) {
-      ties[k].position.set(.19,.13,-.14)
-      ties[k].rotation.set(-.176-.44*recline-.59*bellyUp-.274*flank-.32*down+.252*running+.142*sin(t*8-k)*running-.221*k+.049*sin(t*3.4-k),-.17-k*.57+.067*sin(t*2)+.218*lastTurn,.275-k*.46)
+      // The knot sits on the shoulder. Fold one end along the nape and
+      // the other down the ribs, with only a little lift in a gallop.
+      ties[k].position.set(.138,.102,-.119)
+      const fall=-.16-.44*recline-.59*foldSide-.274*flank-.32*down-.39*sit+.081*reach
+      ties[k].rotation.set(fall-.157*k+.064*running+.034*sin(t*8-k)*running+.017*sin(t*3.4-k),
+        .076-k*.161+.018*sin(t*2)+.286*lastTurn,-.714+.16*k)
     }
 
     // A quiet back still needs a full reach. Move the resting paw
@@ -1838,6 +1923,27 @@ export function createCat(variant=0) {
     const placingFeet=mix(activity,1,careful)
     const extent=.5*strideSpeed*duty/cadence*placingFeet
     const heading=root.rotation.y,c=cos(heading),s=sin(heading)
+    // Turn along a narrow backrest. Centre the stance before shortening
+    // any reach, so a paw never has to cross under the opposite shoulder.
+    end.set(0,0,0)
+    if(cushion) {
+      const {left,right,front,back}=cushion
+      const w=right-left,d=back-front
+      const angle=d<.16?atan2(c*Math.sign(s||1),abs(s)):w<.16?atan2(-s*Math.sign(c||1),abs(c)):0
+      const fx=sin(heading+angle),fz=cos(heading+angle)
+      const mid=action==='stretch'?.107:0,span=action==='stretch'?.326:.249
+      const rx=max(0,w*.5-abs(fx)*span-abs(fz)*.075)
+      const rz=max(0,d*.5-abs(fz)*span-abs(fx)*.075)
+      const x=(left+right)*.5-root.position.x-fx*mid
+      const z=(front+back)*.5-root.position.z-fz*mid
+      end.set(x-limit(x,rx),angle,z-limit(z,rz))
+    }
+    if(cushion||cushionShift.lengthSq()>1e-10) {
+      cushionShift.lerp(end,response(26))
+      mesh.position.x+=(c*cushionShift.x-s*cushionShift.z)/scale
+      mesh.position.z+=(s*cushionShift.x+c*cushionShift.z)/scale
+      mesh.rotation.y+=cushionShift.y
+    }
     // The motor carries the root from .321 short of the edge to .767
     // beyond it. Subtract that travel from each stationary footfall.
     const bankHeight=hauling?pose.terrain?.base(root.position.x+.51*s,root.position.z+.51*c):null
@@ -1923,18 +2029,18 @@ export function createCat(variant=0) {
       const extension=pouncing?1-smooth((u-(front?.292:.321))/.164):1
       const extended=front?(sign>0?waking.left:waking.right):0
       const flexToe=front?(sign>0?waking.kneadL:waking.kneadR):0
-      const kick=roll*(front?0:sign>0?smooth((rollTime-1.93)/.252)*smooth((2.699-rollTime)/.39)
-          :smooth((rollTime-2.742)/.263)*smooth((3.578-rollTime)/.435))
-      const rub=roll*(front?sign<0?smooth((rollTime-.71)/.598)*smooth((1.98-rollTime)/.51):
-        smooth((rollTime-2.452)/.44)*smooth((3.96-rollTime)/.547):0)
-      const tuck=roll*(front?.103+sign*.078:.195-sign*.06)+.124*rub-.317*kick
+      // The white wrist folds back over the extended marked foreleg.
+      // The hocks lengthen a little later, then gather before he rises.
+      const marked=sign>0
+      const unfold=front?relax:flank*smooth((rollTime-(marked?1.12:1.24))/.93)*smooth((4.35-rollTime)/.77)
       upper.set(base.x+x,base.y-(front?.035:.018)+.39*(terrain-(front?frontHeight:hindHeight)),z+.118*step)
+      upper.x-=dampSide
       upper.z-=x*curve*(front?.345:-.312)
       upper.y-=x*bank
       let pz=z+step+(front?.057+.482*reach+.146*sit+.24*nap+.292*jump:-.015+.29*sit+.182*(nap+loaf)-.142*jump)
         +flying*extension*flip*.336+knead*.043
       let py=lift+(.226*flying+.083*jump)*extension+.068*knead
-      let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))-sign*.039*roll
+      let px=x+sign*(.027*nap+.033*lift-.001*loaf+(front?-.048*extended:0))
       // When his weight settles the white paw stands just behind the
       // marked one. Bring the free hind foot back beneath the rump.
       const restZ=hero?(front?-.016+.043*sign:-.031-.168*sign)
@@ -1943,7 +2049,7 @@ export function createCat(variant=0) {
       // free foot return here on the last step, before it takes weight.
       const gather=front&&hero?.051*sign:0
       px-=gather*settled*(1-placingFeet)
-      pz+=tuck+.022*roll*sign+idle*gait*(1-reach)*(1-placingFeet)*restZ
+      pz+=idle*gait*(1-reach)*(1-placingFeet)*restZ
       let seatLift=0
       if(fitting||placing>.001){
         // The trailing hind paw has a longer trip than the other three.
@@ -1993,11 +2099,6 @@ export function createCat(variant=0) {
         pz=mix(pz,1.026+.033*sign+.012*flexToe,extended)
         py+=.081*sin(PI*extended)+.018*flexToe
       }
-      if(roll){
-        const gather=front?.174+.052*sign:.077-.029*sign
-        py=mix(py,gather+.021*flank-.162*kick+.087*rub-.025*bellyUp,roll)
-        px+=roll*(front?-.042*sign:.023*sign)-.059*rub+.061*sign*kick
-      }
       const placePaw=front?smooth((loafing-(sign>0?.08:.298))/.422):0
       const bracePaw=placePaw*restWeight
       const reachArc=sin(PI*placePaw)*restWeight
@@ -2013,15 +2114,35 @@ export function createCat(variant=0) {
         py+=.087*reachArc
       }
       py+=terrain
+      paw.rotation.set(1.59*seatLift+.386*fold+(.303+.073*gallop)*sin(tau*swing)*arc*activity-.248*flying*extension*flip+.319*knead-.326*reachArc
+          -.842*sin(PI*extended)-.208*flexToe,
+        sign*(.078+.184*nap-.054*bracePaw),0)
+      if(roll){
+        // Hold three pads in place while the trailing foot steps up.
+        const load=idle*floor*(1-placingFeet)
+        px-=load*gather*roll*(2-roll)
+        pz+=load*roll*(restZ-(front?0:.034))
+        if(!front&&marked){
+          const plant=smooth((roll-.042)/.852)
+          pz+=plant*(-.429-home-restZ)
+          py+=.094*sin(PI*plant)
+        }
+        const x=front?(marked?.072:-.011):(marked?.074:.114)
+        const z=front?(marked?.383:.431):(marked?-.258:-.087)
+        const y=front?(marked?-.359:-.151):(marked?-.438:-.396)
+        px=mix(px,x,unfold)+(marked?.039*smooth((unfold-.64)/.36):0)
+        if(marked)py+=flank*(front?.082:.117)*(1-unfold)
+        py=mix(py,y+terrain,unfold)
+        pz=mix(pz,z,unfold)
+        paw.rotation.x+=unfold*(front?(marked?1.26:2.5):.91)
+        paw.rotation.y-=sign*.078*unfold
+      }
       paw.position.set(px,py,pz)
-      paw.rotation.set(1.59*seatLift+.386*fold+(.303+.073*gallop)*sin(tau*swing)*arc*activity-.248*flying*extension*flip+.319*knead-.59*bellyUp+.047*wiggle-.326*reachArc
-          -.842*sin(PI*extended)-.208*flexToe+(front?.484*roll+.239*rub:-.31*kick),
-        sign*(.078+.184*nap+.28*roll-.054*bracePaw),sign*(.16*roll))
       if(airborneWeight) {
         const k=airbornePose
         const scramble=sin(t*14.1+sign*PI*.5)*suspension
-        const height=front?k[6]:k[8]+.061*scramble
-        const advance=front?k[7]:k[9]+.095*scramble
+        const height=front?k[6]+.019*sign*trailing:k[8]+.061*scramble-.041*sign*trailing
+        const advance=front?k[7]+.028*sign*trailing:k[9]+.095*scramble+.065*sign*trailing
         const toeX=x+sign*(k[13]+(!front&&mode==='crest'?.067*(1-smooth(progress*2.25)):0))
         paw.position.lerp(end.set(toeX,height,advance+.032*sign),airborneWeight)
         paw.rotation.x=mix(paw.rotation.x,front?k[11]:k[12],airborneWeight)
@@ -2178,6 +2299,17 @@ export function createCat(variant=0) {
         py=paw.position.y
         pz=paw.position.z
       }
+      if(cushion) {
+        const {left,right,front,back}=cushion
+        const a=cos(heading+cushionShift.y),b=sin(heading+cushionShift.y)
+        end.set(0,0,.086).applyQuaternion(paw.quaternion).add(paw.position)
+        const x=root.position.x+cushionShift.x+scale*(a*end.x+b*end.z)
+        const z=root.position.z+cushionShift.z+scale*(a*end.z-b*end.x)
+        const dx=max(left,min(right,x))-x,dz=max(front,min(back,z))-z
+        const weight=smooth(u/.21)/scale
+        px=paw.position.x+=weight*(a*dx-b*dz)
+        pz=paw.position.z+=weight*(a*dz+b*dx)
+      }
       pin.phase=phase
       feet[footIndex].set(0,0,.086).applyQuaternion(paw.quaternion).add(paw.position)
       heel.set(0,.058,.007).applyQuaternion(paw.quaternion).add(paw.position)
@@ -2194,9 +2326,11 @@ export function createCat(variant=0) {
         ankle.y+=.027*fold
       }
       if(airborneWeight) {
-        const high=front?smooth((py-upper.y+.304)/.457):0
-        ankle.lerp(end.set(px,py+mix(front?.127:.203,-.158,high),
-          pz-(front?.136:.081)),airborneWeight)
+        // Keep the wrist above the extended toes. The hock sweeps
+        // forward of the rear paw as it leaves the ground.
+        const high=front?smooth((py-upper.y+.304)/.457)*(1-.6*trailing):0
+        ankle.lerp(end.set(px,py+mix(front?.127:.203-.04*trailing,-.158,high),
+          pz-(front?.136:.081-.235*trailing)),airborneWeight)
       }
       if(swipe)ankle.lerp(end.set(px-.079*sign,py-.13,pz-.107),swipe)
       const start=upper, stop=ankle
@@ -2207,8 +2341,8 @@ export function createCat(variant=0) {
       // Give the load-bearing elbow some suspension even at maximum
       // extension. Rounding the transition also avoids a locked joint.
       const bend=front?mix(-.373*flex,-.452*sqrt(.009+.5*(slack+sqrt(sq(slack)+.00032)))-.015*fold,activity):.91*flex
-      knee.set(mix(start.x,stop.x,.44)+sign*(.014+.062*nap+.045*roll),
-        max(.104-.18*roll-.73*airborneWeight,mix(start.y,stop.y,.48)+bend*dz/span),
+      knee.set(mix(start.x,stop.x,.44)+sign*(.014+.062*nap),
+        max(.104-.73*airborneWeight,mix(start.y,stop.y,.48)+bend*dz/span),
         mix(start.z,stop.z,.48)+bend*dy/span)
       if(groom)washCare.arm(upper,knee,ankle,paw,care)
       if(front && bracePaw){
@@ -2234,11 +2368,18 @@ export function createCat(variant=0) {
           knee.x+=.018*sign*folded
         }
       }
-      if(roll>0) {
-        // Keep the hind knee outboard of the hock as his side takes
-        // weight. Leave room for the wrist between the elbow and chin.
-        knee.lerp(end.set(x*(front?1.01:1.36),front?.167:.245,z+(front?-.045:.164)),roll)
-        ankle.lerp(end.set(px,py+(front?.028:.081),pz-(front?.059:.09)),roll)
+      if(roll){
+        if(front){
+          knee.lerp(end.set(x,.142,z-.268),roll)
+          ankle.lerp(end.set(x,.109,marked?.391:.318),roll)
+          knee.lerp(end.set(marked?.15:-.131,.087,marked?.254:.246),unfold)
+          ankle.lerp(end.set(marked?.118:-.071,marked?-.231:-.113,marked?.363:.548),unfold)
+        }else{
+          knee.lerp(end.set(x*1.1,.222,z+.211),roll)
+          ankle.lerp(end.set(x,.105+.076*flank,z-.103),roll)
+          knee.lerp(end.set(marked?.137:-.098,.066,marked?-.392:-.282),unfold)
+          ankle.lerp(end.set(marked?.129:.034,-.213,marked?-.403:-.266),unfold)
+        }
       }
       if(perched)perch.limb(front,sign,base,knee,ankle,paw)
       if(recline)sideCare.limb(front,sign,base,upper,knee,ankle,paw,terrain)
@@ -2314,7 +2455,9 @@ export function createCat(variant=0) {
     lumbar.position.y-=(.056+(1-fur)*.022)*nap*restFloor
     ribs.position.y-=.008*kneeling
     if(recline)ribs.rotateZ(-hipTurn*.38)
-    if(roll)mesh.position.y=groundRoll(theta,roll,bankRoll?.align(roll,heading))*(1-airborneWeight*flying)
+    // A small arc remains in the waist as he lets the hocks out.
+    lumbar.position.y+=.045*relax
+    if(roll)mesh.position.y=groundRoll(theta,roll,bankRoll?.align(roll,heading),1-fur)*(1-airborneWeight*flying)
     whiskerFloor.set(sin(theta),cos(theta),mesh.position.y)
     if(roll&&bankRoll){
       mesh.position.applyQuaternion(bankRoll.incline)

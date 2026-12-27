@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import {panInView} from './audio.js'
-import {bodyRadius,CAT_SCALE} from './scale.js'
 import {actions} from './actions.js'
+import {aisleClear,trailClear} from './physics.js'
 import {cats,centre,spawn,wrap,readingLedge} from './layout.js'
 import {discover} from './combos.js'
 import {advance,explorationTarget,atReadingLedge,butterflies,confirmNewGame,distance,objective,readProgress,resolve,restore,saveProgress,validTarget} from './progress.js'
@@ -108,7 +108,7 @@ export function createAdventure(world,audio,notify,win,camera) {
       let j=Math.min(i+16,route.length-1)
       for(;j>i+1;j--){
         to.x=route[j].x;to.z=route[j].z
-        if(terrain.sight(from,to,.35,0)===1)break
+        if(terrain.sight(from,to,.35,0)===1&&aisleClear(from,to))break
       }
       length+=distance(route[i],route[j])
       i=j
@@ -116,36 +116,16 @@ export function createAdventure(world,audio,notify,win,camera) {
     return length
   }
   function nextVisible(){
-    const origin={x:grounded.x,y:grounded.y+.48,z:grounded.z}
-    // A cat at the edge of a wall can already be inside the route's
-    // extra clearance. Allow him to leave along the actual movement
-    // radius for one short stride, then require the full margin again.
-    const tight=terrain.floor(origin.x,origin.z,Infinity,.325)>origin.y-.06
-    const visible=point=>{
-      const end={x:point.x,z:point.z,y:(point.y??terrain.base(point.x,point.z))+.48}
-      if(terrain.sight(origin,end,.325,.06)<1){
-        if(!tight)return false
-        const f=Math.min(1,2.8/distance(origin,end))
-        const edge={x:origin.x+(end.x-origin.x)*f,y:origin.y+(end.y-origin.y)*f,z:origin.z+(end.z-origin.z)*f}
-        if(terrain.sight(origin,edge,bodyRadius(CAT_SCALE),.06)<1||terrain.sight(edge,end,.325,.06)<1)return false
-      }
-      // A line of sight across the pool need not be a walking route.
-      if(terrain.water&&!terrain.water(origin.x,origin.z)&&!terrain.water(end.x,end.z)){
-        const n=Math.ceil(distance(origin,end)/.56)
-        for(let i=1;i<n;i++)if(terrain.water(origin.x+(end.x-origin.x)*i/n,origin.z+(end.z-origin.z)*i/n,.36))return false
-      }
-      return true
+    if(trailClear(terrain,grounded,target))return target
+    // Keep the first stride even when it is shorter than the usual
+    // look-ahead. The second point may already be around a corner.
+    let next=route[1]??target
+    for(let i=2;i<route.length;i++){
+      const pt=route[i],d=distance(grounded,pt)
+      if(d>22)break
+      if(d>=.68&&trailClear(terrain,grounded,pt))next=pt
     }
-    if(visible(target))return target
-    let first
-    for(let i=1;i<route.length;i++){
-      const pt=route[i]
-      if(distance(grounded,pt)<.68)continue
-      first??=pt
-      if(distance(grounded,pt)>22)break
-      if(visible(pt))first=pt
-    }
-    return first??target
+    return next
   }
   function destination() {
     advance(state)

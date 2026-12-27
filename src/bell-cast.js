@@ -2,7 +2,7 @@
 import {Euler,Quaternion,Vector3} from 'three'
 import {ActorGroup} from './actors.js'
 import {contactShadows} from './life.js'
-import {guideHand,studentFigure} from './students.js'
+import {guideHand,studentFigure,studentExpression} from './students.js'
 import {CAT_SCALE} from './scale.js'
 
 const {PI,sin,cos,exp,atan2,hypot,abs,min,max,sqrt}=Math
@@ -128,17 +128,23 @@ function walker(root,shadows,id) {
     const listen=attention*(1-ease(since/.34))
     const raise=listen*beat(heard-.029*(id%4),.016,.354,.53,.96)
     gesture+=clamp((raise-gesture)*(1-exp(-dt*18)),-dt*3.6,dt*3.6)
-    const hello=won?ease((since-.045)/.5):0
-    const burst=won?beat(since,.12,.46,.81,1.44):0
+    // Start the smile and hand gesture together on the scoring frame.
+    // The hips still settle over two steps.
+    const settle=won?ease((since-.045)/.5):0
+    const response=won?ease(since/.12):0
+    const hello=won?.36*response+.64*ease(since/.35):0
+    const burst=won?beat(since,0,.14,.81,1.44):0
     const again=won?beat(since%(3.8+id*.21),.28,.65,1.07,1.62):0
     const relax=won?ease((since-1.21)/.78)*(1-again):0
     const arrive=won?beat(since,0,.12,.16,.32):0
-    const crouch=depths[id]*hello+.135*arrive+.074*listen
+    // Lean apart across the path even when one student faces sideways.
+    const lean=won?(id%2?.164:-.164)*beat(since,0,.11,.28,.52):0
+    const crouch=depths[id]*settle+.135*arrive+.074*listen
     const cycle=gait/(scale*stride)+id*.413,phase=cycle*PI*2,time=t+id*1.76
     const breath=.011*sin(time*2.45)
-    const sway=.032*travel*sin(phase+.07)+breath+.042*hello*sin(time*1.84)
-    const tilt=.045+.019*travel*sin(phase*2)+.095*listen+.61*crouch+.037*hello+breath
-    const twist=.1*travel*cos(phase-.15)+.32*looking+.085*hello*sin(2.32*time)
+    const sway=.032*travel*sin(phase+.07)+breath+.042*settle*sin(time*1.84)
+    const twist=.1*travel*cos(phase-.15)+.32*looking+.085*settle*sin(2.32*time)
+    const tilt=.045+.019*travel*sin(phase*2)+.095*listen+.61*crouch+.037*settle+breath+lean*sin(heading+twist)
     const back=-.29*crouch
     let height=1.407-.04*travel*(1+cos(2*phase-.49))-.78*crouch
 
@@ -172,19 +178,20 @@ function walker(root,shadows,id) {
     for(const leg of legs){leg.thigh.position.y=height;leg.solve(crouch)}
     shadows.add(x,.013,z,heading,(.48+.09*crouch)*scale,.61*scale)
     p.body.position.set(sway,height,back)
-    p.body.rotation.set(tilt,twist,-.78*sway+.029*listen,'YXZ')
+    p.body.rotation.set(tilt,twist,-.78*sway+.029*listen-lean*cos(heading+twist),'YXZ')
     p.hem.rotation.set(-tilt-(kurta?.575:0)*crouch,-twist,.6*sway)
     p.hem.position.set(0,(kurta?.105:.127)*crouch,(kurta?.043:.01)*travel-(kurta?.145:0)*crouch)
     p.hem.scale.set(1+.12*crouch,1,1+(kurta?.165:.046)*travel+.43*crouch)
     const catY=(cat.y+CAT_SCALE*1.07)/scale
     const pitch=atan2(height+1.163*cos(tilt)-catY,max(.34,range/scale-back-1.163*sin(tilt)))
-    const nod=.036*sin(time*2.3)+.078*again*sin(since*7.8)
+    const nod=(id%2?-.096:.106)*arrive+.036*sin(time*2.3)+.078*again*sin(since*7.8)
     p.head.position.y=1.163+.7*breath
     const friend=id===3&&won?beat(since,.72,.99,1.26,1.74):0
     p.head.rotation.set(-tilt+.024+clamp(pitch,-.34,tilt+.89)*attention+nod,
       looking-twist+.081*(1-attention)*sin(time*.82)-.66*friend,
       .027*sin(time*1.47)+(id%2?-1:1)*(.19*listen+.094*hello),'YXZ')
-    p.eyes.scale.y=1-.96*max(0,sin(time*1.78))**263
+    const joy=won?.55+.45*response-.21*relax:.55*attention
+    studentExpression(p,id,1-.96*max(0,sin(time*1.78))**263,joy)
     if(kurta)p.plait.rotation.set(.13+.1*travel*sin(phase*2)+.19*crouch,-.61*p.head.rotation.y,
       .19*travel*sin(phase-.45)+.08*sin(time))
 

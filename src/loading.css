@@ -23,7 +23,14 @@
   animation:load-wait 1s ease-in-out infinite alternate
 }
 @keyframes load-wait{from{background-position:0% 0}to{background-position:100% 0}}
-#loading small{display:block;font-size:14px;line-height:1.27;font-weight:510;color:#ffe4ac}
+@media(prefers-reduced-motion:reduce){
+  #loading progress:indeterminate{animation:none}
+}
+/* Reserve two lines so a connection hint never moves the Back button. */
+#loading small{
+  display:grid;align-content:center;min-height:2.54em;text-wrap:balance;
+  font-size:14px;line-height:1.27;font-weight:510;color:#ffe4ac
+}
 #load-back{font-size:14px;min-height:44px}
 #load-back:disabled{visibility:hidden}
 @media(max-height:390px){

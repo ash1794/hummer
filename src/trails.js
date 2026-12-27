@@ -446,7 +446,7 @@ export function createTrails(scene,terrain,low=false){
     const origin=new T.Vector3(point.x,point.y??terrain.floor(point.x,point.z),point.z)
     // A stationary cat watches for .83s before he swats. Let the butterfly
     // stay in reach until the paw starts up, even after crediting the find.
-    bursts.push({point:origin,kind,age:spot?-linger:0,phase:rng()*tau,spot})
+    bursts.push({point:origin,kind,age:spot?-linger:0,linger,phase:rng()*tau,spot})
   }
   // A collection continues the exact same wingbeat into a rising spiral.
   function wing(s,t,size,rise=0){
@@ -491,13 +491,19 @@ export function createTrails(scene,terrain,low=false){
   }
   function celebrate(event,t){
     const {age,point,kind,phase,spot}=event
-    if(age<0){wing(spot,t,.229);return}
+    if(age<0){
+      wing(spot,t,.229)
+      // Acknowledge the find on the chime, even during the watch before a swipe.
+      const flash=1-smooth(.04,.26,age+event.linger)
+      dust.add(spark,pos.x,pos.y,pos.z,.145*flash,custard,flash,phase)
+      return
+    }
     const u=age/duration[kind]
     const finale=kind==='finale',love=kind==='heart',stone=kind==='perch'
     if(spot)flight(spot,t-age,point)
     const x=point.x,y=point.y+(spot?0:love?.6:stone?.1:.71),z=point.z
     if(kind==='butterfly'){
-      const rise=smooth(0,.86,u)
+      const rise=.28*smooth(0,.31,u)+.72*smooth(.12,.89,u)
       const size=(.23+.047*sin(PI*u))*(1-smooth(.47,.88,u))
       if(spot)wing(spot,t,size,rise)
       else{
@@ -508,12 +514,12 @@ export function createTrails(scene,terrain,low=false){
     }
     if(love){
       for(let i=0;i<3;i++){
-        const r=(u-i*.071)/(1-i*.071)
+        const r=(u-i*.088)/(1-i*.088)
         if(r<=0)continue
         const show=smooth(0,.092,r)*(1-smooth(.51,1,r))
         const toss=smooth(0,.37,r)
         const shift=(i===0?0:i===1?-1:1)*(.09+.09*toss)+.046*sin(r*7+i)
-        const size=(i===0?.094:.058)*(.6+.4*show)
+        const size=(i===0?.118:.073)*(.6+.4*show)
         const h=y+.11+.55*r+(i===0?.13:0)
         dust.add(heart,x,h,z,size,i?rose:coral,show,.14*sin(i*4+r*7),shift)
       }
@@ -534,9 +540,10 @@ export function createTrails(scene,terrain,low=false){
     const count=finale?36:stone?10:love?7:14
     for(let i=0;i<(low?count*.55:count);i++){
       const [a,b,c,d]=flakes[i]
-      const v=(u-.14*b)/(1-.14*b)
+      const delay=(spot?.06:.14)*b
+      const v=(u-delay)/(1-delay)
       if(v<=0)continue
-      const alpha=smooth(0,.084,v)*(1-smooth(.49+.25*b,1,v))
+      const alpha=smooth(0,spot?.042:.084,v)*(1-smooth(.49+.25*b,1,v))
       const orbit=(1-(1-v)**3)*(.32+.82*c)*(finale?2.6:love?.63:1)
       const theta=i*2.39996+phase+.37*a+v*(finale?4.68:1.24)
       const rise=stone?sin(v*PI)*(.21+.45*d)
@@ -550,7 +557,7 @@ export function createTrails(scene,terrain,low=false){
       const spin=card===heart?.27*sin(a+4*v):theta+v*3.42
       const r=card===heart?0:card===petal?.23+.34*d:1
       dust.add(card,x+orbit*sin(theta),y+rise,z+orbit*cos(theta),
-        size*(.26+.24*alpha)*(love?.66:1),tint,alpha,spin,r)
+        size*(.26+.24*alpha)*(love?.66:spot&&card===spark?1.42:1),tint,alpha,spin,r)
     }
   }
   function update(time,dt,player,found=[],route=[]){

@@ -97,8 +97,19 @@ function painter(parent, name, ox, oz, solid) {
     }
   }
   function collision(x,z,w,d,h) { return solid(ox+dx+x*scale,oz+dz+z*scale,w*scale,d*scale,h*scale) }
-  function finish() {
-    for (const [j,{p,c,i}] of layers.entries()) {
+  // Painted faces stay in the solid mesh. Unmarked vertices sample the
+  // white corner of the atlas, so ordinary coloured parts need no UVs.
+  function paint(map) {
+    const layer=layers[0]
+    layer.map=map
+    layer.uv=[]
+    return (rect,a,b,c,d,tint=0xffffff)=>{
+      if(map)layer.uv.push([layer.p.length/3,rect])
+      patch(tint,a,b,c,d)
+    }
+  }
+  function finish(shadowSide=null) {
+    for (const [j,{p,c,i,map,uv}] of layers.entries()) {
       if (!i.length) continue
       const geo = new T.BufferGeometry()
       geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
@@ -106,7 +117,21 @@ function painter(parent, name, ox, oz, solid) {
       geo.setIndex(i)
       geo.computeVertexNormals()
       geo.computeBoundingSphere()
-      const params = {vertexColors:true,side:T.DoubleSide}
+      const params = {vertexColors:true,side:T.DoubleSide,shadowSide}
+      if(map){
+        const coords=new Float32Array(p.length/3*2)
+        const {width,height}=map.image
+        for(const [start,region] of uv){
+          const [x,y,w,h]=region
+          const corners=region.length===4?[x,y,x+w,y,x+w,y+h,x,y+h]:region
+          for(let i=0;i<corners.length;i+=2){
+            coords[2*start+i]=corners[i]/width
+            coords[2*start+i+1]=1-corners[i+1]/height
+          }
+        }
+        geo.setAttribute('uv',new T.BufferAttribute(coords,2))
+        params.map=map
+      }
       const mesh = new T.Mesh(geo, j ? new T.MeshBasicMaterial(params) : new T.MeshLambertMaterial(params))
       mesh.castShadow=mesh.receiveShadow=!j
       mesh.name = name + (j ? ' • lights' : '')
@@ -114,7 +139,7 @@ function painter(parent, name, ox, oz, solid) {
     }
     return group
   }
-  return {box,patch,disk,pole,band,collision,label,at,finish}
+  return {box,patch,disk,pole,band,collision,label,at,paint,finish}
 }
 
 // Dimensions inside these builders are in metres. Convert the geometry and
@@ -402,26 +427,94 @@ export function amphitheatreHeight(x,z) {
   return rise * Math.ceil((r-stageRadius)/tierDepth)
 }
 
-function amphitheatre({patch}) {
-  const point = (i,r,h=stageHeight) => round(0,h,0,r,i*stepAngle)
-  const ring = (i,r1,r2,color,h=stageHeight) =>
-    patch(color,point(i,r1,h),point(i+1,r1,h),point(i+1,r2,h),point(i,r2,h))
-  const face = (i,r,lo,hi,color) =>
-    patch(color,point(i,r,hi),point(i+1,r,hi),point(i+1,r,lo),point(i,r,lo))
+// One running bond, in large honed slabs on the apron and small fired
+// brick on the risers. Both live on the same opaque, shadow-receiving mesh.
+function terraceStone() {
+  if(typeof document==='undefined')return
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=768
+  const c=canvas.getContext('2d')
+  let seed=8503
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
+  const tones=['#efe8dd','#e8e2d4','#f5ede0','#eae2d6','#f2e6d6']
+  rect('#b8aa9b',0,0,768,768)
+  for(let j=0;j<8;j++)for(let i=0;i<6;i++){
+    const x=i*128,y=j*96
+    const fill=c.createLinearGradient(x,y,x+54,y+96)
+    for(const t of [0,.44,1])fill.addColorStop(t,tones[Math.floor(random()*tones.length)])
+    rect(fill,x+.42,y+.42,127.16,95.16)
+    rect('#fffcef9b',x+1,y+1,126,1)
+    rect('#fffceb88',x+1,y+2,1,93)
+    rect('#826f5a1d',x+1,y+94,126,1)
+    // Small cream veins, inclusions and softened arrises in the cut stone.
+    for(let k=0;k<22;k++){
+      const a=x+18+random()*92,b=y+8+random()*80
+      c.fillStyle=k%2?'#ab846312':'#fffdf132'
+      c.beginPath()
+      c.ellipse(a,b,3+random()*13,.6+random()*2,-.2,0,tau)
+      c.fill()
+    }
+    for(let k=0;k<86;k++){
+      const a=x+random()*124,b=y+random()*94
+      rect(k%3?'#fff9e942':'#735d4736',a,b,random()*2+.42,random()+.38)
+    }
+  }
+  // Give alternate courses a half-stone offset, wrapping the cut end.
+  const pixels=c.getImageData(0,0,768,768)
+  for(let i=0;i<pixels.data.length;i+=4){
+    const fleck=(random()-.5)*11
+    for(let j=0;j<3;j++)pixels.data[i+j]+=fleck
+  }
+  c.putImageData(pixels,0,0)
+  for(let y=96;y<768;y+=192){
+    c.putImageData(pixels,64,0,0,y,704,96)
+    c.putImageData(pixels,-704,0,704,y,64,96)
+  }
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.anisotropy=4
+  return map
+}
 
-  // The inlaid border is flush with the playing surface. Sixteen sandstone
-  // petals echo the perforated screens on the academic buildings.
+function amphitheatre(p) {
+  const paint=p.paint(terraceStone())
+  const point = (i,r,h=stageHeight) => round(0,h,0,r,i*stepAngle)
+  const ring = (i,r1,r2,color,h=stageHeight,uv=[4,12,120,66]) =>
+    paint(uv,point(i,r1,h),point(i+1,r1,h),point(i+1,r2,h),point(i,r2,h),color)
+  const face = (i,r,lo,hi,color,uv=[4,12,120,66]) =>
+    paint(uv,point(i,r,hi),point(i+1,r,hi),point(i+1,r,lo),point(i,r,lo),color)
+
+  // Project an uninterrupted bed of stone across the polygon. The service
+  // channel and cut border are flush so paws sit on the exact contact plane.
+  const uv=([x,,z])=>[64+x*80,48+z*80]
+  const mid=[0,stageHeight,0],rim=stageRadius-.76
   for (let i=0;i<64;i++) {
-    const inner = PLAN*(i%4===0 ? 3.88 : 4.46)
-    const next = (i+1)%4===0 ? 3.88 : 4.46
-    const a = point(i,inner), b = point(i+1,next)
-    patch(0xf2bb83,[0,stageHeight,0],b,a)
-    patch(i%4<2 ? 0xdf8550 : 0xcf6744,a,b,point(i+1,4.55*PLAN),point(i,4.55*PLAN))
-    ring(i,4.55*PLAN,4.63*PLAN,ivory)
-    ring(i,4.63*PLAN,4.82*PLAN,rust)
-    ring(i,4.82*PLAN,5.68*PLAN,i%2 ? sandstone : 0xebb385)
-    ring(i,5.68*PLAN,stageRadius,biscuit)
-    face(i,stageRadius,0,stageHeight,clay)
+    const a=point(i,rim),b=point(i+1,rim)
+    paint([...uv(mid),...uv(b),...uv(a)],mid,b,a,null,0xffe6c2)
+    ring(i,rim,rim+.035,0x756256)
+    ring(i,rim+.035,rim+.17,0xac9580,stageHeight,[0,0,256,96])
+    ring(i,rim+.17,rim+.20,0x665449)
+    // Four short stage-tape marks by the aisle mouths. Cut the strips
+    // into the paving along each chord, without a raised decal or overlap.
+    const x=(i%3)*256
+    if(i%32===12||i%32===19){
+      const edge=(t,r)=>{
+        const a=point(i,r),b=point(i+1,r)
+        return a.map((v,j)=>v+t*(b[j]-v))
+      }
+      const strip=(lo,hi,width)=>{
+        const left=.5-width,right=.5+width
+        for(const [u,v,tint] of [[0,left,biscuit],[left,right,chalk],[right,1,biscuit]])
+          paint([x+u*256,4,(v-u)*256,88],edge(u,lo),edge(v,lo),edge(v,hi),edge(u,hi),tint)
+      }
+      ring(i,rim+.20,rim+.36,biscuit,stageHeight,[x,0,256,27])
+      strip(rim+.36,rim+.41,.11)
+      strip(rim+.41,rim+.59,.016)
+      ring(i,rim+.59,stageRadius,biscuit,stageHeight,[x,67,256,29])
+    }else ring(i,rim+.20,stageRadius,biscuit,stageHeight,[x,0,256,96])
+    face(i,stageRadius,0,stageHeight,clay,[0,0,512,96])
   }
 
   for (const center of [0,32]) {
@@ -429,18 +522,19 @@ function amphitheatre({patch}) {
       const r = stageRadius + row*tierDepth, end = r+tierDepth
       const h = (row+1)*rise, base = row ? row*rise : stageHeight
       for (let i=center-12;i<center+12;i++) {
-        face(i,r,h-.1,base,clay)
-        face(i,r,h-.065,h-.1,rust)
-        face(i,r,h,h-.065,biscuit)
-        ring(i,r,r+.22,0xffdaaa,h)
-        ring(i,r+.22,end-.1,(i+row)%2 ? 0xe19b72 : 0xe9a97a,h)
-        ring(i,end-.1,end,0xb45a3b,h)
-        if (row===tiers-1) face(i,end,0,h,clay)
+        const course=(4+row)*128
+        face(i,r,h-.1,base,clay,[i*course,row*192,course,192])
+        face(i,r,h-.065,h-.1,0x8b4230)
+        face(i,r,h,h-.065,0xf4d6b2,[i*128,10,128,64])
+        ring(i,r,r+.22,0xffe6bc,h,[i*128,0,128,96])
+        ring(i,r+.22,end-.1,0xebb896,h,[i*256,row*96,256,480])
+        ring(i,end-.1,end,0xb97856,h)
+        if (row===tiers-1) face(i,end,0,h,clay,[i*1024,0,1024,1056])
       }
       for (const edge of [center-12,center+12]) {
         const [a,b] = edge<center ? [end,r] : [r,end]
-        patch(clay,point(edge,a,0),point(edge,b,0),point(edge,b,h-.065),point(edge,a,h-.065))
-        patch(biscuit,point(edge,a,h-.065),point(edge,b,h-.065),point(edge,b,h),point(edge,a,h))
+        paint([0,0,1536,(row+1)*288],point(edge,a,0),point(edge,b,0),point(edge,b,h-.065),point(edge,a,h-.065),clay)
+        paint([0,12,384,48],point(edge,a,h-.065),point(edge,b,h-.065),point(edge,b,h),point(edge,a,h),0xf4d6b2)
       }
     }
   }
@@ -448,57 +542,189 @@ function amphitheatre({patch}) {
 
 const eaves = surfaces.food.eaves
 
-function canopy({patch,pole,disk,collision}) {
-  // Each pleat reverses slope at the ridge. The fan of narrow strips gives
-  // the underside of the roof a woven texture even from the cat's viewpoint.
-  const straw = [0xcda56f,0xe4c79d,0xc0926e,0xead7b6,0xd0ad81,0xe4c297]
-  function fan(a,b,tip) {
-    let start = a
-    straw.forEach((color,j)=>{
-      const end = a.map((v,k)=>v+(b[k]-v)*(j+1)/straw.length)
-      patch(color,start,end,tip)
-      start=end
-    })
+// One original paint sheet covers the court. The left half is a plan view
+// with the contact shadows of the furniture painted into the stone paving.
+// The right half holds woven cane, the two kitchens and cast plaster.
+function courtPaint(p) {
+  if(typeof document==='undefined')return {face:p.paint(),shade(){}}
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=1024
+  const c=canvas.getContext('2d')
+  const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
+  let seed=641
+  const random=()=>((seed=seed*16807%2147483647)/2147483647)
+  function wash(x,y,w,h,colors){
+    const fill=c.createLinearGradient(x,y,x,y+h)
+    colors.forEach((v,i)=>fill.addColorStop(i/(colors.length-1),v))
+    rect(fill,x,y,w,h)
   }
-  const seam = i => {
-    const z = (i-4)*3.45*PLAN, peak = i%2
-    return [[-7.8*PLAN,7.52-1.3*peak,z],[-3.85*PLAN,8.6+1.55*peak,z],
-      [(1.4+.64*peak)*PLAN,eaves+2.8*peak,z]]
+  function oval(color,x,y,w,h){
+    c.fillStyle=color
+    c.beginPath();c.ellipse(x,y,w,h,0,0,tau);c.fill()
   }
-  for (let i=0;i<=8;i++) {
-    const a = seam(i), b = seam(i+1)
-    for (let k=0;k<2;k++) {
-      pole(cane,a[k],a[k+1],.096,7)
-      if (i===8) continue
-      fan(a[k],b[k],a[k+1])
-      fan(b[k+1],a[k+1],b[k])
-      pole(bamboo,a[k+1],b[k],.06)
-      pole(k===0 ? wood : bamboo,a[k],b[k],.092)
+  rect('#fff',0,0,1024,1024)
+  rect('#af7050',3,4,506,1010)
+  const tones=['#d4ac88','#d2aa85','#deb793','#cda07b','#dcb08a']
+  for(let j=0;j<56;j++)for(let i=0;i<28;i++){
+    const x=4+18*i,y=5+18*j
+    const edging=i===0||i===27||j===0||j===55||i===7
+    rect(edging?'#c68358':tones[Math.floor(random()*tones.length)],x,y,17.83,17.83)
+    rect('#fff9dc29',x,y,17.6,1.28)
+    rect('#fff9dc25',x,y,1.23,17.5)
+  }
+  // Split strips run diagonally across the bamboo lattice. Finer fibres
+  // merge into a warm, low-contrast ground at a distance.
+  rect('#d59e60',520,4,496,264)
+  for(let i=0;i<61;i++){
+    const x=520+i*8
+    rect(i%3?'#e9bb7a':'#e2ae69',x,4,7.2,264)
+    rect('#fff1c586',x,4,1,264)
+    for(let j=0;j<9;j++)rect('#8a552053',x+random()*6,4+random()*233,.8,random()*32)
+  }
+  c.save();c.beginPath();c.rect(520,4,496,264);c.clip()
+  for(const side of [-1,1])for(let i=-5;i<14;i++){
+    c.save();c.translate(528+60*i,4);c.transform(1,0,side*.94,1,0,0)
+    rect('#78401c67',-7,0,12,270)
+    rect('#c78840',-3,0,6,270)
+    rect('#ffe3a0',-2,0,1.6,270);c.restore()
+  }
+  c.restore()
+  for(let k=0;k<2;k++){
+    c.save();c.translate(528,280+140*k)
+    wash(0,0,480,124,['#4b3027','#bd7341','#fbc676','#98623d'])
+    for(let j=0;j<8;j++)for(let i=0;i<17;i++){
+      const x=i*29,y=j*16
+      rect('#3e231a4f',x,y,28,15)
+      rect('#ffcb9457',x,y+1,27,1)
     }
-    if (i!==8) {
-      pole(wood,a[2],b[2],.117,7)
-      pole(cane,[a[2][0]+.1,a[2][1],a[2][2]],[b[2][0]+.1,b[2][1],b[2][2]],.055)
-    }
-  }
-  for (const i of [0,4,8]) {
-    const z = seam(i)[0][2]
-    for (const x of [-7.35*PLAN,.45*PLAN]) {
-      const socket = [x,1.44,z]
-      disk(rust,x,.31,z,.29,.31,8)
-      disk(sandstone,x,.38,z,.325,.09,8)
-      pole(bamboo,[x,.32,z],socket,.16,8)
-      const side = x<0 ? 0 : 2
-      pole(cane,socket,seam(i)[side],.129,7)
-      pole(bamboo,socket,seam(i)[1],.102,7)
-      for (const k of [-1,1]) {
-        if (i+k<0 || i+k>8) continue
-        pole(cane,socket,seam(i+k)[side],.11,7)
-        pole(bamboo,socket,seam(i+k)[1],.071)
-        pole(wood,seam(i)[side],seam(i+k*2)[side],.087,6)
+    for(const x of [19,257,395]){
+      wash(x,5,67,103,['#54352d','#9f6442','#544542','#392d2f'])
+      for(const y of [36,66,95]){
+        for(let i=0;i<5;i++){
+          const h=random()*11+7,u=x+i*12.5+4
+          rect(['#e4ce97','#993e29','#df892e','#9ca071','#8ea793'][i],u,y-h,8,h)
+          rect('#eed9b5',u,y-h-2,8,2)
+          rect('#ffe7a593',u+1,y-h+3,2,h-6)
+        }
+        rect('#40252a',x,y,67,5)
+        rect('#ffd888',x,y,65,1)
       }
-      for (const y of [1.19,1.33,1.47]) disk(wood,x,y,z,.2,.055,8)
-      collision(x,z,.4,.4,eaves)
     }
+    // Copper canopy over the cooking surface and a row of small pans.
+    wash(121,4,122,28,['#483333','#824628','#ffca78','#703a27'])
+    rect('#fff1b0',130,32,104,3)
+    for(let i=0;i<5;i++){
+      const x=130+21*i,y=71-8*(i%2)
+      rect('#523830',x,35,3,y-35)
+      oval('#eeaa61',x+1,y+1,10,10)
+      oval(i%2?'#784328':'#433437',x,y,10,10)
+      oval('#a16a3c',x+1,y-2,7,6)
+    }
+    wash(0,103,480,21,['#4a3028','#a87455','#432a28'])
+    for(const x of [87,336]){
+      const light=c.createRadialGradient(x,65,3,x,65,80)
+      light.addColorStop(0,'#ffe78a9b');light.addColorStop(1,'#ff963300')
+      rect(light,x-76,2,151,119)
+    }
+    c.restore()
+  }
+  wash(520,560,488,211,['#dfbf99','#ffebc8','#fff2d6','#ffe4c0','#ca9e7b'])
+  for(let j=0;j<47;j++){
+    rect('#9b5c353d',521,561+j*4.5,485,.85)
+    rect('#fffdf8cd',521,562+j*4.5,485,1.15)
+  }
+  for(let i=0;i<23500;i++){
+    const x=4+random()*1004,y=6+random()*1007
+    rect(i%3?'#faf1d52d':'#60322b32',x,y,random()*1.9+.35,.85)
+  }
+  // The clock is read from the open side of the serving lane.
+  c.save();c.translate(644,894)
+  oval('#fff7cf',0,0,113,113)
+  for(let i=0;i<60;i++){
+    c.rotate(PI/30)
+    rect(i%5?'#ac895f':'#35282a',i%5?-1:-3,-103,i%5?2:6,i%5?7:18)
+  }
+  c.rotate(-.78);rect('#442529',-4,-83,8,94)
+  c.rotate(-2.54);rect('#442529',-6,-56,12,63);oval('#c65b2a',0,0,8,8);c.restore()
+  wash(768,784,244,229,['#75452c','#a26938','#dba15d','#926139','#643924'])
+  for(let i=0;i<690;i++){
+    rect(i%2?'#48291244':'#f9c78347',769+random()*193,785+random()*225,10+random()*40,1.1)
+  }
+  // Small recycled inclusions in otherwise quiet pale tabletops.
+  rect('#ede0c6',777,780,233,106)
+  for(let i=0;i<1950;i++){
+    rect(['#62382c77','#47735d8c','#fffcde','#b55d3d75','#efe6d0'][i%5],
+      779+random()*227,782+random()*101,random()*1.9+.65,random()*1.05+.6)
+  }
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=4
+  const {w,d}=surfaces.food
+  function shade(x,z,r,s=r,tone='#48232a90'){
+    c.save();c.translate(256+x*504/w,509+z*1008/d);c.scale(r*504/w,s*1008/d)
+    const gradient=c.createRadialGradient(0,0,0,0,0,1)
+    gradient.addColorStop(0,tone);gradient.addColorStop(1,'#44212b00')
+    rect(gradient,-1,-1,2,2);c.restore()
+  }
+  return {face:p.paint(map),shade}
+}
+
+function canopy({patch,pole,disk,collision},{face,shade}) {
+  // Four leaves touch the original support line at their folds. The
+  // opposite eave dips as the public side curls out over the tables.
+  function leaf(i,j){
+    const u=i/6,t=j/6
+    const lift=abs(sin(PI*t))
+    const sweep=sin(PI*t/2)
+    const x=(9.18*u-7.78)*PLAN+lift*(5.3*u-.7)+2.16*sweep*u
+    const y=eaves+u-1+(3.29-1.58*lift)*sin(PI*u)+(5.7*u-1.07)*lift+.82*sweep*u
+    const z=(t-2)*6.9*PLAN+2.8*(u-.4)*sin(2*PI*t)+1.89*sin(PI*u)*cos(PI*t/2)
+    return [x,y,z]
+  }
+  const low=([x,y,z],d)=>[x,y-d,z]
+  for(let j=0;j<24;j++)for(let i=0;i<6;i++){
+    const a=leaf(i,j),b=leaf(i+1,j),c=leaf(i+1,j+1),d=leaf(i,j+1)
+    face([528,10,480,252],a,b,c,d)
+    if(i%2===0)pole(wood,low(a,.07),low(d,.07),i===0?.124:.074,5)
+    if(j%2===0)pole(bamboo,low(a,.07),low(b,.07),j%6===0?.14:.075,6)
+    if(j===23)pole(bamboo,low(c,.07),low(d,.07),.143,6)
+    const [u,v]=j%12<6?[a,c]:[b,d]
+    pole(cane,low(u,.058),low(v,.058),.051,4)
+    if(i===5){
+      pole(wood,b,c,.133,6)
+      pole(cane,low(b,.2),low(c,.2),.073,6)
+    }
+  }
+  // Lamps hang at the crests of the folded ribs, clear of the service lane.
+  for(const j of [3,9,15,21]){
+    const [x,y,z]=leaf(3,j)
+    pole(ink,[x,y,z],[x,y-1.6,z],.023,4)
+    disk(0xffdb82,x,y-1.78,z,.217,.43,8,true)
+    disk(0x75412b,x,y-1.57,z,.201,.16,8)
+    for(let i=0;i<12;i++){
+      const a=i*PI/6,b=a+PI/6
+      patch(i%2?0xc57c36:0xe6a558,round(x,y-1.54,z,.157,a),round(x,y-1.54,z,.157,b),
+        round(x,y-2.08,z,.541,b),round(x,y-2.08,z,.541,a))
+    }
+    disk(0xffe69b,x,y-2.082,z,.502,0,12,true)
+  }
+  for(const j of [0,12,24])for(const x of [-7.35*PLAN,.45*PLAN]){
+    const z=(j/6-2)*6.9*PLAN,socket=[x,1.44,z],side=x<0?0:6
+    shade(x,z,1.11)
+    disk(0xb97a52,x,.31,z,.29,.31,8)
+    disk(sandstone,x,.38,z,.325,.09,8)
+    pole(bamboo,[x,.32,z],socket,.16,8)
+    pole(cane,socket,leaf(side,j),.129,7)
+    pole(bamboo,socket,leaf(3,j),.102,7)
+    for(const k of [-1,1]){
+      if(j+k<0||j+k>24)continue
+      const joint=leaf(side,j+2*k)
+      pole(cane,socket,joint,.11,7)
+      pole(bamboo,socket,leaf(3,j+2*k),.071,5)
+      pole(wood,leaf(side,j),joint,.086,5)
+    }
+    for(const y of [1.19,1.33,1.47])disk(wood,x,y,z,.2,.055,8)
+    collision(x,z,.4,.4,eaves)
   }
 }
 
@@ -632,51 +858,141 @@ function sign(label,title,z,paint) {
   label(mesh,-3.08,3.17,z)
 }
 
-function stall(p,z,title,paint,trim) {
+// A continuous cast kitchen with a rolled end and a sun screen of
+// standing timber fins. The square plinth follows the old shutter footprint.
+function pod({box,patch,pole},{face,shade},x,z,s,clock){
+  const front=x+2.365,back=x-2.185,end=z+s*3.915
+  box(0x8a5f45,x+.09,.142,z,4.55,.28,7.83)
+  shade(x+.39,z,4.32,8.17)
+  const edge=[[front,z-s*3.915]]
+  for(const k of [1,-1])for(let i=0;i<=6;i++){
+    const a=(k>0?0:PI/2)+PI*i/12
+    edge.push([(k>0?front-1.46:back+1.46)+1.46*cos(a),end+s*1.46*(sin(a)-1)])
+  }
+  edge.push([back,z-s*3.915])
+  const at=([u,v],h)=>[u,h,v]
+  for(let i=0;i<edge.length-1;i++){
+    const a=edge[i],b=edge[i+1]
+    face([528,565,470,200],at(a,4.46),at(b,4.46),at(b,.284),at(a,.284))
+    patch(0xa26842,at(a,4.46),at(b,4.46),at(b,4.56),at(a,4.56))
+    patch(ivory,at(a,4.56),at(b,4.56),at(b,4.71),at(a,4.71))
+    patch(0xddb486,at(a,4.71),at(b,4.71),[x,4.71,z])
+  }
+  patch(0xddb486,at(edge[0],4.71),at(edge.at(-1),4.71),[x,4.71,z])
+  for(let i=0;i<11;i++){
+    const u=front+.082,v=z+s*(i*.377-3.8)
+    const a=v-.096,b=v+.096
+    box(i%3?0xb8793c:0x9a5f32,u,2.37,v,.23,4.16,.19)
+    face([772,898,222,106],[u+.12,4.45,a],[u+.12,.29,a],[u+.12,.29,b],[u+.12,4.45,b])
+  }
+  if(clock){
+    const u=front+.137,v=z+s*1.55,h=3.01,r=.853
+    // Recess the dial a little inside a dark enamel rim.
+    const rim=t=>[u,h+r*sin(t),v+r*cos(t)]
+    pole(0x603e2b,[front-.02,h,v],[u+.027,h,v],r,32)
+    for(let i=0;i<32;i++){
+      const a=i*PI/16,b=a+PI/16
+      face([644,894,644-113*cos(a),894-113*sin(a),644-113*cos(b),894-113*sin(b)],
+        [u,h,v],rim(a),rim(b))
+      pole(0x493734,rim(a),rim(b),.049,4)
+    }
+  }
+  // A few trailing plants break the repeated fins. Shorter stems over
+  // the clock keep its silhouette readable from across the cafe.
+  const a=front-.18,b=z+s*1.51
+  box(0x72422a,a-.286,4.82,b,.76,.27,2.21)
+  for(let i=0;i<9;i++){
+    const t=2.4*i+z,l=.91+1.17*abs(cos(2*t))
+    const root=b+s*(i*.24-.95),length=clock&&i<8?.52+.36*abs(sin(t)):l
+    let base=[a-.18,4.929,root]
+    for(let j=1;j<=5;j++){
+      const f=j/5,u=front-.35+.65*sin(1.87*f)+.093*cos(t)
+      const tip=[u,4.977+.36*sin(PI*f)-length*f*f,root+.19*f*sin(t*2)]
+      patch(0x4c642f,base,tip,[u,tip[1],tip[2]+.023],[base[0],base[1],base[2]+.023])
+      for(const dir of [-1,1]){
+        const reach=.46-.21*f,w=.135-.047*f
+        const [x0,y0,z0]=base
+        const mid=[x0+reach*.53,y0+.096+sin(t)*.11,z0+dir*.13]
+        const point=[x0+reach,y0+.28-f*.49,z0+dir*reach]
+        patch([0x699343,0x9cb94b,0x7caa47,0x526b34][(i+j+dir+1)%4],base,
+          [mid[0]+.065,mid[1]+w,mid[2]-w],point,[mid[0]-.056,mid[1]-w,mid[2]+w])
+      }
+      base=tip
+    }
+  }
+}
+
+function stall(p,painted,z,title,paint,trim) {
   const {box,patch,pole,disk,collision,label}=p
-  const shadow=0x482934
-  box(paint,-5.6,1.8,z,3.16,3.58,9.3)
-  box(wood,-5.55,3.66,z,3.55,.21,9.48)
-  box(shadow,-3.96,1.76,z,.17,1.94,8.48)
+  const {face}=painted
+  const tea=title==='Dhaba'
+  // The serving wall is behind the pass. Keep the old ledge and its free
+  // centre, with a deep shadow line below the stone lip.
+  box(0xeccea4,-5.915,1.8,z,2.53,3.58,9.3)
+  box(0x9d673f,-5.55,3.66,z,3.55,.21,9.48)
+  box(ivory,-5.55,3.75,z,3.63,.13,9.54)
+  box(0x633c30,-4,3.045,z,1.53,1.085,8.85)
+  face([530,282+140*Number(!tea),476,120],
+    [-4.628,2.65,z+4.26],[-4.628,2.65,z-4.26],[-4.628,.94,z-4.26],[-4.628,.94,z+4.26])
   box(wood,-3.7,.52,z,.69,.92,8.5)
-  box(trim,-3.32,.55,z,.09,.73,8.5)
-  for(let i=-15;i<=15;i++) box(paint,-3.26,.55,z+i*.27,.06,.69,.22)
-  box(wood,-3.47,1,z,1.03,.14,8.84)
-  box(biscuit,-3.47,1.097,z,1.08,.067,8.88)
+  box(0x56342a,-3.32,.55,z,.09,.73,8.5)
+  for(let i=-15;i<=15;i++){
+    const v=z+i*.27
+    box(i%3?paint:trim,-3.26,.55,v,.06,.69,.234)
+    patch(0xffcb81,[-3.226,.888,v-.12],[-3.226,.888,v+.12],[-3.226,.851,v+.12],[-3.226,.851,v-.12])
+  }
+  box(0x6b422b,-3.47,1,z,1.03,.14,8.84)
+  box(0xf3dfbc,-3.47,1.097,z,1.08,.067,8.88)
+  box(cane,-3.006,1.023,z,.087,.036,8.74)
+  for(const h of [.176,.928])box(0xbb7949,-3.273,h,z,.095,.064,8.42)
   collision(-5.52,z,3.32,9.3,3.76)
   collision(-3.41,z,.96,8.84,1.13)
   for(const s of [-1,1]) {
-    box(wood,-3.73,1.81,z+s*4.39,.66,3.52,.36)
-    box(amber,-3.378,1.82,z+s*4.39,.08,3.46,.19)
+    box(wood,-4.037,1.81,z+s*4.39,1.276,3.52,.36)
+    box(cane,-3.378,1.82,z+s*4.39,.08,3.46,.19)
     collision(-3.66,z+s*4.39,.5,.36,3.57)
-    // Hanging enamel pendant lamps.
     const v=z+s*2.28
     pole(ink,[-3.47,2.64,v],[-3.47,2.27,v],.021)
-    disk(0xffdb74,-3.47,2.24,v,.123,.19,7,true)
-    disk(trim,-3.47,2.3,v,.25,.098,8)
+    disk(0xffda76,-3.47,2.216,v,.132,.143,8,true)
+    disk(0xffd880,-3.47,2.227,v,.288,.029,10,true)
+    for(let i=0;i<10;i++){
+      const a=i*tau/10,b=a+tau/10
+      patch(tea?0xc06635:0x417575,round(-3.47,2.38,v,.091,a),round(-3.47,2.38,v,.091,b),
+        round(-3.47,2.22,v,.297,b),round(-3.47,2.22,v,.297,a))
+    }
   }
-  // A narrow, striped canvas awning with a scalloped valance.
-  for(let j=0;j<21;j++) {
-    const a=z+(j-10.5)*.444, b=a+.444, tone=j%2?ivory:trim
-    patch(tone,[-4,2.8,a],[-4,2.8,b],[-2.64,2.52,b],[-2.64,2.52,a])
-    patch(tone,[-2.64,2.52,a],[-2.64,2.52,b],[-2.64,2.38,b],[-2.64,2.38,a])
-    patch(tone,[-2.64,2.38,a],[-2.64,2.38,b],[-2.64,2.28,a+.222])
-  }
-  box(wood,-3.24,3.17,z,.28,1.36,5.68)
-  for(const s of [-1,1]) pole(bamboo,[-3.3,3.1,z+2.5*s],[-4,3.65,z+2.5*s],.055)
+  // A slender brass drip edge and a lit soffit below the painted sign.
+  box(wood,-3.46,2.514,z,1.78,.116,9.26)
+  box(cane,-2.56,2.534,z,.083,.096,9.3)
+  box(0x904a29,-3.24,3.17,z,.28,1.36,5.68)
+  for(const s of [-1,1])pole(bamboo,[-3.3,3.1,z+2.5*s],[-4,3.65,z+2.5*s],.055)
+  patch(0xffdf89,[-2.75,2.45,z-4.28],[-2.83,2.45,z-4.28],[-2.83,2.45,z+4.28],[-2.75,2.45,z+4.28],true)
   sign(label,title,z,paint)
 
-  // Drinks on a shelf, a painted menu, dishes of chutney and a stack of
-  // steel plates. Leave most of the serving ledge clear for a jumping cat.
-  box(bamboo,-3.69,1.52,z+2.27,.46,.08,2.4)
-  for(let i=0;i<8;i++) {
-    const v=z+1.32+i*.27, color=[0xd4512b,0x91b953,amber,jade][i%4]
-    disk(color,-3.64,1.86,v,.089,.3,6)
-    disk(color,-3.64,1.98,v,.052,.12,6)
-    disk(ivory,-3.64,2,v,.056,.044,6)
-  }
   box(cane,-3.83,1.81,z-1.02,.11,1.18,1.66)
   box(0x174444,-3.75,1.81,z-1.02,.07,1.05,1.54)
+  for(const v of [z-1.67,z-.36])pole(wood,[-3.841,2.36,v],[-4.12,2.51,v],.025)
+  if(tea){
+    box(bamboo,-4.112,1.4,z+2.4,.98,.084,2.69)
+    for(let i=0;i<7;i++) {
+      const v=z+1.32+i*.36, color=[0xc85432,0x96a450,amber,jade][i%4]
+      disk(color,-3.91,1.76,v,.103,.32,7)
+      disk(color,-3.91,1.88,v,.052,.12,7)
+      disk(ivory,-3.91,1.9,v,.056,.044,6)
+      disk(0xffedc1,-3.91,1.666,v,.107,.11,7)
+    }
+  }else{
+    // Two metal filter-coffee urns with short taps and stacked tumblers.
+    for(const v of [z+1.46,z+2.065]){
+      disk(0x657878,-3.524,1.24,v,.241,.111,10)
+      disk(0xc89964,-3.524,1.863,v,.205,.626,12)
+      for(const h of [1.36,1.79,1.86])disk(steel,-3.524,h,v,.223,.042,12)
+      disk(0x70442b,-3.524,1.943,v,.065,.077,7)
+      box(steel,-3.245,1.385,v,.202,.056,.068)
+      box(ink,-3.154,1.435,v,.054,.182,.052)
+    }
+    for(let i=0;i<3;i++)disk(steel,-3.51,1.31,z+2.62+i*.25,.089,.183,8)
+  }
   for(let i=0;i<3;i++) {
     const v=z-3.56+i*.45
     disk(steel,-3.29,1.29,v,.19,.16,8)
@@ -695,18 +1011,33 @@ export const chaiTable={
   rotation:PI/2,radius:cafeScale*stoolRadius,top:cafeScale*tableHeight,ground:surfaces.food.y
 }
 
-function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
+function cafeTable(p,face,x,z,color,umbrella,angle,occupied=false) {
   const {disk,pole,patch,collision}=p
-  disk(ink,x,.1,z,.386,.07,8)
-  disk(wood,x,.77,z,.112,.68,6)
-  disk(wood,x,.79,z,.743,.085,12)
-  disk(biscuit,x,tableHeight,z,.786,.066,12)
+  // Open-ended bases tuck into the paving and under the seats.
+  function base(u,v,r,h){
+    const bottom=r*2.82
+    pole(ink,[u,.024,v],[u,.089,v],bottom,6)
+    disk(0x5c5852,u,.089,v,bottom,0,6)
+    pole(0x674835,[u,.089,v],[u,h,v],r,6)
+  }
+  base(x,z,.131,.78)
+  function top(u,v,h,r,tint,side,n){
+    for(let i=0;i<n;i++){
+      const a=i*tau/n,b=(i+1)*tau/n
+      const A=round(u,h,v,r,a),B=round(u,h,v,r,b)
+      const C=round(u,h-.079,v,r,b),D=round(u,h-.079,v,r,a)
+      face([890,832,890+66*cos(b),832+46*sin(b),890+66*cos(a),832+46*sin(a)],
+        [u,h,v],B,A,null,tint)
+      patch(side,A,B,C,D)
+      patch(0x70513c,[u,h-.079,v],D,C)
+    }
+  }
+  top(x,z,tableHeight,.786,0xfffbeb,0xc49668,14)
   collision(x,z,1.39,1.39,tableHeight)
   for (let i=0;i<4;i++) {
     const [u,,v]=round(x,0,z,stoolRadius,angle+i*PI/2)
-    disk(ink,u,.11,v,.208,.079,6)
-    disk(wood,u,.452,v,.087,.35,6)
-    disk(color,u,.52,v,.292,.106,8)
+    base(u,v,.078,.447)
+    top(u,v,.52,.292,color,color,8)
     const stool=collision(u,v,.5,.5,.52)
     // Two occupied stools keep their existing footprint. The narrower
     // upper part clears the camera and is too small for a ledge catch.
@@ -718,12 +1049,17 @@ function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
   }
   if(occupied)return
   if (!umbrella) {
-    disk(ivory,x+.32,.88,z+.28,.2,.036,9)
-    disk(clay,x+.32,1.055,z+.28,.091,.18,7)
-    disk(wood,x+.32,1.062,z+.28,.074,0,7)
+    const u=x+.32,v=z+.28
+    disk(ivory,u,.88,v,.2,.036,10)
+    for(let i=0;i<9;i++){
+      const a=i*tau/9,b=a+tau/9
+      patch(clay,round(u,1.048,v,.092,a),round(u,1.048,v,.092,b),round(u,.879,v,.056,b),round(u,.879,v,.056,a))
+    }
+    disk(0xe9925a,u,1.06,v,.096,.014,9)
+    disk(wood,u,1.062,v,.08,0,9)
     return
   }
-  disk(wood,x,3.09,z,.055,2.25,7)
+  pole(wood,[x,.837,z],[x,3.12,z],.055,6)
   disk(cane,x,3.15,z,.131,.13,8)
   collision(x,z,.11,.11,3.15)
   for (let i=0;i<12;i++) {
@@ -741,14 +1077,23 @@ function cafeTable(p,x,z,color,umbrella,angle,occupied=false) {
 function foodCourt(p) {
   const {box,collision,at}=p
   const {w,d,y}=surfaces.food
-  box(clay,0,.012,0,w,.024,d)
-  collision(0,0,w,d,y)
-  const stepX=(w-.48)/26,stepZ=(d-.5)/52
-  for(let i=0;i<26;i++)for(let j=0;j<52;j++){
-    const color=[0xe4b488,0xdab285,0xc99374,0xddaa7d][(i*7+j*13+i*j)%4]
-    box(color,(i-12.5)*stepX,y,(j-25.5)*stepZ,stepX-.022,0,stepZ-.022)
+  for(const sign of [-1,1]){
+    box(clay,w*sign/2,y/2,0,.041,y,d)
+    box(clay,0,y/2,d*sign/2,w,y,.041)
   }
-  canopy(p)
+  collision(0,0,w,d,y)
+  const painted=courtPaint(p)
+  // The upper surface faces the sun so its shadow bias points away from
+  // the paving even when the light is low across the serving lane.
+  painted.face([4,1013,504,-1008],[-w/2,y,d/2],[w/2,y,d/2],[w/2,y,-d/2],[-w/2,y,-d/2])
+  // Narrow mortar joints need sharp edges right down at paw height.
+  for(let j=1;j<56;j++){
+    const v=(j/56-.5)*d
+    box(0x9a7057,0,y+.002,v,w,0,.024)
+    box(0xe8c59e,0,y+.002,v+.019,w,0,.013)
+    if(j<28)box(0x926950,(j/28-.5)*w,y+.003,0,.019,0,d)
+  }
+  canopy(p,painted)
   festoon(p)
   // Spread fixtures across the plaza without enlarging the stools, plated
   // food, doors or serving counter to the scale of the geography.
@@ -757,30 +1102,35 @@ function foodCourt(p) {
     const x=-5.6*PLAN,z=side*6.9*PLAN
     const title=side<0?'Dosai':'Dhaba'
     const paint=side<0?0x126464:0xb13023, trim=side<0?jade:scarlet
-    at(x+5.6*stallScale,z,stallScale,()=>stall(p,0,title,paint,trim))
-    // Flanking timber shutters and a shallow tiled plinth.
+    at(x+5.6*stallScale,z,stallScale,()=>stall(p,painted,0,title,paint,trim))
+    painted.shade(x+3,z,4.4,10.75)
     for(const end of [-1,1]){
       const v=z+end*10.24
-      box(wood,x,2.29,v,4.28,4.58,7.83)
-      box(0x975637,x+.21,2.34,v,4.1,4.42,7.51)
-      box(cane,x,4.62,v,4.78,.19,7.86)
-      for(let k=0;k<18;k++)box(k%3?0xb3754e:0x996344,x+2.28,2.28,v+(k-8.5)*.415,.16,4.34,.35)
-      box(paint,x+2.38,3.91,v,.155,.33,7.68)
+      pod(p,painted,x,v,end,side>0&&end<0)
       collision(x+.09,v,4.55,7.83,4.72)
     }
+  }
+  function seats(x,z,tone,umbrella,angle,occupied=false){
+    painted.shade(x,z,1.62,1.62,'#4f2c24cd')
+    for(let j=0;j<4;j++){
+      const [u,,v]=round(x,0,z,cafeScale*stoolRadius,angle+j*PI/2)
+      painted.shade(u,v,.65)
+    }
+    at(x,z,cafeScale,()=>cafeTable(p,painted.face,0,0,tone,umbrella,angle,occupied))
   }
   for(const side of [-1,1]){
     for(let i=0;i<5;i++){
       const z=side*cafeRow(i)
-      const tone=i%2?amber:side<0?jade:scarlet
-      at(-3.91,z,cafeScale,()=>cafeTable(p,0,0,tone,false,PI/4))
-      if(i!==2)at(6.27,z+.63*side,cafeScale,()=>cafeTable(p,0,0,tone,i%2===1,.31))
+      const tone=i%2?0xedab5b:side<0?0x328b83:0xcf5744
+      seats(-3.91,z,tone,false,PI/4)
+      if(i!==2)seats(6.27,z+.63*side,tone,i%2===1,.31)
       const occupied=side>0&&i===chaiRow
       const angle=PI/4-(occupied?chaiTable.rotation:0)
-      at(outerRow,z,cafeScale,()=>cafeTable(p,0,0,tone,i%2===0,angle,occupied))
+      seats(outerRow,z,tone,i%2===0,angle,occupied)
     }
   }
 }
+
 
 // Table coordinates run along and across the diagonal between the stools.
 // The two cups and snacks share one small, local batch.
@@ -882,7 +1232,10 @@ export function placeProps(scene,solid) {
     const p=painter(scene,name,x,z,solid)
     if(scale===1)draw(p)
     else p.at(0,0,scale,()=>draw(p))
-    p.finish()
+    // Keep the sun-facing playing surfaces out of their own depth map.
+    // Riser backs still cast. Thin cloth and canopies need both sides.
+    const paving=draw===amphitheatre||draw===basketball||draw===volleyball||draw===football||draw===pool
+    p.finish(paving?T.BackSide:null)
   }
   return poolWater(scene)
 }

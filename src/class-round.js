@@ -35,8 +35,14 @@ export function createRound({world,camera,cat,renderer,optics,low,audio}){
     player.speed=m.speed;player.yaw=cat.root.rotation.y
     const before=f.count
     step(dt,player,detect(dt,action,age,m),action,age)
-    if(f.count>before)audio.effect('shutter',0,.95)
-    if(f.done)audio.effect('bell',0,.86)
+    if(f.count>before){
+      f.photoAt=f.t
+      audio.effect('shutter',0,.95)
+    }
+    if(f.done){
+      f.key='';f.hint='';f.guide=''
+      audio.effect('bell',0,.86)
+    }
   }
   function frame(t,dt){
     cast.update(t,dt,cat.root.position,f.actors)

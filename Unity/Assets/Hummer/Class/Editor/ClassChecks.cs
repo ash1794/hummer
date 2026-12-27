@@ -120,8 +120,28 @@ namespace Hummer.Game.Editor
                     int n = 0;
                     foreach (var person in people)
                     {
-                        Check(person.enabled && person.bones.Length == 17 && person.sharedMesh.vertexCount > 4300,
-                            "Missing student geometry");
+                        // Verify the visible cast, not an incidental vertex count. Different
+                        // clothes and hair can use fewer vertices than a previous far cut.
+                        var mesh = person.sharedMesh;
+                        Check(person.enabled && person.bones.Length == 17 && mesh && mesh.name.EndsWith(" near"),
+                            "Class portrait is missing the near student mesh");
+                        var weights = mesh.boneWeights;
+                        Check(mesh.bindposes.Length == 17 && weights.Length == mesh.vertexCount &&
+                              mesh.colors.Length == mesh.vertexCount && mesh.normals.Length == mesh.vertexCount,
+                              mesh.name + " has incomplete skin data");
+                        var used = new bool[17];
+                        foreach (int index in mesh.triangles)
+                        {
+                            BoneWeight bone = weights[index];
+                            Check(bone.boneIndex0 >= 0 && bone.boneIndex0 < used.Length && bone.weight0 == 1,
+                                  "Expected a rigid student joint");
+                            used[bone.boneIndex0] = true;
+                        }
+                        for (int joint = 0; joint < used.Length; joint++)
+                            if (joint != 1 && joint != 4) // skirt hem and hair are optional
+                                Check(used[joint], mesh.name + " missing " + person.bones[joint].name);
+                        float metres = mesh.bounds.size.y * person.transform.lossyScale.y * .60f;
+                        Check(metres > 1.45f && metres < 1.96f, mesh.name + " standing height out of scale");
                         Check(person.sharedMaterial.shader.isSupported, "Student shader unsupported");
                         Vector3 head = view.WorldToViewportPoint(person.bones[2].position);
                         Check(head.z > 0 && head.x > .09f && head.x < .91f && head.y > .09f && head.y < .91f,

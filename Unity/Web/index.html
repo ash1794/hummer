@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2630">
+<meta name="description" content="Play as Hummer, the campus cat. Stop eight students for photos, invite five cats to a sunset nap or roam the campus at your own pace.">
+<meta property="og:title" content="Hummer on Campus · Unity edition">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://hummer.ash1794.me/hummer.webp">
+<meta property="og:image:alt" content="Hummer walks along a sunlit brick wall beneath a flowering tree on campus.">
+<meta name="twitter:card" content="summary_large_image">
+<title>Hummer on Campus · Unity edition</title>
+<link rel="icon" href="/hummer.svg" type="image/svg+xml">
+<link rel="preload" href="/hummer.webp" as="image" fetchpriority="high">
+<link rel="preload" href="@@BUILD@@/fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family:Newsreader;font-weight:200 800;font-display:swap;
+  src:url(@@BUILD@@/fonts/newsreader-latin-wght-normal.woff2) format('woff2')
+}
+@font-face {
+  font-family:Newsreader;font-weight:200 800;font-style:italic;font-display:swap;
+  src:url(@@BUILD@@/fonts/newsreader-latin-wght-italic.woff2) format('woff2')
+}
+@font-face {
+  font-family:Atkinson;font-weight:200 800;font-display:swap;
+  src:url(@@BUILD@@/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2')
+}
+:root {
+  --ink:#0b2630;--cream:#fff6dd;--gold:#ffda7c;
+  --top:env(safe-area-inset-top,0px);--right:env(safe-area-inset-right,0px);
+  --bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px);
+  --edge:clamp(16px,2.8vw,48px);--space:clamp(10px,3vh,40px);
+  background:var(--ink);color:var(--cream);color-scheme:dark;font:530 16px/1.2 Atkinson,system-ui,sans-serif
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html,body,main {margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+main {position:relative;height:100dvh;isolation:isolate;background:var(--ink)}
+#viewport {position:absolute;inset:var(--top) var(--right) var(--bottom) var(--left)}
+#unity-canvas {
+  display:block;width:100%;height:100%;outline:none;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+#unity-loading-container {
+  --veil:linear-gradient(90deg,#061e2acc,#071f2ba8 23%,#081e2a62 42%,transparent 61%);
+  position:absolute;inset:0;display:flex;flex-direction:column;overflow:auto;
+  padding:max(var(--space),var(--top)) max(var(--edge),var(--right)) max(var(--space),var(--bottom)) max(var(--edge),var(--left));
+  background:var(--veil),linear-gradient(0deg,#03171ee6,transparent 18%),
+    var(--ink) url(/hummer.webp) 61% 46%/cover no-repeat;
+  text-shadow:0 1px 5px #051925
+}
+#unity-loading-container.failed {--veil:linear-gradient(90deg,#061e2ad9,#071f2baa 46%,transparent 63%)}
+p,h1 {margin:0}
+a,button {color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
+a {text-underline-offset:.23em;text-decoration-color:#ffd98880}
+a:hover {color:var(--gold);text-decoration-color:currentColor}
+:focus-visible {outline:3px solid var(--cream);outline-offset:3px}
+.signature,footer,.location,nav,.status,.choices {display:flex;align-items:center}
+.signature {gap:.65em;font-size:clamp(14px,1.12vw,21px);line-height:1.07;min-height:42px}
+.signature svg {width:2.2em;color:var(--gold)}
+small {display:block;margin-top:.14em;font-weight:490;font-size:.93em}
+.signature small {letter-spacing:.035em;color:var(--gold)}
+.title {
+  width:clamp(265px,min(36vw,59dvh),635px);margin:auto 0 auto max(0px,7vw - var(--edge));padding:24px 0;
+  container-type:inline-size
+}
+h1 {
+  font:556 9vw/.89 Newsreader,"Times New Roman",serif;font-size:25.5cqw;letter-spacing:-.045em;
+  text-shadow:0 .025em .13em #01131d75;isolation:isolate;white-space:nowrap
+}
+.place {display:block;font-size:.764em;font-weight:534;letter-spacing:-.038em;margin-left:.03em}
+.place em {font-size:.68em;font-weight:475;letter-spacing:-.022em;color:var(--gold)}
+.place span {position:relative}
+.flourish {
+  position:absolute;bottom:.044em;left:-.012em;z-index:-1;width:104%;height:.22em;
+  color:#ffcc5e;transform:rotate(-.9deg);transform-origin:0 50%
+}
+.details {width:92%;margin-top:clamp(25px,5.3dvh,70px);font-size:clamp(16px,4.6cqw,24px)}
+#download {width:max(210px,89%);max-width:100%}
+.status {gap:.55em}
+.status svg {width:1.28em;transform:rotate(-13deg)}
+.status svg,#percent {color:var(--gold)}
+#percent {margin-left:auto;font-variant-numeric:tabular-nums;font-weight:680}
+progress {
+  display:block;appearance:none;width:100%;height:clamp(6px,.84dvh,10px);margin-top:.7em;
+  overflow:hidden;border:none;border-radius:8px;background:#fff4d238;accent-color:var(--gold)
+}
+progress::-webkit-progress-bar {background:transparent}
+progress::-webkit-progress-value {background:var(--gold);border-radius:8px}
+progress::-moz-progress-bar {background:var(--gold);border-radius:8px}
+progress:indeterminate {background:linear-gradient(90deg,transparent,#ffdb83,transparent) center/50% 100% no-repeat,#fff4d238}
+@media(prefers-reduced-motion:no-preference) {
+  progress:indeterminate {animation:waiting 1.3s ease-in-out infinite alternate}
+  @keyframes waiting {from{background-position:0% 0}to{background-position:100% 0}}
+}
+#slow {position:absolute;display:flex;align-items:center;min-height:44px;font-size:.89em}
+#message {max-width:31em;text-wrap:pretty}
+.choices {flex-wrap:wrap;gap:.4em 1.1em;margin-top:.7em;font-size:clamp(15px,4cqw,21px)}
+.choices a {display:inline-flex;min-height:44px;align-items:center}
+button {
+  padding:.6em 1em;min-height:44px;font-weight:700;color:#102d35;background:var(--gold);
+  border:1px solid #fff0a4;border-radius:11px;box-shadow:inset 0 -2px #e6ad44
+}
+button:hover {background:#ffe299}
+footer {justify-content:space-between;gap:8px;font-size:clamp(14px,1.05vw,19px)}
+nav {gap:1.4em;font-size:.93em}
+nav a {display:inline-flex;align-items:center;min-height:44px}
+.location {text-align:right;gap:.42em;align-items:flex-start}
+.location svg {width:1.16em;color:var(--gold)}
+@media(min-aspect-ratio:9/4) {
+  #unity-loading-container {background-position:center,center,61% 23%}
+}
+@media(max-aspect-ratio:5/4) {
+  .title {margin-left:1.8vw;width:40vw}
+}
+@media(max-height:520px) and (min-aspect-ratio:11/10) {
+  :root {--space:5px}
+  .signature,footer {font-size:13px}
+  .signature {min-height:34px}
+  .title {width:min(48vw,85dvh);margin-left:1.6vw;padding:8px 0 44px}
+  .failed .title {width:min(48vw,100dvh);padding-bottom:8px}
+  h1 {font-size:min(24cqw,17dvh)}
+  .details {width:100%;margin-top:clamp(15px,5dvh,24px);font-size:15px}
+  .choices {margin-top:6px}
+}
+@media(max-aspect-ratio:11/10),(max-width:444px) {
+  #unity-loading-container {
+    background:linear-gradient(#061e2abe,transparent 18%,transparent 36%,#0b26308a 51%,var(--ink) 68%),
+      var(--ink) url(/hummer.webp) 70% 0/auto max(68dvh,68vw) no-repeat
+  }
+  .signature {font-size:clamp(13px,3.5vw,19px)}
+  .title {
+    width:min(96%,51dvh,480px);margin:auto auto max(28px,5dvh);padding:16px 0;
+    text-align:center
+  }
+  h1 {font-size:min(23cqw,10dvh)}
+  .details {width:100%;margin-top:clamp(18px,3.5dvh,42px)}
+  .choices {justify-content:center}
+  #download {width:100%}
+  #slow {left:0;right:0;justify-content:center}
+}
+@media(max-width:535px) and (max-aspect-ratio:11/10),(max-width:444px) {
+  footer {flex-direction:column-reverse;gap:0;font-size:14px}
+  .location {align-items:center;gap:.35em}
+  .location small {display:inline;font-size:1em}
+  .location small::before {content:" · "}
+  .location .town {display:none}
+  #unity-loading-container {padding-bottom:max(var(--bottom),5px)}
+}
+@media(max-width:330px),(max-height:370px) {
+  footer {font-size:13px}
+  .location svg {display:none}
+  nav {gap:1em}
+}
+@media(max-height:645px) and (max-aspect-ratio:11/10),
+  (max-height:365px) and (orientation:landscape) {
+  .failed h1 {font-size:11.5cqw}
+  .failed .place {display:inline;font-size:1em}
+}
+@media(max-height:535px) and (max-aspect-ratio:11/10),(max-height:535px) and (max-width:444px) {
+  .title,.failed .title {width:min(100%,360px)}
+  .failed .title {margin-bottom:0}
+  h1 {font-size:11.5cqw}
+  .place {display:inline;font-size:1em}
+  .details {font-size:15px}
+}
+</style>
+<noscript><style>#download{display:none}</style></noscript>
+</head>
+<body>
+<main id="unity-fullscreen-container">
+  <div id="viewport">
+    <canvas id="unity-canvas" width="960" height="600" tabindex="-1" aria-label="Hummer on Campus"></canvas>
+  </div>
+  <section id="unity-loading-container" aria-labelledby="title">
+    <div class="signature">
+      <svg viewBox="0 0 48 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke-width="2" d="M8 34c-2-5-1-10 3-14-2-3-2-6-1-9l-1-8q4 1 8 5c3-1 6-1 9 0q3-4 8-5l-1 9q3 8-4 12c5 4 5 10 2 14H13c-4 0-5-4-1-5l8-1"/>
+        <path stroke-width="2.2" d="M30 38c9 .6 13-3 13-9s-4-9-4-12 3-5 5-2M15 15v1m12-1v1m-7 2q1.6 1.7 3 0"/>
+        <path stroke-width="1.6" d="M2 17l9 2M3 23l8-1m18-3 8-2m-8 5 7 1"/>
+      </svg>
+      <span>Game by <b>Ashwin</b><small>ash1794</small></span>
+    </div>
+    <div class="title">
+      <h1 id="title" aria-label="Hummer on Campus">Hummer <span class="place"><em>on</em> <span>Campus<svg class="flourish" aria-hidden="true" viewBox="0 0 350 34" fill="currentColor" preserveAspectRatio="none">
+        <path d="M1 20Q123 1 339 10l8 4-39-1 26 3C204 12 85 21 7 29l13-4L2 26l5-3Z"/>
+        <path d="M7 31Q101 15 228 17C143 18 71 25 7 33ZM189 4q91-4 143 5-60-5-143-4Z" opacity=".7"/>
+      </svg></span></span></h1>
+      <div class="details">
+        <div id="download">
+          <div class="status">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <ellipse cx="4" cy="10" rx="2.4" ry="3.3" transform="rotate(-24 4 10)"/>
+              <ellipse cx="9" cy="5.6" rx="2.5" ry="3.55" transform="rotate(-10 9 6)"/>
+              <ellipse cx="15.3" cy="5.6" rx="2.5" ry="3.55" transform="rotate(10 15 6)"/>
+              <ellipse cx="20" cy="10" rx="2.4" ry="3.3" transform="rotate(24 20 10)"/>
+              <path d="M5.4 16.7C8 13.8 8.3 10.5 12 10.5s4 3.3 6.7 6.2c3.3 4.9-1.5 6.3-5.1 4.7a4.1 4.1 0 0 0-3.2 0c-3.6 1.6-8.4.2-5-4.7Z"/>
+            </svg>
+            <span id="stage" role="status">Loading campus…</span>
+            <span id="percent" aria-hidden="true"></span>
+          </div>
+          <progress max="100" aria-labelledby="stage"></progress>
+          <a id="slow" href="/" hidden>Switch to the main edition</a>
+        </div>
+        <div id="failure" hidden>
+          <p id="message" role="alert"></p>
+          <div class="choices">
+            <button id="retry" type="button">Try again</button>
+            <a href="/">Play the main edition</a>
+          </div>
+        </div>
+        <noscript>Enable JavaScript to play Hummer on Campus.</noscript>
+      </div>
+    </div>
+    <footer>
+      <nav aria-label="Game information">
+        <a href="/licenses.txt" target="_blank" rel="noopener">Third-party notices</a>
+        <a href="/unity/terms.txt" target="_blank" rel="noopener">Playing means accepting these terms</a>
+      </nav>
+      <p class="location">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.85"/>
+        </svg>
+        <span>Ashoka University<span class="town">, Sonipat</span><small>Unofficial fan game</small></span>
+      </p>
+    </footer>
+  </section>
+</main>
+<script>
+(() => {
+  const build = '@@BUILD@@';
+  const byId = id => document.getElementById(id);
+  const canvas = byId('unity-canvas');
+  const cover = byId('unity-loading-container');
+  const bar = cover.querySelector('progress');
+  const retry = byId('retry');
+  const slow = setTimeout(() => { byId('slow').hidden = false; }, 20000);
+  let state = 'loading';
+
+  // Unity can report completed downloads before the player has initialized.
+  function progress(value) {
+    if (state !== 'loading' || !Number.isFinite(value)) return;
+    const amount = Math.min(100, Math.floor(value * 100));
+    if (amount <= bar.value) return;
+    if (amount >= 90 && bar.value < 90) byId('stage').textContent = 'Opening campus…';
+    bar.value = amount;
+    byId('percent').textContent = amount + '%';
+  }
+
+  function failed(error) {
+    if (state === 'failed') return true;
+    const wasPlaying = state === 'ready';
+    state = 'failed';
+    clearTimeout(slow);
+    console.error(error);
+    let message = wasPlaying ? 'The game stopped. Reload to get back to campus.'
+      : 'The game couldn’t load. Check your connection and try again.';
+    if (/out of memory|allocate memory|enlarge memory|invalid (typed )?array|\bOOM\b/i.test(error))
+      message = 'The game ran out of memory. Close a few tabs and try again.';
+    else if (/does not support|WebGL 2/i.test(error))
+      message = 'This edition needs WebGL 2 and WebAssembly. Try an updated browser.';
+    else if (/context lost/i.test(error))
+      message = 'The browser lost its graphics connection. Reload to return to campus.';
+    else if (!navigator.onLine)
+      message = 'You’re offline. Reconnect and try again.';
+    cover.classList.add('failed');
+    cover.style.display = '';
+    byId('download').hidden = true;
+    byId('failure').hidden = false;
+    byId('message').textContent = message;
+    retry.focus();
+    return true;
+  }
+
+  // Keep Unity's automatic input mapping and canvas sizing, including fullscreen.
+  function density() {
+    const {clientWidth:w, clientHeight:h} = canvas;
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const budget = touch ? 1000000 : 1920 * 1080;
+    const limit = h < 700 ? 1.1 : touch ? 1.5 : 1.25;
+    return Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(budget / Math.max(1, w * h)));
+  }
+
+  retry.addEventListener('click', () => location.reload());
+  canvas.addEventListener('webglcontextlost', () => failed('WebGL context lost'));
+  const loader = document.createElement('script');
+  loader.src = build + '/Web.loader.js';
+  loader.onerror = () => failed('Could not load the Unity player.');
+  loader.onload = async () => {
+    try {
+      const game = await createUnityInstance(canvas, {
+        dataUrl: build + '/Web.data',
+        frameworkUrl: build + '/Web.framework.js',
+        codeUrl: build + '/Web.wasm',
+        streamingAssetsUrl: build + '/StreamingAssets',
+        fullscreenElementID: 'unity-fullscreen-container',
+        companyName: 'ash1794',
+        productName: 'Hummer on Campus',
+        productVersion: '1.0.0',
+        autoSyncPersistentDataPath: true,
+        devicePixelRatio: density(),
+        showBanner(message, type) {
+          if (type === 'error') failed(message);
+          else console.warn(message);
+        },
+        errorHandler: failed
+      }, progress);
+      if (state !== 'loading') return;
+      state = 'ready';
+      clearTimeout(slow);
+      cover.style.display = 'none';
+      canvas.focus({preventScroll:true});
+      if (game.Module && window.ResizeObserver) {
+        new ResizeObserver(() => { game.Module.devicePixelRatio = density(); }).observe(canvas);
+      }
+    } catch (error) {
+      failed(error);
+    }
+  };
+  document.body.append(loader);
+})();
+</script>
+</body>
+</html>

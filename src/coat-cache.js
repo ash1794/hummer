@@ -2,6 +2,7 @@ const asset=new URL('../model/hummer-coat.glb',import.meta.url)
 export const coatURL=asset.href
 const baked=typeof __COAT_META__==='undefined'?null:__COAT_META__
 const store='hummer.coat.v1'
+let refresh=false
 
 // Verify even same-length damage before allowing a cached glTF to be parsed.
 // The release build supplies metadata from the artist's actual source file.
@@ -30,7 +31,9 @@ async function save(cache,buffer){
 }
 
 async function download(progress,signal){
-  const response=await fetch(asset.href,{mode:'same-origin',redirect:'error',cache:'force-cache',signal})
+  // A retry must not replay a damaged response from the browser's HTTP cache.
+  const response=await fetch(asset.href,{mode:'same-origin',redirect:'error',
+    cache:refresh?'reload':'force-cache',priority:'high',signal})
   if(response.status!==200)throw Error('Could not load Hummer’s coat')
   if(!response.body?.getReader)return response.arrayBuffer()
   // Fetch exposes decoded bytes. Compressed Content-Length is not the size
@@ -43,7 +46,7 @@ async function download(progress,signal){
     if(done)break
     data.set(value,loaded)
     loaded+=value.byteLength
-    if(loaded<data.length)progress?.(loaded/data.length)
+    progress?.(loaded/data.length)
   }
   if(loaded!==data.length)throw Error('Incomplete coat')
   return data.buffer
@@ -54,18 +57,25 @@ async function download(progress,signal){
 export async function coatBytes(progress,signal){
   if(!baked||asset.origin!==location.origin||asset.search||asset.hash||
      !/^\/assets\/hummer-coat-[\w-]{8,}\.glb$/.test(asset.pathname))return null
-  progress?.(0)
-  let local
+  // Do not hold the network request behind a stalled storage service.
+  let local,timer
   try{
-    local=await Promise.race([lookup(),new Promise(done=>setTimeout(done,750))])
-  }catch{}
+    local=await Promise.race([lookup(),new Promise(done=>{timer=setTimeout(done,200)})])
+  }catch{}finally{clearTimeout(timer)}
   if(signal?.aborted)throw signal.reason
   if(local?.buffer)return local.buffer
-  const buffer=await download(progress,signal)
-  if(signal?.aborted)throw signal.reason
-  if(!local?.cache)return buffer
-  const verified=await intact(buffer).catch(()=>null)
-  if(verified===false)throw Error('Incomplete or damaged coat')
-  if(verified)save(local.cache,buffer).catch(()=>{})
-  return buffer
+  progress?.(0)
+  try{
+    const buffer=await download(progress,signal)
+    if(signal?.aborted)throw signal.reason
+    const verified=await intact(buffer).catch(()=>null)
+    if(signal?.aborted)throw signal.reason
+    if(verified===false)throw Error('Incomplete or damaged coat')
+    refresh=false
+    if(verified&&local?.cache)save(local.cache,buffer).catch(()=>{})
+    return buffer
+  }catch(error){
+    if(!signal?.aborted)refresh=true
+    throw error
+  }
 }

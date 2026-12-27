@@ -85,10 +85,11 @@ const root=new Group()
 root.scale.setScalar(CAT_SCALE)
 const move=motor(root,terrain)
 move.reset(perches[1].x,perches[1].z+.35,0)
-move.jump()
+move.jump(true)
 const events=[]
 for(let i=0;i<120;i++) {
   const frame=move.frame(1/60,0,i<50?1:0)
+  if(frame.holding)move.releaseJump()
   events.push(...frame.events)
   tick(root.position,'',0,{air:frame.jumping})
   if(frame.jumping)assert.deepEqual(quest.state.climbs,[0,1])
@@ -174,6 +175,29 @@ for(const [i,cat] of cats.entries()) {
 }
 assert.equal(audio.filter(s=>s==='heart').length,5)
 assert.deepEqual(quest.state.target,marker('stage'))
+// A ray from the library side could see past a corner that both paws
+// struck. Run into the final aisle from every direction, including that
+// precise substep on each side. A guided route never needs a charged leap.
+{
+  const runner=new Group(),p=runner.position
+  runner.scale.setScalar(CAT_SCALE)
+  const walk=motor(runner,terrain)
+  const starts=Array.from({length:32},(_,i)=>{
+    const a=i*Math.PI/16
+    return [centre.x+13.5*PLAN*Math.cos(a),13.5*PLAN*Math.sin(a)]
+  })
+  for(const sign of [-1,1])for(const end of [-1,1])starts.push([centre.x+sign*(-14.31-centre.x),end*32.57])
+  for(const [x,z] of starts){
+    walk.reset(x,z,Math.atan2(centre.x-x,-z))
+    for(let i=0;i<900&&distance(p,centre)>1.2;i++){
+      tick(p,'',0,{moving:true})
+      const to=quest.bearing(),d=distance(to,p)||1
+      walk.frame(1/60,(to.x-p.x)/d,(to.z-p.z)/d,true)
+      assert(p.y<.13,'Trail climbed a tier')
+    }
+    assert(distance(p,centre)<=1.2,'No aisle from '+[x,z]+' at '+p.toArray())
+  }
+}
 // A circular detour round the seats should count down even while the
 // distance as the crow flies stays at roughly 21 metres.
 for(const side of [-1,1]){

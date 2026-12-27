@@ -35,6 +35,17 @@ namespace Hummer.Game
             ResetBones();
         }
 
+        // The braid and ponytail already use joint 4. The other hairstyles
+        // leave this joint for the brow and smile, independently of blinks.
+        bool HasHairMotion => id == 0 || id == 7;
+        void Expression(float blink, float joy)
+        {
+            S[Eyes].y = blink * (1 - .235f * joy);
+            if (HasHairMotion) return;
+            P[Hair].y = bind[Hair].y + (id == 1 || id == 6 ? .004f : .008f) * joy;
+            S[Hair] = new Vector3(1 + .026f * joy, 1 - .024f * joy, 1);
+        }
+
         void ResetBones()
         {
             for (int i = 0; i < P.Length; i++)
@@ -150,17 +161,22 @@ namespace Hummer.Game
             float listen = attention * (1 - Ease(since / .34f));
             float raise = listen * Beat(heard - .029f * (id % 4), .016f, .354f, .53f, .96f);
             gesture += Clamp((raise - gesture) * (1 - Exp(-dt * 18)), -dt * 3.6f, dt * 3.6f);
-            float hello = won ? Ease((since - .045f) / .5f) : 0;
-            float burst = won ? Beat(since, .12f, .46f, .81f, 1.44f) : 0;
+            // Lead with the hands and nod while the hips finish both steps.
+            float settle = won ? Ease((since - .045f) / .5f) : 0;
+            float response = won ? Ease(since / .12f) : 0;
+            float hello = won ? .36f * response + .64f * Ease(since / .35f) : 0;
+            float burst = won ? Beat(since, 0, .14f, .81f, 1.44f) : 0;
             float again = won ? Beat(since % (3.8f + id * .21f), .28f, .65f, 1.07f, 1.62f) : 0;
             float relax = won ? Ease((since - 1.21f) / .78f) * (1 - again) : 0;
             float arrive = won ? Beat(since, 0, .12f, .16f, .32f) : 0;
-            Crouch = Depth[id] * hello + .135f * arrive + .074f * listen;
+            float lean = won ? (id % 2 == 1 ? .164f : -.164f) * Beat(since, 0, .11f, .28f, .52f) : 0;
+            Crouch = Depth[id] * settle + .135f * arrive + .074f * listen;
             float cycle = gait / (scale * stride) + id * .413f, phase = cycle * PI * 2, time = t + id * 1.76f;
             float breath = .011f * Sin(time * 2.45f);
-            float sway = .032f * travel * Sin(phase + .07f) + breath + .042f * hello * Sin(time * 1.84f);
-            float tilt = .045f + .019f * travel * Sin(phase * 2) + .095f * listen + .61f * Crouch + .037f * hello + breath;
-            float twist = .1f * travel * Cos(phase - .15f) + .32f * looking + .085f * hello * Sin(2.32f * time);
+            float sway = .032f * travel * Sin(phase + .07f) + breath + .042f * settle * Sin(time * 1.84f);
+            float twist = .1f * travel * Cos(phase - .15f) + .32f * looking + .085f * settle * Sin(2.32f * time);
+            float tilt = .045f + .019f * travel * Sin(phase * 2) + .095f * listen + .61f * Crouch + .037f * settle + breath
+                + lean * Sin(Heading + twist);
             float back = -.29f * Crouch;
             float height = 1.407f - .04f * travel * (1 + Cos(2 * phase - .49f)) - .78f * Crouch;
             float turning = Ease(Abs(turn) / Max(.001f, dt) * .41f) * (1 - travel);
@@ -168,19 +184,20 @@ namespace Hummer.Game
 
             bool kurta = id == 0 || id == 7;
             P[Body] = new Vector3(sway, height, back);
-            Q[Body] = YXZ(tilt, twist, -.78f * sway + .029f * listen);
+            Q[Body] = YXZ(tilt, twist, -.78f * sway + .029f * listen - lean * Cos(Heading + twist));
             Q[Hem] = XYZ(-tilt - (kurta ? .575f : 0) * Crouch, -twist, .6f * sway);
             P[Hem] = new Vector3(0, (kurta ? .105f : .127f) * Crouch, (kurta ? .043f : .01f) * travel - (kurta ? .145f : 0) * Crouch);
             S[Hem] = new Vector3(1 + .12f * Crouch, 1, 1 + (kurta ? .165f : .046f) * travel + .43f * Crouch);
             float catY = (cat.y - position.y + .37f * 1.07f) / scale;
             float pitch = Atan2(height + 1.163f * Cos(tilt) - catY, Max(.34f, Range / scale - back - 1.163f * Sin(tilt)));
-            float nod = .036f * Sin(time * 2.3f) + .078f * again * Sin(since * 7.8f);
+            float nod = (id % 2 == 1 ? -.096f : .106f) * arrive + .036f * Sin(time * 2.3f) + .078f * again * Sin(since * 7.8f);
             P[Head].y = 1.163f + .7f * breath;
             float friend = id == 3 && won ? Beat(since, .72f, .99f, 1.26f, 1.74f) : 0;
             float headYaw = looking - twist + .081f * (1 - attention) * Sin(time * .82f) - .66f * friend;
             Q[Head] = YXZ(-tilt + .024f + Clamp(pitch, -.34f, tilt + .89f) * attention + nod, headYaw,
                 .027f * Sin(time * 1.47f) + (id % 2 == 1 ? -1 : 1) * (.19f * listen + .094f * hello));
-            S[Eyes].y = 1 - .96f * Pow(Max(0, Sin(time * 1.78f)), 263);
+            float joy = won ? .55f + .45f * response - .21f * relax : .55f * attention;
+            Expression(1 - .96f * Pow(Max(0, Sin(time * 1.78f)), 263), joy);
             if (kurta) Q[Hair] = XYZ(.13f + .1f * travel * Sin(phase * 2) + .19f * Crouch, -.61f * headYaw,
                 .19f * travel * Sin(phase - .45f) + .08f * Sin(time));
             Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax);

@@ -376,7 +376,8 @@ export async function captureHero(){
     if(type==='pounce')check(sim.pounce(),'pounce rejected')
     else sim.jump(true)
     let held=0,last=''
-    for(let i=0;i<340;i++){
+    // Include the entire crest after the charged crouch and 1.6 s hang.
+    for(let i=0;i<400;i++){
       const slip=type==='slip'&&last==='hang'&&held>.35
       const m=sim.frame(dt,0,slip?1:0)
       const phase=m.jump?.phase==='land'&&m.jumping?'crest':m.jump?.phase||''

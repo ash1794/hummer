@@ -227,9 +227,10 @@ export function contactShadows(parent, count) {
 function gardenBird(parent, makeBird, x, z, id, ground) {
   const {mesh,parts:p} = makeBird()
   const phase = (id + 1) * 2.399963
-  const scale = .94 + .09 * sin(phase*3)
+  // Scale the feeding silhouette against the 33 cm cat, including his ears.
+  const scale = .225 + .018 * sin(phase*3)
   mesh.scale.setScalar(scale)
-  const pos = mesh.position, home = new T.Vector3(x,ground+.024,z)
+  const pos = mesh.position, home = new T.Vector3(x,ground+.024*scale,z)
   pos.copy(home)
   parent.add(mesh)
   const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), end = new T.Vector3()
@@ -362,7 +363,7 @@ function gardenBird(parent, makeBird, x, z, id, ground) {
       tip.rotation.set(.08*lift,s*(-.232*idle+.055*lift+.14*lift*(1+cos(beat))),-s*lift*(.12+.4*cos(beat))*(1-glide))
     }
     const shadow = clamp(1-pos.y*.48)
-    if (shadow && dist < 36) shadows.add(pos.x,home.y+.024,pos.z,heading,.343*shadow*scale,.53*shadow*scale)
+    if (shadow && dist < 36) shadows.add(pos.x,.003+ground,pos.z,heading,.343*shadow*scale,.53*shadow*scale)
   }
 }
 

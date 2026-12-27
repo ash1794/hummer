@@ -336,7 +336,7 @@ function stage(r,lamp,markers){
   ball(0x766b6a,.247,deck+.464,-9.608,.11,.088,.094)
   solid(.574,-9.608,.122,.122,deck+.578)
   spot(0,-9.377,'meow','Meow into the mic')
-  spot(-6.05,-9.6,'roll','Roll across the stage')
+  spot(-6.05,-9.6,'roll','Lounge on stage')
   return title
 }
 

@@ -2,7 +2,6 @@ import {Group,PerspectiveCamera} from 'three'
 import {createAdventure} from '../../src/adventure.js'
 import {actions,interrupted,requestAction} from '../../src/actions.js'
 import {combos,scoreContext} from '../../src/combos.js'
-import {fieldRoll} from '../../src/field-roll.js'
 import {cats,centre,getArea,limit,randomSeed,readingLedge,surfaces} from '../../src/layout.js'
 import {underFoot} from '../../src/paw-contact.js'
 import {motor,SPRINT,TROT} from '../../src/physics.js'
@@ -38,7 +37,7 @@ export function simulator(world){
     const slot=JSON.stringify({version:1,physical:true,player:spec.start,
       friends:spec.friends??[],purse:{coins:spec.coins}})
     disk=slot;wins=writes=0
-    let move,state,run,voice,roll,free=!!spec.free,ending=false
+    let move,state,run,voice,free=!!spec.free,ending=false
     let carried=false,carriedJump=false,action='',age=0,time=0
     let airborne=0,wet=0,anchor,miss=false,atRail=false,swam=false,reserved
     let base=0,count=0,expected=practice?0:spec.coins
@@ -84,7 +83,7 @@ export function simulator(world){
       state=quest.reset(false,practice)
       const pose=practice?{x:world.lawnSpot.x+3.4,z:world.lawnSpot.z+.3,angle:-Math.PI/2}:state.player
       p.set(pose.x,0,pose.z);root.rotation.y=pose.angle
-      move=motor(root,g);voice=temperament(random);roll=null
+      move=motor(root,g);voice=temperament(random)
       run=combos(state.purse,quest.save,receipt)
       check(state.purse.coins===expected,'wrong restored balance')
       if(before)for(const key of ['friends','found','visits','climbs'])
@@ -93,7 +92,7 @@ export function simulator(world){
       action='';age=time=airborne=wet=0;carried=carriedJump=ending=false
       tick(1/60)
     }
-    function set(next=''){action=next;age=0;carried=false;roll=null}
+    function set(next=''){action=next;age=0;carried=false}
     function act(next){
       if(ending)return
       const m=move.state,prompt=!free&&quest.near?.action===next,greeting=prompt&&next==='meow'
@@ -115,8 +114,6 @@ export function simulator(world){
         }
       }
       token++;set(next)
-      if(next==='roll'&&!quest.near&&!m.jump&&m.speed<.01&&underFoot(p,m.floor)==='grass')
-        roll=fieldRoll(root,g)
       run.start(next,prompt?quest.near:null)
     }
     function physical(m,seconds,ox,oz){
@@ -158,7 +155,6 @@ export function simulator(world){
       const ox=p.x,oz=p.z,moving=hypot(x,z)>.055
       const m=move.frame(seconds,x,z,boost)
       if(interrupted(action,moving,m))set()
-      if(roll&&!m.jump)roll.advance(age,m)
       physical(m,seconds,ox,oz)
       const deliberate=carried?'':action
       const invites=state.friends.length,wings=state.found.length,caps=state.climbs.length

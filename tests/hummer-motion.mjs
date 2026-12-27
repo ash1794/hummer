@@ -134,7 +134,7 @@ function frame(time,act,age,forward=0,elapsed=dt){
   cat.update(time,elapsed,state.speed,state.jumping,act,age,state.turn,{...pose,jump:state.jump})
   root.updateMatrixWorld(true)
   inverse.copy(root.matrixWorld).invert()
-  if(act||state.jumping||state.jump)assert.equal(cat.steps.length,0,'Unwanted step while rolling or airborne')
+  if(act||state.jumping||state.jump)assert.equal(cat.steps.length,0,'Unwanted step while resting or airborne')
   return state
 }
 function rest(){
@@ -152,33 +152,52 @@ for(let i=1;i<=Math.round(3/dt);i++){
     assert(contact>-.005&&contact<.01,'Sphinx floor contact at '+t+' s was '+contact)
   }
 }
-rest()
-let floor=Infinity,gap=-Infinity,lowestDetail=Infinity,angle=0,bend=0
 const turns=bones.flatMap((b,i)=>['Elbow','Wrist','Stifle','Hock'].includes(b.name)?[i]:[])
 assert.equal(turns.length,8)
-for(let i=1;i<=Math.round(actions.roll.duration/dt);i++){
-  const t=i*dt
-  frame(t,'roll',t)
-  const height=minimum(body,skin)
-  floor=min(floor,height)
-  gap=max(gap,height)
-  lowestDetail=min(lowestDetail,minimum(detail,extras))
-  angle=max(angle,detail.rotation.z)
-  for(const k of turns)for(let j=k-2;j<=k+1;j++)
-    bend=max(bend,bones[j].quaternion.angleTo(bones[j+1].quaternion))
+// R settles on the marked foreleg. Check the actual pose in floor space,
+// including the forearms, lids and taper as well as the body angle.
+const pawJoints=bones.filter(b=>b.name==='Paw')
+const lids=bones.filter(b=>b.name==='Lid')
+const tip=bones.filter(b=>b.name.startsWith('Tail ')).at(-1)
+const local=bone=>new Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse)
+for(const hz of [60,120]){
+  rest()
+  let floor=Infinity,gap=-Infinity,lowestDetail=Infinity,angle=0,bend=0,hold=0
+  let resting
+  for(let i=1;i<=Math.round(actions.roll.duration*hz);i++){
+    const t=i/hz
+    frame(t,'roll',t,0,1/hz)
+    const height=minimum(body,skin)
+    floor=min(floor,height)
+    gap=max(gap,height)
+    lowestDetail=min(lowestDetail,minimum(detail,extras))
+    const tilt=-detail.rotation.z
+    assert(tilt>=-1e-6&&tilt<PI/2,'Left his flank at '+t)
+    angle=max(angle,tilt)
+    for(const k of turns)for(let j=k-2;j<=k+1;j++)
+      bend=max(bend,bones[j].quaternion.angleTo(bones[j+1].quaternion))
+    if(t<2.25||t>3.45)continue
+    const feet=pawJoints.map(local),[hind,lower,white,marked]=feet
+    assert(tilt>1.35&&lids.every(lid=>lid.matrix.elements[5]<-.95),'Rest never settled')
+    assert(marked.x<white.x-.14&&marked.y<white.y-.1,'White paw should fold over the marked wrist')
+    assert(hind.x<-.30&&lower.x<-.30&&lower.y<.10&&hind.y<.15,'Gathered or raised hind feet')
+    assert(local(tip).y<.11,'Suspended tail')
+    resting??=feet
+    feet.forEach((foot,k)=>assert(foot.distanceTo(resting[k])<.012,'Resting paw drift'))
+    hold++
+  }
+  assert(hold>hz&&angle>1.35&&abs(detail.rotation.z)<.001,'Incomplete side rest')
+  assert(floor>-.003&&gap<.009,'Body contact ranges from '+floor+' to '+gap)
+  assert(lowestDetail>-.003,'Ear, nose, tail or pad through floor '+lowestDetail)
+  assert(bend<145*PI/180,'Reversed limb section '+bend*180/PI+' degrees')
+  console.log('Side rest in cat units',{hz,skinVertices:skin.length,floor:fixed(floor),gap:fixed(gap),
+    lowestDetail:fixed(lowestDetail),peakDegrees:fixed(angle*180/PI),limbDegrees:fixed(bend*180/PI)})
 }
-assert(angle>PI*1.2&&abs(detail.rotation.z)<.001,'Incomplete roll')
-assert(floor>-.012&&gap<.012,'Body contact ranges from '+floor+' to '+gap)
-assert(lowestDetail>-.012,'Ear, nose, tail or pad through floor '+lowestDetail)
-assert(bend<145*PI/180,'Reversed limb section '+bend*180/PI+' degrees')
-console.log('Roll in cat units',{skinVertices:skin.length,floor:fixed(floor),gap:fixed(gap),
-  lowestDetail:fixed(lowestDetail),peakDegrees:fixed(angle*180/PI),limbDegrees:fixed(bend*180/PI)})
 
-// Start moving and jumping on each side and while inverted. Check the first
-// pose and the entire recovery, so deferring a discontinuity cannot hide it.
+// Start moving and jumping during the fold, extension, hold and rise.
 const watched=bones.filter(b=>['Head','Spine','Paw'].includes(b.name))
 const prior=watched.map(()=>new Vector3())
-for(const cut of [.72,1.84,1.92,2.48,3.11,4.49])for(const jumping of [false,true]){
+for(const cut of [.39,.72,1.17,1.55,1.92,2.48,3.11,3.89,4.49,5.06])for(const jumping of [false,true]){
   rest()
   for(let i=1;i<=Math.round(cut/dt);i++)frame(i*dt,'roll',i*dt)
   if(jumping)sim.jump()
@@ -195,7 +214,7 @@ for(const cut of [.72,1.84,1.92,2.48,3.11,4.49])for(const jumping of [false,true
   }
   assert(abs(detail.rotation.z)<.001&&abs(detail.position.x)<.001,'Recovery stalled')
 }
-console.log('Roll interruptions passed')
+console.log('Side rest interruptions passed')
 // Landing is signalled by the motor. Rendering can still leave the body
 // hanging for a frame if the leg animation is late.
 for(const hz of [30,60,120]){
@@ -220,6 +239,37 @@ console.log('Pounce contacts passed')
 const named=name=>bones.filter(b=>b.name===name).reverse()
 const paws=named('Paw'),arms=named('Shoulder'),elbows=named('Elbow'),wrists=named('Wrist')
 const [head]=named('Head'),[chest]=named('Ribcage'),[hips]=named('Spine')
+// Measure the rig around the ballistic root. Both a short hop and a
+// held leap should leave from the hind feet and land on the forefeet.
+for(const hz of [30,60,120])for(const held of [false,true]){
+  rest()
+  sim.jump(held)
+  const label=(held?'Held jump':'Tap')+' at '+hz+' Hz'
+  let lift=0,high=0,angle=0,gap=0,landed=false
+  for(let i=1;i<=2*hz;i++){
+    const m=frame(i/hz,'',0,0,1/hz)
+    const [left,right,hindL,hindR]=cat.feet
+    if(m.jump?.phase==='gather'){
+      lift=min(left.y,right.y)
+      assert(max(abs(hindL.y),abs(hindR.y))<.015,label+' lost rear support')
+    }
+    if(root.position.y>high){
+      high=root.position.y
+      angle=abs(hips.rotation.x)
+      gap=head.position.y-max(paws[0].position.y,paws[1].position.y)
+    }
+    if(m.events.includes('land')){
+      assert(max(abs(left.y),abs(right.y))<.015&&min(hindL.y,hindR.y)>.025,label+' missed forepaw contact')
+      assert(abs(minimum(body,skin))<.015,label+' hovered at touchdown')
+      landed=true
+      break
+    }
+  }
+  assert(landed&&lift>.03,label+' failed to lift the forepaws before takeoff')
+  assert(high>0&&angle<.22&&gap>.18,label+' still reaching uphill at the apex')
+}
+console.log('Jump takeoff, apex and contacts passed')
+
 const forearm=new Vector3()
 function heading(bone){
   point.set(0,0,1).applyQuaternion(bone.quaternion)

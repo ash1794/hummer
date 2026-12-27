@@ -95,18 +95,18 @@
       <button id="view" aria-keyshortcuts="V" class="circle" title="Photo mode (V)" aria-label="Photo mode" data-icon="camera"></button>
     </div>
     <div class="here" id="here"><i data-icon="pin"></i><span></span></div>
-    <button id="tracker" aria-keyshortcuts="X" type="button" hidden>
+    <button id="tracker" aria-label="Face destination" aria-keyshortcuts="X" type="button" hidden>
       <span class="tracker-body"><i data-icon="paw"></i><span></span><b></b></span>
       <span class="pointer"></span>
     </button>
-    <button id="near" class="gold" hidden></button>
+    <button id="near" class="gold" hidden>Nearby action</button>
     <div class="bottom-bar">
       <button id="moves" title="How to play" aria-haspopup="dialog"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <span>Drag to look</span></button>
       <div id="actions" role="group" aria-label="Cat moves"></div>
       <button id="acts" class="small-button" aria-controls="actions" aria-label="Show all moves" aria-keyshortcuts="Q" aria-pressed="false"><i data-icon="paw"></i>All moves <kbd>Q</kbd></button>
     </div>
     <div id="pad" aria-hidden="true"><span class="directions" data-icon="axes"></span><div data-icon="paw"></div></div>
-    <button id="leap" class="circle" aria-label="Jump" data-icon="jump"></button>
+    <button id="leap" class="circle" aria-label="Jump" aria-keyshortcuts="Space" aria-description="Hold to hang, release to climb."><i data-icon="jump"></i>Jump</button>
   </section>
   <section id="studio" aria-label="Meet Hummer" hidden>
     <button id="leave-studio" class="small-button back" aria-label="Back to title"><i data-icon="back"></i><span>Back</span></button>
@@ -131,7 +131,7 @@
     <button class="small-button back" id="back-photo" aria-label="Back to game"><i data-icon="back"></i><span>Back</span></button>
     <div class="photo-dock">
       <button class="small-button" id="selfie" aria-keyshortcuts="1" title="Face Hummer (1)"><i data-icon="cat"></i>Portrait</button>
-      <button class="circle" id="capture" aria-keyshortcuts="Space" title="Save picture (Space)" aria-label="Save picture" data-icon="camera"></button>
+      <button class="circle" id="capture" aria-keyshortcuts="Space" title="Take photo (Space)" aria-label="Take photo" aria-haspopup="dialog" data-icon="camera"></button>
       <button class="small-button" id="light" aria-keyshortcuts="2" aria-pressed="false" title="Change the light (2)"><i data-icon="sun"></i><span>Sunset</span></button>
     </div>
   </section>

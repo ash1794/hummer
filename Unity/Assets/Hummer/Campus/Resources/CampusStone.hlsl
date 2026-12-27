@@ -125,11 +125,11 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
     if(layer<4.5) diffuseColor.rgb*=.61+.39*smoothstep(0.,1.15,vSite.y);
 }
 
-float hashStone(float2 p)
+float3 hashStone(float2 p)
 {
     float3 v=frac(p.xyx*float3(.1031,.103,.0973));
     v+=dot(v,v.yzx+33.33);
-    return frac((v.x+v.y)*v.z);
+    return frac((v.xxy+v.yzz)*v.zyx);
 }
 
 // Resolve the original street frame at intersections and keep each slab in
@@ -175,20 +175,26 @@ void Pavement(float3 positionWS, float2 vMapUv, inout float3 diffuseColor,
       bricks=float2(border+irregular.x,local.y+irregular.y)/stepSize;
       if(local.x>0.)across=-across;
     }
-    float slab=hashStone(floor(bricks))-.5;
+    // Each street has its own mix of stone, polish and settling.
+    // Fade their differences as the courses shrink below a few pixels.
+    float3 variation=hashStone(floor(bricks)+float(id)*float2(7.,13.))-.5;
+    float slab=variation.x;
     float resolution=max(footprint.x,footprint.y);
-    float tone=slab*(1.-smoothstep(.062,.23,resolution));
+    float resolved=1.-smoothstep(.062,.23,resolution);
+    float tone=slab*resolved;
     float2 tile=frac(bricks);
     float2 edges=(.5-abs(tile-.5))*stepSize;
     float edge=min(edges.x,edges.y);
     float2 bevelN=edges.x<edges.y?across*sign(tile.x-.5):axis.xy*sign(tile.y-.5);
     float pixel=dot(abs(bevelN),footprint);
     float chip=smoothstep(.12,.49,dust.r-.38*dust.a)*smoothstep(.04,.39,grain.g+.23*grain.r);
-    float groove=.0039+.003*grain.r+.0023*dust.g+.012*chip;
+    float corner=1.-smoothstep(.007,.042,max(edges.x,edges.y));
+    float groove=.0046+.0035*grain.r+.0028*dust.g+.012*chip+.002*variation.z+.003*corner;
     float joint=1.-smoothstep(max(0.,groove-pixel*.42),groove+pixel*.59+.001,edge);
     float bevel=1.-smoothstep(.003,.018+pixel,edge);
     float close=1.-smoothstep(.02,.086,pixel);
     float lightRim=dot(bevelN,float2(-.6,.78));
+    float lip=(1.-smoothstep(.0,.037+chip*.024,edge))*close;
     // Sandstone laminations turn with each slab. Ferric stains and pale
     // seams wear away first on the smoother, frequently travelled strip.
     float band=sin(dot(local,float2(17.+slab*14.,6.-slab*9.))+7.*grain.g+1.4*dust.r+slab*7.);
@@ -199,7 +205,12 @@ void Pavement(float3 positionWS, float2 vMapUv, inout float3 diffuseColor,
     float3 stoneRGB=diffuseColor.rgb*((1.+grit*(1.-.16*worn)-.24*chip+.183*grain.g+striation)+
       float3(.215,.236,.262)*tone+float3(.09,.088,.071)*mottling.g);
     stoneRGB*=1.-float3(.07,.146,.195)*oxides;
-    stoneRGB*=1.-.175*(1.-smoothstep(.0,.037+chip*.024,edge))*close;
+    // The long walk by the courts has a warmer fired finish than the
+    // pale stone on the approach to the Atrium. Keep the border intact.
+    float central=1.-step(.05,abs(axis.z+10.*2.789719626168224)+abs(axis.w-60.*2.789719626168224));
+    stoneRGB*=1.+float3(.050,-.14,-.24)*central*smoothstep(.12,.56,border);
+    stoneRGB*=1.+float3(.101,-.032,-.146)*variation.y*resolved;
+    stoneRGB*=1.-(.18-.17*variation.z)*lip;
     stoneRGB*=1.+bevel*(.225*lightRim-.049)*close;
     stoneRGB=lerp(stoneRGB,stoneRGB*.26+float3(.021,.014,.012),joint*.86*close);
     float3 turf=diffuseColor.rgb*float3(.87,.95,.94)*(1.+.55*grain.r+.34*mottling.g+.24*dust.g+.17*dust.b+.5*aggregate);
@@ -217,12 +228,15 @@ void Pavement(float3 positionWS, float2 vMapUv, inout float3 diffuseColor,
     }
     float3 macadam=diffuseColor.rgb*float3(.72,.82,.94)*(1.+grit+.175*grain.b+.12*mottling.g);
     diffuseColor.rgb=lerp(lerp(turf,macadam,road*smoothstep(-.23,.0,border)),stoneRGB,stone);
-    roughness=clamp(.93-stone*(.14+.106*worn)+.18*grain.r-.37*aggregate,.54,1.);
+    // Feet polish the faces while the chipped lips stay dry and matte.
+    float finish=resolved*(.145*variation.y+.042*variation.z+.078*mottling.g+.014)+lip*.118;
+    roughness=clamp(.93-stone*(.14+.106*worn-finish)+.18*grain.r-.37*aggregate,.54+.06*stone,1.);
     float relief=.00122*aggregate+.0017*dust.r+.0023*grain.r+.0026*striation*stone;
     float3 dx=ddx(positionWS), dy=ddy(positionWS);
     float3 sx=cross(dy,normalWS),sy=cross(normalWS,dx);
     float det=dot(dx,sx);
     float3 slope=(sx*ddx(relief)+sy*ddy(relief))*sign(det)/max(.0000001,abs(det));
-    float2 nudge=(grain.rb+dust.gr)*.055+bevelN*bevel*close*stone*.29;
+    float2 tilt=(across*variation.y+axis.xy*variation.z)*(.022*resolved);
+    float2 nudge=(grain.rb+dust.gr)*.055+stone*(tilt+bevelN*bevel*close*(.29+.12*variation.z));
     normalWS=normalize(normalWS+float3(-nudge.x,0.,nudge.y)-slope);
 }

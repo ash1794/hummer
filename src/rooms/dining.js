@@ -98,12 +98,7 @@ function stone(r){
         normal=normalize(normal+mat3(viewMatrix)*vec3(fleck.x*.078,0.,fleck.y*.057));
       `)
   }
-  const floor=new T.Mesh(new T.PlaneGeometry(26,28),material)
-  floor.name='Mess · tiled floor'
-  floor.position.y=.003
-  floor.rotation.x=-PI/2
-  floor.receiveShadow=true
-  r.group.add(floor)
+  r.floorFinish('Mess · tiled floor',material)
 }
 
 // A painted frieze takes a sun, a pair of parakeets and a cup of chai

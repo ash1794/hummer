@@ -9,12 +9,13 @@ namespace Hummer.Game
     // The caller owns time, input and rig scale. No Rigidbody or Unity gravity.
     public sealed partial class CampusMotor
     {
+        private const double Gather = .083, FullGather = .333;
         private static CampusGround shared;
         private readonly Transform player;
         private readonly CampusGround map;
         private CampusGround.Level level;
         private readonly double gravity, jumpHeight, launchSpeed, riseTime, scale, radius;
-        private double x, y, z, yaw, vx, vy, vz, launch, flight, age, cancel, coyote, buffer;
+        private double x, y, z, yaw, vx, vy, vz, launch, flight, arcTime, age, cancel, coyote, buffer;
         private double yawRate, pivotX, pivotZ, turn, pace, motionAge;
         private bool held, launched, touch;
         private string phase = "", motion = "";
@@ -33,7 +34,15 @@ namespace Hummer.Game
         public bool Missed { get; private set; }
         public bool Splash { get; private set; }
         public string Motion => motion;
-        public float MotionAge => (float)motionAge;
+        // The exporter records a full hold in the jump take. Fit that
+        // same crouch, rise and fall to the time available on this arc.
+        public float MotionAge => phase switch
+        {
+            "gather" => (float)(Gather * Unit(age / FullGather)),
+            "rise" => (float)Gather + (float)riseTime * PhaseProgress,
+            "fall" => (float)riseTime * PhaseProgress,
+            _ => (float)motionAge
+        };
         public string Phase => phase;
         public float PhaseAge => (float)age;
         public float PhaseProgress
@@ -43,13 +52,14 @@ namespace Hummer.Game
                 if (vault != null)
                     return (float)Unit(phase == "rise" ? flight / vault.Up :
                         (flight - vault.Up) / (vault.Duration - vault.Up));
+                if (phase == "gather") return (float)(.68 * Unit(age / Gather) + .32 * Charge());
                 double duration = phase switch
                 {
-                    "gather" => .083, "rise" => riseTime, "reach" => .106,
+                    "rise" => arcTime, "reach" => .106,
                     "hang" => .248, "pull" => .328, "crest" => .174, "slip" => .19,
-                    "fall" => riseTime, "land" => .215, "pounce" => .56, _ => 0
+                    "fall" => arcTime, "land" => .215, "pounce" => .56, _ => 0
                 };
-                return duration > 0 ? (float)Unit(age / duration) : 0;
+                return duration > 0 ? (float)Unit((phase == "rise" ? flight : age) / duration) : 0;
             }
         }
         public bool InRoom => level.Indoor;
@@ -140,7 +150,7 @@ namespace Hummer.Game
             }
             vx = vz = vy = buffer = age = flight = cancel = yawRate = pivotX = pivotZ = 0;
             grab = null; vault = null; swim = null; reading = null;
-            held = launched = false; phase = motion = ""; touch = true; coyote = .105; launch = y;
+            held = launched = false; phase = motion = ""; touch = true; coyote = .105; launch = y; arcTime = riseTime;
             motionAge = pace = turn = 0;
             if (Water(x, z) && y <= map.Deck + .01) EnterWater();
             ClearEvents();
@@ -157,7 +167,7 @@ namespace Hummer.Game
             string clip = next switch
             {
                 "gather" or "rise" => "jump", "reach" or "hang" => "catch",
-                "pull" or "crest" => "climb", "slip" or "fall" => "fall", _ => ""
+                "pull" or "crest" => "climb", "slip" or "fall" => "fall", "land" => "land", _ => ""
             };
             if (motion != clip) { motion = clip; motionAge = 0; }
         }
@@ -213,7 +223,7 @@ namespace Hummer.Game
             if (!turning)
             {
                 double response = touch ? 18 : active ? 5.6 : 2.2;
-                double amount = phase == "gather" ? .34 : 1;
+                double amount = phase == "gather" ? (age < Gather ? .34 : 0) : 1;
                 vx = Toward(vx, speed * ix * amount, response, sub);
                 vz = Toward(vz, speed * iz * amount, response, sub);
                 return;
@@ -271,12 +281,14 @@ namespace Hummer.Game
                     Transition("gather");
                 }
                 buffer = Max(0, buffer - sub);
-                if (phase == "gather" && age >= .083)
+                if (phase == "gather" && age >= Gather && (!held || age >= FullGather || !touch))
                 {
+                    double power = Charge();
                     launched = true;
                     if (reading == null && touch && !sprint && (!held || mag < .05))
-                        vault = SeatAhead(mag > .05 ? Atan2(ix, iz) : yaw, false);
-                    vy = launchSpeed; touch = false; launch = y; coyote = flight = 0;
+                        vault = SeatAhead(mag > .05 ? Atan2(ix, iz) : yaw, false, power);
+                    vy = JumpSpeed(mag, speed, power); arcTime = vy / gravity;
+                    touch = false; launch = y; coyote = flight = 0;
                     Transition("rise");
                     if (vault != null) { VaultStep(sub); continue; }
                     if (mag > .05 && Hypot(vx, vz) < speed * Min(mag, 1) * .68)
@@ -294,7 +306,7 @@ namespace Hummer.Game
                 if (touch && floor >= y - .38) y = floor;
                 else if (touch)
                 {
-                    touch = false; launch = y; flight = 0;
+                    touch = false; launch = y; flight = 0; arcTime = riseTime;
                     if (phase != "gather") Transition("fall");
                 }
                 if (touch) continue;
@@ -308,7 +320,8 @@ namespace Hummer.Game
                 }
                 if (y > floor) continue;
                 reading = null;
-                if (floor <= map.Deck + .01 && Water(x, z))
+                // Keep the deck under the paws until they clear the rim.
+                if (floor <= map.Pool.H + .01 && Water(x, z))
                 {
                     EnterWater();
                     if (swim != null) continue;

@@ -170,8 +170,7 @@ function glazing(r) {
   return dusk=>vista.color.copy(day).lerp(late,dusk)
 }
 
-function terrazzo(r) {
-  const {group,random}=r
+function terrazzo({floorFinish,random}) {
   const map=paint(1248,1344,g=>{
     g.setTransform(48,0,0,48,624,672)
     function slab(color,...pts){
@@ -206,10 +205,7 @@ function terrazzo(r) {
       g.fillRect(random()*1248,random()*1344,random()*2+.45,random()*1.2+.28)
     }
   })
-  const floor=new T.Mesh(new T.PlaneGeometry(26,28),new T.MeshStandardMaterial({map,roughness:.37}))
-  floor.name='Terrazzo with stone inlay'
-  floor.rotation.x=-PI/2;floor.position.y=.003;floor.receiveShadow=true
-  group.add(floor)
+  floorFinish('Terrazzo with stone inlay',new T.MeshStandardMaterial({map,roughness:.37}))
 }
 
 // Soft piping on upholstered edges makes the backrests read from below the

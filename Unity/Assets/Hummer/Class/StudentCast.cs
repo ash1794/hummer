@@ -83,6 +83,8 @@ namespace Hummer.Game
             ground = new StudentGround(root, rigs.Length * 3, models.Ground);
         }
 
+        internal Action<string> RoomListener(int slot) => rigs[slot].Motion.ReplyToCat;
+
         public void Begin()
         {
             ground.Begin();
@@ -96,6 +98,7 @@ namespace Hummer.Game
             StudentMotion m = rig.Motion;
             m.Animate(time, dt, Mirror(position), -yaw, gait, speed, watch, Mirror(player), won, since, seat);
             if (m.Range >= 75) return;
+            m.RoomReply(time, Mirror(player), seat == "chair");
             rig.Apply();
             ground.Add(m, rig.Outfit.Scale, position.y, seat);
         }
