@@ -1343,7 +1343,7 @@ export function createCat(variant=0) {
     const c=tone(0x211f22,.79+.54*rand())
     const j=tailVertex(s,a-w,dryRadius(s)*.984,c,n,a,s)
     const k=tailVertex(s,a+w,dryRadius(s)*.984,c,n,a,s)
-    const u=rand(),r=.043*sqrt(u)
+    const u=rand(),r=.059*sqrt(u)
     const tip=tailVertex(1.006+(.03-.028*u)*(.63+.37*rand()),a+noise()*.22,r,c,m,a,s)
     tailFaces.push(j,k,tip)
   }
@@ -1856,6 +1856,7 @@ export function createCat(variant=0) {
     // motion threshold. Keep the same footprints until braking takes over.
     const coasting=striding&&speed<running
     const leavingSeat=striding&&placing>.001
+    const afterSit=placing>.0001
     const walking=mobile&&(slowing||pushOff||movingRoot&&(coasting||leavingSeat||wanted!=null||activity>.03||gait>.98&&speed>running))
     const gripWeight=max(smooth((drive-.012)/.097),pivot)*smooth((activity-.03)/.57)
     const traction=slowing?max(gripWeight,1-smooth(braking/.48)):gripWeight
@@ -1873,6 +1874,7 @@ export function createCat(variant=0) {
       else if(!pin.held)pin.offset+=limit(offset-pin.offset,advance*.59*smooth((1-pin.phase)/.201))
       const phase=(stride+pin.offset)%1
       const landing=!pushOff&&pin.phase>phase+.5
+      const firstPlant=landing&&pin.first>0
       const x=sign*(front?.144:.149),z=base.z+(front?.014:-.011)
       const home=front?.462:-.591,centre=curve*(front?.116:.061)
       if(pushOff){
@@ -2059,19 +2061,26 @@ export function createCat(variant=0) {
         // Even a slow start must clear the floor on the first swing.
         if(pin.exitLift!=null)py+=.069*(1-activity)*(pin.first?sin(PI*open):arc)
       }
+      // On a slow turning rise, stride length can change under the pad
+      // before it has lifted. Keep its world anchor until it clears.
+      const toeOff=afterSit&&!slowing&&swing>0&&swing<.15
+      const toeLoaded=toeOff&&!pin.first&&py-terrain<.002
+      const anchored=pin.held||toeLoaded
       // Save each landing in world space. Undo the root's translation and
       // yaw for as long as this foot supports the cat. The vertical solve
       // above still follows the individual stair or slope under each pad.
       const contactPhase=phase<pin.duty||slowing&&pin.held
-      if(walking&&(pin.held||contactPhase&&landing&&(!slowing||traction>.86))) {
-        if(!pin.held) {
+      if(walking&&(anchored||contactPhase&&landing&&(!slowing||traction>.86))) {
+        if(!anchored) {
           pin.x=root.position.x+scale*(c*px+s*pz)
           pin.z=root.position.z+scale*(c*pz-s*px)
           pin.yaw=heading+paw.rotation.y
           // A late frame can contain almost the entire landing. Preserve
           // the previous toe location if it was already touching down.
           const toe=feet[footIndex]
-          const near=smooth((pin.phase-.96)/.04)
+          // The first plant still needs room to take the turn.
+          const down=afterSit?1-smooth((toe.y-terrain-.001)/.002):0
+          const near=max(smooth((pin.phase-.96)/.04),firstPlant?.9*down:down)
           if(near){
             const a=cos(prevYaw),b=sin(prevYaw)
             pin.x=mix(pin.x,prevX+scale*(a*toe.x+b*toe.z-.086*sin(pin.yaw)),near)
@@ -2083,7 +2092,7 @@ export function createCat(variant=0) {
         const localX=c*dx-s*dz,localZ=s*dx+c*dz
         // A hard reversal releases the old foothold before the leg crosses
         // the other one. Carry the residual correction into toe-off.
-        const settle=contactPhase?1:1-smooth(swing*12)
+        const settle=contactPhase||toeLoaded?1:1-smooth(swing*12)
         pin.dx=mix(pin.dx,(localX-px)*planted,settle)
         pin.dz=mix(pin.dz,(localZ-pz)*planted,settle)
         const twist=pin.yaw-heading-paw.rotation.y
@@ -2094,9 +2103,16 @@ export function createCat(variant=0) {
         if(!walking||swing>.46)pin.dx=pin.dz=pin.twist=0
       }
       if(walking) {
-        const release=pin.held?1:1-smooth(swing/.46)
-        px=centre+sign*max(.034,sign*(px+release*pin.dx-centre))
-        pz=home+limit(pz+release*pin.dz-home,.637)
+        const release=pin.held||toeLoaded?1:1-smooth(swing/.46)
+        const across=sign*(px+release*pin.dx-centre),along=pz+release*pin.dz-home
+        px=centre+sign*max(.034,across)
+        pz=home+limit(along,.637)
+        // A pivot can reach the leg limit on the very frame of toe-off.
+        // Lift the pad in proportion to the travel the clamps took up.
+        if(toeOff){
+          const blocked=max(0,.034-across,abs(along)-.637)
+          py=max(py,terrain+min(.022,.16*blocked))
+        }
         paw.rotation.y=limit(paw.rotation.y+release*pin.twist,.749)
         // Set the free feet down first. The feet bearing weight can then
         // lift for their last short steps into the resting stance.

@@ -81,3 +81,32 @@ for(const hz of [24,30,60,120]){
   assert(drift<.006,'Foot slid on a slow stop at '+hz+' Hz by '+drift+' m')
 }
 console.log('Slow stops passed')
+
+// A pivot can start mid-rise. A 30 Hz frame can straddle touchdown or
+// toe-off, so follow the same world-space toe through the last 0.2 mm.
+for(const side of [-1,1])for(const [sit,delay,amount,angle] of [
+  [.51,2,.58,15],[3,4,.12,60],[1.03,2,.44,15],[.48,0,.35,53],[1.03,2,.12,86]
+]){
+  const cat=createCat(),{root}=cat,dt=1/30,yaw=side*angle*PI/180
+  root.scale.setScalar(CAT_SCALE)
+  const sim=motor(root,ground),hold=cat.feet.map(()=>null)
+  sim.reset(16,-35,0)
+  let drift=0
+  for(let i=-Math.round((sit+.9)/dt);i<=delay+12;i++){
+    const t=i*dt,age=sit+t,move=i>=delay?amount:0
+    const state=sim.frame(dt,move*sin(yaw),move*cos(yaw),false)
+    cat.update(t+5.12,dt,state.speed,false,age>=0&&i<0?'sit':'',i<0?Math.max(0,age):0,state.turn,{
+      terrain:ground,feet:[0,0,0,0],turnAim:move?yaw-root.rotation.y:null
+    })
+    if(i<delay-1)continue
+    root.updateMatrix()
+    for(const [k,paw] of cat.feet.entries()){
+      point.copy(paw).applyMatrix4(root.matrix)
+      if(abs(point.y-root.position.y)*METRES>.0002){hold[k]=null;continue}
+      hold[k]??=point.clone()
+      drift=Math.max(drift,point.distanceTo(hold[k])*METRES)
+    }
+  }
+  assert(drift<.006,'Foot slid on a '+side*angle+' degree sit exit by '+drift+' m')
+}
+console.log('Turning sit exits passed')

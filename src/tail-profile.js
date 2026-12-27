@@ -6,11 +6,11 @@ const cap=s=>sqrt(max(.0001,1-smooth((s-.934)/.066)**1.6))
 export const wetRadius=s=>(.048-.023*s)*cap(s)
 // Start broad under the haunch, then narrow gradually. The silver rings
 // cross one uninterrupted taper. Outer hairs extend past the last joint.
-const shaft=s=>.094-.013*smooth(s/.22)-.003*smooth((s-.21)/.40)-.024*smooth((s-.683)/.271)
+const shaft=s=>.094-.013*smooth(s/.22)-.003*smooth((s-.21)/.40)-.0218*smooth((s-.683)/.271)
 // The longer underside guard hairs hang down from the round tail core.
 export const drapeAt=s=>smooth(s/.36)*(1-smooth((s-.715)/.185))
 export const restingRadius=s=>shaft(s)*cap(s)
-export const tipSweep=s=>sqrt(max(0,1-max(0,(s-.906)/.132)**2))
+export const tipSweep=s=>sqrt(max(0,1-max(0,(s-.951)/.087)**2))
 // The same field groups the resting hair and assigns spring response.
 export const plumeTuft=(s,a)=>Math.sin(19*a-23*s)+.59*Math.cos(31*a+18*s)
 export const liftAt=s=>(.39+.59*smooth(s*3.75))*(1-.21*smooth((s-.76)*4.25))

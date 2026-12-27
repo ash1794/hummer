@@ -42,6 +42,15 @@ assert(relaxed[4]>.29&&relaxed[4]<.38&&relaxed[4]<relaxed[3]&&relaxed[3]<relaxed
 // The end used to flare where the black hairs converged. Check each
 // ribbon in its own moving tail frame, including the packed GPU lift.
 const radius=i=>Math.hypot(position.getX(i),position.getY(i))
+// Keep the calm taper in the walking footage, with a rounded brush at
+// the end. Look beyond the final joint, where the black fan closes.
+const cap=[]
+for(let i=vertexStart;i<vertexStart+vertexCount;i++){
+  const reach=position.getZ(i)
+  if(reach>.008&&reach<.022)cap.push(radius(i))
+}
+const closure=2*q(cap,.94)/width/relaxed.at(-1)
+assert(closure>.66&&closure<.86,'Black tip became pointed or flared')
 for(let i=vertexStart;i<vertexStart+vertexCount;i++){
   if(plumeHair.getX(i)<=0)continue
   const root=i-2,run=plumeHair.getW(i)/512
