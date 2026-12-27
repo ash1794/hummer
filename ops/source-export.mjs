@@ -103,7 +103,12 @@ export function exportSolo({files,policy,digest,review,add,output}){
     if(policy.assets[name]&&digest(file.body)!==policy.assets[name])reject(name,'asset-digest-changed')
   }
   if(blocked)return 0
-  const index=text('index.html'),score=text('src/scorecard.js')
+  // A fork must not send support to the deployment owner's account.
+  // Remove only the payment destination. Continue checking the complete menu.
+  const index=text('index.html').replace(/id="coffee" data-upi="[a-z0-9._-]+@[a-z0-9.-]+"/i,'id="coffee" hidden')
+  if(/data-upi\s*=/i.test(index)){reject('index.html','unexpected-support-address');return 0}
+  entries.set('index.html',Buffer.from(index))
+  const score=text('src/scorecard.js')
   // These are the existing visible credits and canonical links. Do not
   // exempt the remainder of any file from private data checks.
   const anchor=index.match(/<a class="maker"[\s\S]*?<\/a>/)?.[0]??''

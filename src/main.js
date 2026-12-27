@@ -388,6 +388,7 @@ function openPanel(name,options={}){
     note.textContent=storageNotice
     panel.querySelector('h2').append(note)
   }
+  if(name==='coffee')$('#upi').value=$('#coffee').dataset.upi
   if(name==='card')showCard($('#scorecard'),game.snapshot())
   if(name==='finish')$('.end-credit').append($('#home .maker').cloneNode(true))
   shade.hidden=false

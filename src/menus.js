@@ -157,10 +157,10 @@ function finish(state,purse=state.purse){
 export function menu(name,options){
   const screens={
     card:()=>title('Your run','Hummer on Campus')+'<div id="scorecard" aria-busy="true"></div>',
-    coffee:()=>title('Buy me a coffee','Game by Ashwin')+
+    coffee:()=>title('Buy me a coffee','Optional support')+
       `<div class="upi-address">
         <label for="upi">UPI ID</label>
-        <input id="upi" value="ash1794@icici" readonly autocomplete="off" spellcheck="false">
+        <input id="upi" readonly autocomplete="off" spellcheck="false">
       </div>`+
       main('copy-upi','Copy UPI ID','link')+
       '<p class="copy-status" role="status"></p>',
