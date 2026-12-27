@@ -1,6 +1,7 @@
 """Neutral Cycles look development. Run after staging the game mesh and atlas.
 
 sh model/build.sh --studio --bare --views portrait,threequarter,side,rearquarter
+sh model/build.sh --studio --motion --bare
 Or render another outfit from the same stage with Blender and --scarf sky.
 """
 import sys, argparse
@@ -11,16 +12,24 @@ from groom import *
 from studio_fibres import (ear_fibres, iris, iris_shader, pinna, grain_coordinates, ink,
                            ticking, guard_hairs, tail_tips, ruff, local_points)
 parser=argparse.ArgumentParser()
-parser.add_argument('--views',default='threequarter,head')
+parser.add_argument('--views')
 parser.add_argument('--samples',type=int,default=32)
 parser.add_argument('--size',type=int,default=1050)
 parser.add_argument('--density',type=float,default=1.)
 parser.add_argument('--save',action='store_true')
 parser.add_argument('--bare',action='store_true')
+parser.add_argument('--motion',action='store_true',help='Bind the studio groom and bake the editable pose study')
 parser.add_argument('--scarf',default='brick',type=str.lower,help='Colour name from the game wardrobe')
 parser.add_argument('--cpu',action='store_true')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+args.views=args.views or ('study' if args.motion else 'threequarter,head')
+if 'study' in args.views.split(',') and (args.views!='study' or not args.motion):
+    parser.error('The moving camera needs --motion and a single study view')
 bpy.ops.wm.read_factory_settings(use_empty=True)
+entries=None
+if args.motion:
+    from studio_rig import register,animate,attach_roots,bind_guards,study_camera
+    entries=[]
 sc=bpy.context.scene
 sc.render.engine='CYCLES'
 sc.cycles.samples=args.samples
@@ -78,10 +87,10 @@ def material(name,kind='',color=None):
         bs.inputs['Roughness'].default_value=.64
         bs.inputs['Specular IOR Level'].default_value=.32
         rgb=bs.inputs['Base Color']
-        if kind in ('nose','ear','pads'):
+        if kind in ('nose','ear','pads','tongue'):
             bs.inputs['Subsurface Weight'].default_value=.047
             bs.inputs['Subsurface Scale'].default_value=.004 if kind=='ear' else .008
-            bs.inputs['Roughness'].default_value=.38 if kind=='nose' else .54
+            bs.inputs['Roughness'].default_value=.38 if kind in ('nose','tongue') else .54
         if kind in ('cloth','base','nose','ear'):
             bs.inputs['Sheen Weight'].default_value=.135 if kind=='cloth' else .08 if kind=='base' else 0.
             if kind=='cloth':
@@ -148,7 +157,13 @@ def surface(name,data,mat):
     f=data['f'].copy()
     a,b,c=data['p'][f].transpose(1,0,2)
     invert=np.sum(np.cross(b-a,c-a)*data['n'][f].mean(axis=1),axis=1)<0
-    f[invert]=f[invert,::-1]
+    if name=='Tongue':
+        # Retraction collapses all 20 rings to the lip. Computing winding
+        # on that near-flat surface flips random faces when it extends.
+        # Rings advance clockwise along the blade in articulation.js.
+        f=f[:,::-1]
+    else:
+        f[invert]=f[invert,::-1]
     obj=make_mesh(name,data['p'],f)
     if name=='Scarf':
         # On the narrow ribbon edges, the averaged vertex normals can
@@ -175,6 +190,7 @@ def surface(name,data,mat):
         # shallow lid aperture alone reflects the entire window at once.
         obj.data.normals_split_custom_set_from_vertices(zup(data['n']).tolist())
     obj.data.materials.append(mat)
+    if args.motion:register(entries,obj,data,local=mat!=coat)
     return obj
 
 # The authoring bind keeps the eyes looking forward, the plume raised
@@ -220,7 +236,12 @@ def standing():
             const mid=bent?point(f[i+2]).lerp(point(f[i+4]),.5):root.clone().lerp(tip,.47)
             const tint=new Vector3().fromBufferAttribute(a.color,l)
               .lerp(new Vector3().fromBufferAttribute(a.color,t),.68)
-            rows.push(...new Vector3().fromBufferAttribute(a.position,l),...root,...mid,...tip,...tint)
+            const rest=new Vector3().fromBufferAttribute(a.position,l)
+            if(process.argv[2]==='motion')rest.lerp(new Vector3().fromBufferAttribute(a.position,r),.5)
+            rows.push(...rest,...root,...mid,...tip,...tint)
+            if(process.argv[2]==='motion'){
+              for(const attr of [a.skinIndex,a.skinWeight])for(let k=0;k<4;k++)rows.push(attr.getComponent(l,k))
+            }
             if(bent)i+=6
           }
         }
@@ -228,11 +249,12 @@ def standing():
     """
     # A small JSON header precedes contiguous float RGB, UV and guide
     # records. No intermediate geometry or textures go into the project.
-    packed=subprocess.check_output(['node','--input-type=module','-e',source,'--',args.scarf],cwd=base.parent)
+    packed=subprocess.check_output(['node','--input-type=module','-e',source,'--',args.scarf,'motion' if args.motion else 'still'],cwd=base.parent)
     header,buffer=packed.split(b'\n',1)
     bones,gaze,n,m=json.loads(header)
-    dye,uv,rows=np.split(np.frombuffer(buffer,'f4').reshape(-1,3),[m,m+n])
-    rows=rows.reshape(-1,15)
+    dye,uv,rows=np.split(np.frombuffer(buffer,'f4'),[3*m,3*(m+n)])
+    dye,uv=dye.reshape(-1,3),uv.reshape(-1,3)
+    rows=rows.reshape(-1,23 if args.motion else 15)
     assert np.isfinite(rows).all()
     assert [name for name,matrix in bones]==[bone['name'] for bone in rig['bones']]
     frames=lambda world:np.asarray(world).reshape(-1,4,4).transpose(0,2,1)
@@ -308,14 +330,23 @@ obj=surface('Continuous sculpt • chin to paws',pose(data),coat)
 if args.density>0:
     field=guard_hairs(guards,args.density)
     if not args.bare:tuck(field,collar)
-    emit_curves('Portrait • guard hairs',field,.000704).data.materials.append(hair)
+    guards_obj=emit_curves('Portrait • guard hairs',field,.000704)
+    guards_obj.data.materials.append(hair)
+    if args.motion:
+        register(entries,guards_obj,field,domain='CURVE')
+        bind_guards(data,field)
+        attach_roots(guards_obj,field)
     for name,label,hcount in [('body','Body and ruff',154000),('head','Face',107000)]:
         field=sample(data,int(hcount*args.density),name=='head')
         field['colors']*=np.random.default_rng(hcount).uniform(.785,1.17,(len(field['start']),1))
         ruff(field)
         field=pose(field)
         if not args.bare:tuck(field,collar)
-        emit_curves(label+' • groom',field,.000382 if name=='head' else .000538).data.materials.append(hair)
+        groom=emit_curves(label+' • groom',field,.000382 if name=='head' else .000538)
+        groom.data.materials.append(hair)
+        if args.motion:
+            register(entries,groom,field,domain='CURVE')
+            attach_roots(groom,field)
 for name,kind in [('ear','ear'),('iris','eye'),('lid',''),('whiskers',''),('mouth',''),('nose','nose'),('jaw',''),('pads','pads'),('tail','base')]:
     data=iris(live) if name=='iris' else original(name)
     if name=='ear':
@@ -331,8 +362,29 @@ if args.density>0:
     placed=pose(dict(p=P,n=N,j=J,w=W),local=True)
     tail=plume(int(103000*args.density),placed['p'],placed['n'])
     tail_tips(tail)
-    emit_curves('Ringed plume • fan groom',tail,.000809).data.materials.append(hair)
-    ear_fibres(placed).data.materials.append(hair)
+    fan=emit_curves('Ringed plume • fan groom',tail,.000809)
+    fan.data.materials.append(hair)
+    if args.motion:
+        # Interpolate along the chain, not just between the bones at the
+        # root. Long hairs cross several links on a tight tail turn.
+        t=np.linspace(0,1,5)
+        root,tip=tail['links'].T
+        along=(root[:,None]*(1-t)+tip[:,None]*t).ravel()
+        chain=[i for i,b in enumerate(rig['bones']) if b['name'].startswith('Tail ')]
+        assert chain==list(range(chain[0],chain[-1]+1))
+        assert along.min()>chain[0]-.001 and along.max()<chain[-1]+.001
+        u=np.clip(along,chain[0],chain[-1])
+        lo=np.minimum(np.floor(u).astype(int),chain[-1]-1)
+        j=np.zeros((len(lo),4),int)
+        j[:,0],j[:,1]=lo,lo+1
+        w=np.zeros((len(lo),4))
+        w[:,1]=u-lo
+        w[:,0]=1-w[:,1]
+        register(entries,fan,dict(j=j,w=w),True)
+    ear_fibres(placed,entries).data.materials.append(hair)
+if args.motion:
+    surface('Tongue',pose(original('tongue'),local=True),material('Hummer • tongue','tongue'))
+    controller=animate(entries,live,args.scarf)
 
 def look(obj,target):
     obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
@@ -474,11 +526,35 @@ views={
     'plume':(62,13,(.315,.538,-1.217),3.73,68)}
 suffix='-bare' if args.bare else '' if args.scarf=='brick' else '-'+args.scarf
 for i,key in enumerate(args.views.split(',')):
-    frame(*views[key])
+    frame(*views['threequarter' if key=='study' else key])
+    if key=='study':study_camera(camera)
     if args.save and i==0:
-        sc.render.filepath='//build/'
+        sc.render.filepath='//frames/Hummer-' if args.motion else '//build/'
+        bpy.ops.object.select_all(action='DESELECT')
+        if args.motion:
+            sc.sync_mode='FRAME_DROP'
+            bpy.context.view_layer.objects.active=controller
+            controller.select_set(True)
+            guide=bpy.data.texts.new('Hummer • Start here')
+            guide.write('HUMMER   /   A quiet wash\n\n'
+                        'Scrub the timeline between the labelled moments. Render a frame with F12 for the fitted coat and eyes.\n'
+                        'The studio lights, camera, skin and hair are inside this file. Playback speed depends on the machine.\n\n'
+                        'To pose him, enable overlays and select Hummer · animation. Choose Pose Mode.\n'
+                        'The numbered bones correspond to the game rig. The extra lid axes preserve the blink.\n'
+                        'The hidden deformation frames supply the hair and surface modifiers. Leave them in the scene.\n')
+        for screen in bpy.data.screens:
+            for area in screen.areas:
+                if area.type!='VIEW_3D':continue
+                view=area.spaces.active
+                view.region_3d.view_perspective='CAMERA'
+                view.region_3d.view_camera_zoom=6
+                view.overlay.show_overlays=False
+                view.shading.type='SOLID'
+                view.shading.color_type='VERTEX'
+                view.shading.show_backface_culling=True
         sc.render.use_file_extension=True
         bpy.context.preferences.filepaths.save_version=0
-        bpy.ops.wm.save_as_mainfile(filepath=str(base/'Hummer.blend'),compress=True)
+        file=work/'Hummer-motion.blend' if args.motion else base/'Hummer.blend'
+        bpy.ops.wm.save_as_mainfile(filepath=str(file),compress=True)
     sc.render.filepath=str(base.parent/'checks'/('cycles-'+key+suffix+'.png'))
     bpy.ops.render.render(write_still=True)

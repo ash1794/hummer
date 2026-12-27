@@ -26,6 +26,13 @@ The browser build comes from a frozen commit. Generated Unity and Blender assets
 - For a shorter art check use the spare stool at the tea table, one of the open books inside the library and the slope at Sunken Field. The personal details and the shape of Hummer’s plume matter more here than another landmark. The round amphitheatre, north academic cluster and activity levels are still approximations. The [campus audit](design/CAMPUS-AUDIT.md) records sources and discrepancies.
 - The film, local close-ups, captures and reports are private review material. See [launch notes](design/LAUNCH.md) for the cuts, an edited prompt history, a recognition test and publication boundaries. Only numerical annotations and fitted curves from the owner’s footage are needed for the motion checks.
 
+## Hummer's model
+
+- Start with [the Blender study](README.md#editable-movement-study) for late changes to the face, seated posture or groom. The browser and Unity players remain the tests for Hummer in play. Compare the same action, camera, coat setting and light before judging proportions.
+- A coat bake writes the growth triangles into `model/build/coat-anchors.bin`. Rebuild with `sh model/build.sh` before measuring all roots with `node tests/coat-anchors.mjs --staged`. The fast check without that flag runs the former worst points on the installed skin.
+- Use the walking footage for calm tail width. Check the rounded end beyond the last joint as well as the five stations in `tests/tail-silhouette.mjs`. Only the startle response lifts the full plume.
+- Test a quiet rise and an interrupted turn separately. `tests/sit.mjs` measures the first hip movement and tip speed. `tests/walking-turn.mjs` checks pivot contact with scale set before creating the motor.
+
 ## Open checks
 
 1. **Real handset.** The owner is travelling and deferred device testing. Keep local sessions on loopback. Chrome touch emulation completed a full run at 320 × 568. An actual mid-range phone still needs a first visit, real thumb reach, a ledge catch, tab background and resume, the finale, local save, native share cancellation and a repeat run when warm. Track sustained frame times, stalls, memory, heat and legibility in portrait and landscape. Record the exact device and build.

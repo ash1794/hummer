@@ -94,8 +94,9 @@ def sample(data,count,head=False):
     dominant=tri[np.arange(count),bary.argmax(1)]
     field=dict(start=start,tip=tip,arc=arc,n=n,across=across,colors=colors,
                 wet=blend(data['wet']),j=data['j'][dominant],w=data['w'][dominant],ao=blend(data['ao']),length=length)
-    if 'guides' in data:comb_curves(field,data['guides'],weight)
-    else:field['tri'],field['bary']=tri,bary
+    field['tri'],field['bary']=tri,bary
+    if 'guides' in data:
+        comb_curves(field,data['guides'],weight)
     return field
 def plume(n,points=P,normals=N):
     # Select the three guide vertices shared by each lock, including curved tips.
@@ -118,7 +119,10 @@ def plume(n,points=P,normals=N):
     start=start-normal*.004+rng.normal(0,.003,(n,3))
     end=start+shape*rng.uniform(.72,1.18,(n,1))+rng.normal(0,.004,(n,3))
     arc=normal*(.006+.064*spread)+side*rng.normal(0,.0035,(n,1))
-    return dict(start=start,tip=end,arc=arc,n=normal,across=side,colors=C[start_indices]*rng.uniform(.75,1.12,(n,1)))
+    # Save the two positions along the joint chain for each swept hair.
+    anchors=start_indices[:,None]+np.array([0,2])
+    links=(J[anchors]*W[anchors]).sum(2)
+    return dict(start=start,tip=end,arc=arc,n=normal,across=side,links=links,colors=C[start_indices]*rng.uniform(.75,1.12,(n,1)))
 
 def fitted_coat():
     # The browser and Unity use the same final skin, after sculpting and

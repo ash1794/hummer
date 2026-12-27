@@ -206,7 +206,7 @@ def pinna(data):
     data['grain']=np.column_stack([np.abs(x)-.38*y+.009*np.sin(16*y),.23*y+.066*np.abs(x),.59*z])
 
 
-def ear_fibres(placed):
+def ear_fibres(placed,entries=None):
     # Each isolated ribbon has 3, 5 or 11 vertices. The long hairs have five
     # spans with a rolled tip and a dark root. The 5-vertex ribbon stores its
     # tip *before* the two intermediate stations. Preserve both layouts.
@@ -223,9 +223,11 @@ def ear_fibres(placed):
     points=[]
     radii=[]
     colors=[]
+    roots=[]
     for size in (3,5,11):
         start=v[(cuts-sizes)[sizes==size]]
         ids=start[:,None]+np.arange(size)
+        roots.append(start)
         p=placed['p'][ids]
         a=(p[:,0]+p[:,1])*.5
         radius=.5*np.linalg.norm(p[:,1]-p[:,0],axis=1)
@@ -251,6 +253,10 @@ def ear_fibres(placed):
     curves.attributes.new(name='Pigment',type='FLOAT_COLOR',domain='POINT').data.foreach_set('color',np.column_stack([c,np.ones(len(c))]).astype('f4').ravel())
     obj=bpy.data.objects.new(curves.name,curves)
     bpy.context.collection.objects.link(obj)
+    if entries is not None:
+        from studio_rig import register
+        ids=np.concatenate(roots)
+        register(entries,obj,dict(j=J[ids],w=placed['w'][ids]),True,'CURVE')
     return obj
 
 
@@ -322,7 +328,7 @@ def guard_hairs(rows,density):
     # individual tips just above the dense down, with a natural tapered radius.
     rng=np.random.default_rng(2142)
     if density<1: rows=rows[rng.random(len(rows))<density]
-    p,start,mid,tip,c=np.split(rows.astype(float),5,axis=1)
+    p,start,mid,tip,c=np.split(rows[:,:15].astype(float),5,axis=1)
     delta=tip-start
     arc=(mid-start-.47*delta)/(4*.47*.53)
     across=norm(np.cross(arc,delta))
@@ -330,6 +336,8 @@ def guard_hairs(rows,density):
     c*=rng.uniform(.76,1.14,(len(c),1))
     length=np.linalg.norm(delta,axis=1)
     field=dict(start=start,tip=tip,arc=arc,across=across,colors=c,taper=np.zeros(len(p)))
+    if rows.shape[1]==23:
+        field.update(j=rows[:,15:19].astype(int),w=rows[:,19:],rest=p)
     field['thickness']=.46+.54*smooth(.009,.042,length)
     return field
 

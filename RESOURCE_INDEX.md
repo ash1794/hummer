@@ -12,6 +12,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Nose, muzzle, facial markings | `src/nose.js#sculptNose` · `model/cheeks.mjs` | `tests/face-detail.mjs` |
 | Whisker spread, muzzle contact or folded cheek | `src/whiskers.js#whiskerFans` · `src/cat.js#createCat` | `tests/face-detail.mjs` |
 | Offline Cycles portrait, guard hairs or scarf colour | `model/studio.py` · `model/studio_fibres.py` | `tests/authoring-bind.mjs` |
+| Editable Blender wash, tongue winding, loose roots or stretched hair | `model/pose-study.mjs` · `model/studio_rig.py#animate` | `tests/studio-motion.py` in a saved motion scene |
 | Blender mesh, anatomy, bind, skin weights | `model/bind.mjs#authoringInputs` · `model/skin.py#transfer` | `tests/authoring-bind.mjs` |
 | Folded forelegs, wrist, elbow or ground contact | `model/haunches.mjs#shape` · `src/cat.js#update` | `tests/hummer-motion.mjs` |
 | Side wash, perched rest and folded paw | `src/cat.js#update` | `tests/side-wash-rig.mjs` · `tests/perch-rest.mjs` |

@@ -70,6 +70,21 @@ sh model/build.sh --studio --scarf sky --views threequarter,side
 
 Each run writes PNGs in `checks/` and replaces the local `model/Hummer.blend` with a static Cycles scene. Use the browser and Unity players to assess deformation, shadows and motion. The studio scene and personal references stay out of the game download.
 
+### Editable movement study
+
+To inspect the same cat in motion, build a separate file from the staged skin and a 60 Hz recording of the live joints. In Blender, scrub the timeline markers for the first lick, paw wipe and rise. Render with F12 to see the fitted coat and eyes. The saved scene uses native bones, keys and geometry nodes. No script needs to run when you open it.
+
+```sh
+sh model/build.sh --studio --motion --bare
+"${BLENDER:-blender}" -b model/build/Hummer-motion.blend --python-exit-code 1 -P tests/studio-motion.py -- --all
+"${BLENDER:-blender}" -b model/build/Hummer-motion.blend --python-exit-code 1 -P model/render-study.py -- checks/wash
+ffmpeg -framerate 60 -start_number 1 -i checks/wash/f%04d.png -an -pix_fmt yuv420p -c:v libx264 -crf 16 -movflags +faststart checks/wash.mp4
+```
+
+The test opens the saved file independently, compares the joints, eye controls and deformed skin with the game and measures strand lengths, follicle attachment and floor clearance. Omit `-- --all` to check selected frames. Keep the staged inputs alongside the test.
+
+The render produces the odd frames first for a half-rate review, then fills the gaps. Run the render command again to resume the same scene. A changed scene or render configuration needs a fresh output folder. Pass `--frames 1,251,327,696` after the directory to render just those samples. The motion scene is an offline study. The game ships the lighter fitted locks.
+
 ## Credits and provenance
 
 - [Cubbon Park by Pracosm](https://pracosm.itch.io/cubbon-park) inspired the idea of seeing a familiar place at animal height. [rea](https://github.com/morluto/rea) was also an early reference. The game was built independently. No code, levels, models, graphics, audio or other assets were imported from either project.
