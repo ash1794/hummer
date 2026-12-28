@@ -2,6 +2,10 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Which 1.1.0 shipped · 29 December 2026 IST
+
+The blind comparison used `118ea4ed13557ae984ae3de5`. The website shipped `d24b3a164d6a648a276f2636` from `facfd17`, which kept the first two portraits and added sound across the campus. Matching the version label alone would select either package. Use the exact ID for a performance comparison or a rollback. The old class record and mute preference survived a same-origin upgrade and return in Chrome. See [release checks](HANDOVER.md#proof-and-recovery) and [the build diary](CHANGELOG.md).
+
 ## When Chai answers · 29 December 2026 IST
 
 The first eight seconds were a place to test a question. Could a player tell from sound alone when a student had actually taken a photo? Once the shutter had a clear job, the next step was to listen to the rest of the game for moments where a sound promised the wrong thing or a real action went unheard.

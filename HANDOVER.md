@@ -2,21 +2,30 @@
 
 ## Current goal · Unity Web
 
-The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. The following previews remain local. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
+The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
 ### Resume here · 29 December 2026 IST
 
-**Work locally on the original Unity game.** Run `git status -sb` from the game root. The current branch is `play/first-eight`. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before changing anything. Keep Spark frozen. No deployment, portal update or remote push was made for 1.1.0. Preserve the comparison builds and unrelated working files.
+**Unity Web 1.1.0 is live.** The original Unity game is on `main`. The website release uses the exact gameplay from `facfd17` on `play/first-eight`. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start new work from the updated `main`. Check `git status -sb`, keep the comparison builds intact and use a fresh package directory for the next candidate.
 
 | Which build | Player source | Exact build ID | Local site under `checks/` |
 | --- | --- | --- | --- |
-| 1.0.0 · last verified website | `ac8b2f4` | `a482242f9b501a645aa60c69` | `second-look/site19` |
+| 1.0.0 · retained rollback | `ac8b2f4` | `a482242f9b501a645aa60c69` | `second-look/site19` |
 | 1.1.0 · blind comparison, frozen | `e75243c` | `118ea4ed13557ae984ae3de5` | `second-photo/site-i` |
-| **1.1.0 · play this one** | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
+| **1.1.0 · live website** | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
 
-The local source tags are `web/<ID>` and `preview/1.1.0-<ID>`. The current package SHA-256 is `d24b3a164d6a648a276f26366c9179de625cf2eba7748b14e738f9655eb414f0`. The public page, loader, framework, WASM and data matched the saved website copy when checked. The hashes are in `checks/ears/public.json`. Recheck the origin before a release.
+The release tag `web/d24b3a164d6a648a276f2636` points to the player source. The package SHA-256 is `d24b3a164d6a648a276f26366c9179de625cf2eba7748b14e738f9655eb414f0`. The earlier `preview/1.1.0-<ID>` tags also identify the two test cuts on the development Mac.
 
-**On this Mac**, run `"checks/ears/Play Hummer.command"` to open the latest local game on a fresh loopback port. Keep its window open. Prefix it with `HUMMER_CHECK=1` for a startup check without opening Chrome. The older launcher in `checks/second-photo/` plays the frozen comparison. The media, launchers and results in `checks/` are ignored. A fresh clone also needs the **local** branch or a supplied source tag. Start with [Run Unity locally](README.md#run-unity-locally) to regenerate ignored assets, then [package into a new directory](Unity/Web/README.md). Record the resulting build ID.
+### Website release · 29 December 2026 IST
+
+The website switched from `a482242f9b501a645aa60c69` to `d24b3a164d6a648a276f2636`. Both packages passed all 25 server-side file checks. The previous release and its immutable files remain available for old tabs or rollback. If a live regression requires reverting, confirm the current ID, verify the previous manifest, restore the previous website pointer and run the public checks against `checks/second-look/site19`. Avoid mixing individual player files across releases.
+
+- Under `checks/second-photo/release-d24b3a/`, compare `before.html` and `live.html` to the [release history](CHANGELOG.md). The public home page, X and LinkedIn crawler requests returned the 1.1.0 page. The old loader remained reachable. The public verifier checked three redirects and 20 responses on a successful repeat, including the four player files in both compressed and uncompressed form. Some downloads on both releases exceeded the verifier’s 60-second timeout. The repeat with timing logs is in `long-verify.log`. Preserve these observations when measuring startup.
+- In a single fresh Chrome profile on loopback the old game earned 2/8 and muted sound. After loading 1.1.0 and again after returning to 1.0.0, Pause showed Best 2 and the title offered Unmute. See `save-proof/` and `upgrade.log`. That run exercised the class record and one preference. It did not test every possible old save.
+- Signed-out live play passed in desktop Chrome, Chrome with portrait touch emulation and WebKit with a phone viewport. All three exported a JPEG and reported zero browser errors. Chrome earned the first two photos and WebKit checked the opening photo. Analytics were disabled for these runs. WebKit had a slow reload. Screen captures and results are under `checks/engine/release-d24b3a-{desktop,touch,webkit}/`. This leaves physical handset performance open.
+- To recheck a release, save a fresh response and run `node ops/web-history.mjs --published <saved-page>` followed by `node tests/unity-published.mjs https://hummer.ash1794.me checks/second-photo/site-j`. These checks do not record a visit. The underlying host may change after this entry.
+
+**On this Mac**, run `"checks/ears/Play Hummer.command"` to open the latest local game on a fresh loopback port. Keep its window open. Prefix it with `HUMMER_CHECK=1` for a startup check without opening Chrome. The older launcher in `checks/second-photo/` plays the frozen comparison. The media, launchers and results in `checks/` are ignored. A fresh clone of the updated `main` includes the release source. Start with [Run Unity locally](README.md#run-unity-locally) to regenerate ignored assets, then [package into a new directory](Unity/Web/README.md). Record the resulting build ID.
 
 **Next decision.** Watch five first-time players through the bell using the [recall protocol](design/PHOTO-RECALL.md). Let each decide whether to replay. Check whether they see the earned Lounge portrait and know when a late Stretch counted. Only compare an ending that brings back the earned picture if people value it but miss it during play. Check a physical phone, including speaker audibility, a muted run, portrait controls and frame pacing. Neither hardware results nor human retention are in hand.
 
@@ -40,7 +49,7 @@ Run only the affected checks from the game root. The [verification guide](Unity/
 
 Local evidence in `checks/ears/` includes the three sessions in `first-impressions.txt`, `clips-impressions.txt` and `player-impressions.txt`. Compare `control/desktop-manual/desktop-manual.mp4` and `frozen/desktop-manual/desktop-manual.mp4` at matched volume. The old audio traces under `baseline/` fail the two-voice check. The new ones under `tested-j/` pass. `Chai-replies.wav` is an excerpt from the Free roam capture. Keep all raw evidence local.
 
-**Recover on another checkout.** A source-only checkpoint is in `checks/ears/Hummer-1.1.0-d24b3a.bundle` on the development Mac. It contains this handover, the local branch and both preview tags. It depends on the history through `ee24d72`. It has no player export, personal media, playtest logs or uncommitted work. On a clean checkout that includes that base, set `BUNDLE` to the absolute path of the saved file. Use a new recovery branch to avoid disturbing other work.
+**Earlier offline recovery exercise.** For current work use `main`. A source-only checkpoint is in `checks/ears/Hummer-1.1.0-d24b3a.bundle` on the development Mac. It contains the pre-release handover at `fe7a758`, the gameplay source and both preview tags. It depends on the history through `ee24d72`. It has no player export, personal media, playtest logs or uncommitted work. On a clean checkout that includes that base, set `BUNDLE` to the absolute path of the saved file. Use a new recovery branch to avoid disturbing other work.
 
 ```sh
 git bundle verify "$BUNDLE"
@@ -51,7 +60,7 @@ git log -3 --oneline
 
 ### Earlier 1.1.0 comparison build · 29 December 2026 IST
 
-The [build diary](CHANGELOG.md) keeps public website history separate from development. Source `e75243c` on `play/first-eight` produced local candidate `118ea4ed13557ae984ae3de5`. Its full package SHA-256 is `118ea4ed13557ae984ae3de5d60a52f93ca27435bed73f5e113d8d868a40cffc`. The latest verified public response is still `a482242f9b501a645aa60c69` on version `1.0.0`. No site, portal or public source was updated for this preview. Spark stays frozen. Keep the owner’s references and raw footage local.
+The [build diary](CHANGELOG.md) keeps public website history separate from development. Source `e75243c` on `play/first-eight` produced local candidate `118ea4ed13557ae984ae3de5`. Its full package SHA-256 is `118ea4ed13557ae984ae3de5d60a52f93ca27435bed73f5e113d8d868a40cffc`. At the time of this comparison the public response was `a482242f9b501a645aa60c69` on version `1.0.0`. No site, portal or public source was updated for this preview. Spark stays frozen. Keep the owner’s references and raw footage local.
 
 The first earned landing allows Hummer to sit, hear the phone, turn an ear and give the lens a look. Leave before the shutter and no credit is granted. The second shot is a decision. Press R, use X on the prompt or tap Lounge to see his tucked paws. The student moves aside and the live print freezes at the shutter. The camera stays behind Hummer. Recovering from a wrong Sit needs no extra jump. A later sprint and long jump can still earn a flying picture. The class bell marks time running out, a purr marks all eight, and the path, grass and water have separate sounds.
 
@@ -61,11 +70,11 @@ Under `checks/second-photo/`, compare the archived website run in `published-a48
 
 The two comparison videos in `reel/Hummer-Build-Diary-01.zip` use the new gameplay audio, raised 8.5 dB for sharing. Keep the separate offline listening test at its recorded levels. `reel/Hummer-Listening-Test.html` compares matched clips from internal builds `ed2ea39ce4506de3e5bdc88a` and `118ea4ed13557ae984ae3de5`. Run the [unprompted recall and listening study](design/PHOTO-RECALL.md) before deciding on further changes. The listening controls, completion and local answer download were exercised on Chrome and WebKit. Human results are still open.
 
-For future releases follow [recording a release](Unity/Web/README.md#recording-a-release). The six backfilled local `web/<build ID>` tags map the archived website pages to source commits. The preview has its own local tag. Check the version and exact ID with `node ops/web-history.mjs --published checks/second-photo/live-page.html` on the saved public response. Fetch a new response before promoting any future release.
+For future releases follow [recording a release](Unity/Web/README.md#recording-a-release). The six backfilled local `web/<build ID>` tags map the archived website pages to source commits. The preview has its own local tag. Use `node ops/web-history.mjs checks/second-photo/live-page.html` to check that archived page against history. Fetch a new response before promoting any future release.
 
-### Website release · 28 December 2026 · Engineering follow-up
+### Earlier website release · 28 December 2026 · Engineering follow-up
 
-The [live game](https://hummer.ash1794.me/unity/) serves `a482242f9b501a645aa60c69`. GitHub’s `main` fast-forwarded to `dca4d24`, bringing in all 23 commits from `engineering/early-checks`. The deployed package is the tested Unity Web player from `ac8b2f4`. The remaining commits through `dca4d24` changed tests, tooling and documentation only.
+The [website](https://hummer.ash1794.me/unity/) previously served `a482242f9b501a645aa60c69`. GitHub’s `main` fast-forwarded to `dca4d24`, bringing in all 23 commits from `engineering/early-checks`. The deployed package is the tested Unity Web player from `ac8b2f4`. The remaining commits through `dca4d24` changed tests, tooling and documentation only.
 
 [Walk through all 55 findings](design/ENGINEERING-REVIEW.md) or use the [verification commands](Unity/Web/README.md#verification). The release includes the ten L1 fixes from Follow Chai and the subsequent Unity changes. All 30 L2 and 15 L3 responses are on `main`. Fourteen concerned the earlier player or offline tools. The public player remains single-player.
 

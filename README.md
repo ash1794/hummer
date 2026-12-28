@@ -2,15 +2,15 @@
 
 [How we built Hummer · changelog](CHANGELOG.md)
 
-[Play Hummer on Campus](https://hummer.ash1794.me/). The public game runs in the browser with Unity Web. Progress stays in the current browser and is separate from the earlier Three.js save.
+[Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.1.0. Progress stays in the current browser and is separate from the earlier Three.js save.
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
-**Late to class** starts the clock when you move, jump or pose. In this local Unity build, jump in front of the first pair. Hummer sits down by himself. Watch his ear turn and his eyes find the phone. The live print freezes when the shutter fires. If you walk away early, come back and sit for the photo. The second pair steps apart. Jump nearby, then press **R** or tap **Lounge**. The student crouches and catches Hummer’s curled paws as he settles. If you sat down instead, try Lounge without jumping again. On the keyboard, **X** also performs the gold action. After the first portrait you can also run, hold Jump and release to fly past a pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+**Late to class** starts the clock when you move, jump or pose. Jump in front of the first pair. Hummer sits down by himself. Watch his ear turn and his eyes find the phone. The live print freezes when the shutter fires. If you walk away early, come back and sit for the photo. The second pair steps apart. Jump nearby, then press **R** or tap **Lounge**. The student crouches and catches Hummer’s curled paws as he settles. If you sat down instead, try Lounge without jumping again. On the keyboard, **X** also performs the gold action. After the first portrait you can also run, hold Jump and release to fly past a pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
 **Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 
-**Free roam** lets you explore without a timer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
+**Free roam** lets you explore without a timer. Stop beside Chai and wait for her to say hello, or meow first and listen for her answer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
 
 **Camera and movement** · Use WASD or the arrow keys. Hold a diagonal to turn into it. Hold left or right a little longer to turn from a sidestep. A tap moves Hummer without swinging the camera. Drag to look around, or press X to face the tracked goal. The timed photo lane keeps its own framing. Tap Space for a short hop or hold and release for a longer leap.
 
@@ -64,7 +64,7 @@ The default game is single player. It does not require a sign-in, a relay or an 
 
 Both implementations use the same authored Hummer. For a fresh bake, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the skin, coat, guard hairs and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
 
-## Check a build
+## Check the earlier browser build
 
 ```sh
 npm run build
@@ -81,7 +81,7 @@ node tests/player-butterflies.mjs http://127.0.0.1:5275/
 node tests/narrow-controls.mjs http://127.0.0.1:5275/
 ```
 
-Only `dist/` contains the candidate website. Browser emulation covers input and layout. Hardware performance needs a handset. See the [handover](HANDOVER.md), [project history](ARCHAEOLOGY.md), [campus audit](design/CAMPUS-AUDIT.md) and [review protocol](design/REVIEW.md).
+The commands above exercise the earlier Three.js files in `dist/`. Use the [Unity verification guide](Unity/Web/README.md#verification) for the live game. Browser emulation covers input and layout. Hardware performance needs a handset. See the [handover](HANDOVER.md), [project history](ARCHAEOLOGY.md), [campus audit](design/CAMPUS-AUDIT.md) and [review protocol](design/REVIEW.md).
 
 ## Review Hummer in Blender
 

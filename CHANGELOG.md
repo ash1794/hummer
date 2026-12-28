@@ -4,7 +4,7 @@
 
 Eight students have 45 seconds to get to class. Hummer has other plans.
 
-## 1.1.0 · In development
+## 1.1.0 · 29 December 2026 · Hummer knows the rest
 
 ### The cat who noticed the camera
 
@@ -30,7 +30,9 @@ Hummer used to finish a meow to an oddly quiet lawn. Chai had opened her mouth, 
 
 The sound of a wash follows each lick. Nimbu’s football taps the ground a little more softly with each bounce. A missed landing no longer rings like a coin. The camera clicks when it takes a picture and stays quiet when you save it. At sunset the last cat has time to curl up before the purr.
 
-## Website history
+Website build `d24b3a164d6a648a276f2636` · game source [facfd17](https://github.com/ash1794/hummer/commit/facfd17)
+
+## Earlier website history
 
 These are the recorded Unity website builds, newest first. The original exports shared the player label `1.0.0`. Their exact build IDs distinguish them. A separate store or portal can be on an earlier cut.
 
