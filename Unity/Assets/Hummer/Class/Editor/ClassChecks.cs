@@ -170,6 +170,7 @@ namespace Hummer.Game.Editor
                 view.transform.SetParent(stage.transform, false);
                 view.enabled = false;
                 view.aspect = 16f / 9;
+                ClassRound.CheckTricks(stage.transform,player,view);
                 using (var r = new ClassRound(stage.transform, (eye, person) => 1))
                 {
                     Follow(r);
