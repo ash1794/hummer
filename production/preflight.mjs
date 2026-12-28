@@ -9,6 +9,10 @@ import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 
 const scopeFile='ops/source-scope.json'
+const unityWeb=['Unity/Web/index.html','Unity/Web/terms.txt','Unity/Web/hummer-on-campus.jpg']
+const unitySite='https://hummer.ash1794.me'
+const playerUrls=new Set([unitySite,unitySite+'/',
+  'https://stats.ash1794.me/js/pa-zoyIK4p9QvNM3gcnIo_9D.js'])
 const shared=['src/sharing.css','src/sharing.js','src/visitors.js','src/walk.js']
 // Authoring input only. It must never be copied to public/ or imported by src/.
 const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434'
@@ -84,7 +88,7 @@ function inventory(git,staged){
     // local environment files. Avoid searching private working directories.
     const extra=list(['--others','--','src','public','package.json','package-lock.json',
       ...['*.html','*.js','*.mjs','*.cjs','*.ts','*.css','vite.config.*','.env*'].map(p=>':(top,glob)'+p)])
-    extra.push(...list(['--others','--exclude-standard','--','model','server']))
+    extra.push(...list(['--others','--exclude-standard','--','model','server','Unity']))
     for(const path of extra)if(!files.has(path))files.set(path,{path})
   }
   return [...files.values()]
@@ -154,6 +158,13 @@ function getScope(file){
   }catch{return}
 }
 
+function approvedUnityReference(path,url){
+  if(path==='Unity/Web/index.html')return playerUrls.has(url)
+  if(path==='Unity/Assets/Hummer/Runtime/Memories.cs')return url===unitySite+'/'
+  if(path==='Unity/Assets/Hummer/Editor/HummerBuild.cs')return url===unitySite+'/?start#late=8-133'
+  return false
+}
+
 function reviewText(file,add){
   const text=file.bytes.toString('utf8')
   if(credential.test(text))add(file,'secret')
@@ -165,6 +176,21 @@ function reviewText(file,add){
   }
   if(localSource.test(text)||personalMedia.test(text))add(file,'location')
   if(embedded.test(text))add(file,'binary')
+  if(file.path==='Unity/Web/index.html'||/^Unity\/Assets\/Hummer\/.*\.(?:cs|jslib|hlsl|shader)$/.test(file.path)){
+    // Exempt the link classifier, editor menu label and build output prefix.
+    // Keep these literal exceptions specific to the files that own them.
+    let source=text
+    if(file.path==='Unity/Assets/Hummer/Plugins/WebGL/Share.jslib')
+      source=source.replaceAll("url.indexOf('https://')===0",'')
+    if(file.path==='Unity/Assets/Hummer/Adventure/Editor/AdventureParity.cs')
+      source=source.replaceAll('[MenuItem("Hummer/Checks/Adventure parity")]','')
+    if(file.path==='Unity/Assets/Hummer/Editor/HummerBuild.cs')
+      source=source.replaceAll('Path.GetFullPath("../checks/engine/"+','')
+    const urls=source.match(/(?:https?|wss?):\/\/[^\s"'`<>)]*/gi)||[]
+    if(urls.some(url=>!approvedUnityReference(file.path,url))||
+      /(?:javascript:|vbscript:|["'`]\/\/|(?:src|href)\s*=\s*\/\/|(?:checks|design\/reference|ops\/private|audio-source|art-source)\/|model\/markings\.png)/i.test(source))
+      add(file,'reference')
+  }
   if(file.path==='index.html'||file.path.startsWith('src/')){
     const urls=text.match(/(?:https?|wss?):\/\/[^\s"'`<>)]*/gi)||[]
     if(urls.some(url=>!/^https:\/\/(?:ash1794\.me\/|hummer\.ash1794\.me\/(?:postcard\.jpg)?)$/.test(url))||
@@ -214,6 +240,7 @@ export function preflight({cwd=process.cwd(),staged=false}={}){
     else if(mode&&mode!=='100644'&&mode!=='100755')add(file,'link')
     else if((!/^[\w./-]+$/.test(path)&&!motorTest.test(path))||path.split('/').some(p=>!p||p==='.'||p==='..')||
       path!=='.env.example'&&privatePath.test(path)||personalMedia.test(path)||credential.test(path))add(file,'path')
+    else if(!file.id&&path.startsWith('Unity/'))add(file,'unexpected')
   }
   const candidates=files.filter(f=>!f.issue)
   if(staged)indexBytes(git,candidates,add)
@@ -222,7 +249,7 @@ export function preflight({cwd=process.cwd(),staged=false}={}){
   const scope=getScope(policy)
   if(!scope)add(policy,'scope')
   else{
-    for(const path of [...scope.modules,...scope.assets.keys()])if(!byPath.has(path))add({path},'missing')
+    for(const path of [...scope.modules,...scope.assets.keys(),...unityWeb])if(!byPath.has(path))add({path},'missing')
     for(const file of candidates)inspect(file,scope,add)
   }
   return {ok:!findings.length,mode:staged?'staged':'working',files:files.length,findings}

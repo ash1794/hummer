@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {mkdirSync,mkdtempSync,rmSync,symlinkSync,truncateSync,writeFileSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,truncateSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -54,6 +54,8 @@ function fixture(t){
   write('src/walk.js','export const slot = 2')
   write('index.html','<span class="maker">Game by Fixture</span>')
   write('public/test.png',image)
+  for(const name of ['index.html','hummer-on-campus.jpg','terms.txt'])
+    write('Unity/Web/'+name,readFileSync(new URL('../Unity/Web/'+name,import.meta.url)))
   write('public/licenses.txt',legal)
   write('tests/probe.mjs','const re=/\\\\/Users\\\\//')
   for(const file of ['AGENTS.md','DIRECTION.md','RESOURCE_INDEX.md','production/cli.mjs',
@@ -192,4 +194,45 @@ test('Unity character, shaders and export sources pass but baked copies and mach
     write('Unity/'+file,'generated')
   git('add','--','Unity')
   assert.deepEqual(reasons(check(true)),Array(6).fill('unexpected'))
+})
+
+test('Unity player references are restricted in the working tree and in the staged snapshot',t=>{
+  const {git,write,check}=fixture(t)
+  const share='Unity/Assets/Hummer/Plugins/WebGL/Share.jslib'
+  const actor='Unity/Assets/Hummer/Runtime/CampusGame.cs'
+  const page='Unity/Web/index.html'
+  write(share,"fetch('https://invalid.example/')")
+  write(page,'<script src="https://stats.ash1794.me/js/extra.js"></script>')
+  write(actor,'string src="https://hummer.ash1794.me.example/";')
+  git('add','--','Unity')
+  for(const staged of [false,true])
+    assert.deepEqual(reasons(check(staged)),Array(3).fill('reference'))
+  write(page,'<img src="//invalid.example/">')
+  write(share,"fetch('design/reference/clip.mov')")
+  write(actor,'string src="https://stats.ash1794.me/js/pa-zoyIK4p9QvNM3gcnIo_9D.js";')
+  assert.deepEqual(reasons(check()),Array(3).fill('reference'))
+})
+
+test('Unity builds require staged player sources and omit generated state from local discovery',t=>{
+  const {write,check,git}=fixture(t)
+  write('.gitignore','/Unity/Assets/Hummer/Generated/\n/Unity/Library/\n*.meta\n')
+  for(const name of ['Assets/Hummer/Generated/Baked.cs','Library/Cache.log','Assets/Example.cs.meta'])
+    write('Unity/'+name,'generated')
+  assert.equal(check().ok,true)
+  write('Unity/Assets/Hummer/Runtime/Unknown.cs','class Unknown {}')
+  write('Unity/Assets/Hummer/private/'+canary+'.txt','private')
+  assert.deepEqual(reasons(check()).sort(),['path','unexpected'])
+  assert.equal(check(true).ok,true)
+  git('add','--','Unity/Assets/Hummer/Runtime/Unknown.cs')
+  assert.deepEqual(reasons(check()),['path'])
+})
+
+test('The reviewed Unity preview image and both web entry files are required',t=>{
+  const {git,write,check}=fixture(t)
+  write('Unity/Web/hummer-on-campus.jpg',image)
+  assert.deepEqual(reasons(check()),['changed'])
+  git('add','--','Unity/Web/hummer-on-campus.jpg')
+  assert.deepEqual(reasons(check(true)),['changed'])
+  git('rm','-q','--cached','--','Unity/Web/hummer-on-campus.jpg','Unity/Web/index.html','Unity/Web/terms.txt')
+  assert.deepEqual(reasons(check(true)),Array(3).fill('missing'))
 })

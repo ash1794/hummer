@@ -131,3 +131,17 @@ test('deadline wins over success on shutdown, kills a stuck editor and unlocks f
   }
   await f.check('web','ok',0,/HUMMER_OK/)
 })
+
+test('Unity cache keys follow Vite room factories and the campus boot chain',async()=>{
+  const {exportInputs}=await import('../Unity/sync.mjs')
+  for(const name of ['campus','ground','adventure']){
+    const paths=new Set(exportInputs(name))
+    for(const room of ['auditorium','commons','dining','lecture','library','student']){
+      const file='src/rooms/'+room+'.js'
+      assert(paths.has(file),name+' must invalidate on '+file)
+    }
+    if(name==='campus')for(const page of ['index.html','src/main.js','src/loading.js','src/game.js'])
+      assert(paths.has(page),'campus must invalidate on '+page)
+  }
+  assert(!exportInputs('hero').includes('src/rooms/library.js'))
+})
