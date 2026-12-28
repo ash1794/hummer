@@ -2,11 +2,7 @@
 
 from random import Random
 
-import bpy
-from mathutils import Vector
-
-
-_HEAD = Vector((0, -2.115, 9.499))
+HEAD = (0, -2.115, 9.499)
 
 # Head-space X,Z of each follicle on the three ridges of one pad, followed by
 # two cubic handles and the tip relative to the skin, then the root radius.
@@ -40,7 +36,31 @@ _BROW = (
 )
 
 
+def face_guides(side, rand):
+    """Yield follicle, three handles and radius for a pad, then its brow."""
+    for x, z, first, second, tip, radius in _PAD + _BROW:
+        # Vary the sweep coherently along each shaft to keep highlights smooth.
+        span = side * rand(.91, 1.06)
+        depth = rand(.85, 1.15)
+        fall = rand(-.075, .065)
+        handles = [(span*dx, depth*dy, dz + fall*dx) for dx, dy, dz in (first, second, tip)]
+        yield (side*x, z), handles, radius * rand(.92, 1.08)
+
+
+def ear_guides(side, rand):
+    """Yield the offset from a pinna apex and handles in units of hair height."""
+    for _ in range(13):
+        offset = (rand(-.032, .032), rand(-.016, .016))
+        height = rand(.022, .053)
+        lean = side * rand(.07, .94)
+        sweep = rand(-.35, .33)
+        handles = [(.15*lean, .24*sweep, .37), (.60*lean, .64*sweep, .72), (lean, sweep, 1)]
+        yield offset, handles, height, rand(.00040, .00076)
+
+
 def _material():
+    import bpy
+
     material = bpy.data.materials.new("Whiskers • warm ivory")
     material.use_nodes = True
     material.diffuse_color = (.88, .83, .75, 1)
@@ -71,11 +91,15 @@ def _material():
 
 def apply(body, headscale=1.127, seed=941):
     """Return one native hair object anchored to the unposed, world-space body."""
+    import bpy
+    from mathutils import Vector
+
+    head = Vector(HEAD)
     rand = Random(seed).uniform
     lengths, positions, radii = [], [], []
 
     def strand(origin, direction, a, b, c, radius, steps):
-        hit, skin, normal, _ = body.ray_cast(_HEAD + headscale * origin, direction)
+        hit, skin, normal, _ = body.ray_cast(head + headscale * origin, direction)
         if not hit or normal.dot(a.normalized()) < .18:
             raise ValueError(f"Missing or grazing whisker root at {origin}")
         # Extend the first tangent just under the surface so the base remains
@@ -90,37 +114,19 @@ def apply(body, headscale=1.127, seed=941):
             radii.append(headscale * radius * (.025 + .975*(1 - max(0, t)**1.48)))
 
     for side in (-1, 1):
-        for x, z, first, second, tip, radius in _PAD + _BROW:
-            # Vary the sweep coherently along each shaft. Independent point
-            # jitter would show up as chatter in the specular highlights.
-            span = side * rand(.91, 1.06)
-            depth = rand(.85, 1.15)
-            fall = rand(-.075, .065)
-
-            def handle(point):
-                dx, dy, dz = point
-                return Vector((span*dx, depth*dy, dz + fall*dx))
-
-            strand(Vector((side*x, -3, z)), (0, 1, 0), handle(first),
-                   handle(second), handle(tip), radius * rand(.92, 1.08), 24)
+        for (x, z), handles, radius in face_guides(side, rand):
+            strand(Vector((x, -3, z)), (0, 1, 0), *map(Vector, handles), radius, 24)
 
         # Cast from above onto the outside of each asymmetric ear. A frontal
         # ray here could accidentally attach to the underside of the rim.
-        above = _HEAD + headscale * Vector((side * 1.36, -.06, 3))
+        above = head + headscale * Vector((side * 1.36, -.06, 3))
         hit, apex, _, _ = body.closest_point_on_mesh(above)
         if not hit:
             raise ValueError("Missing ear")
-        apex = (apex - _HEAD) / headscale
-        for _ in range(13):
-            x = apex.x + rand(-.032, .032)
-            y = apex.y + rand(-.016, .016)
-            height = rand(.022, .053)
-            lean = side * rand(.07, .94)
-            sweep = rand(-.35, .33)
-            strand(Vector((x, y, 2)), (0, 0, -1),
-                   height * Vector((.15*lean, .24*sweep, .37)),
-                   height * Vector((.60*lean, .64*sweep, .72)),
-                   height * Vector((lean, sweep, 1)), rand(.00040, .00076), 6)
+        apex = (apex - head) / headscale
+        for (dx, dy), handles, height, radius in ear_guides(side, rand):
+            origin = Vector((apex.x + dx, apex.y + dy, 2))
+            strand(origin, (0, 0, -1), *(height * Vector(h) for h in handles), radius, 6)
 
     curves = bpy.data.hair_curves.new("Whiskers • pads, brows and ear tips")
     curves.add_curves(lengths)
