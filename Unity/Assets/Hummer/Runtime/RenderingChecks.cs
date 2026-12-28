@@ -104,8 +104,10 @@ namespace Hummer.Game.Editor
             foreach(string mode in new[]{studio?"UniversalForward":"UniversalForwardOnly","DepthOnly","MotionVectors"})
             {
                 if(studio && mode=="MotionVectors")continue;
-                var pass=passes.SingleOrDefault(p=>p.FindTagValue(tag).name==mode);
-                Check(pass!=null,key+" is missing "+mode);
+                // The importer canonicalizes built-in LightMode values
+                // (MOTIONVECTORS) while retaining the case of URP's tags.
+                var pass=passes.SingleOrDefault(p=>string.Equals(p.FindTagValue(tag).name,mode,StringComparison.OrdinalIgnoreCase));
+                Check(pass!=null,key+" is missing "+mode+" among "+string.Join(", ",passes.Select(p=>p.FindTagValue(tag).name)));
                 // The cutaway must survive optimization in all three passes.
                 // Metal reflects the constant buffer layout even in batch mode.
                 if(key!="ClassFabric" || EditorUserBuildSettings.activeBuildTarget!=BuildTarget.StandaloneOSX)continue;
