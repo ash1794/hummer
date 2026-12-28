@@ -7,7 +7,17 @@ namespace Hummer.Game
         int steeringFinger=-1, gazeFinger=-1;
         const int NoPress=-3, Keyboard=-2, Mouse=-1;
         int jumpOwner=NoPress;
-        Rect jumpCue, jumpPad, goalCue;
+        Rect jumpCue, jumpPad, goalCue, goalHeader;
+
+        bool TurnTouch(int id,Vector2 point)
+        {
+            // GUI.Button receives the primary pointer. A second thumb
+            // must also be able to turn without releasing the running stick.
+            bool second=steeringFinger>=0 && steeringFinger!=id;
+            if(!goalCue.Contains(point) && !(second && goalHeader.Contains(point)))return false;
+            FaceGoal();
+            return true;
+        }
 
         // A touch keeps ownership while the cue changes to a pose or a ledge
         // grip. Other fingers can keep steering and aiming independently.
@@ -132,7 +142,7 @@ namespace Hummer.Game
             landingPose="";
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
-            jumpCue=jumpPad=goalCue=default;
+            jumpCue=jumpPad=goalCue=goalHeader=default;
             motor?.CancelJump();
         }
         void Back()
@@ -258,7 +268,7 @@ namespace Hummer.Game
                     if(tap.phase==TouchPhase.Began)
                     {
                         if(BeginJump(id,screen)){owned|=id==jumpOwner;continue;}
-                        if(goalCue.Contains(screen)){FaceGoal();continue;}
+                        if(TurnTouch(id,screen))continue;
                         if(steeringFinger<0&&playing&&!photo&&screen.x<Width*.43f&&screen.y>Height*.48f)
                         {
                             steeringFinger=id;

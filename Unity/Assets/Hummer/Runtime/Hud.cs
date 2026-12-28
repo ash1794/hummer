@@ -77,7 +77,7 @@ namespace Hummer.Game
 
         void Dashboard()
         {
-            jumpCue=jumpPad=goalCue=default;
+            jumpCue=jumpPad=goalCue=goalHeader=default;
             float w=Width,h=Height,x=Left,y=Top,right=w-Right;
             bool late=round!=null;
             if(walk?.Ending==true)return;
@@ -125,7 +125,9 @@ namespace Hummer.Game
                     else if(!walk.FreeRoam&&walk.TargetType=="cat" && walk.Friends==0)hint=touch?"Walk up to Chai, then meow.":"Walk up to Chai. Press E to meow.";
                 }
                 bool guide=walk.HasTarget;
-                if(Button(R(x,y,span,58),""))
+                var taskBounds=R(x,y,span,58);
+                if(guide)goalHeader=taskBounds;
+                if(Button(taskBounds,""))
                 {
                     if(guide)FaceGoal();
                     else Open(Panel.Journal);

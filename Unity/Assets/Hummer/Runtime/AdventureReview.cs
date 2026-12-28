@@ -284,7 +284,14 @@ namespace Hummer.Game
             // Use the same recenter action as a tap on the gold target.
             // Reaching the pitch should take one turn, even if a thumb stays
             // down at full deflection until the pounce cue comes into view.
-            FaceGoal();Advance(89);
+            yield return new WaitForEndOfFrame();
+            steeringFinger=18;stickCenter=Pad;
+            Deflect(Pad+Vector2.down*115f);
+            if(goalHeader.width<=0 || !TurnTouch(19,goalHeader.center) || steeringFinger!=18 ||
+                stick.y<.98f || Mathf.Abs(Mathf.DeltaAngle(inputAngle,AdventureData.Bearing(player.position,walk.Waypoint)*Mathf.Rad2Deg))>1f)
+                Debug.LogError("The second thumb lost the objective or released the steering stick.");
+            StopSteering();
+            Advance(89);
             var mark=walk.Waypoint;
             var launch=player.position;
             steeringFinger=18;stickCenter=Pad;
