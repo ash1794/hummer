@@ -1,4 +1,7 @@
 import {test} from 'node:test'
+import {testSync} from './unity/sync.mjs'
+import './unity/exports.mjs'
+import './unity/archive.mjs'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {chmodSync,copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs'
@@ -26,6 +29,14 @@ function fixture(t) {
   copyFileSync(join(here,'fixtures/fake-editor.mjs'),editor)
   chmodSync(editor,0o700)
   copyFileSync(join(here,'../Unity/cli.mjs'),cli)
+  mkdirSync(join(project,'Export'))
+  copyFileSync(join(here,'../Unity/Export/job.mjs'),join(project,'Export/job.mjs'))
+  if(process.platform==='linux'){
+    const linux=join(root,'Unity/Hub/Editor',version,'Editor/Unity')
+    mkdirSync(dirname(linux),{recursive:true})
+    copyFileSync(editor,linux)
+    chmodSync(linux,0o700)
+  }
 
   function run(command, mode='ok', env={}) {
     const child = spawn(process.execPath,[cli,...(Array.isArray(command)?command:[command])],{
@@ -187,3 +198,5 @@ test('Web shell and Unity agree on compact devices and the canvas pixel cap',asy
     if(!expected)assert.equal(scale,1.25)
   }
 })
+
+testSync(fixture)
