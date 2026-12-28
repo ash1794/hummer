@@ -377,6 +377,17 @@ namespace Hummer.Game
                 yield break;
             }
             if (walk.FreeRoam) walk.FreeRoam = false;
+            int taps=0,answers=0;
+            float lastImpact=2;
+            walk.Residents.Replied+=(at,variant)=>{
+                if(variant==1)answers++;
+            };
+            walk.Residents.BallHit+=(at,impact)=>{
+                if(!(impact>0 && impact<lastImpact) || impact<1 && at.y>.14f)
+                    Debug.LogError($"Ball sound away from contact at {at}, impulse {impact}");
+                lastImpact=impact;
+                taps++;
+            };
             bool caught = false, sunset = false, approached = false;
             int ticks = 0, blocked = 0, followThrough = 0;
             int legs=0,flight=0;
@@ -582,6 +593,9 @@ namespace Hummer.Game
                 Debug.LogError($"HUMMER_ADVENTURE stalled at {walk.Objective}, {player.position}, {walk.Request}, {motor.Phase}");
                 yield break;
             }
+            Debug.Log($"HUMMER_FIELD_AUDIO guide={answers} contacts={taps}");
+            if(answers!=1 || taps!=4)
+                Debug.LogError($"Expected one answer from Chai, one strike and three ball bounces, saw {answers}/{taps}.");
             yield return Snap("sunset-end");
 
             // Keep exploring, toggle the same free-roam preference as the HUD,

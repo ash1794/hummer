@@ -62,6 +62,11 @@ namespace Hummer.Game
         public string Link => combo.Link;
         public int ScoreEvent => combo.Event;
         public string ScoreKind => combo.Kind;
+        // A miss preserves base coins already heard. Only an earned move
+        // or a completed bank should make a money sound.
+        public string ScoreSound => ScoreKind switch {
+            "move"=>"coin", "bank" or "unlock"=>"wallet", _=>""
+        };
         public int Bandana => state.purse.Outfit;
         public string BandanaName => AdventureSave.Name(Bandana);
         public Color BandanaColor => AdventureSave.Swatch(Bandana);
@@ -144,8 +149,8 @@ namespace Hummer.Game
         public bool HasTarget => !Ending && inside==null && state.target!=null && (!free || !StoryTarget(TargetType));
         public string TargetType => state.target?.type??"";
         public int TargetIndex => state.target?.index??-1;
-#if HUMMER_REVIEW
         internal CampusFriends Residents => friends;
+#if HUMMER_REVIEW
         internal void ReviewBurst() => wings.Burst(player,true);
 #endif
         // Keep the actual destination on the guide even when the next step
@@ -589,7 +594,8 @@ namespace Hummer.Game
                 commitVisuals|=Ending && Finished;
                 bool tagged=friends?.Tagged==true;
                 friends?.Step(dt,player,action=="meow" && start,EndingTime,
-                    HasTarget && !free && TargetType=="cat" ? TargetIndex : -1,commitVisuals);
+                    HasTarget && !free && TargetType=="cat" ? TargetIndex : -1,commitVisuals,
+                    !airborne && !moving && speed<.08f);
                 if(!tagged && friends?.Tagged==true)
                 {
                     wings?.Burst(friends.GuidePosition,true);

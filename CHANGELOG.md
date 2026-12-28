@@ -24,6 +24,12 @@ We caught Hummer making grass sounds on the paving and a coin ringing even when 
 
 We check the score against the sounds and replay the same approach with a wrong pose, an interruption and a retry. Whether players remember the picture is a [separate question for playtesters](design/PHOTO-RECALL.md).
 
+### Chai gets the last word
+
+Hummer used to finish a meow to an oddly quiet lawn. Chai had opened her mouth, but the game was still using the same voice for Hummer. They now have separate voices. Walk over in Free roam and stand still for a moment. Chai can say hello first. In Adventure, hear the difference between her answering and her joining you.
+
+The sound of a wash follows each lick. Nimbu’s football taps the ground a little more softly with each bounce. A missed landing no longer rings like a coin. The camera clicks when it takes a picture and stays quiet when you save it. At sunset the last cat has time to curl up before the purr.
+
 ## Website history
 
 These are the recorded Unity website builds, newest first. The original exports shared the player label `1.0.0`. Their exact build IDs distinguish them. A separate store or portal can be on an earlier cut.

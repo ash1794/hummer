@@ -229,6 +229,8 @@ namespace Hummer.Game
                 {
                     walk=new CampusAdventure(cast.transform,motor.Sight,fresh);
                     walk.GroundWith(contact);
+                    walk.Residents.Replied+=HearResident;
+                    walk.Residents.BallHit+=HearBall;
                     // A bare resume keeps the saved mode. Both title choices
                     // restore this same walk and explicitly pick their mode.
                     if(fresh||explore.HasValue)walk.FreeRoam=explore??false;
@@ -480,6 +482,19 @@ namespace Hummer.Game
             {movement=lastRun;sprint=true;amount=1;}
         }
 
+        void HearResident(Vector3 source,int variant)
+        {
+            Vector3 offset=source-player.position;
+            sound.Answer(variant,Vector3.Dot(eye.transform.right,offset.normalized),offset.magnitude);
+        }
+
+        void HearBall(Vector3 source,float strength)
+        {
+            Vector3 offset=source-player.position;
+            float distance=Mathf.InverseLerp(12,3,offset.magnitude);
+            sound.Bounce(strength*distance,Vector3.Dot(eye.transform.right,offset.normalized));
+        }
+
         string UnderPaws()
         {
             if (motor.InRoom) return "terrace";
@@ -497,6 +512,7 @@ namespace Hummer.Game
                 Poses(false);
                 hummer.PortraitTail(view!=0);
                 hummer.Pose(pose,poseTime,0,0,Tick,commitVisuals:commitVisuals);
+                sound.Wash(hummer.Licking);
                 sound.Tick(Tick,0,false,"terrace",pose=="purr");
                 return;
             }
@@ -546,6 +562,7 @@ namespace Hummer.Game
                 if(motor.Landed)sound.Land(UnderPaws());
                 if(motor.Caught)sound.Cue("catch");
                 if(motor.Splash)sound.Cue("splash");
+                else if(motor.Missed)sound.Cue("miss");
             }
             var p=player.position;
             string action=auto?"":pose;
@@ -580,14 +597,15 @@ namespace Hummer.Game
                 walk.Yaw=Radians;
                 walk.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,motor.Caught,
                     action,poseTime,motor.Missed,motor.Splash,commitVisuals);
-                if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreKind=="bank"?"wallet":"coin");}
+                if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreSound);}
                 if(walk.Butterflies>wings)sound.Cue("butterfly");
                 if(walk.Friends>lastFriends)
                 {
                     stats?.Event("Friend Invited",walk.Friends);
+                    sound.Cue("heart",.55f);
                     if(attempted && pose!="meow" && pose!="pounce")resumeAt=time+.32f;
                 }
-                if(lastFriends!=walk.Friends){lastFriends=walk.Friends;sound.Cue("heart");sound.Cue("reply");}
+                lastFriends=walk.Friends;
                 if(walk.Ending)
                 {
                     if(!ending)
@@ -595,6 +613,8 @@ namespace Hummer.Game
                         ClearInput();CancelPose();
                         player.SetPositionAndRotation(walk.Stage,Quaternion.Euler(0,walk.StageYaw*Mathf.Rad2Deg,0));
                     }
+                    // Let the last arrival curl up before the shared purr.
+                    if(poseTime<2 && walk.EndingTime>=2)sound.Cue("purr",.72f);
                     pose="nap";poseTime=walk.EndingTime;
                     if(walk.Finished){stats?.Event("Sunset Reached");StartCoroutine(KeepSunset());return;}
                 }
@@ -635,6 +655,7 @@ namespace Hummer.Game
             hummer.PhoneLook=sitter ? poseTime : -1;
             float age=gesture?(round!=null&&!auto&&!sitter?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
             hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair,commitVisuals || awaitingRoom);
+            sound.Wash(hummer.Licking);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.Jumping?"":UnderPaws(),pose=="purr",motor.InRoom);
         }
 

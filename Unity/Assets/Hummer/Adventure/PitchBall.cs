@@ -21,6 +21,7 @@ namespace Hummer.Game
         bool struck;
 
         internal Vector3 Position { get; private set; }
+        internal float Impact { get; private set; }
         bool settled;
         internal bool InPlay => root.gameObject.activeSelf && (!struck || elapsed<Roll);
 
@@ -87,6 +88,7 @@ namespace Hummer.Game
 
         internal void Step(float dt,Vector3 pitch,Vector3 player,bool waiting,Vector3 bound,bool commitVisuals=true)
         {
+            Impact=0;
             bool active=root.gameObject.activeSelf;
             if(Distance(pitch,player)>30)
             {
@@ -117,14 +119,26 @@ namespace Hummer.Game
                 struck=true;
                 elapsed=-.083f;
             }
-            if(struck)elapsed+=dt;
+            if(struck)
+            {
+                float before=elapsed;
+                elapsed+=dt;
+                if(before<0 && elapsed>=0)Impact=1;
+            }
             if(settled)return;
             float t=Mathf.Clamp01(elapsed/Roll);
             float distance=3.87f*t*(2-t);
             // 60 cm per world unit. Each impact returns 46% of the
             // velocity, then the last few centimetres roll out on the clay.
             float flight=Mathf.Max(0,elapsed),span=.326f;
-            while(flight>span && span>.05f) {flight-=span;span*=.46f;}
+            while(flight>=span && span>.05f)
+            {
+                flight-=span;
+                // Use the same contact crossing as the vertical motion.
+                // Skip taps that are already in the past on this tick.
+                if(flight<dt)Impact=.74f*Mathf.Sqrt(span/.326f);
+                span*=.46f;
+            }
             float up=span>.05f?8.175f*flight*(span-flight):0;
             Vector3 at=origin+direction*distance;
             Position=at+Vector3.up*(Radius+up);

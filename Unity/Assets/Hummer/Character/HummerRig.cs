@@ -43,6 +43,10 @@ namespace Hummer.Game
         // Only the opening class portrait owns this secondary motion.
         internal float PhoneLook { get; set; } = -1;
         internal static readonly Vector3 PhoneAxis = new Vector3(.39f,.135f,1f).normalized;
+        int tongue;
+        // The baked wash retracts the tongue to almost zero between
+        // strokes. Read the blended tick, even on frames we don't draw.
+        internal bool Licking => tongue>0 && current.Joints[tongue].S.y>.68f;
         internal Vector3 FaceCentre => nodes[3].position;
         internal Vector3 EarLine => FaceCentre + Vector3.up * .21f;
         internal Vector3 PlumePoint(int sample) => nodes[data.Tail+1+sample].position;
@@ -135,6 +139,7 @@ namespace Hummer.Game
                 }
                 nodes[i+1] = bones[i] = Child(parent,data.Names[i]);
                 if(data.Names[i]=="Head")head=bones[i];
+                if(data.Names[i]=="Tongue 3")tongue=i+1;
                 if(lid!=null)bones[i].localRotation=HummerData.LidBasis.Alignment;
             }
             if(!head)throw new System.IO.InvalidDataException("Missing head for eye alignment");

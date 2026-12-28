@@ -24,7 +24,8 @@ namespace Hummer.Game
             public int step,idle,side;
             public string action="";
             public float age,limit,yaw,speed,wait,attention,cooldown,elapsed,drop;
-            public bool seen;
+            public bool seen,voiced;
+            public float quiet;
             public readonly Queue<Clip> queue=new Queue<Clip>();
             public Clip[] call;
         }
@@ -33,6 +34,8 @@ namespace Hummer.Game
         readonly Func<Vector3,Vector3,float> sight;
         readonly Cat[] cats;
         PitchBall ball;
+        internal event Action<Vector3,int> Replied;
+        internal event Action<Vector3,float> BallHit;
         internal Vector3? PlayTarget => ball?.InPlay==true?ball.Position:(Vector3?)null;
         internal void Dispose() => ball?.Dispose();
 
@@ -324,7 +327,7 @@ namespace Hummer.Game
             }
             c.elapsed=0;
         }
-        public void Step(float dt,Vector3 p,bool call,float endingTime,int next,bool commitVisuals=true)
+        public void Step(float dt,Vector3 p,bool call,float endingTime,int next,bool commitVisuals=true,bool still=false)
         {
             if(homebound!=null && dt>0)
             {
@@ -350,12 +353,15 @@ namespace Hummer.Game
                 if (c.phase==Phase.Home)
                 {
                     if (range>10) c.seen=false;
+                    // Chai has time to greet a quiet visitor. Running past
+                    // the lawn or calling first leaves that beat to Hummer.
+                    c.quiet=still && range<5.6f && !call ? c.quiet+dt : 0;
                     if (call && range<10 && c.cooldown<=0)
                     {
                         React(c,c.call);
                         c.attention=4.4f; c.wait=14; c.cooldown=3.5f; c.seen=true;
                     }
-                    else if (range<5.6f && !c.seen && c.wait<=0)
+                    else if (range<5.6f && !c.seen && c.wait<=0 && (c!=cats[0] || c.quiet>=.8f))
                     {
                         React(c,f.hello);
                         c.seen=true; c.attention=3; c.wait=17;
@@ -392,11 +398,25 @@ namespace Hummer.Game
                     float floor=motor!=null?motor.Height(c.at.x,c.at.z):c.phase==Phase.Home?f.at.y:c.at.y;
                     c.at.y=floor+.83f*jump*(1-jump);
                 }
+                // Fire once as the resident opens its mouth, including
+                // the short glance back before Chai leads the way. The
+                // invitation receipt and the answer can be seconds apart.
+                if(c.action!="meow" || c.age<.1f)c.voiced=false;
+                else if(!c.voiced && c.age>=(c==cats[0] && c.phase!=Phase.Home?.28f:.14f))
+                {
+                    c.voiced=true;
+                    if(!ending && range<10 && Clear(c.at,p))Replied?.Invoke(c.at,f.variant);
+                }
                 if(f.action=="pounce")
                 {
                     if(ball==null && range<26 && c.phase==Phase.Home)
                         ball=new PitchBall(c.root.parent,c.shadow?c.shadow.gameObject:null);
-                    ball?.Step(dt,f.at,p,c.phase==Phase.Home,c.spring?c.bound:Vector3.zero,commitVisuals);
+                    if(ball!=null)
+                    {
+                        ball.Step(dt,f.at,p,c.phase==Phase.Home,c.spring?c.bound:Vector3.zero,commitVisuals);
+                        if(ball.Impact>0 && !ending && Distance(ball.Position,p)<12 && Clear(ball.Position,p))
+                            BallHit?.Invoke(ball.Position,ball.Impact);
+                    }
                 }
                 c.elapsed+=dt;
                 if(commitVisuals)Render(c,turning,range);

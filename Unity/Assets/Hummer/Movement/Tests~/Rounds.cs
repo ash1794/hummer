@@ -136,7 +136,7 @@ namespace Hummer.Game
         static readonly string[] Requests={"sit","roll","stretch","nap","meow","jump",""};
         struct Result
         {
-            public int count, frames;
+            public int count, frames, firstPair, secondPrompt, secondPair;
             public float finish;
             public string failure;
         }
@@ -240,9 +240,48 @@ namespace Hummer.Game
             }
         }
 
-        Result Play(int seed)
+        enum Choice { Sweep, Follow, Stay, Wait, RepeatSit, CorrectSit }
+
+        // Give the policies the same start, reaction time and jump releases.
+        // Their inputs must diverge only after the first earned picture.
+        static void CheckSecondChoice(CampusGround world,string directory)
+        {
+            const int schedules=32;
+            using var output=new StreamWriter(Path.Combine(directory,"second-choice.tsv"));
+            output.WriteLine("seed\tchoice\tfirstTick\tsecondPromptTick\tsecondTick\tscore\tfinish");
+            for(int i=0;i<schedules;i++)
+            {
+                int seed=10*i;
+                Result Run(Choice choice)
+                {
+                    var r=new CampusMotor(world).Play(seed,choice);
+                    output.WriteLine($"{seed}\t{choice}\t{r.firstPair}\t{r.secondPrompt}\t{r.secondPair}\t{r.count}\t{r.finish:F3}");
+                    return r;
+                }
+                var follow=Run(Choice.Follow);
+                if(follow.firstPair<=0 || follow.secondPrompt<=follow.firstPair || follow.secondPair<=follow.secondPrompt || follow.count!=8)
+                    throw new Exception($"No playable second choice at seed {seed}");
+                foreach(var choice in new[]{Choice.Stay,Choice.Wait,Choice.RepeatSit,Choice.CorrectSit})
+                {
+                    var r=Run(choice);
+                    if(r.firstPair!=follow.firstPair || (choice==Choice.Stay?r.secondPrompt!=0:r.secondPrompt!=follow.secondPrompt))
+                        throw new Exception($"Different approach for {choice} at seed {seed}");
+                    if(choice==Choice.CorrectSit)
+                    {
+                        if(r.secondPair<=follow.secondPair || r.count!=8)
+                            throw new Exception($"Could not recover a wrong Sit at seed {seed}");
+                    }
+                    else if(r.secondPair!=0 || r.count!=2)
+                        throw new Exception($"Unearned picture for {choice} at seed {seed}");
+                }
+            }
+            Console.WriteLine($"Paired choices: {schedules} schedules x 5. Follow and correct 8/8. Stay, wait and repeat 2/8.");
+        }
+
+        Result Play(int seed,Choice choice=Choice.Sweep)
         {
             int profile=seed%Profiles.Length;
+            int firstPair=0,secondPrompt=0,secondPair=0;
             var rng=new Random(seed^7654321);
             var start=ClassRound.Spawn;
             Reset(start,0);
@@ -274,7 +313,8 @@ namespace Hummer.Game
                     if(game.Request!=previous){delay=latency;previous=game.Request;}
                     if(delay>0)delay--;
                     input=Vector2.zero;
-                    if(!game.HasTarget)pose="";
+                    if(choice==Choice.Stay && game.Count>=2)pose="";
+                    else if(!game.HasTarget)pose="";
                     else if(pose!="") {
                         if(game.Count!=count||age>(game.FirstSit?2.05f:pose=="stretch"?2.55f:1.65f))
                         {pose="";age=0;}
@@ -294,6 +334,13 @@ namespace Hummer.Game
                                 pose=game.Request;age=0;
                                 if(profile==1&&count>=2&&wrong!=count)
                                 {wrong=count;pose="sit";}
+                                if(choice!=Choice.Sweep && game.Count==2)
+                                {
+                                    Require(game.Request=="roll","Second pair failed to offer Lounge");
+                                    if(choice==Choice.Wait)pose="";
+                                    if(choice==Choice.RepeatSit || choice==Choice.CorrectSit && wrong!=2)
+                                    {wrong=2;pose="sit";}
+                                }
                             }
                         }
                     }
@@ -322,6 +369,9 @@ namespace Hummer.Game
                 time=game.Elapsed;
                 game.Step(Tick,Position,Speed,Moving,Jumping,Landed,pose,age);
                 if(Landed && game.TakeOpening()){pose="sit";age=0;input=Vector2.zero;}
+                if(game.Count>=2 && firstPair==0)firstPair=tick;
+                if(game.Count==2 && game.Request=="roll" && secondPrompt==0)secondPrompt=tick;
+                if(game.Count>=4 && secondPair==0)secondPair=tick;
                 Require(game.Count>=count&&game.Count<=8,"Score moved backwards or exceeded eight");
                 Require(game.Elapsed>=time&&game.Elapsed<=45,"Invalid clock");
                 Require(game.Listening>=0&&game.Listening<=1&&(game.Listening==0||game.Holding),"Ducked without valid pose");
@@ -347,12 +397,13 @@ namespace Hummer.Game
             }
             Require(game.Done&&(game.Count==8||game.Elapsed==45),"Softlock");
             Require(game.EndSound==(game.Count==8?"purr":"bell"),"Wrong ending sound");
-            if(profile==0||profile==1)Require(game.Count==8,"Unrecoverable route");
+            if(choice==Choice.Sweep && (profile==0||profile==1))Require(game.Count==8,"Unrecoverable route");
             float frozen=game.Elapsed;
             int final=game.Count;
             game.Step(Tick,start,1,true,true,true,"meow",2);
             Require(game.Count==final&&game.Elapsed==frozen,"Bell allowed late credit");
-            return new Result{count=final,frames=tick,finish=game.FinishTime};
+            return new Result{count=final,frames=tick,finish=game.FinishTime,
+                firstPair=firstPair,secondPrompt=secondPrompt,secondPair=secondPair};
         }
 
         public static int Main(string[] args)
@@ -365,6 +416,7 @@ namespace Hummer.Game
             var world=new CampusGround(File.ReadAllBytes(args[0]));
             int n=int.Parse(args[1]),first=int.Parse(args[2]),failures=0;
             if(n<1||n>100000||first<0||first>int.MaxValue-n)throw new ArgumentOutOfRangeException();
+            CheckSecondChoice(world,args[3]);
             var results=new Result[n];
             Parallel.For(0,n,new ParallelOptions{MaxDegreeOfParallelism=4},i=>{
                 try {results[i]=new CampusMotor(world).Play(first+i);}

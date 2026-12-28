@@ -41,6 +41,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Meow, hiss, purr, refusal, idle, wash, stretch, sit | `src/actions.js#actions` · `src/temperament.js#callReply` | `tests/actions-browser.mjs` |
 | Website releases, version numbers and changelog | `CHANGELOG.md` · `Unity/Web/README.md#recording-a-release` | `ops/web-history.mjs` |
 | Unity class sound, phone, shutter and timeout | `Unity/Assets/Hummer/Class/ClassRules.cs#Listen` · `Unity/Assets/Hummer/Runtime/CampusSound.cs#Photograph` | `tests/studio/unity-sound.mjs` |
+| Chai answers, quiet greetings, pounces and Nimbu’s ball | `Unity/Assets/Hummer/Adventure/CampusFriends.cs#Step` · `Unity/Assets/Hummer/Runtime/CampusSound.cs#Answer` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs#ReviewAdventure` |
+| Licks, two cat voices, invitations and the camera shutter | `Unity/Assets/Hummer/Character/HummerRig.cs#Pose` · `Unity/Assets/Hummer/Runtime/CampusSound.cs#Wash` | `tests/studio/unity-sound.mjs#verifyExchange` |
 | Unity ambient loops, purr and browser memory | `Unity/Export/ambience.mjs` · `Unity/Assets/Hummer/Runtime/CampusSound.cs` | `tests/unity-play.mjs` |
 | Footsteps, sounds, foley, audio, landing surface | `src/paw-contact.js#movementSounds` · `src/audio.js#foley` | `tests/play-audio.mjs` |
 | Slow frames, clock, pause, replay drift | `src/simulation.js#simulationClock` | `tests/simulation-clock.mjs` · `tests/simulation-browser.mjs` |
@@ -81,6 +83,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Unity ear turn and frozen phone portrait | `Unity/Assets/Hummer/Character/HummerCarriage.cs#AcknowledgePhone` · `Unity/Assets/Hummer/Runtime/ClassSnapshot.cs#ShowPrint` | `tests/studio/unity-visuals.mjs#verifyExposure` |
 | Unity Lounge, curled paws and the second photographer | `Unity/Assets/Hummer/Runtime/ClassSnapshot.cs#FrameLounge` | `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs#CheckLoungeFraming` · `design/PHOTO-RECALL.md` |
 | Unity missed photo, pair spacing or pose cue | `Unity/Assets/Hummer/Class/ClassRules.cs` · `Unity/Assets/Hummer/Runtime/Hud.cs` | `Unity/Assets/Hummer/Class/Editor/ClassChecks.cs` |
+| Second photo, wrong Sit, matched attempts, voluntary replay | `design/PHOTO-RECALL.md` · `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs#CheckSecondChoice` | `Unity/Assets/Hummer/Movement/Tests~/rounds.sh` |
 | Unity round pressure, retry or invalid scoring | `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs` · `Unity/Web/README.md` | `Unity/Assets/Hummer/Movement/Tests~/rounds.sh` with 10000 rounds |
 | Students miss Hummer's call | `Unity/Assets/Hummer/Adventure/CampusListeners.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Students float at a stop | `Unity/Assets/Hummer/Class/StudentSeats.cs` · `Unity/Assets/Hummer/Class/StudentMotion.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |

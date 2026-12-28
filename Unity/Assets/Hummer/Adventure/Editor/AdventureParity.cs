@@ -357,7 +357,7 @@ namespace Hummer.Game
             Check(game.Coins==31 && game.Combo==1 && game.Total==4 && game.Message.Contains("Brick"),"independent first find unlock");
             Step(game,game.Spawn,"stretch",3.25f);
             Step(game,game.Spawn,"loaf",1.12f);
-            Check(game.Best==51 && game.Coins==78 && game.ScoreKind=="bank","free combo multiplied a discovery or repeated its unlock");
+            Check(game.Best==51 && game.Coins==78 && game.ScoreKind=="bank" && game.ScoreSound=="wallet","free combo multiplied a discovery or repeated its unlock");
             Step(game,At(game,"cat",0),"meow",.55f);
             Check(game.Friends==0 && game.Request=="" && game.Coins==80,"story request leaked into exploration");
             game.FreeRoam=false;
@@ -431,11 +431,11 @@ namespace Hummer.Game
             Step(game,p,"roll",2.129f);
             Check(game.Coins==0,"early roll");
             Step(game,p,"roll",2.13f);
-            Check(game.Coins==4,"base roll");
+            Check(game.Coins==4 && game.ScoreSound=="coin","base roll and its single coin");
             Step(game,p,"stretch",3.25f);
             Check(game.Coins==14 && game.Total==28 && game.Link=="Sun salutation","stretch link");
             Step(game,p,"loaf",1.12f);
-            Check(game.Coins==51 && game.Best==51 && game.Longest==3 && game.ScoreKind=="unlock","base/bonus paid once");
+            Check(game.Coins==51 && game.Best==51 && game.Longest==3 && game.ScoreKind=="unlock" && game.ScoreSound=="wallet","base/bonus paid once with a bank sound");
             Check(game.Journal.Contains("Lounge → Stretch → Sphinx"),"saved caption");
             Check(game.Combos==1,"banked chain missing");
             const string saved="\"roll\",\"stretch\",\"loaf\"";
@@ -458,6 +458,7 @@ namespace Hummer.Game
             Step(game,p,"",0,true);
             Step(game,p,"",0,true,false,false,true);
             Check(game.Coins==65 && game.Best==51 && game.Combo==0,"miss keeps only base");
+            Check(game.ScoreKind=="miss" && game.ScoreSound=="","miss must not announce a new coin");
             Step(game,p,"pounce",.1f,true);
             Step(game,p,"",0,false,true,false,false,true);
             Check(game.Coins==65,"splash cancelled pounce");

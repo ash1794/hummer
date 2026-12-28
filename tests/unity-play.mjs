@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { verifyPhotoSounds } from './studio/unity-sound.mjs'
+import { verifyExchange, verifyPhotoSounds } from './studio/unity-sound.mjs'
 import { steerAndPose, verifyTouchPortrait } from './studio/unity-touch.mjs'
 import { desktopFrame, verifyDesktop, verifyExposure, verifyPhoto } from './studio/unity-visuals.mjs'
 import { servePackage } from './unity-host.mjs'
@@ -55,6 +55,7 @@ try {
     }
     window.audioProof=0
     window.photoCues=[]
+    window.fieldCues=[]
     const scheduled=new WeakMap()
     window.audioBeds={created:[],played:{}}
     const create=BaseAudioContext.prototype.createBuffer
@@ -68,10 +69,11 @@ try {
       if(data?.some(x=>Math.abs(x)>.0001)){
         window.audioProof++
         const ms=Math.round(this.buffer.duration*1000)
-        if([235,245,290].includes(ms)){
+        if(ms<1600){
           const at=this.context.currentTime
           if(!scheduled.has(this.buffer)||at-scheduled.get(this.buffer)>.03){
-            window.photoCues.push({ms,at})
+            if([235,245,290].includes(ms))window.photoCues.push({ms,at})
+            window.fieldCues.push({ms,at})
             scheduled.set(this.buffer,at)
           }
         }
@@ -186,12 +188,34 @@ try {
   await shot('saved')
   if(hosted&&!mobile)await key('F11')
   await checkMode('adventure')
+  assert.deepEqual(await canvas.evaluate(()=>window.photoCues.map(c=>c.ms)),[245,245],
+    'Take and retake each get one shutter. Preview and save must stay quiet.')
   if(!mobile){
     await page.reload({waitUntil:'domcontentloaded'})
     await ready();await wait(1400);await tap(16,120)
     await key('o');await shot('free-roam',1600)
     await key('g');await shot('groom',950)
+    await key('g')
+    const before=await canvas.evaluate(()=>window.fieldCues.filter(c=>c.ms===174).length)
+    assert(before>=1,'No brush on the first visible lick')
+    await wait(640)
+    assert.equal(await canvas.evaluate(()=>window.fieldCues.filter(c=>c.ms===174).length),before,
+      'Another lick played after cancelling the wash')
     await checkMode('roam')
+    // The same stop on the lawn is a conversation in Free roam and an
+    // invitation in Adventure. A second caller must survive a long meow.
+    await key('w',1600)
+    await wait(230)
+    const exchange=async invited=>{
+      await canvas.evaluate(()=>{window.fieldCues.length=0})
+      await key('e')
+      await wait(2080)
+      return verifyExchange(await canvas.evaluate(()=>window.fieldCues),invited)
+    }
+    audioHistory.roam.exchanges=[await exchange(false)]
+    await key('o')
+    await wait(450)
+    audioHistory.roam.exchanges.push(await exchange(true))
     await page.reload({waitUntil:'domcontentloaded'})
     await ready();await wait(1400);await tap(16,120)
     await key('t');await shot('lane',1800)

@@ -119,7 +119,11 @@ namespace Hummer.Game
             takingPicture=true;
             ClearInput();
             yield return new WaitForEndOfFrame();
-            try{pendingPhoto=Read(eye.pixelRect);}
+            try
+            {
+                pendingPhoto=Read(eye.pixelRect);
+                if(pendingPhoto)sound.Cue("shutter",.86f);
+            }
             catch(Exception){Show("Couldn’t take the photo. Try again.",3);}
             finally{takingPicture=false;}
         }

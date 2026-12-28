@@ -19,7 +19,9 @@ namespace Hummer.Game
         readonly int[] bag = { 2, 3, 4, 5, 6, 7, 8 };
 
         string scene = "home", ground = "grass";
-        int remaining, previous = -1, reply, paw, next;
+        int remaining, previous = -1, paw, next, stroke;
+        bool licking;
+        double answerUntil;
         float running, stride, purrScale = 1;
         double purrUntil, shutterUntil, bellAt;
         float focus;
@@ -81,7 +83,7 @@ namespace Hummer.Game
             purrUntil = 0;
             last.Clear();
             focus = 0;
-            bellAt = shutterUntil = 0;
+            bellAt = shutterUntil = answerUntil = 0;
         }
 
         // Travel includes a retry in the same scene. No pending bell,
@@ -92,7 +94,9 @@ namespace Hummer.Game
             if (beds[2]) { beds[2].Stop(); beds[2].volume = 0; }
             held = false;
             running = stride = focus = 0;
-            bellAt = shutterUntil = purrUntil = 0;
+            bellAt = shutterUntil = answerUntil = purrUntil = 0;
+            licking = false;
+            stroke = 0;
             last.Clear();
         }
 
@@ -165,7 +169,7 @@ namespace Hummer.Game
             };
             // Lower the background around the look, leaving calls and
             // footsteps intact. A broken pose immediately releases the mix.
-            float listen = now < shutterUntil ? 1 : focus;
+            float listen = now < shutterUntil ? 1 : Mathf.Max(focus, now < answerUntil ? .55f : 0);
             song *= 1 - .47f * listen;
             garden *= 1 - .24f * listen;
             var purr = beds[2];
@@ -207,19 +211,49 @@ namespace Hummer.Game
             Cue("land");
         }
 
+        // Read the tongue control on the simulation tick. A wash can be
+        // interrupted at any time, including between two rendered frames.
+        internal void Wash(bool contact)
+        {
+            bool onset = contact && !licking;
+            licking = contact;
+            if (onset && !silent) Effect("brush", 1, .03f);
+        }
+
+        // One physical sound per actual bounce. The ball has its own
+        // flight clock and can be struck even when the player misses.
+        internal void Bounce(float velocity, float side)
+        {
+            if (!silent && scene == "game" && velocity > 0)
+                Effect("leather", velocity, Mathf.Clamp(side, -1, 1) * .48f);
+        }
+
+        // The resident and Hummer can finish their respective calls
+        // independently. Both cat voices and the shutter have fixed slots.
+        internal void Answer(int variant, float side, float distance)
+        {
+            if (silent || scene != "game" || distance >= 10 || !Ready("answer", 1.48f)) return;
+            int take = (variant - 1) & 1;
+            if (!calls[take]) return;
+            float gain = Mathf.Lerp(.54f, .17f, Mathf.InverseLerp(1, 10, distance));
+            float pitch = variant switch { 1 => 1.11f, 2 => .98f, 3 => 1.045f, 4 => .94f, _ => 1.02f };
+            Play(voices[1], calls[take], gain * CallLevel[take], Mathf.Clamp(side, -1, 1) * .58f,
+                pitch * Vary(.986f, .028f));
+            answerUntil = Time.unscaledTimeAsDouble + 1.04;
+        }
+
         public void Cue(string id, float scale = 1f)
         {
             if (silent || string.IsNullOrEmpty(id) || !(scale > 0)) return;
             scale = Mathf.Min(scale, 1.5f);
             if (id == "purr") { purrUntil = Time.unscaledTimeAsDouble + 4.3; purrScale = scale; return; }
-            if (id == "meow" || id == "hiss" || id == "reply" ||
+            if (id == "meow" || id == "hiss" ||
                 (id.Length == 4 && id.StartsWith("mew", StringComparison.Ordinal) && id[3] >= '0' && id[3] <= '9'))
             {
                 var voice = voices[0];
-                bool background = id == "reply";
-                if ((background && voice.isPlaying) || !Ready("meow", .32f)) return;
-                int take = background ? reply++ % 2 : id == "hiss" ? 9 : id == "meow" ? NextCall() : id[3] - '0';
-                Play(voice, calls[take], scale * CallLevel[take], 0, background ? Vary(.973f, .051f) : Vary(.992f, .016f));
+                if (!Ready("meow", .32f)) return;
+                int take = id == "hiss" ? 9 : id == "meow" ? NextCall() : id[3] - '0';
+                Play(voice, calls[take], scale * CallLevel[take], 0, Vary(.992f, .016f));
                 return;
             }
             if (id == "jump") id = "takeoff";
@@ -263,7 +297,7 @@ namespace Hummer.Game
             bool step = id == "step";
             string surface = step || id == "land" || id == "takeoff" ? ground : "";
             if (surface == "path") scale *= step ? .81f : .78f;
-            int variation = step ? paw++ % 4 : 0;
+            int variation = step ? paw++ % 4 : id == "brush" ? stroke++ % 3 : 0;
             var key = (id, surface, variation);
             if (!sounds.TryGetValue(key, out var sound))
                 sounds[key] = sound = Create(id, CampusFoley.Render(id, surface, variation), 1, CampusFoley.Rate);
@@ -271,7 +305,7 @@ namespace Hummer.Game
             if (id == "shutter") Play(voices[voices.Length - 1], sound, scale, pan, 1);
             else
             {
-                if (++next >= voices.Length - 1) next = 1;
+                if (++next >= voices.Length - 1 || next < 2) next = 2;
                 Play(voices[next], sound, scale, pan, step ? Vary(.872f, .22f) : Vary(.957f, .086f));
             }
         }
@@ -307,6 +341,7 @@ namespace Hummer.Game
             "phone" => (.235, .119, .32f), "settle" => (.29, .099, .32f),
             "bell" => (1.45, .18, .46f), "coin" => (.19, .11, .11f), "wallet" => (.51, .15, .19f),
             "splash" => (.68, .21, .48f), "confirm" => (.19, .127, .06f), "heart" => (.64, .182, .2f),
+            "brush" => (.174, .058, .20f), "leather" => (.127, .178, 0f),
             "butterfly" => (.44, .15, .09f), _ => default
         };
 
@@ -417,6 +452,20 @@ namespace Hummer.Game
                 case "hover":
                     Layer(0, .072, 584, 747, .46, .005);
                     Brush(0, .038, 750, 4750, .36, .0017);
+                    break;
+                case "brush":
+                    // A short damp catch, then the grain of the coat.
+                    Brush(0, .049, 755, 3760, .42, .007);
+                    Brush(.013, .141, 1280, 4820 + variation * 330, .59, .038);
+                    Brush(.016, .142, 185, 1540, 1, .028);
+                    for (int i = 0; i < 6; i++)
+                        Brush(.034 + i * .012, .016, 1400, 5480, .115 + Rand() * .08, .002);
+                    break;
+                case "leather":
+                    Layer(0, .078, 324, 144, .51, .001);
+                    Layer(.003, .058, 847, 528, .14, .001);
+                    Brush(0, .029, 1100, 5250, .49, .001);
+                    Brush(.003, .115, 350, 2050, .56, .009);
                     break;
                 case "phone":
                     // Fabric sliding up the sleeve, then a thumb against the case.

@@ -3,7 +3,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,symlinkSync,readdirSync} from
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import sharp from 'sharp'
-import {verifyPhotoSounds} from './studio/unity-sound.mjs'
+import {verifyExchange,verifyPhotoSounds} from './studio/unity-sound.mjs'
 import {verifyPhoto} from './studio/unity-visuals.mjs'
 import {auditCoverage,suite} from '../production/suites.mjs'
 import {coveredBy,promises} from '../production/intent.mjs'
@@ -25,6 +25,12 @@ verifyPhotoSounds(validAudio.slice(0,3),'waiting')
 for(const broken of [validAudio.slice(0,-1),[...validAudio,{ms:245}],validAudio.slice(1)])
   assert.throws(()=>verifyPhotoSounds(broken,2),/Unexpected phone/)
 assert.throws(()=>verifyPhotoSounds(validAudio,'waiting'),/Unexpected phone/)
+const voice={ms:862,at:2},heart={ms:640,at:2.55},answer={ms:1488,at:2.83}
+verifyExchange([voice,heart,answer],true)
+verifyExchange([voice,answer],false)
+for(const broken of [[voice,heart],[voice,heart,answer,answer],[voice,heart,voice],[voice,heart,{...answer,at:2.1}],[voice,answer]])
+  assert.throws(()=>verifyExchange(broken,true))
+assert.throws(()=>verifyExchange([voice,heart,answer],false),/wrong mode/)
 const coverage=auditCoverage()
 assert(coverage.resources>=10)
 assert.throws(()=>auditCoverage([...readdirSync('tests'),'lost-suite.mjs']),/Unassigned lost-suite/)
