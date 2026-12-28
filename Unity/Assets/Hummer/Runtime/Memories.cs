@@ -65,7 +65,7 @@ namespace Hummer.Game
             round.StagePhoto(player,eye);
             contact.transform.SetPositionAndRotation(player.position+Vector3.up*.009f,Quaternion.Euler(90,LookYaw,0));
             string shutter=round.Count==0?"soloPhoto":round.Count<4?"smallPhoto":"classPhoto";
-            for(int i=0;i<20;i++)hummer.Pose(shutter,0,0,0,Tick);
+            hummer.Settle(shutter,20,Tick);
             hummer.Contact(shade);
             yield return new WaitForEndOfFrame();
             try

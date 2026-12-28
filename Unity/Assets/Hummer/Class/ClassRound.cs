@@ -37,6 +37,7 @@ namespace Hummer.Game
         readonly StudentCast cast;
         Student target;
         double elapsed, finish, notice;
+        float sinceDraw;
         float animationTime;
         string message = "";
         bool disposed;
@@ -135,7 +136,7 @@ namespace Hummer.Game
         }
 
         public void Step(float dt, Vector3 player, float speed, bool moving, bool airborne,
-            bool landed, string action, float age)
+            bool landed, string action, float age, bool commitVisuals=true)
         {
             if (disposed || Done || !(dt > 0) || float.IsInfinity(dt)) return;
             action = action ?? "";
@@ -175,7 +176,13 @@ namespace Hummer.Game
                 if (Count == 8 && finish == 0) finish = elapsed;
                 Done = elapsed >= 45 || (finish > 0 && elapsed >= finish + 1.2);
             }
-            cast.Draw(animationTime, dt, cat, students);
+            sinceDraw+=dt;
+            // The final tick is drawn by StagePhoto in this same frame.
+            if (commitVisuals && !Done)
+            {
+                cast.Draw(animationTime, sinceDraw, cat, students);
+                sinceDraw=0;
+            }
         }
 
         internal void ClearSight(Vector3 cat, Vector3 camera) => cast.ClearSight(cat, camera);

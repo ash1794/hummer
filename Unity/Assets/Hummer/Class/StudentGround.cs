@@ -92,6 +92,9 @@ namespace Hummer.Game
         {
             mesh.vertices = vertices;
             mesh.SetTriangles(triangles, 0, count * Indices, 0);
+#if HUMMER_REVIEW
+            FrameWrites.ground++;
+#endif
         }
 
         internal void Dispose() => StudentModels.Remove(mesh);

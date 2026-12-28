@@ -30,6 +30,7 @@ namespace Hummer.Game
         bool dirty,disposed,free,carried,wasAir,ignoreJump,jumpQueued;
         string queuedAction,blockedAction;
         float lastAge,saveAge,time,messageTime;
+        float sinceTrail;
         double endingTime=-1;
 
         public static bool HasSave => AdventureSlot.Current.Read()!=null;
@@ -145,6 +146,7 @@ namespace Hummer.Game
         public int TargetIndex => state.target?.index??-1;
 #if HUMMER_REVIEW
         internal CampusFriends Residents => friends;
+        internal void ReviewBurst() => wings.Burst(player,true);
 #endif
         // Keep the actual destination on the guide even when the next step
         // of the trail is around a corner.
@@ -508,7 +510,7 @@ namespace Hummer.Game
         public void Declined() { if (!Ending) combo.Declined(); }
 
         public void Step(float dt,Vector3 position,float speed,bool moving,bool airborne,bool landed,bool caught,
-            string action,float age,bool missed=false,bool splash=false)
+            string action,float age,bool missed=false,bool splash=false,bool commitVisuals=true)
         {
             if (disposed) return;
             dt=Mathf.Clamp(dt,0,.1f);
@@ -556,9 +558,12 @@ namespace Hummer.Game
                         Interact(p,action,age,airborne || splash,caught && !landed);
                     if (dirty && !airborne && saveAge>=4) Save();
                 }
+                // The finale freezes simulation to capture the group, even
+                // when it starts midway through a catch-up frame.
+                commitVisuals|=Ending && Finished;
                 bool tagged=friends?.Tagged==true;
                 friends?.Step(dt,player,action=="meow" && start,EndingTime,
-                    HasTarget && !free && TargetType=="cat" ? TargetIndex : -1);
+                    HasTarget && !free && TargetType=="cat" ? TargetIndex : -1,commitVisuals);
                 if(!tagged && friends?.Tagged==true)
                 {
                     wings?.Burst(friends.GuidePosition,true);
@@ -569,13 +574,18 @@ namespace Hummer.Game
                         Discover("Tag! You caught Chai",5);
                     }
                 }
-                prints?.Step(time,dt,player,HasTarget?trail.Path(grounded,Target,state.target):null);
-                wings?.Step(time,dt,player,HasTarget && TargetType=="butterfly"?TargetIndex:-1,EndingTime);
+                sinceTrail+=dt;
+                if(commitVisuals)
+                {
+                    prints?.Step(time,sinceTrail,player,HasTarget?trail.Path(grounded,Target,state.target):null);
+                    sinceTrail=0;
+                }
+                wings?.Step(time,dt,player,HasTarget && TargetType=="butterfly"?TargetIndex:-1,EndingTime,commitVisuals);
             }
             Sunset=Damp(Sunset,Ending?1:0,2.35f,dt);
             float ground=inside==null && motor!=null?motor.BaseHeight(p.x,p.z):0;
             var context=AdventureCombo.Context.Sample(map,inside,p,Area,ground);
-            listeners?.Step(dt,p,action,age,ref context);
+            listeners?.Step(dt,p,action,age,ref context,commitVisuals);
             if (inside!=null)
             {
                 ClearPrompt();

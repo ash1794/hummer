@@ -71,6 +71,7 @@ namespace Hummer.Game
         float phase, clock, pace, steering, transition, blendTime, previousAge, entry;
         float fullness = 1f, lastLift = 1f;
         bool initialized;
+        float sinceCommit;
 
 #if HUMMER_REVIEW
         internal Transform Joint(int index) => nodes[index];
@@ -404,7 +405,14 @@ namespace Hummer.Game
             }
         }
 
-        public void Pose(string state,float age,float speed,float turn,float dt,Vector2 drive=default,bool sprint=false,Rect chair=default)
+        // Scene entry and the end photo also settle a transition across
+        // several invisible samples. The camera only sees the last one.
+        internal void Settle(string state,int samples,float dt)
+        {
+            for(int i=1;i<=samples;i++)Pose(state,0,0,0,dt,commitVisuals:i==samples);
+        }
+
+        public void Pose(string state,float age,float speed,float turn,float dt,Vector2 drive=default,bool sprint=false,Rect chair=default,bool commitVisuals=true)
         {
             if (initialized && dt <= 0f) return;
             dt = Mathf.Clamp(dt,0f,.08f);
@@ -488,6 +496,11 @@ namespace Hummer.Game
             if (fading || take == null) HummerTail.Restore(current.Joints,data.Tail+1);
             if(chair.width>0f)footing.Settle(transform,current.Joints,chair,state=="stretch",age);
             footing.Apply(transform,current.Joints,dt,take==null,pace>=.002f||drive.sqrMagnitude>.0025f,pace,flight);
+            // Keep IK, gait, head tracking and transitions on the motor clock.
+            // Plume velocity uses rendered transforms, so use the time between
+            // commits for that solver and retain the last visible floor sample.
+            sinceCommit+=dt;
+            if(!commitVisuals){initialized=true;return;}
             for (int i = 0; i < nodes.Length; i++)
             {
                 var joint = current.Joints[i];
@@ -500,6 +513,9 @@ namespace Hummer.Game
             blocks[0].SetVector(Floor,current.Whiskers);
             previousFloor=current.Whiskers;
             renderers[0].SetPropertyBlock(blocks[0]);
+#if HUMMER_REVIEW
+            if(Playable)FrameWrites.hero++;else FrameWrites.residents++;
+#endif
             if(hair && hair.enabled)hair.SetPropertyBlock(blocks[0]);
             // Pass only the orientation. The animated lids flatten the
             // eyes briefly during a blink, which must not shear the ray.
@@ -509,7 +525,8 @@ namespace Hummer.Game
             blocks[1].SetVector(Floor,current.Whiskers);
             blocks[1].SetVector(Lift,new Vector4(fullness*fullness,lastLift,0f,0f));
             lastLift = fullness*fullness;
-            plume.Update(transform,nodes,current,blocks[1],dt);
+            plume.Update(transform,nodes,current,blocks[1],sinceCommit>.11f?0:sinceCommit);
+            sinceCommit=0;
             renderers[1].SetPropertyBlock(blocks[1]);
             initialized = true;
         }

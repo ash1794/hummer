@@ -166,8 +166,15 @@ namespace Hummer.Game
                 Mote(e.at+new Vector3(-radius*Mathf.Sin(theta),rise,radius*Mathf.Cos(theta)),size,e.love?Rose:Honey);
             }
         }
-        public void Step(float time,float dt,Vector3 player,int target,float ending)
+        public void Step(float time,float dt,Vector3 player,int target,float ending,bool commitVisuals=true)
         {
+            for(int i=bursts.Count-1;i>=0;i--)
+            {
+                var e=bursts[i];
+                e.age+=dt;
+                if(e.age>=e.duration)bursts.RemoveAt(i);
+            }
+            if(!commitVisuals)return;
             used=0;
             nearest=5.6f;
             Nearby=null;
@@ -193,17 +200,14 @@ namespace Hummer.Game
             }
             for (int i=used;i<previous;i++) swarm[i].enabled=false;
             previous=used;
-            for (int i=bursts.Count-1;i>=0;i--)
-            {
-                var e=bursts[i];
-                e.age+=dt;
-                if (e.age>=e.duration) bursts.RemoveAt(i);
-                else Celebrate(e);
-            }
+            for (int i=bursts.Count-1;i>=0;i--)Celebrate(bursts[i]);
             dust.enabled=centers.Count>0;
             if (!dust.enabled) return;
             sparks.Clear();
             sparks.SetVertices(centers);
+#if HUMMER_REVIEW
+            FrameWrites.wings++;
+#endif
             sparks.SetUVs(0,uv);
             sparks.SetUVs(1,sizes);
             sparks.SetColors(tones);

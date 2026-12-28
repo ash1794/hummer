@@ -213,8 +213,10 @@ namespace Hummer.Game
             }
         }
 
-        public void Step(float dt,Vector3 p,string action,float age,ref AdventureCombo.Context context)
+        float sinceDraw;
+        public void Step(float dt,Vector3 p,string action,float age,ref AdventureCombo.Context context,bool commitVisuals=true)
         {
+            sinceDraw+=dt;
             time+=dt;
             if ((action=="meow" || action=="pounce") && (action!=lastAction || age<lastAge)) Alert(p,action=="meow");
             lastAge=age; lastAction=action;
@@ -225,13 +227,13 @@ namespace Hummer.Game
                 if (actor.person!=null && Attend(actor,dt,p,meow,purr)) photo=true;
 
             float nearest=5.75f;
-            cast.Begin();
+            if(commitVisuals)cast.Begin();
             for (int i=0;i<people.Count;i++)
             {
                 var a=people[i];
                 float d=Distance(a.at,p);
                 string seat=a.tea?"tea":a.person?.seat??"";
-                cast.Pose(i,time,dt,a.at,a.yaw,a.walk,a.speed,a.attention,p,false,0,seat);
+                if(commitVisuals)cast.Pose(i,time,sinceDraw,a.at,a.yaw,a.walk,a.speed,a.attention,p,false,0,seat);
                 if (a.tea) d=Mathf.Max(0,d-.43f);
                 if (d>=nearest || Mathf.Abs(p.y-a.at.y)>2.7f) continue;
                 var eye=a.at+Vector3.up*(a.lawn?1.34f:2.11f);
@@ -251,7 +253,7 @@ namespace Hummer.Game
                 context.heard=context.gathering?"lawn-photo":a.id;
                 context.replyToCat=a.replyToCat;
             }
-            cast.End();
+            if(commitVisuals){cast.End();sinceDraw=0;}
         }
     }
 }

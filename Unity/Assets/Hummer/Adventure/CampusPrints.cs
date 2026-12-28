@@ -120,6 +120,9 @@ namespace Hummer.Game
             if (!renderer.enabled) return;
             mesh.Clear();
             mesh.SetVertices(vertices);
+#if HUMMER_REVIEW
+            FrameWrites.prints++;
+#endif
             mesh.SetColors(tones);
             mesh.SetUVs(0,uv);
             mesh.SetTriangles(triangles,0);

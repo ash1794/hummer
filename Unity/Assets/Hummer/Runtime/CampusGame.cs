@@ -208,7 +208,7 @@ namespace Hummer.Game
                 }
                 sound.GameScene("game");
             }
-            for(int i=0;i<16;i++)hummer.Pose("",0,0,0,Tick);
+            hummer.Settle("",16,Tick);
             ResetView();
             UpdateCamera(0,true);
             stats?.Enter(next==Place.Class ? PlayStats.Class : next==Place.Studio ? PlayStats.Studio :
@@ -261,28 +261,32 @@ namespace Hummer.Game
             if(working||takingPicture)return;
             ReadControls();
             if(working||takingPicture||pendingPhoto||place==Place.Home||panel!=Panel.None)return;
-            if(!photo)
-            {
-                accumulator+=dt;
-                while(accumulator+1e-8>=Tick&&!frozen)
-                {
-                    if(interpolate)ResetPresentation();
-                    priorPoint=player.position;
-                    priorHeading=player.rotation;
-                    accumulator-=Tick;
-                    Simulate();
-                    interpolate=playing&&!awaitingRoom&&!frozen&&walk?.Ending!=true&&
-                        (player.position-priorPoint).sqrMagnitude<.30f*.30f;
-                }
-                if(interpolate)
-                {
-                    float alpha=Mathf.Clamp01((float)(accumulator/Tick));
-                    hummer.transform.SetPositionAndRotation(
-                        Vector3.Lerp(priorPoint,player.position,alpha),
-                        Quaternion.Slerp(priorHeading,player.rotation,alpha));
-                }
-            }
+            if(!photo)AdvanceFrame(dt);
             if(round?.Done!=true)UpdateCamera(dt,false);
+        }
+
+        void AdvanceFrame(float dt)
+        {
+            accumulator+=dt;
+            if(interpolate && accumulator+1e-8>=Tick)ResetPresentation();
+            // Never drop collision, scoring or input ticks. Only the last
+            // sample can reach the camera before this frame is presented.
+            while(accumulator+1e-8>=Tick&&!frozen)
+            {
+                priorPoint=player.position;
+                priorHeading=player.rotation;
+                accumulator-=Tick;
+                Simulate(commitVisuals:accumulator+1e-8<Tick);
+                interpolate=playing&&!awaitingRoom&&!frozen&&walk?.Ending!=true&&
+                    (player.position-priorPoint).sqrMagnitude<.30f*.30f;
+            }
+            if(interpolate)
+            {
+                float alpha=Mathf.Clamp01((float)(accumulator/Tick));
+                hummer.transform.SetPositionAndRotation(
+                    Vector3.Lerp(priorPoint,player.position,alpha),
+                    Quaternion.Slerp(priorHeading,player.rotation,alpha));
+            }
         }
 
         void Jump()
@@ -427,7 +431,7 @@ namespace Hummer.Game
             {movement=lastRun;sprint=true;amount=1;}
         }
 
-        void Simulate()
+        void Simulate(bool commitVisuals=true)
         {
             if(awaitingRoom)return;
             time+=Tick;sinceDoor+=Tick;
@@ -435,7 +439,7 @@ namespace Hummer.Game
             {
                 Poses(false);
                 hummer.PortraitTail(view!=0);
-                hummer.Pose(pose,poseTime,0,0,Tick);
+                hummer.Pose(pose,poseTime,0,0,Tick,commitVisuals:commitVisuals);
                 sound.Tick(Tick,0,false,"terrace",pose=="purr");
                 return;
             }
@@ -491,7 +495,7 @@ namespace Hummer.Game
             if(round!=null)
             {
                 int before=round.Count;
-                round.Step(Tick,p,motor.Speed,motor.Moving||ReleasedCrouch,motor.Jumping,motor.Landed,action,poseTime);
+                round.Step(Tick,p,motor.Speed,motor.Moving||ReleasedCrouch,motor.Jumping,motor.Landed,action,poseTime,commitVisuals);
                 stats?.Step(false,playInput,round.Started);
                 Shutter(before);
                 if(before==0&&round.Count>0)stats?.Event("First Class Photo");
@@ -516,7 +520,7 @@ namespace Hummer.Game
                 int wings=walk.Butterflies;
                 walk.Yaw=Radians;
                 walk.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,motor.Caught,
-                    action,poseTime,motor.Missed,motor.Splash);
+                    action,poseTime,motor.Missed,motor.Splash,commitVisuals);
                 if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreKind=="bank"?"wallet":"coin");}
                 if(walk.Butterflies>wings)sound.Cue("butterfly");
                 if(walk.Friends>lastFriends)
@@ -567,7 +571,7 @@ namespace Hummer.Game
                 }
             }
             float age=gesture?(round!=null&&!auto?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
-            hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair);
+            hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair,commitVisuals || awaitingRoom);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }
 

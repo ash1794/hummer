@@ -287,9 +287,8 @@ namespace Hummer.Game
             c.limit=clip.time;
         }
 
-        void Render(Cat c,float dt,float turn,float range)
+        void Render(Cat c,float turn,float range)
         {
-            c.elapsed+=dt;
             bool visible=range<78;
             if (visible!=c.root.gameObject.activeSelf) c.root.gameObject.SetActive(visible);
             if (!visible) return;
@@ -325,7 +324,7 @@ namespace Hummer.Game
             }
             c.elapsed=0;
         }
-        public void Step(float dt,Vector3 p,bool call,float endingTime,int next)
+        public void Step(float dt,Vector3 p,bool call,float endingTime,int next,bool commitVisuals=true)
         {
             if(homebound!=null && dt>0)
             {
@@ -397,9 +396,10 @@ namespace Hummer.Game
                 {
                     if(ball==null && range<26 && c.phase==Phase.Home)
                         ball=new PitchBall(c.root.parent,c.shadow?c.shadow.gameObject:null);
-                    ball?.Step(dt,f.at,p,c.phase==Phase.Home,c.spring?c.bound:Vector3.zero);
+                    ball?.Step(dt,f.at,p,c.phase==Phase.Home,c.spring?c.bound:Vector3.zero,commitVisuals);
                 }
-                Render(c,dt,turning,range);
+                c.elapsed+=dt;
+                if(commitVisuals)Render(c,turning,range);
             }
         }
     }

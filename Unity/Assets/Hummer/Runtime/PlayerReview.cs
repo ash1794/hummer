@@ -6,6 +6,14 @@ using UnityEngine;
 
 namespace Hummer.Game
 {
+    // Count actual commits inside the rig and mesh writers. All counters
+    // and the stress scene are stripped from production builds.
+    internal static class FrameWrites
+    {
+        internal static int hero, residents, prints, wings, ground;
+        internal static void Clear() => hero=residents=prints=wings=ground=0;
+    }
+
     public sealed partial class CampusGame
     {
         // Compiled only into the private validation player, separate preferences and output.
@@ -105,6 +113,8 @@ namespace Hummer.Game
             yield return ReviewReleaseOrder();
             yield return ReviewShutter();
             yield return ReviewStrideShots();
+            yield return ReviewCatchUp(Place.Class);
+            yield return ReviewCatchUp(Place.Adventure);
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
@@ -137,7 +147,10 @@ namespace Hummer.Game
                     else if(!string.IsNullOrEmpty(round.Request)&&round.Request!="jump"&&pose!=round.Request&&motor.Grounded)
                         Act(round.Request);
                 }
+                FrameWrites.Clear();
                 Simulate();
+                if(round.Done && (FrameWrites.hero!=1 || FrameWrites.ground!=1))
+                    Debug.LogError("The closing portrait should present one settled pose and one cast.");
                 if(!round.Done)
                 {
                     UpdateCamera(Tick,false);
@@ -169,6 +182,47 @@ namespace Hummer.Game
             Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
             Application.Quit(passed?0:1);
         }
+        IEnumerator ReviewCatchUp(Place scene)
+        {
+            // Replay the same half-second at 60, 20 and 10 Hz. Inject
+            // deterministic deltas so the six-tick case runs even on fast Macs.
+            Vector3 reference=default;
+            foreach(int ticks in new[]{1,3,6})
+            {
+                FrameWrites.Clear();
+                Enter(scene,true);
+                yield return WaitScene();
+                if(FrameWrites.hero!=1)Debug.LogError("Scene entry should present one settled pose.");
+                Advance(12);
+                walk?.ReviewBurst();
+                stick=Vector2.up;
+                int frames=30/ticks;
+                float start=time;
+                int hero=0,ground=0,prints=0,wings=0,others=0;
+                bool duplicate=false;
+                for(int i=0;i<frames;i++)
+                {
+                    FrameWrites.Clear();
+                    AdvanceFrame(Tick*ticks);
+                    hero+=FrameWrites.hero;
+                    ground+=FrameWrites.ground;
+                    prints+=FrameWrites.prints;
+                    wings+=FrameWrites.wings;
+                    others+=FrameWrites.residents;
+                    duplicate|=FrameWrites.hero!=1 || FrameWrites.ground!=1 ||
+                        FrameWrites.prints>1 || FrameWrites.wings>1;
+                    yield return null;
+                }
+                if(ticks==1)reference=player.position;
+                float drift=Vector3.Distance(reference,player.position);
+                Debug.Log($"HUMMER_CATCHUP {scene} ticks={ticks} frames={frames} sim={time-start:F3} hero={hero} ground={ground} prints={prints} wings={wings} residents={others} drift={drift:F6}");
+                if(duplicate || Mathf.Abs(time-start-.5f)>.00001f || drift>.0001f ||
+                   (walk!=null && (prints==0 || wings==0 || others!=frames)))
+                    Debug.LogError("Catch-up lost gameplay time, diverged or submitted a visual more than once.");
+                ClearInput();
+            }
+        }
+
         IEnumerator TapWhileSteering(string wanted)
         {
             bool before=touch;

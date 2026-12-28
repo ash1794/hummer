@@ -18,7 +18,8 @@ namespace Hummer.Game
         float elapsed;
         bool struck;
 
-        internal Vector3 Position => root.position;
+        internal Vector3 Position { get; private set; }
+        bool settled;
         internal bool InPlay => root.gameObject.activeSelf && (!struck || elapsed<Roll);
 
         internal PitchBall(Transform field,GameObject stamp)
@@ -71,7 +72,7 @@ namespace Hummer.Game
             return m;
         }
 
-        internal void Step(float dt,Vector3 pitch,Vector3 player,bool waiting,Vector3 bound)
+        internal void Step(float dt,Vector3 pitch,Vector3 player,bool waiting,Vector3 bound,bool commitVisuals=true)
         {
             bool active=root.gameObject.activeSelf;
             if(Distance(pitch,player)>30)
@@ -94,7 +95,7 @@ namespace Hummer.Game
                 origin=pitch+along*.55f+new Vector3(along.z,0,-along.x)*.12f;
                 direction=Vector3.zero;
                 elapsed=0;
-                struck=false;
+                struck=settled=false;
                 if(shade)shade.SetActive(true);
             }
             if(!struck && bound.sqrMagnitude>.01f)
@@ -104,7 +105,7 @@ namespace Hummer.Game
                 elapsed=-.083f;
             }
             if(struck)elapsed+=dt;
-            if(elapsed>Roll+dt)return;
+            if(settled)return;
             float t=Mathf.Clamp01(elapsed/Roll);
             float distance=3.87f*t*(2-t);
             // 60 cm per world unit. Each impact returns 46% of the
@@ -113,9 +114,12 @@ namespace Hummer.Game
             while(flight>span && span>.05f) {flight-=span;span*=.46f;}
             float up=span>.05f?8.175f*flight*(span-flight):0;
             Vector3 at=origin+direction*distance;
+            Position=at+Vector3.up*(Radius+up);
+            if(!commitVisuals)return;
+            settled=elapsed>=Roll;
             var roll=distance>0?Quaternion.AngleAxis(distance/Radius*Mathf.Rad2Deg,
                 Vector3.Cross(Vector3.up,direction)):Quaternion.identity;
-            root.SetPositionAndRotation(at+Vector3.up*(Radius+up),roll*Quaternion.Euler(15,0,34));
+            root.SetPositionAndRotation(Position,roll*Quaternion.Euler(15,0,34));
             if(!shade)return;
             shade.transform.position=at+Vector3.up*.009f;
             float width=.31f+up*.5f;
