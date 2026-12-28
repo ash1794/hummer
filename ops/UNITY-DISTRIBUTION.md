@@ -10,6 +10,14 @@ Reviewed 27 December 2026. The target is a free, single-player Unity Web game. K
 
 The owner approved these three destinations and the [Astra Games gallery](https://astra-games.ycombinator.com/) with a public source link. See the [current website release](../HANDOVER.md) for the deployed package ID. On 28 December the [Astra listing](https://astra-games.ycombinator.com/g/hummer-on-campus-25g) and [Unity Play listing](https://play.unity.com/en/games/69040c75-1edf-4db2-bffd-9387a2657490/hummer-on-campus) both returned public game pages. The intended itch.io URL returned 404 signed out. Verify visibility before promoting that link. Hold other listings. No ads, tips or payouts are authorized. Stop for a login, identity check, new agreement or charge. A ZIP that passes local checks can still fail a portal preview, moderation or rights review. Price, geographic access or payout support remains unverified wherever no official rule is listed.
 
+### GameHunt
+
+The owner added [Hummer on Campus](https://gamehunt.lol/g/hummer-on-campus-b13a) under the verified [@ash1794](https://gamehunt.lol/@ash1794) profile. Share the canonical link without `?new=1`. The listing embeds [the live site](https://hummer.ash1794.me/), which redirects to `/unity/`. Website releases reach this listing on a fresh load without a separate upload.
+
+On 29 December 2026 IST, signed-out Chrome loaded the 1.1.0 player inside GameHunt. A keyboard run and a landscape touch simulation both earned the first *Late to Class* photo. These tests intercepted measurement requests. Physical phone testing remains open.
+
+For referrals, select **Filter → Segments → GameHunt** on the owner's Hummer Plausible dashboard, or filter **Source** by `gamehunt.lol`. Use **Today** or **Month to Date** for same-day traffic. Compare **Game Ready**, **Play Started** and **Played 1m** under goal conversions. GameHunt can count an automatic load after ten visible seconds. A game start requires gameplay. The [measurement guide](../Unity/Web/README.md#website-play-counts) explains the milestones. Listing impressions and votes stay on GameHunt.
+
 ## Money and rights
 
 - **Unity Personal.** For an individual developing their own game within the eligibility threshold, the [Unity Editor terms, §§1–2](https://unity.com/legal/editor-terms-of-service/software) permit Personal under the $200,000 trailing 12-month threshold. Reassess if working for a client, forming an entity or receiving funding. Unity 6 permits the embedded runtime without a per-install fee, royalty or revenue share under those conditions. Include protective player terms, the applicable notices and font licences. Keep raw Unity components, source, editor diagnostics containing private paths and personal reference media out of upload archives.

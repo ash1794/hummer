@@ -6,6 +6,8 @@ The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](
 
 ### Resume here · 29 December 2026 IST
 
+The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
+
 **Unity Web 1.1.0 is live.** The original Unity game is on `main`. The website release uses the exact gameplay from `facfd17` on `play/first-eight`. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start new work from the updated `main`. Check `git status -sb`, keep the comparison builds intact and use a fresh package directory for the next candidate.
 
 | Which build | Player source | Exact build ID | Local site under `checks/` |
