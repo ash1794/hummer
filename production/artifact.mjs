@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {join,resolve,relative,dirname} from 'node:path'
-import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,writeFileSync,copyFileSync} from 'node:fs'
+import {copyFileSync,existsSync,linkSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,
+  readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 export const sha=data=>createHash('sha256').update(data).digest('hex')
@@ -23,15 +24,19 @@ export function cleanAt(head){
 export function snapshot(tree,directory){
   assert.match(tree,/^[a-f0-9]{40,64}$/)
   assert(!existsSync(directory),'Snapshot directory exists')
-  mkdirSync(directory,{recursive:true})
-  const file=resolve(directory,'..','snapshot.index')
-  assert(!existsSync(file),'Use a new review directory')
-  const env={...process.env,GIT_INDEX_FILE:file}
-  const gitRun=args=>execFileSync('git',args,{env})
-  gitRun(['read-tree',tree])
-  assert(!gitRun(['ls-files','--stage','-z']).toString().split('\0').some(row=>/^(?:120000|160000) /.test(row)),
-    'Snapshot contains links or submodules')
-  gitRun(['checkout-index','--all','--prefix='+resolve(directory)+'/'])
+  const parent=dirname(resolve(directory))
+  mkdirSync(parent,{recursive:true})
+  const temp=mkdtempSync(join(parent,'.snapshot-'))
+  try{
+    const env={...process.env,GIT_INDEX_FILE:join(temp,'snapshot.index')}
+    const gitRun=args=>execFileSync('git',args,{env})
+    gitRun(['read-tree',tree])
+    assert(!gitRun(['ls-files','--stage','-z']).toString().split('\0').some(row=>/^(?:120000|160000) /.test(row)),
+      'Snapshot contains links or submodules')
+    mkdirSync(directory)
+    try{gitRun(['checkout-index','--all','--prefix='+resolve(directory)+'/'])}
+    catch(error){rmSync(directory,{recursive:true,force:true});throw error}
+  }finally{rmSync(temp,{recursive:true,force:true})}
 }
 export function measure(dir){
   assert(lstatSync(dir).isDirectory(),'Build root must be a directory')
@@ -63,16 +68,26 @@ export function freeze(dir,record,base){
     'Only a completed candidate can be packaged')
   const {files}=unchanged(dir,record.build)
   const out=join(base,'freeze-'+record.commit.slice(0,7))
-  if(existsSync(out))unchanged(out,record.build)
-  else {
-    mkdirSync(join(out,'assets'),{recursive:true})
-    for(const name of Object.keys(files)){
-      copyFileSync(join(dir,name),join(out,name))
-    }
-    unchanged(out,record.build)
-  }
   const manifest=Object.entries(files).map(([name,f])=>f.sha+'  ./'+name+'\n').join('')
-  if(existsSync(out+'.sha256'))assert.equal(readFileSync(out+'.sha256','utf8'),manifest)
-  else writeFileSync(out+'.sha256',manifest,{flag:'wx'})
+  const checksum=out+'.sha256'
+  mkdirSync(base,{recursive:true})
+  const temp=mkdtempSync(join(base,'.freeze-'))
+  try{
+    if(existsSync(checksum))assert.equal(readFileSync(checksum,'utf8'),manifest)
+    if(existsSync(out))unchanged(out,record.build)
+    else{
+      const copy=join(temp,'site')
+      mkdirSync(join(copy,'assets'),{recursive:true})
+      for(const name of Object.keys(files))copyFileSync(join(dir,name),join(copy,name))
+      unchanged(copy,record.build)
+      renameSync(copy,out)
+    }
+    // A retry can finish a missing manifest without replacing a prior one.
+    if(!existsSync(checksum)){
+      const pending=join(temp,'manifest')
+      writeFileSync(pending,manifest)
+      linkSync(pending,checksum)
+    }
+  }finally{rmSync(temp,{recursive:true,force:true})}
   return out
 }

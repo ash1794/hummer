@@ -92,7 +92,8 @@ export function paws({doc,a,pos,nor,wet,array}){
     const top=pos[j+2]>0?.14:.23
     if(pos[j+1]>=top&&pos[j+1]+wet[j+1]>=top)continue
     p.fromArray(pos,j)
-    const foot=feet.find(f=>p.x*f.side>0&&f.front===(p.z>0))
+    const foot=feet.find(f=>f.side===(p.x>0?1:-1)&&f.front===(p.z>0))
+    assert(foot,'Missing paw frame for vertex '+i)
     const shade=fit(after.copy(p),foot)
     fit(pressed.fromArray(wet,j).add(p),foot)
     // Preserve the groom's smoothed normals across hair ribbons. Both

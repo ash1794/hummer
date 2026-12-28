@@ -58,7 +58,8 @@ const use=shots.filter(s=>new RegExp(pattern).test(s.id))
 assert(use.length)
 const args=['--disable-background-networking','--disable-extensions']
 if(!process.env.CAMPUS_GPU)args.push('--use-angle=swiftshader','--enable-unsafe-swiftshader')
-const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args})
+const channel=process.env.CHROME_CHANNEL??'chrome'
+const browser=await chromium.launch({channel:channel||undefined,args})
 const errors=[]
 try{
   const page=await browser.newPage({viewport:{width,height}})

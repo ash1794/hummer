@@ -1,8 +1,11 @@
 """Deterministic, browser-only archive. No source, logs or build receipts in the ZIP."""
 import hashlib
+import os
 from pathlib import Path
 import re
+import signal
 import sys
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 def digest(data):
@@ -23,27 +26,33 @@ def package(root):
         entries[name] = checksum
     assert {"index.html", "licenses.txt", "postcard.jpg"} <= entries.keys()
     assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == entries.keys()
-    target = output.with_suffix(".pending")
-    with ZipFile(target, "x") as archive:
-        for name, checksum in sorted(entries.items()):
-            data = (root / name).read_bytes()
-            assert digest(data) == checksum
-            item = ZipInfo(name, (2026, 12, 26, 0, 0, 0))
-            item.external_attr = 0o100644 << 16
-            archive.writestr(item, data, compress_type=ZIP_DEFLATED, compresslevel=9)
-    with ZipFile(target) as archive:
-        assert archive.testzip() is None and sorted(archive.namelist()) == sorted(entries)
-        assert all(digest(archive.read(n)) == entries[n] for n in entries)
-    checksum = digest(target.read_bytes())
-    if output.exists():
-        assert output.read_bytes() == target.read_bytes()
-        target.unlink()
-    else:
-        target.rename(output)
-    Path(str(output) + ".sha256").write_text(checksum + "  " + output.name + "\n")
+    # Each attempt owns its scratch files, including interrupted retries.
+    with TemporaryDirectory(dir=folder, prefix=".archive-") as scratch:
+        target = Path(scratch) / "archive.pending"
+        with ZipFile(target, "x") as archive:
+            for name, checksum in sorted(entries.items()):
+                data = (root / name).read_bytes()
+                assert digest(data) == checksum, "Checksum mismatch for " + name
+                item = ZipInfo(name, (2026, 12, 26, 0, 0, 0))
+                item.external_attr = 0o100644 << 16
+                archive.writestr(item, data, compress_type=ZIP_DEFLATED, compresslevel=9)
+        with ZipFile(target) as archive:
+            assert archive.testzip() is None and sorted(archive.namelist()) == sorted(entries)
+            assert all(digest(archive.read(n)) == entries[n] for n in entries)
+        checksum = digest(target.read_bytes())
+        receipt = Path(scratch) / "checksum"
+        receipt.write_text(checksum + "  " + output.name + "\n")
+        try:
+            os.link(target, output)
+        except FileExistsError:
+            assert not output.is_symlink() and output.read_bytes() == target.read_bytes()
+        receipt.replace(str(output) + ".sha256")
     print(output.name, checksum, len(entries), "files")
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python3 production/package.py <freeze-directory>")
     if not __debug__:
         raise RuntimeError("Archive verification requires Python assertions")
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     package(Path(sys.argv[1]))

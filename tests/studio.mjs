@@ -7,6 +7,8 @@ import {coveredBy,promises} from '../production/intent.mjs'
 import {find,locate} from '../production/find.mjs'
 import {execute} from '../production/process.mjs'
 import {freeze,measure,unchanged} from '../production/artifact.mjs'
+import {checkPackaging} from './studio/packaging.mjs'
+import {checkReview} from './studio/review.mjs'
 
 const coverage=auditCoverage()
 assert(coverage.resources>=10)
@@ -52,6 +54,8 @@ try{
   writeFileSync(join(site,'index.html'),'different')
   assert.throws(()=>unchanged(site,build),/changed/)
   writeFileSync(join(site,'index.html'),'candidate')
+  checkPackaging(dir,site,build)
+  await checkReview(dir)
   writeFileSync(join(site,'secret.txt'),'unapproved')
   assert.throws(()=>unchanged(site,build),/changed/)
   symlinkSync(join(dir,'clean.log'),join(site,'link.txt'))

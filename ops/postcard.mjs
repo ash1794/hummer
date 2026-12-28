@@ -4,10 +4,25 @@ import {writeFileSync,existsSync} from 'node:fs'
 import sharp from 'sharp'
 
 const url=new URL(process.argv[2]||'http://127.0.0.1:5283/')
-if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Run against a local game server')
-const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined})
+if(url.protocol!=='http:'||url.username||url.password||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))
+  throw Error('Run against a local HTTP game server without credentials')
+const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
+  args:['--disable-background-networking','--no-proxy-server']})
 try{
-  const page=await browser.newPage({reducedMotion:'reduce'})
+  const page=await browser.newPage({reducedMotion:'reduce',serviceWorkers:'block'})
+  await page.context().routeWebSocket('**/*',socket=>socket.close())
+  await page.context().route('**/*',async route=>{
+    const request=route.request(),target=new URL(request.url())
+    if(target.protocol!=='http:'||target.origin!==url.origin||target.username||target.password||
+      !['GET','HEAD'].includes(request.method()))
+      return route.abort()
+    // Chromium can follow a redirect without running the route again.
+    try{
+      const response=await route.fetch({maxRedirects:0,timeout:15000})
+      if(response.status()>=300&&response.status()<400)return await route.abort()
+      await route.fulfill({response})
+    }catch{await route.abort().catch(()=>{})}
+  })
   await page.goto(url.href)
   await page.waitForSelector('.flourish path',{state:'attached'})
   const image=await page.evaluate(async()=>{

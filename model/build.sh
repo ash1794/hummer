@@ -11,6 +11,15 @@ while [ "$#" -gt 0 ]; do
     *) echo "Usage: sh model/build.sh [--install] [--studio [options]]" >&2; exit 2 ;;
   esac
 done
+# The direct studio recipe and the cached builder share one staging area.
+mkdir -p checks/engine
+if ! mkdir checks/engine/blender.lock 2>/dev/null; then
+  echo "Cannot lock the coat workspace. Check for another build." >&2
+  exit 1
+fi
+trap 'rmdir checks/engine/blender.lock' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if [ -z "${BLENDER:-}" ]; then
   if command -v blender >/dev/null; then BLENDER=blender
   else BLENDER="$HOME/Applications/Blender.app/Contents/MacOS/Blender"
@@ -49,7 +58,7 @@ node tests/shoulders.mjs --staged
 node tests/grooming-rig.mjs --staged
 node tests/tail-silhouette.mjs --staged
 if "$install"; then
-  cp model/build/hummer-coat.glb model/build/coat-atlas.webp model/
+  node model/install-coat.mjs
   echo "Installed the validated coat and atlas in model/"
 else
   echo "Staged the validated coat and atlas in model/build/"

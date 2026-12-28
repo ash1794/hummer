@@ -51,8 +51,7 @@ function checkCoat(bytes){
   console.log({vertices:n,triangles:doc.accessors[prim.indices].count/3,joints:world.length,activeInk:active})
 }
 
-for(const file of [coat,handoff]){
-  if(!staged&&file===handoff&&!fs.existsSync(file))continue
+for(const file of staged?[coat,handoff]:[coat]){
   const bytes=fs.readFileSync(file)
   const report=await validator.validateBytes(bytes,{uri:file,maxIssues:40})
   const {numErrors,numWarnings,messages}=report.issues
