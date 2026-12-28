@@ -20,7 +20,7 @@ python3 -m http.server --bind 127.0.0.1 --directory private-trial/packet 8133
 
 Use a fresh conversation with the requested reviewer. Suggested brief follows.
 
-> Inspect every view against the references. Make the strongest visual case for rejecting each alternative. Locate defects by frame and anatomical landmark. Separate possible lighting, pose and missing-coat effects. Score likeness to this individual, anatomy, silhouette and surface quality independently. Decide whether to reject, revise or proceed for each. Both may fail. State what you could not inspect and the strongest counterexample to your decision.
+> Inspect every view against the references. Make the strongest visual case for rejecting each alternative. Locate defects by frame and anatomical landmark. Separate possible lighting, pose and missing-coat effects. Score likeness to this individual, anatomy, silhouette and surface quality independently. Decide whether to reject, revise or proceed for each. Both may fail. Flag clipping, body penetration and self-intersection at any scale. Distinguish problems visible in play or a supported portrait from minor cosmetic differences that require magnification. State what you could not inspect and the strongest counterexample to your decision.
 
 Confirm the reviewer actually saw both sets. Save the verbatim verdict before revealing the key. A preference does not imply clearance. Classify objections as structural, presentation, or unresolved, then correct and repeat. Stop the local server and remove the served copy once the review is archived.
 

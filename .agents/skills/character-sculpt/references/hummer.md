@@ -8,7 +8,20 @@ Keep new material under ignored checks/ in the project root. Separate the deploy
 
 ## Review policy
 
-Use Neon independently for the form and in-game decisions. Keep the target of 9/10 in each artistic area internal. Record separate scores and the actual decision. A technical mesh pass does not override an artistic rejection. Preserve the original comparison even if later revisions are better. At the weekly reserve boundary, stop and leave the current state and next command in the local record.
+Run an independent Neon review for the form and another on the actual game candidate. Withhold the order key, previous scores, change list, stakeholder preferences and numerical target from the reviewer. Record the verdict before opening the key. Aim for 9/10 per artistic category. Treat anything below 8 in a category as a working hold for that stage. A preference, high average or technical pass cannot override a rejection or unresolved blocker. Keep budget and time limits in the private run record.
+
+- **Hard stop.** Reject any unintentional body penetration, self-intersection, fold, hole, clipping or detached part, even if hidden by the coat or observable only while stepping through a motion. A seated whisker root has a documented attachment and must exit the skin once. Do not use an attachment allowance to hide other contacts.
+- **Art correction.** When a fault changes his identity or anatomy at normal play distance or in an actual character portrait, correct it. Check whether several small faults add up to a visible problem there. Repeat the affected captures and ask for an independent verdict.
+- **Record and defer.** Retain an isolated cosmetic note that only appears in a magnified clay study and does not affect movement, contact, identity, performance or any player camera. Preserve the evidence. Describe single-view proportion estimates as hypotheses until checked against another angle or pose.
+
+An offline experiment may follow a provisional form through the entire pipeline to test what remains visible under fur. Label it as such. Do not promote it past the form review or use it to replace the active player.
+
+## Hummer-specific regression cases
+
+- Check the near and far wrist separately against held-out standing poses. Do not treat a pigmented patch, the far leg or loose fur as the bony outline.
+- Measure the visible opening of each eye against the high sculpt before and after insert fitting. Keep the projected area ratio and intersection over union. Examine the closest full-face camera during a blink. A mesh can be watertight while losing a quarter of its visible eye area.
+- Save a deliberately overraised paw reaching through the muzzle and an elbow compression that folds the axilla. The collision test must flag both. Repeat on the actual fixed triangle diagonals after a Blender reload, independently of any viewport smoothing.
+- Keep the Blender pose suite and Unity contact audit separate. The latter needs final positions after carriage, paw placement, tail response, transitions and runtime deformation. Include sitting, charged takeoff, landing, a tucked wash and mid-action interruption. Recheck accessories and every shipped mesh variant. List the exact tested clips and sample count. A sample sweep cannot prove every possible input safe.
 
 ## Runtime checks
 
