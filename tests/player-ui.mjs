@@ -191,6 +191,27 @@ async function check(touch){
     await el('#hud').waitFor()
     await wait(370)
     assert.equal(await el('#score').innerText(),'0/5')
+    await click('#view')
+    await el('#photo').waitFor()
+    // A loss can precede the shutter or interrupt asynchronous encoding.
+    const attempts=await page.evaluate(async before=>{
+      const canvas=document.querySelector('#world'),button=document.querySelector('#capture')
+      const gl=canvas.getContext('webgl2'),loss=gl.getExtension('WEBGL_lose_context')
+      let encoded=0
+      canvas.toBlob=callback=>{
+        encoded++
+        if(!before)loss.loseContext()
+        callback(new Blob(['invalid frame'],{type:'image/jpeg'}))
+      }
+      if(before)loss.loseContext()
+      button.click()
+      await new Promise(resolve=>setTimeout(resolve,0))
+      return {lost:gl.isContextLost(),encoded,busy:button.hasAttribute('aria-busy')}
+    },touch)
+    assert.deepEqual(attempts,{lost:true,encoded:touch?0:1,busy:false})
+    assert.equal(await el('.photo-review').isVisible(),false)
+    assert.match(await el('#notice').innerText(),/Try again/)
+    assert.equal(downloads.length,1)
     console.log(touch?'Touch':'Desktop','inline labels, invitation, photo, return to title, new game passed')
   }catch(error){
     await shot('failure')

@@ -5,6 +5,7 @@ import {existsSync} from 'node:fs'
 import {Group} from 'three'
 import {chromium} from 'playwright'
 import {stickPace} from '../src/controls.js'
+import {readingLedge} from '../src/layout.js'
 import {createGround,motor,TROT,SPRINT} from '../src/physics.js'
 import {CAT_SCALE,METRES} from '../src/scale.js'
 
@@ -177,6 +178,39 @@ if(process.argv[2]){
       await stop()
       console.log(width+'×'+height,diameter+'px pad, mirrored runs and multi-touch passed')
     }
+    // A missing pointer-up must not block the next finger. Force both
+    // capture errors and a modal interruption without browser cleanup.
+    const recovery=await page.evaluate(({x,z,d})=>{
+      const h=window.__hummer,presses=[],stick=[],look=[]
+      h.teleport(x,z+d/2+.73,Math.PI)
+      h.simulate(.2)
+      if(h.quest.near?.action!=='jump')throw Error('Missing ledge jump')
+      h.game.jump=held=>presses.push(held)
+      h.game.drag=dx=>look.push(dx)
+      h.game.input=dx=>{if(dx)stick.push(dx)}
+      for(const id of ['leap','near','pad','world']){
+        const node=document.getElementById(id)
+        const {x,y,width}=node.getBoundingClientRect()
+        const send=(type,pointerId,dx=0)=>node.dispatchEvent(new PointerEvent(type,
+          {pointerId,clientX:x+width/2+dx,clientY:y+width/2,button:0,cancelable:true}))
+        for(const name of ['InvalidStateError','NotFoundError']){
+          node.setPointerCapture=()=>{throw new DOMException('Lost contact',name)}
+          send('pointerdown',11)
+        }
+        node.setPointerCapture=()=>{}
+        send('pointerdown',12)
+        send('pointermove',12,68)
+        document.querySelector('#pause').click()
+        document.querySelector('#panel [data-command=close]').click()
+        send('pointerdown',13)
+        send('pointercancel',12)
+        send('pointermove',13,68)
+        send('lostpointercapture',13)
+        delete node.setPointerCapture
+      }
+      return {presses,stick,look}
+    },readingLedge)
+    assert.deepEqual(recovery,{presses:[true,true,true,true],stick:[1,1],look:[68,68]})
     assert.deepEqual(errors,[])
   }finally{await browser.close()}
 }

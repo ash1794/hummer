@@ -8,6 +8,7 @@ const url = new URL(process.env.URL || 'http://127.0.0.1:5274/')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'Use a loopback preview')
 const key = 'hummer.campus.v1'
 const consentKey = 'hummer.sharing.v1'
+const preferencesKey = 'hummer.controls.v1'
 const out = 'checks/storage-review'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({
@@ -61,13 +62,14 @@ function inject({ fault, key, origin }) {
   requestAnimationFrame(inspect)
 }
 
-async function scenario(name, { record, consent, fault } = {}, check) {
+async function scenario(name, { record, consent, fault, preferences } = {}, check) {
   const started = Date.now()
   const result = { name, fault, consent, phases: [], external: [], sockets: [], errors: [] }
   report.results.push(result)
   const localStorage = [{ name: 'unrelated', value: 'keep' }]
   if (record !== undefined) localStorage.push({ name: key, value: record })
   if (consent) localStorage.push({ name: consentKey, value: consent })
+  if (preferences) localStorage.push({ name: preferencesKey, value: preferences })
   const context = await browser.newContext({
     viewport: { width: 1100, height: 710 }, serviceWorkers: 'block',
     storageState: { cookies: [], origins: [{ origin: url.origin, localStorage }] },
@@ -308,6 +310,24 @@ async function migrate({ play, pause, recover, read }) {
 }
 
 try {
+  for (const [name, preferences, kept] of [
+    ['array-settings', '[]', {}],
+    ['mixed-settings', '{"touch":"false","sound":false,"hints":0,"motion":"false","names":1,"starter":true,"tried":["sit",{},["roll"],"other","sit"]}',
+      { sound: false, starter: true, tried: ['sit'] }],
+  ]) {
+    await scenario(name, { preferences }, async ({ page, el, recover }) => {
+      await el('#settings').click()
+      const touch = el('[data-setting=touch]')
+      assert.equal(await touch.isChecked(), false)
+      assert.equal(await el('[data-setting=hints]').isChecked(), true)
+      await touch.check()
+      await recover()
+      await el('#settings').click()
+      assert.equal(await touch.isChecked(), true)
+      const disk = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey)
+      assert.deepEqual(disk, { ...kept, touch: true })
+    })
+  }
   // Generate the two current-version fixtures through the public controls.
   await scenario('fresh', {}, fresh)
   assert.ok(before && earned, 'Missing browser-generated test saves')

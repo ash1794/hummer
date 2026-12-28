@@ -108,9 +108,16 @@ try{
       check(failed&&state()===before,'renderer leaked on failure')
       renderer.setRenderTarget(null)
       parked.dispose()
+      // Losing the context before staging or during readback must select
+      // the same fallback artwork, never a zero-filled photograph.
+      let reads=0
+      renderer.readRenderTargetPixels=()=>{reads++;renderer.forceContextLoss()}
+      if(low)renderer.forceContextLoss()
+      check(classShot(args)===null&&gl.isContextLost(),'lost context exported a photo')
+      check(reads===(low?0:1),'attempted readback after context loss')
       cast.dispose()
       check(!stage.parent&&!stage.children.length,'cast retained')
-      optics.dispose();renderer.dispose();renderer.forceContextLoss()
+      optics.dispose();renderer.dispose()
       return {low,width,height,margin,separation,peak}
     },low)
     console.log(report)

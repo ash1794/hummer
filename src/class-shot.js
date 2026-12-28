@@ -15,8 +15,10 @@ function capture(renderer,optics,scene,camera,sun,params,low){
   try{
     optics.resize(w,h)
     optics.draw(scene,camera,sun,{...params,target})
+    if(renderer.getContext().isContextLost())return null
     const pixels=new Uint8Array(4*w*h)
     renderer.readRenderTargetPixels(target,0,0,w,h,pixels)
+    if(renderer.getContext().isContextLost())return null
     const context=canvas.getContext('2d',{alpha:false}),image=context.createImageData(w,h)
     for(let y=0;y<h;y++)image.data.set(pixels.subarray(y*w*4,(y+1)*w*4),(h-y-1)*w*4)
     context.putImageData(image,0,0)
@@ -39,6 +41,7 @@ const slots=[[],[.176],[-.161,.161],[-.231,0,.231],[-.273,-.096,.096,.273],
   [-.317,-.218,-.115,0,.115,.218,.317],[-.36,-.28,-.172,-.088,.197,.086,.36,.282]]
 
 export function classShot({camera,cast,cat,world,actors,renderer,optics,time,low}){
+  if(renderer.getContext().isContextLost())return null
   const {scene,lights,terrain}=world
   const view=camera.clone(false),life=scene.getObjectByName('Campus life')
   const visible=life?.visible

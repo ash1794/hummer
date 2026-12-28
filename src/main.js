@@ -19,7 +19,7 @@ import {showJournal} from './journal.js'
 import {createAudio} from './audio.js'
 import {setupSharing} from './sharing.js'
 import {menu,moveButtons,switchGuide,updateBandanas} from './menus.js'
-import {createControls,bindLeap} from './controls.js'
+import {createControls} from './controls.js'
 import {createHud} from './hud.js'
 import {showLoading} from './loading.js'
 
@@ -35,10 +35,6 @@ const moves=[...document.querySelectorAll('#actions button')]
 const moods=[...document.querySelectorAll('#moods button')]
 const hud=createHud()
 const score=scoreHud($('#hud'))
-const bellHud=classHud($('#hud'),friend=>begin('game',false,0,{friend}),trigger,()=>{
-  active()?.face()
-  focus(canvas)
-},()=>active())
 const rng=randomSeed()
 drawIcons()
 for(let i=0;i<24;i++){
@@ -52,6 +48,10 @@ let loading=false,ending=false,capturing=false,paused=false,sunset=false
 let near=null,action='',toastTimer,invited=-1,pendingHint,lastArea
 const active=()=>!dialog&&!loading&&!ending&&mode!=='home'?game:null
 const controls=createControls({canvas,pad:$('#pad'),leap:$('#leap'),active,playing:()=>mode==='game'})
+const bellHud=classHud($('#hud'),friend=>begin('game',false,0,{friend}),trigger,()=>{
+  active()?.face()
+  focus(canvas)
+},controls.bindJump)
 const cueScreen=shareCue($('#idleCard'),panel,()=>!controls.moving()&&!ending&&!loading)
 const pressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
 const onClick=(selector,callback)=>$(selector).addEventListener('click',callback)
@@ -61,12 +61,18 @@ const focus=node=>node?.focus({preventScroll:!panel.contains(node)})
 const touchMedia=matchMedia('(pointer: coarse)')
 const motionMedia=matchMedia('(prefers-reduced-motion: reduce)')
 const preference='hummer.controls.v1'
-let prefs={}
+const prefs={},tried=new Set()
 try{
   const record=JSON.parse(localStorage.getItem(preference))
-  if(record&&typeof record==='object')prefs=record
+  if(record&&typeof record==='object'&&!Array.isArray(record)){
+    for(const key of ['touch','motion','sound','names','hints','starter'])
+      if(typeof record[key]==='boolean')prefs[key]=record[key]
+    if(Array.isArray(record.tried)){
+      for(const name of record.tried)if(typeof name==='string'&&Object.hasOwn(actions,name))tried.add(name)
+      prefs.tried=[...tried]
+    }
+  }
 }catch{}
-const tried=new Set(Array.isArray(prefs.tried)?prefs.tried.filter(name=>Object.hasOwn(actions,name)):[])
 const touch=()=>prefs.touch??touchMedia.matches
 const motion=()=>prefs.motion??!motionMedia.matches
 const enabled=()=>prefs.sound!==false
@@ -92,13 +98,9 @@ function applyPreferences(){
 applyPreferences()
 motionMedia.addEventListener('change',applyPreferences)
 touchMedia.addEventListener('change',applyPreferences)
-function unlock(){
-  audio.unlock()
-  window.removeEventListener('pointerdown',unlock,true)
-  window.removeEventListener('keydown',unlock,true)
-  window.removeEventListener('click',unlock,true)
-}
-for(const type of ['pointerdown','keydown','click'])window.addEventListener(type,unlock,true)
+// WebKit may require the click after a touch, or another gesture after an
+// interruption. unlock() resumes only an active, non-running context.
+for(const type of ['pointerdown','touchend','keydown','click'])window.addEventListener(type,audio.unlock,true)
 onClick('#audio',()=>setPreference('sound',!enabled()))
 document.addEventListener('click',event=>{
   if(event.target.closest('button')&&!event.target.closest('#audio'))audio.effect('confirm')
@@ -540,7 +542,7 @@ onClick('#tracker',()=>{active()?.face();focus(canvas)})
 onClick('#acts',()=>setPreference('names',!prefs.names))
 onClick('#roam',toggleRoam)
 onClick('#door',useDoor)
-bindLeap($('#near'),()=>!!active()&&near?.action==='jump'&&!near.holding,()=>game)
+controls.bindJump($('#near'),()=>near?.action==='jump'&&!near.holding)
 onClick('#near',()=>{
   if(!near)return
   if(near.action==='jump'){

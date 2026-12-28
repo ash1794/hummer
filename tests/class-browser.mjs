@@ -32,6 +32,12 @@ async function play(touch){
   const q=s=>page.locator(s)
   const click=s=>touch?q(s).tap():q(s).click()
   const command=key=>click('#panel [data-command="'+key+'"]')
+  async function readyCards(){
+    for(const format of ['post','story'])await q('[data-export='+format+']:enabled').waitFor()
+    // Keep Playwright from scrolling the entire game to centre a moving
+    // retry button while the result panel is still sliding into view.
+    await q('#panel.classResult').evaluate(panel=>Promise.all(panel.getAnimations().map(a=>a.finished)))
+  }
   const proof=async stage=>{
     if(!out)return
     if(!await q('#panel').isVisible())await page.evaluate(()=>window.__hummer.render())
@@ -166,6 +172,19 @@ async function play(touch){
     await q('body[data-late] #lateMove').waitFor()
     await page.evaluate(()=>window.__hummer.manual())
     await fresh()
+    if(touch)assert.deepEqual(await page.evaluate(()=>{
+      const button=document.querySelector('#lateMove'),game=window.__hummer.game
+      const jump=game.jump,presses=[]
+      game.jump=held=>presses.push(held)
+      button.setPointerCapture=()=>{}
+      button.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1}))
+      window.dispatchEvent(new Event('blur'))
+      button.dispatchEvent(new PointerEvent('pointerdown',{pointerId:2}))
+      button.dispatchEvent(new PointerEvent('pointercancel',{pointerId:2}))
+      delete button.setPointerCapture
+      game.jump=jump
+      return presses
+    }),[true,true])
     await proof('opening')
     await press('Space')
     const request=await step(1.35)
@@ -228,6 +247,7 @@ async function play(touch){
     assert.equal(await q('#panel-name').textContent(),'8 late to class.')
     assert.equal(await q('.late-caption span').textContent(),(best.ticks/10).toFixed(1)+'s')
     await q('.late-photo [role="img"]').waitFor()
+    await readyCards()
     await saved(best)
     await proof('result')
 
@@ -262,6 +282,19 @@ async function play(touch){
       await click('#pause')
       await command('home')
       await q('#late').waitFor()
+    }
+    // Even when the GPU disappears just before the bell, both local
+    // keepsake formats should be available using the fallback artwork.
+    if(touch){
+      await click('#late')
+      await fresh()
+      await click('#lateMove')
+      await step(44)
+      await page.evaluate(()=>window.__hummer.renderer.forceContextLoss())
+      await step(2)
+      await q('#panel.classResult .late-photo.missing').waitFor()
+      assert.equal(await q('.late-photo canvas').count(),0)
+      await readyCards()
     }
     assert.deepEqual(errors,[])
     console.log(name,actions.join(' '),best.ticks/10,'s. Pauses, both restarts, timeout, best and journal passed.')

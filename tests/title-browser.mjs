@@ -67,6 +67,40 @@ try{
   await page.goto(base.href)
   const q=s=>page.locator(s)
   await q('#late .late-title').waitFor()
+  // WebKit may deny a finger-down but accept the following click. A phone
+  // interruption can happen again long after the first successful gesture.
+  const audio=await page.evaluate(()=>{
+    const Context=window.AudioContext,attempts=[]
+    let state='suspended',gesture
+    window.AudioContext=class extends Context{
+      get state(){return state}
+      async resume(){
+        attempts.push(gesture)
+        if(attempts.length===1)throw new DOMException('Blocked','NotAllowedError')
+        state='running'
+      }
+    }
+    const press=type=>{
+      gesture=type
+      const event=type==='keydown'?new KeyboardEvent(type,{bubbles:true,key:'a',code:'KeyA'}):new Event(type,{bubbles:true})
+      document.body.dispatchEvent(event)
+    }
+    press('pointerdown')
+    press('click')
+    press('keydown') // already running
+    for(const type of ['touchend','click','keydown']){
+      state='interrupted'
+      press(type)
+    }
+    document.querySelector('#audio').click()
+    state='suspended'
+    press('pointerdown') // muted
+    gesture='unmute'
+    document.querySelector('#audio').click()
+    window.AudioContext=Context
+    return attempts
+  })
+  assert.deepEqual(audio,['pointerdown','click','touchend','click','keydown','unmute'])
   await page.evaluate(()=>document.fonts.ready)
   assert(await q('#roamStart').isVisible(),'A first visit must offer Free roam alongside Adventure')
   for(const [id,goal] of [

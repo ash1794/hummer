@@ -560,10 +560,13 @@ export async function createGame({canvas,audio,notify,win,draw,sharing}){
     }catch{return null}
   }
   async function capture(){
+    const gl=renderer.getContext()
+    if(gl.isContextLost())throw Error('Canvas capture failed')
     paint()
+    if(gl.isContextLost())throw Error('Canvas capture failed')
     const name='Hummer – '+(entry?.name||getArea(p.x,p.z))
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,photo?'image/jpeg':'image/png',.92))
-    if(!blob)throw Error('Canvas capture failed')
+    if(!blob||gl.isContextLost())throw Error('Canvas capture failed')
     return new File([blob],name+(blob.type==='image/jpeg'?'.jpg':'.png'),{type:blob.type})
   }
   function track(target){

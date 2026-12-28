@@ -12,6 +12,13 @@ export function stickPace(distance,width){
   return {stride:walk*(.28+.72*walk*walk),run:outer*outer*(3-2*outer)}
 }
 
+// A pointer can disappear while the browser is delivering pointerdown.
+// Only claim it after capture succeeds.
+function capture(element,id){
+  try{element.setPointerCapture(id);return true}
+  catch{return false}
+}
+
 // Start the gather on contact, including on the context-sensitive buttons.
 // Keep ownership until release even if the same button now offers a pose.
 export function bindLeap(button,canJump,game){
@@ -21,9 +28,9 @@ export function bindLeap(button,canJump,game){
     consume=false
     if(!canJump())return
     e.preventDefault()
-    owner=e.pointerId
     consume=true
-    button.setPointerCapture(owner)
+    if(!capture(button,e.pointerId))return
+    owner=e.pointerId
     game()?.jump(true)
   })
   function end(e){
@@ -39,6 +46,8 @@ export function bindLeap(button,canJump,game){
       e.stopImmediatePropagation()
     }
   },true)
+  // Still suppress the original click if it arrives after a pause.
+  return ()=>{owner=null}
 }
 
 // Camera fingers belong to the canvas. A second thumb can stay on the
@@ -129,8 +138,8 @@ export function createControls({canvas,pad,leap,active,playing}){
     if(!active()||!playing()||pointer!==null||event.button!==0)return
     event.preventDefault()
     const box=pad.getBoundingClientRect()
+    if(!capture(pad,event.pointerId))return
     pointer=event.pointerId
-    pad.setPointerCapture(pointer)
     diameter=box.width
     const cx=box.x+diameter*.5,cy=box.y+diameter*.5
     // A thumb rarely lands on the exact centre. Let a press within the
@@ -143,7 +152,11 @@ export function createControls({canvas,pad,leap,active,playing}){
     padDrag(event)
   })
   pad.addEventListener('pointermove',padDrag)
-  bindLeap(leap,playing,active)
+  const jumpResets=[]
+  function bindJump(button,canJump){
+    jumpResets.push(bindLeap(button,()=>!!active()&&canJump(),active))
+  }
+  bindJump(leap,playing)
   leap.addEventListener('click',event=>{
     if(playing()&&event.detail===0)active()?.jump(false)
   })
@@ -156,7 +169,7 @@ export function createControls({canvas,pad,leap,active,playing}){
     if(!active()||event.button!==0||pointers.size>=2)return
     event.preventDefault()
     canvas.focus({preventScroll:true})
-    canvas.setPointerCapture(event.pointerId)
+    if(!capture(canvas,event.pointerId))return
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY})
   })
   canvas.addEventListener('pointermove',event=>{
@@ -184,11 +197,12 @@ export function createControls({canvas,pad,leap,active,playing}){
 
   function clear(){
     held.clear()
+    for(const reset of jumpResets)reset()
     active()?.releaseJump()
     cancelAnimationFrame(looking)
     looking=0
     pointers.clear()
     releasePad()
   }
-  return {key,clear,moving:()=>pointer!==null||Math.hypot(right,forward)>.055}
+  return {key,clear,bindJump,moving:()=>pointer!==null||Math.hypot(right,forward)>.055}
 }

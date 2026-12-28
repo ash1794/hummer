@@ -32,7 +32,7 @@ async function test(mode){
   })
   await page.addInitScript(({mode,completed})=>{
     if(mode==='saved'||mode==='challenge')localStorage.setItem('hummer.campus.v1',completed)
-    if(!['saved','studio','new','challenge','roam','damaged'].includes(mode))return
+    if(!['saved','studio','new','challenge','roam','damaged','oversize'].includes(mode))return
     const native=window.fetch
     // Progress uses decoded GLB bytes, regardless of compressed Content-Length.
     window.fetch=async(input,init)=>{
@@ -46,6 +46,16 @@ async function test(mode){
         return new Response(bytes)
       }
       const data=new Uint8Array(await response.arrayBuffer())
+      if(mode==='oversize'){
+        if(init.cache==='reload')return new Response(data)
+        return new Response(new ReadableStream({
+          start(controller){
+            controller.enqueue(data)
+            controller.enqueue(new Uint8Array(64))
+          },
+          cancel(reason){window.cancelled=reason?.message}
+        }))
+      }
       let split=Math.ceil(data.length/(mode==='studio'?50:4))
       return new Response(new ReadableStream({
         start(controller){
@@ -57,7 +67,8 @@ async function test(mode){
             if(mode==='studio')window.finishBody=()=>controller.close()
             else controller.close()
           }
-        }
+        },
+        cancel(){window.cancelled=true}
       }),{headers:{'Content-Encoding':'gzip','Content-Length':String(Math.ceil(data.length/2))}})
     }
   },{mode,completed})
@@ -69,8 +80,9 @@ async function test(mode){
   assert.equal(await page.evaluate(()=>'__hummer' in window),false,'Use a production preview')
   if(mode==='offline')await context.setOffline(true)
   await page.tap(studio?'#meet':challenge?'#beat':roam?'#roamStart':'#play')
-  if(mode==='offline'||mode==='failed'||mode==='damaged'){
+  if(mode==='offline'||mode==='failed'||mode==='damaged'||mode==='oversize'){
     await page.waitForSelector('#panel.error')
+    if(mode==='oversize')assert.equal(await page.evaluate(()=>window.cancelled),'Unexpected coat size')
     assert(await loader.isHidden())
     if(mode==='offline'){
       assert.match(await page.locator('#panel').textContent(),/offline/)
@@ -106,7 +118,7 @@ async function test(mode){
       await loader.waitFor({state:'hidden'})
       assert.equal(await page.evaluate(()=>document.activeElement.id),'play')
       assert.equal(await page.evaluate(()=>localStorage.getItem('hummer.campus.v1')),completed)
-      await page.evaluate(()=>window.resumeBody())
+      assert.equal(await page.evaluate(()=>window.cancelled),true,'Abandoned stream left open')
       await page.setViewportSize({width:390,height:844})
       await page.tap('#play')
     }else if(studio){
@@ -129,7 +141,7 @@ async function test(mode){
       await loader.waitFor({state:'hidden'})
       assert.equal(await page.evaluate(()=>document.activeElement.id),'roamStart')
       assert.equal(await page.evaluate(()=>localStorage.getItem('hummer.roam')),null)
-      await page.evaluate(()=>window.resumeBody())
+      assert.equal(await page.evaluate(()=>window.cancelled),true,'Abandoned stream left open')
       await page.tap('#roamStart')
     }else if(challenge){
       // The target that started the attempt survives a failed transfer, even
@@ -206,7 +218,7 @@ async function stalledRound(warm){
   }finally{resume();await context.close()}
 }
 try{
-  for(const mode of ['new','saved','roam','studio','challenge','offline','failed','damaged'])await test(mode)
+  for(const mode of ['oversize','new','saved','roam','studio','challenge','offline','failed','damaged'])await test(mode)
   await stalledRound(false)
   await stalledRound(true)
 }

@@ -40,16 +40,31 @@ async function download(progress,signal){
   // of the GLB, so fill one buffer of the precise uncompressed length.
   const data=new Uint8Array(baked.size)
   const reader=response.body.getReader()
+  // A cancelled loader can be waiting for the next chunk indefinitely.
+  // Preserve the original failure even if the stream has already errored.
+  const cancel=reason=>reader.cancel(signal?.reason??reason).catch(()=>{})
+  signal?.addEventListener('abort',cancel,{once:true})
   let loaded=0
-  for(;;){
-    const {done,value}=await reader.read()
-    if(done)break
-    data.set(value,loaded)
-    loaded+=value.byteLength
-    progress?.(loaded/data.length)
+  try{
+    if(signal?.aborted)cancel()
+    for(;;){
+      const {done,value}=await reader.read()
+      if(signal?.aborted)throw signal.reason
+      if(done)break
+      if(value.byteLength>data.length-loaded)throw Error('Unexpected coat size')
+      data.set(value,loaded)
+      loaded+=value.byteLength
+      progress?.(loaded/data.length)
+    }
+    if(loaded!==data.length)throw Error('Incomplete coat')
+    return data.buffer
+  }catch(error){
+    if(!signal?.aborted)cancel(error)
+    throw error
+  }finally{
+    signal?.removeEventListener('abort',cancel)
+    reader.releaseLock()
   }
-  if(loaded!==data.length)throw Error('Incomplete coat')
-  return data.buffer
 }
 
 // The immutable bytes can arrive in parallel with Three and the scene modules.

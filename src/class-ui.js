@@ -1,4 +1,3 @@
-import {bindLeap} from './controls.js'
 import {icon} from './icons.js'
 import {actions} from './actions.js'
 import {metres} from './scale.js'
@@ -6,7 +5,7 @@ import {readClass,goalText,bestRun} from './class-score.js'
 import './class.css'
 
 const label=(node,text)=>{if(node.textContent!==text)node.textContent=text}
-export function classHud(hud,start,trigger,aim,game){
+export function classHud(hud,start,trigger,aim,bindJump){
   const title=document.querySelector('#late')
   function updateTitle(){
     const friend=readClass(location.hash)
@@ -52,7 +51,7 @@ export function classHud(hud,start,trigger,aim,game){
   })
   for(const node of [root,board,tools,note,pin])bounds.observe(node)
   let token='',command='',which='',scored=0
-  bindLeap(button,()=>command==='jump'&&!!game(),game)
+  bindJump(button,()=>command==='jump')
   button.addEventListener('click',()=>{if(command)trigger(command)})
   pin.addEventListener('click',aim)
   function point(p){
