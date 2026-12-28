@@ -15,7 +15,7 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
     // One draw contains several finishes. Take screen derivatives together,
     // before branching on the finish or wrapping any atlas coordinates.
     float2 surface=st, offset=clamp(ray,-3.,3.)*.039;
-    float3 look=0;
+    float3 look=float3(0,0,0);
     if(layer>=2.5 && layer<3.5){
       look=SafeNormalize(vSight);
       surface=float2(.45-.19*Bearing(look.xz)+dot(vSite.xz,float2(.006,.004)),

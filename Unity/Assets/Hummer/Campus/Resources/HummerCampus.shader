@@ -147,7 +147,7 @@ Shader "Hummer/Campus"
 
         float Coverage(Surface s) : SV_Target
         {
-            if(_Clip>0)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,s.uv).a*s.tint.a-_Clip);
+            if(_Clip>0.)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,s.uv).a*s.tint.a-_Clip);
             return s.clipPos.z;
         }
         ENDHLSL
