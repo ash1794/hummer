@@ -133,8 +133,8 @@ test('editor typed load checks cover the generated manifest and every runtime sh
   // Compare the actual typed load table, including dynamic room and audio
   // keys which never appear as literal Resources.Load arguments at runtime.
   const declared=new Map()
-  const build=source('Unity/Assets/Hummer/Editor/HummerBuild.cs')
-  for(const [,keys,type] of build.matchAll(/foreach\s*\(string key in new\[\]\{([^}]+)\}\)\s*if\s*\(!Resources\.Load<(\w+)>\(key\)\)\s*throw/g))
+  const build=source('Unity/Assets/Hummer/Editor/HummerResources.cs')
+  for(const [,keys,type] of build.matchAll(/foreach\s*\(string key in new\[\]\{([^}]+)\}\)\s*if\s*\(!loaded\(typeof\((\w+)\),key\)\)\s*return/g))
     for(const key of JSON.parse('['+keys+']')){
       assert(!declared.has(key),'Duplicate check for '+key)
       declared.set(key,type)

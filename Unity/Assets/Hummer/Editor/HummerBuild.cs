@@ -200,20 +200,7 @@ namespace Hummer.Game.Editor
                 var shader=AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
                 if (!shader || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Shader import failed: " + guid);
             }
-            foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs",
-                "Room-library","Room-lecture","Room-student","Room-auditorium","Room-dining","Room-commons",
-                "CatActions","ThirdPartyNotices","PlayerNotices","Cover","Portrait","Journal"})
-                if(!Resources.Load<TextAsset>(key)) throw new InvalidOperationException("Missing data " + key);
-            foreach(string key in new[]{"HummerWing"})
-                if(!Resources.Load<Texture2D>(key)) throw new InvalidOperationException("Missing image " + key);
-            foreach(string key in new[]{"Reading","Heading","Display","Slant"})
-                if(!Resources.Load<Font>(key)) throw new InvalidOperationException("Missing type " + key);
-            foreach(string key in new[]{"garden","golden-hour","purr",
-                "mew0","mew1","mew2","mew3","mew4","mew5","mew6","mew7","mew8","mew9"})
-                if(!Resources.Load<AudioClip>(key)) throw new InvalidOperationException("Missing sound " + key);
-            foreach(string key in new[]{"Daylight","StudioFloor","Print","Grounding","HummerFur","HummerCampus",
-                "CampusPawprints","CampusSunwing","ClassFabric","ClassGround"})
-                if(!Resources.Load<Shader>(key))throw new InvalidOperationException("Missing runtime shader "+key);
+            HummerResources.Verify(command=="check");
             foreach(var invalid in new[]{"#late=9","#late=8-0","#late=8-451","#late=7-31","#late=8-012","#beat=0","#beat=99999","#beat=5a","#beat=+1","#beat=1#2"})
                 if(Challenge.Read(invalid).Invitation!="")throw new InvalidOperationException("Invalid challenge "+invalid);
             var race=Challenge.Read("https://hummer.ash1794.me/?start#late=8-133");
