@@ -82,7 +82,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Unity keyboard turns, manual aim and a stable class lane | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/FollowView.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ReviewKeyboardTurns` |
 | Unity held jump or HUD | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Hud.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` |
 | Missing landing shadow | `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` · `Unity/Assets/Hummer/Runtime/PlayerReview.cs` | `tests/unity-shadow.py` |
-| Unity offline credits and target notices | `Unity/Web/README.md#notices` · `Unity/Export/notices.mjs` | `tests/unity-cli.mjs` · `Unity/Web/package.test.mjs` |
+| Unity offline credits and target notices | `Unity/Export/notices.mjs` · `Unity/Assets/Hummer/Runtime/Interface.cs#LoadNotices` | `tests/unity-cli.mjs` |
+| Unity Web player license bundle | `Unity/Web/README.md#notices` · `Unity/Web/package.mjs` | `Unity/Web/package.test.mjs` |
 | Social thumbnail, LinkedIn and X | `Unity/Web/README.md#link-previews` · `Unity/Web/index.html` | `Unity/Web/package.test.mjs` · LinkedIn Post Inspector |
 | Story and feed posters | `Unity/Web/README.md#link-previews` · `ops/promo.mjs` | `Unity/Web/package.test.mjs` |
 | Visits, play starts, time played and outcomes | `Unity/Web/README.md#website-play-counts` · `Unity/Assets/Hummer/Runtime/PlayStats.cs` | `tests/unity-stats.sh` |
