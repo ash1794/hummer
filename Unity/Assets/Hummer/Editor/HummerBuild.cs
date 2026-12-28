@@ -132,7 +132,10 @@ namespace Hummer.Game.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             PlayerSettings.companyName = "ash1794";
             PlayerSettings.productName = Review ? "Hummer Review" : "Hummer on Campus";
-            PlayerSettings.bundleVersion = "1.0.0";
+            string gameVersion = File.ReadAllText("GAME_VERSION").Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(gameVersion, @"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$"))
+                throw new InvalidOperationException("Use a three-part release number in Unity/GAME_VERSION.");
+            PlayerSettings.bundleVersion = gameVersion;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.defaultScreenWidth = 1440;

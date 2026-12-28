@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { verifyPhotoSounds } from './studio/unity-sound.mjs'
 import { steerAndPose, verifyTouchPortrait } from './studio/unity-touch.mjs'
 import { desktopFrame, verifyDesktop, verifyExposure, verifyPhoto } from './studio/unity-visuals.mjs'
 import { servePackage } from './unity-host.mjs'
@@ -53,6 +54,8 @@ try {
       return fullscreen.apply(this,args)
     }
     window.audioProof=0
+    window.photoCues=[]
+    const scheduled=new WeakMap()
     window.audioBeds={created:[],played:{}}
     const create=BaseAudioContext.prototype.createBuffer
     BaseAudioContext.prototype.createBuffer=function(channels,length,rate){
@@ -62,7 +65,17 @@ try {
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(...args){
       const data=this.buffer?.getChannelData(0)
-      if(data?.some(x=>Math.abs(x)>.0001))window.audioProof++
+      if(data?.some(x=>Math.abs(x)>.0001)){
+        window.audioProof++
+        const ms=Math.round(this.buffer.duration*1000)
+        if([235,245,290].includes(ms)){
+          const at=this.context.currentTime
+          if(!scheduled.has(this.buffer)||at-scheduled.get(this.buffer)>.03){
+            window.photoCues.push({ms,at})
+            scheduled.set(this.buffer,at)
+          }
+        }
+      }
       if(this.buffer?.duration>3 && data?.some(x=>Math.abs(x)>.0001)){
         const seconds=Math.round(this.buffer.duration*1000)
         let step=0,gap=0
@@ -97,6 +110,10 @@ try {
     for(const {step,gap} of Object.values(beds.played))
       assert(step<.05 && gap<.005,'Discontinuous or padded ambient loop')
     audioHistory[label]={audio,beds}
+    if(label==='class'){
+      const cues=await canvas.evaluate(()=>window.photoCues)
+      audioHistory[label].cues=verifyPhotoSounds(cues,ios?1:2)
+    }
     if(hosted){
       const portal=await canvas.evaluate(()=>({
         hosted:document.querySelector('meta[name="hummer-portal"]')?.content,
@@ -189,6 +206,18 @@ try {
     await page.keyboard.down('Space');await shot('hold',2090)
     await page.keyboard.up('Space');await shot('leap',330)
     await wait(1000);await key('Tab');await shot('pause')
+    // The second landing belongs to the player. Repeating the automatic
+    // Sit should cue Lounge, never take the photograph or eat the request.
+    await key('Tab');await wait(240)
+    await key('w',2520);await wait(310)
+    await key('Space');await wait(820)
+    await key('c');await shot('wrong-sit',930)
+    verifyPhotoSounds(await canvas.evaluate(()=>window.photoCues),'waiting')
+    await key('r')
+    const settling=await shot('lounge-live',335)
+    const lounge=await shot('lounge-print',820)
+    const held=await shot('lounge-held',350)
+    await verifyExposure(settling,lounge,held)
   }
   let thumbs
   if(mobile){
@@ -213,7 +242,8 @@ try {
     // A screenshot with working pixels from the previous state cannot pass
     // as a new action. Also catches overly permissive visual thresholds.
     for(const [after,before] of [['profile','meet'],['groom','free-roam'],['hop','lane'],
-      ['first-pair','hop'],['leap','hold'],['pause','leap']]){
+      ['first-pair','hop'],['leap','hold'],['pause','leap'],['lounge-live','wrong-sit'],
+      ['lounge-print','wrong-sit']]){
       assert.throws(()=>verifyDesktop({...frames,[after]:frames[before]}),assert.AssertionError,
         'The display check accepted stale pixels for '+after)
     }

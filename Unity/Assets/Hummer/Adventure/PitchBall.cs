@@ -48,6 +48,7 @@ namespace Hummer.Game
             var lifted=new Vector4(0,100,0,0);
             contact.SetVectorArray("_PawContact",new[]{lifted,lifted,lifted,lifted});
             contact.SetFloat("_Resting",0);
+            contact.SetVector("_CheekContact",Vector4.zero);
             contact.SetFloat(Airborne,0);
             shade.SetPropertyBlock(contact);
         }

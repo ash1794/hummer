@@ -28,7 +28,7 @@ const pathRules=[
   /^Unity\/Notices\/(?:web|win|mac)\.txt$/,
   /^tests\/PlayStatsChecks\.cs$/,
   /^Unity\/Web\/(?:index\.html|package(?:\.test)?\.mjs|README\.md|terms\.txt)$/,
-  /^Unity\/(?:Packages\/manifest\.json|ProjectSettings\/ProjectVersion\.txt|(?:cli|sync)\.mjs|tools\.sh|Export\/[\w.-]+\.(?:mjs|py))$/,
+  /^Unity\/(?:GAME_VERSION|Packages\/manifest\.json|ProjectSettings\/ProjectVersion\.txt|(?:cli|sync)\.mjs|tools\.sh|Export\/[\w.-]+\.(?:mjs|py))$/,
   /^Unity\/Assets\/Hummer\/(?!Generated\/)[\w./-]+\.(?:cs|hlsl|shader|jslib|md|sh)$/,
   /^(?:index\.html|vite\.config\.js|package(?:-lock)?\.json|\.gitignore|\.vercelignore|\.env\.example)$/,
   /^[\w.-]+\.md$/,

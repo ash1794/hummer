@@ -35,6 +35,45 @@ namespace Hummer.Game
             FirstSit = openingUsed = true;
             return true;
         }
+        // Per-tick presentation signals use the judge's actual sight line.
+        // A pair shares one handset even when the nearer student changes.
+        internal bool RaisedPhone { get; private set; }
+        internal bool PlantedPaw { get; private set; }
+        internal float Listening { get; private set; }
+        internal Vector3 Handset => target == null ? Vector3.zero : students[target.Id & ~1].Position;
+        internal string EndSound => !Done ? "" : Count == 8 ? "purr" : "bell";
+        int framingPair = -1;
+        double raiseAt;
+        bool pawDown;
+
+        void Listen(Student shot, string action, float age, bool scored)
+        {
+            RaisedPhone = PlantedPaw = false;
+            Listening = 0;
+            bool close = !scored && shot != null && shot.Range <= 6 && !tookOff && elapsed < 45;
+            int pair = close ? shot.Id / 2 : -1;
+            if (pair != framingPair)
+            {
+                framingPair = pair;
+                // Let the landing finish. The phone case brushes a sleeve
+                // before Hummer swivels an ear at 0.59 s in the opening sit.
+                raiseAt = elapsed + .28;
+            }
+            if (close && elapsed >= raiseAt)
+            {
+                RaisedPhone = true;
+                raiseAt = double.PositiveInfinity;
+            }
+            bool lounge = close && Holding && action == "roll" && age >= .53f;
+            PlantedPaw = lounge && !pawDown;
+            pawDown = lounge;
+            if (close && Holding)
+            {
+                float left = Exposure(System.Array.IndexOf(Poses, shot.Want)) - age;
+                Listening = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.43f, .13f, left));
+            }
+        }
+
         float Exposure(int index) => index == 0 && FirstSit ? FirstSitTime : Delays[index];
 
         // In the lane the landing is already the start of the gesture.
@@ -46,7 +85,9 @@ namespace Hummer.Game
             float Ramp(float end)=>Mathf.SmoothStep(0,1,t/end);
             return action switch {
                 "sit"=>t+.51f*Ramp(.28f)+.38f*Ramp(.78f),
-                "roll"=>t+.68f*Ramp(.94f)*(1-Mathf.SmoothStep(0,1,(t-1.3f)/2.8f)),
+                // Take the extra .16 s out of the standing lead, not the
+                // fall. The .96 s shutter now sees the cheek settle at 1.80.
+                "roll"=>t+(.16f*Ramp(.38f)+.68f*Ramp(.94f))*(1-Mathf.SmoothStep(0,1,(t-1.3f)/2.8f)),
                 "stretch"=>t+.38f*Ramp(1.9f)*(1-Mathf.SmoothStep(0,1,(t-2.2f)/4.6f)),
                 _=>t
             };
@@ -241,6 +282,7 @@ namespace Hummer.Game
                 Request = "jump";
                 Hint = "Jump near them, then pose";
             }
+            Listen(shot, action, age, score > Count);
         }
     }
 }

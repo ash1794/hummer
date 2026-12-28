@@ -380,8 +380,31 @@ namespace Hummer.Game
                     Debug.LogError("Only a requested pose should queue before landing.");
                 if(pair==1)yield return Snap("lounge-queued");
                 Advance(30);
-                if(pair==1)yield return Snap("lounge-exposure");
-                Advance(pair==0?126:63);
+                if(pair==1)
+                {
+                    // Observe the live sensor and the winning pose on distinct
+                    // rendered frames. Skipping to the score can mask a stale
+                    // first portrait or a lens following the departing cat.
+                    yield return Snap("lounge-exposure");
+                    if(!Framing || !liveFrame || round.Count!=2)Debug.LogError("Missing Lounge preview.");
+                    var tip=lens.WorldToViewportPoint(hummer.FaceCentre+Vector3.up*.15f);
+                    if(tip.z<0 || tip.y>.98f)Debug.LogError("Lounge cut off the upright ears.");
+                    for(int t=0;t<63 && round.Count==2;t++)Advance(1);
+                    yield return Snap("lounge-print");
+                    if(Framing || liveFrame || !closePrint || caption!="Lounge  +2")
+                        Debug.LogError("Lounge did not freeze at the shutter.");
+                    var head=lens.WorldToViewportPoint(hummer.FaceCentre);
+                    var paw=lens.WorldToViewportPoint((hummer.PawPoint(2)+hummer.PawPoint(3))*.5f);
+                    Debug.Log($"HUMMER_LOUNGE face={head} paw={paw} height={lens.transform.position.y-player.position.y:F2}");
+                    if(hummer.FaceCentre.y-player.position.y>.112f)
+                        Debug.LogError("Lounge fired before the cheek settled.");
+                    if(head.z<=0 || paw.z<=0 || head.x>.81f || paw.x<.13f || head.x-paw.x<.30f ||
+                        head.y<.25f || head.y>.72f || paw.y<.15f || paw.y>.75f || lens.transform.position.y-player.position.y>.35f)
+                        Debug.LogError("Lounge lost the cheek or forepaws.");
+                    Advance(14);
+                    yield return Snap("lounge-held");
+                }
+                else Advance(126);
                 Debug.Log($"HUMMER_BUFFER {pair} score={round.Count}");
                 if(round.Count!=pair*2+2)Debug.LogError("Pose pressed 333 ms after jump was dropped.");
             }

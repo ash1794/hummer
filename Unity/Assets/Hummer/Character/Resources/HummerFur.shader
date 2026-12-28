@@ -122,7 +122,12 @@ Shader "Hummer/Character"
                 if (_Part<.5)
                     result=CoatLight(result,albedo,v,nView,TransformWorldToViewDir(sun.direction),exposure,surface,i.height);
                 else
+                {
                     result=DetailLight(result,albedo,v,nView,exposure,surface,i.growth.xyz,view);
+                    // Tips that bend along the ground share the cheek's contact shadow.
+                    if (_Part<1.5 && (abs(surface-.94)<.001 || abs(surface-1.16)<.001))
+                        result*=.30+.70*smoothstep(0.,.18,i.height);
+                }
                 // Give the white coat exposure headroom, with a shoulder
                 // that conserves channel ratios in the highlights.
                 if (_HummerStudio>.5)

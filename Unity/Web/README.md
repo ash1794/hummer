@@ -10,11 +10,22 @@ node Unity/Web/package.mjs \
   --out checks/staged-site/unity
 ```
 
+Keep Unity's generated `Web/index.html` beside the `Build` directory for its version check. The packager reads the product version from that file and ships the reviewed page in `Unity/Web`.
+
 Use the uncompressed release export from `node Unity/cli.mjs web`. The build directory must contain exactly `Web.data`, `Web.wasm`, `Web.framework.js` and `Web.loader.js`. The packager checks the archive table, game markers, loader size information, WebAssembly module, symbol files and common local path strings. A warning counts known Unity IL2CPP diagnostics that contain the public creator handle. The exported bytes stay intact. These checks cannot establish the provenance of compressed game assets. Use a reviewed build.
 
 Keep the WebGL IL2CPP version in the supplied terms in sync with the build and the reviewed Unity player report. The packager copies those terms to `terms.txt` and includes the section starting at “Unity rendering package notices follow.” in `licenses.txt`.
 
-The command prints JSON containing the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the social preview JPEG, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
+The command prints JSON containing the game version, the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the social preview JPEG, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
+
+## Recording a release
+
+[GAME_VERSION](../GAME_VERSION) sets the three-part player version for Mac, Windows and Web. The npm version belongs to the earlier browser package. The editor version pins the toolchain. Neither identifies a Unity game release.
+
+1. When the player changes, update the game version and start the top section of [the changelog](../../CHANGELOG.md) with `## 1.1.0 · In development`, substituting the next version. Use a patch number for fixes and a minor number when play changes. Keep the current number when another candidate is built for the same release. A website-only image change has a new build ID.
+2. Record what a player experienced, one decision we made and a way to reproduce the difference. Compare the last hosted cut and this one with the same input. Keep raw recordings, interviews, local paths and logs out of source. The package test checks the changelog, player label and exported page.
+3. Before deployment, retain the source commit, package output and an exact copy of the verified package under ignored `checks/`. Keep the previous one available for rollback. Each distinct package has its own build ID.
+4. After an approved deployment and successful origin verification, date the entry. Add the website build ID and source commit in the format used in the history. Run `node ops/web-history.mjs --published checks/live-page.html` against the saved public response. Keep portal updates separate. When tagging the corresponding commit use `web/<24-character build ID>`. Never infer a release from a successful local build.
 
 ## Verification
 

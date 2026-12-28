@@ -19,7 +19,7 @@ namespace Hummer.Game
         public float Heading, Range, Crouch;
         public readonly float[] FootLift = new float[2], FootTurn = new float[2];
 
-        float last = -1, looking, attention, heard, jumpWatch, gesture, pace, pivot;
+        float last = -1, looking, attention, heard, jumpWatch, gesture, pace, pivot, framing;
         bool previousWin, returning;
         float priorX, priorZ, ground, over, stepX, stepZ, duration;
         int lead = 1;
@@ -112,7 +112,7 @@ namespace Hummer.Game
         }
 
         internal void Animate(float t, float dt, Vector3 position, float yaw, float gait, float speed,
-            float watch, Vector3 cat, bool won, float since, string seat, bool openingPair = false)
+            float watch, Vector3 cat, bool won, float since, string seat, bool portraitPair = false)
         {
             bool reset = last < 0 || t < last || t - last > .5f || (previousWin && !won) || priorSeat != seat;
             if (priorSeat != seat) ResetBones();
@@ -135,7 +135,7 @@ namespace Hummer.Game
                 attention = watch;
                 pace = speed;
                 Heading = won && since > .45f ? focus : yaw;
-                looking = gesture = pivot = jumpWatch = 0;
+                looking = gesture = pivot = jumpWatch = framing = 0;
                 heard = since;
             }
             last = t;
@@ -162,11 +162,11 @@ namespace Hummer.Game
             looking += Clamp((look - looking) * (1 - Exp(-dt * 28)), -dt * 8, dt * 8);
 
             float listen = attention * (1 - Ease(since / .34f));
-            // The first pair can watch Hummer for minutes before he moves.
-            // Only a nearby jump or its pending portrait gets full attention.
-            jumpWatch = openingPair && !won && watch == 1 ? jumpWatch + dt : 0;
-            float handTime = openingPair ? jumpWatch : heard;
-            float raise = openingPair && id == 0 ? Ease((jumpWatch - .035f) / .29f) :
+            // A meow makes them glance over. Keep the handset up from the
+            // jump through the exposure, including time spent reading the cue.
+            jumpWatch = portraitPair && !won && watch == 1 ? jumpWatch + dt : 0;
+            float handTime = portraitPair ? jumpWatch : heard;
+            float raise = portraitPair && (id == 0 || id == 2) ? Ease((jumpWatch - .035f) / .29f) :
                 listen * Beat(handTime - .029f * (id % 4), .016f, .354f, .53f, .96f);
             gesture += Clamp((raise - gesture) * (1 - Exp(-dt * 18)), -dt * 3.6f, dt * 3.6f);
             // Lead with the hands and nod while the hips finish both steps.
@@ -183,6 +183,14 @@ namespace Hummer.Game
             again*=1-leave;
             hello*=1-leave;
             Crouch = Depth[id] * settle + .135f * arrive + .074f * listen;
+            // Get down to the paws after raising the phone. Blend back
+            // into the walk if he changes his mind or the shutter fires.
+            if (portraitPair && id == 2 && t >= 0)
+            {
+                float low = Ease((jumpWatch - .1f) / .39f);
+                framing += (low - framing) * (1 - Exp(-dt * (low > framing ? 9 : 4)));
+                Crouch = Lerp(Crouch, .61f, framing);
+            }
             float cycle = gait / (scale * stride) + id * .413f, phase = cycle * PI * 2, time = t + id * 1.76f;
             float breath = .011f * Sin(time * 2.45f);
             float sway = .032f * travel * Sin(phase + .07f) + breath + .042f * settle * Sin(time * 1.84f);
@@ -212,7 +220,7 @@ namespace Hummer.Game
             Expression(1 - .96f * Pow(Max(0, Sin(time * 1.78f)), 263), joy);
             if (kurta) Q[Hair] = XYZ(.13f + .1f * travel * Sin(phase * 2) + .19f * Crouch, -.61f * headYaw,
                 .19f * travel * Sin(phase - .45f) + .08f * Sin(time));
-            Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax, openingPair);
+            Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax, portraitPair);
         }
 
         void Feet(float cycle, float phase, float travel, float turning, float since, float stance,

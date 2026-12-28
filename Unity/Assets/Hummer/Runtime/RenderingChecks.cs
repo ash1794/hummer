@@ -61,12 +61,14 @@ namespace Hummer.Game.Editor
                 {
                     // Reproduce the next player camera update on the shared material.
                     shared.SetFloat("_Resting",1);
+                    shared.SetVector("_CheekContact",Vector4.one);
                     shared.SetFloat("_Airborne",1);
                     shared.SetVectorArray("_PawContact",new Vector4[4]);
                     patch.GetPropertyBlock(block);
                     var paws=block.GetVectorArray("_PawContact");
                     Check(patch.sharedMaterial==shared && block.HasFloat("_Resting") && block.GetFloat("_Resting")==0 &&
                           block.HasFloat("_Airborne") && Mathf.Abs(block.GetFloat("_Airborne")-height)<1e-5f &&
+                          block.HasVector("_CheekContact") && block.GetVector("_CheekContact")==Vector4.zero &&
                           paws?.Length==4 && paws.All(p=>p.y-patch.transform.position.y>1),
                           "Practice ball inherited the player's contact shadow.");
                 }

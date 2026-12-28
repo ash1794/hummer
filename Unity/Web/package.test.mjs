@@ -6,12 +6,14 @@ import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,r
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {brotliDecompressSync,gunzipSync} from 'node:zlib'
+import {checkPage,releases} from '../../ops/web-history.mjs'
 import {jpegFrame} from '../Export/jpeg.mjs'
 
 assert([2,4].includes(process.argv.length),'node Unity/Web/package.test.mjs [<Web/Build> <main-freeze>]')
 const script=fileURLToPath(new URL('./package.mjs',import.meta.url))
 const project=fileURLToPath(new URL('../../',import.meta.url))
 const version=/^m_EditorVersion: (\S+)/m.exec(readFileSync(join(project,'Unity/ProjectSettings/ProjectVersion.txt'),'utf8'))[1]
+const gameVersion=readFileSync(join(project,'Unity/GAME_VERSION'),'utf8').trim()
 const original=readFileSync(new URL('./terms.txt',import.meta.url),'utf8')
 const custom=original+'\nRendering notice supplied only by the packaging fixture.\n'
 const engine=join(project,'checks/engine')
@@ -78,11 +80,13 @@ function run(changes={},expected){
   assert.match(info.id,/^[a-f0-9]{24}$/)
   assert.equal(info.build,'/unity/build/'+info.id)
   assert.equal(info.id,info.sha256.slice(0,24))
+  assert.equal(info.gameVersion,gameVersion)
   return info
 }
 function verify(root,info){
   const folder='build/'+info.id
   const html=readFileSync(join(root,'index.html'),'utf8')
+  assert(html.includes("productVersion: '"+gameVersion+"'"))
   assert(!html.includes('@@')&&!html.includes('/assets/'))
   assert(html.includes("const build = '"+info.build+"'"))
   assert(html.includes('href="/unity/terms.txt"')&&html.includes('href="/unity/licenses.txt"'))
@@ -143,6 +147,19 @@ function verify(root,info){
 }
 
 try{
+  // Verify the release record independently of the editor. An older
+  // archived cut can be valid without being the latest website response.
+  const history=releases()
+  const [current,earlier]=history.keys()
+  const page=(id,label=history.get(id))=>"const build = '/unity/build/"+id+"'; productVersion: '"+label+"'"
+  assert.equal(checkPage(page(current),history,true),current)
+  assert.equal(checkPage(page(earlier),history),earlier)
+  assert.throws(()=>checkPage(page(earlier),history,true),/latest recorded/)
+  assert.throws(()=>checkPage(page(current,'old'),history),/label differs/)
+  assert.throws(()=>checkPage(page('a'.repeat(24)),history),/missing from changelog/)
+  const entry='Website build `'+current+'` · [source](https://github.com/ash1794/hummer/commit/aaaaaaa)'
+  assert.throws(()=>releases('## '+gameVersion+' · In development\n'+entry),/Unreleased/)
+  assert.throws(()=>releases('## '+gameVersion+' · Released\n'+entry+'\n'+entry),/Repeated/)
   // Neither an APP segment nor entropy-coded scan data is a valid frame header.
   const fake=Buffer.from([0xff,0xd8,0xff,0xe1,0,4,0xff,0xc0,0xff,0xda,0xff,0xc0])
   assert.throws(()=>jpegFrame(fake),/SOF/)
@@ -153,6 +170,8 @@ try{
   playerFixture()
   if(build===fixture)mainFixture()
   const early={build:fixture}
+  const exportPage=join(tmp,'index.html')
+  writeFileSync(exportPage,'productVersion: "'+gameVersion+'",')
   writeFileSync(terms,'Packaging test fixture. Not for distribution.\n')
   run(early,/Unity version/)
   const different=version+'9'
@@ -174,6 +193,9 @@ try{
     run(early,/Private path/)
   }
   writeFileSync(terms,custom)
+  writeFileSync(exportPage,'productVersion: "'+gameVersion+'.old",')
+  run(early,/Exported game version/)
+  writeFileSync(exportPage,'productVersion: "'+gameVersion+'",')
   for(const extra of [local.toLowerCase(),codex,'Hummer Review',Buffer.from(codex,'utf16le'),
     Buffer.from(local.replaceAll('/','\\'),'utf16le'),Buffer.concat([Buffer.from([1]),Buffer.from(local.toUpperCase(),'utf16le')])]){
     playerFixture({extra})

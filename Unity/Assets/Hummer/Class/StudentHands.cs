@@ -45,7 +45,7 @@ namespace Hummer.Game
         }
 
         void Arms(float phase, float time, float travel, float tilt, float twist, float catY,
-            float since, float hello, float burst, float again, float relax, bool openingPair)
+            float since, float hello, float burst, float again, float relax, bool portraitPair)
         {
             for (int i = 0; i < 2; i++)
             {
@@ -77,7 +77,7 @@ namespace Hummer.Game
                 }
                 else
                 {
-                    if (openingPair && id == 0 && s > 0)
+                    if (portraitPair && (id == 0 || id == 2) && s > 0)
                     {
                         // Bring the handset from waist height to just below the
                         // chin. The rear lens sits left of and above the wrist.
@@ -104,6 +104,8 @@ namespace Hummer.Game
                                 -.07f + .063f * Sin(6 * since), .608f + .069f * burst, -1.15f, -.12f, .19f);
                             else Reach(hello, -.312f, -.037f, .262f, -.976f, .11f, -.222f);
                         }
+                        else if (id == 2 && portraitPair)
+                            Reach(hello, .28f, .38f, .51f, -2.41f, -.14f, .03f);
                         else if (id == 1 || id == 2)
                             Reach(hello, s * (.571f + .12f * wave), .929f + .205f * burst - .449f * relax,
                                 .316f, -2.962f + .93f * relax, s * 1.325f, s * (.21f + .31f * wave));

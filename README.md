@@ -1,10 +1,12 @@
 # Hummer on Campus
 
+[How we built Hummer · changelog](CHANGELOG.md)
+
 [Play Hummer on Campus](https://hummer.ash1794.me/). The public game runs in the browser with Unity Web. Progress stays in the current browser and is separate from the earlier Three.js save.
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
-**Late to class** starts the clock when you move, jump or pose. In this local Unity build, jump in front of the first pair. Hummer sits down by himself. Watch his ear turn and his eyes find the phone. The live print freezes when the shutter fires. If you walk away early, come back and sit for the photo. At later pairs, jump nearby and tap the pose they ask for. The second pair wants Lounge. After the first portrait you can also run, hold Jump and release to fly past a pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
+**Late to class** starts the clock when you move, jump or pose. In this local Unity build, jump in front of the first pair. Hummer sits down by himself. Watch his ear turn and his eyes find the phone. The live print freezes when the shutter fires. If you walk away early, come back and sit for the photo. The second pair steps apart. Jump nearby, then press **R** or tap **Lounge**. The student crouches and catches Hummer’s curled paws as he settles. If you sat down instead, try Lounge without jumping again. On the keyboard, **X** also performs the gold action. After the first portrait you can also run, hold Jump and release to fly past a pair. Get all eight to stop the clock. Save the picture or send someone your score to beat.
 
 **Adventure** ends with a sunset nap at the amphitheatre. Follow the paw prints and use each gold move to invite five cats. Chai is on Mess Lawns, Toofan is at the Dhaba, and Footnote has claimed a library shelf.
 

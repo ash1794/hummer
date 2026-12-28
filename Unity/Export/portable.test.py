@@ -40,7 +40,9 @@ class PortalTests(TestCase):
         (self.root / "licenses.txt").write_bytes(b"Unity 6000. Newsreader")
         (self.root / "terms.txt").write_bytes(b"terms")
         self.index = self.root / "index.html"
+        self.version = (project / "Unity/GAME_VERSION").read_text(encoding="ascii").strip()
         self.html = (project / "Unity/Web/index.html").read_text(encoding="utf8").replace(
+            "@@GAME_VERSION@@", self.version).replace(
             "@@BUILD@@", build).replace("@@SOCIAL_IMAGE@@", "https://example.invalid/card.jpg")
         self.index.write_text(self.html, encoding="utf8")
 
@@ -71,6 +73,7 @@ class PortalTests(TestCase):
                 self.assertEqual(sha256(pack.read(name)).hexdigest(), entry["sha256"])
         index = (self.output / "game/index.html").read_text()
         self.assertIn('name="hummer-portal"', index)
+        self.assertIn("productVersion: '" + self.version + "'", index)
         self.assertIn('name="referrer" content="no-referrer"', index)
         self.assertNotRegex(index.lower(), r"og:|twitter:|canonical|hummer-india|https?:|plausible|hummer-stats")
 

@@ -151,9 +151,17 @@ function pack(){
   checkPaths('end-user terms',legal)
   const image='hummer-on-campus.jpg'
   const site='https://hummer.ash1794.me'
+  const gameVersion=readFileSync(new URL('../GAME_VERSION',import.meta.url),'utf8').trim()
+  check(/^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$/.test(gameVersion),'Invalid Unity/GAME_VERSION')
   const template=text(file(new URL('./index.html',import.meta.url),'Loading page'),'Loading page')
+    .replaceAll('@@GAME_VERSION@@',gameVersion)
     .replaceAll('@@SOCIAL_IMAGE@@',site+'@@BUILD@@/'+image)
   const {payload,version}=readPlayer(build)
+  // Never put a new release label on a stale player. Read the editor's
+  // own version from the sibling page without executing or shipping it.
+  const exported=text(file(join(dirname(resolve(build)),'index.html'),'Unity export index'),'Unity export index')
+  const labels=[...exported.matchAll(/^\s*productVersion:\s*"([^"]+)"/gm)]
+  check(labels.length===1 && labels[0][1]===gameVersion,'Exported game version differs from Unity/GAME_VERSION. Rebuild the Unity player.')
   const stated=[...legalText.matchAll(/\bUnity\s+([\w.]+)\s+WebGL IL2CPP\b/g)]
   check(stated.length===1&&stated[0][1]===version&&version===reviewedUnityVersion,
     'Expected the same Unity version in the player, terms and reviewed WebGL IL2CPP report')
@@ -189,7 +197,7 @@ function pack(){
     rmSync(stage,{recursive:true,force:true})
     throw error
   }
-  console.log(JSON.stringify({id,sha256,build:'/unity/build/'+id}))
+  console.log(JSON.stringify({id,sha256,gameVersion,build:'/unity/build/'+id}))
 }
 
 try{pack()}catch(error){

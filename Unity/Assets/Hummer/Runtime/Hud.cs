@@ -54,7 +54,7 @@ namespace Hummer.Game
             if(Framing)
             {
                 msg="";
-                hint="Wait for it…";
+                hint=pose=="roll"?"He’s settling…":"Wait for it…";
                 return;
             }
             if(round.Opening && (round.Request=="jump" || CanQueuePose))
@@ -67,7 +67,14 @@ namespace Hummer.Game
             if(round.Correcting)
                 msg=correction.Get((next,touch),static k=>(k.touch?"Tap ":"Try ")+k.title+" for this one.");
             if(round.Request=="jump")
+            {
                 hint=jumpThen.Get(next,static move=>"Jump then "+move);
+                // The landing check uses reach, not which way Hummer faces.
+                // Stop sending players back towards someone already in range.
+                var seen=eye.WorldToViewportPoint(round.Target+Vector3.up*1.6f);
+                if(round.InReach && !round.Correcting && (seen.z<=0 || seen.x<.05f || seen.x>.95f))
+                    msg="You’re close enough. Jump here.";
+            }
             else if(round.Request==""&&!motor.Jumping&&round.Approaching)
             {
                 // Once a pair is out to the side or behind, pushing up
@@ -77,7 +84,9 @@ namespace Hummer.Game
                 if(Mathf.Abs(turn)>119)hint=touch?"Pull back to the pair":"S   Back to the pair";
                 else if(turn>29)hint=touch?"Move right to the pair":"D   Move right to the pair";
                 else if(turn< -29)hint=touch?"Move left to the pair":"A   Move left to the pair";
-                else hint=touch?"Push up to the next pair":"W   Move to the next pair";
+                else if(delta.sqrMagnitude>8.5f*8.5f)
+                    hint=touch?"Push up to the next pair":"Shift + W   Run to the pair";
+                else hint=touch?"Move closer":"W   Move closer";
                 // The first sit was automatic. Give the second pair one
                 // clear instruction before introducing optional flying shots.
                 if(round.Count==2 && round.Upcoming=="roll" && Mathf.Abs(turn)<=29 &&
@@ -269,7 +278,7 @@ namespace Hummer.Game
                 }
                 // Keep the direction visible until the jump cue can replace
                 // it. A close pair can also be just behind the portrait lens.
-                if(late ? (round.Started&&round.Approaching)||m>3.6f||centre.z<=0||offLeft||offRight : m>1.45f)
+                if(late ? !round.InReach && ((round.Started&&round.Approaching)||m>3.6f||centre.z<=0||offLeft||offRight) : m>1.45f)
                 {
                     float left=Mathf.Clamp(pos-mw/2,x,right-mw);
                     // A waypoint can sweep through either top HUD stack, even
@@ -440,8 +449,9 @@ namespace Hummer.Game
                     Label(R(x,block.y+3*line,width,line),tip,16,Ink,reading,TextAnchor.MiddleLeft);
                 }
                 Guide(0,"Late to class   ·   8 students in 45 seconds",
-                    "Jump by the first pair. Hummer poses.","Hold Jump. Release for a longer leap.",
-                    touch?"Then tap each pair’s gold move.":"X   Use the requested move.");
+                    "Jump by the first pair. Hummer poses.",
+                    touch?"Next, jump and tap the gold pose.":"Next, jump and press R to Lounge.",
+                    touch?"Hold Jump and release to leap.":"X also uses the gold action.");
                 Guide(2,"Adventure   ·   Sunset catnap",
                     "Follow the pawprints. Invite five cats.",
                     touch?"Tap the marker to face the next turn.":"X   Face the next turn or use a door.",

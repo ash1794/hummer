@@ -182,6 +182,7 @@ namespace Hummer.Game
             resumeAt=0;
             eye.ResetAspect();
             eye.rect=new Rect(0,0,1,1);
+            sound.LeaveRound();
             sound.SetPaused(false);
         }
 
@@ -479,6 +480,14 @@ namespace Hummer.Game
             {movement=lastRun;sprint=true;amount=1;}
         }
 
+        string UnderPaws()
+        {
+            if (motor.InRoom) return "terrace";
+            if (motor.Swimming) return "pool";
+            Vector3 p = player.position;
+            return AdventureData.Load().Grass(p, motor.BaseHeight(p.x, p.z)) ? "grass" : "path";
+        }
+
         void Simulate(bool commitVisuals=true)
         {
             if(awaitingRoom)return;
@@ -534,7 +543,7 @@ namespace Hummer.Game
                 if(round!=null)KeepTakeoff(oldPhase,ref movement,ref sprint,ref runAmount);
                 motor.Step(Tick,movement,sprint,runAmount);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");
-                if(motor.Landed)sound.Cue("land");
+                if(motor.Landed)sound.Land(UnderPaws());
                 if(motor.Caught)sound.Cue("catch");
                 if(motor.Splash)sound.Cue("splash");
             }
@@ -559,8 +568,9 @@ namespace Hummer.Game
                 {
                     photoAt=round.Elapsed;
                     if(attempted && !motor.Landed)resumeAt=time+.23f;
-                    sound.Cue("shutter");
                 }
+                float side=round.RaisedPhone?Vector3.Dot(eye.transform.right,(round.Handset-p).normalized):0;
+                sound.Photograph(round,round.Count>before,side);
                 if(round.Done){StartCoroutine(FinishRound());return;}
             }
             else
@@ -625,7 +635,7 @@ namespace Hummer.Game
             hummer.PhoneLook=sitter ? poseTime : -1;
             float age=gesture?(round!=null&&!auto&&!sitter?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
             hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair,commitVisuals || awaitingRoom);
-            sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
+            sound.Tick(Tick,motor.Speed,motor.Jumping,motor.Jumping?"":UnderPaws(),pose=="purr",motor.InRoom);
         }
 
         bool movingThroughDoor()

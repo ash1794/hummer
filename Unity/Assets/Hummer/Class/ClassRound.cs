@@ -33,6 +33,7 @@ namespace Hummer.Game
         public Vector3 Target => target == null ? Vector3.zero : target.Position;
 
         readonly Func<Vector3, Vector3, float> sight;
+        const float LoungeRow = 11.25f;
         readonly Student[] students = new Student[8];
         readonly StudentCast cast;
         Student target;
@@ -63,6 +64,9 @@ namespace Hummer.Game
             {
                 Id = id;
                 int side = (id & 1) == 0 ? -1 : 1;
+                // Give the second photographer the farther mark. A runner
+                // can brake beside her friend and still see the phone.
+                if (id / 2 == 1) side = -side;
                 Lane = -Spawn.x + centre + side * .42f;
                 Radius = radius;
                 Phase = phase;
@@ -79,7 +83,21 @@ namespace Hummer.Game
                 if (!Won)
                 {
                     Phase += dt * Pace / Radius * (1 - Mathf.Clamp01(Watch));
-                    X = Lane + Radius * Mathf.Sin(Phase);
+                    float goal = Lane + Radius * Mathf.Sin(Phase);
+                    if (Id / 2 == 1)
+                    {
+                        // As he comes through, make room on either side.
+                        // Cap the step even on a sprint or a reversed approach.
+                        float row = Mathf.Abs(cat.z - (Spawn.z + LoungeRow));
+                        float room = Mathf.SmoothStep(0,1,Mathf.InverseLerp(10f,5f,row));
+                        // His friend leans in to greet him and gives way
+                        // just as he goes by, leaving the camera a clear lane.
+                        float aside = Mathf.SmoothStep(1.12f,1.43f,Mathf.InverseLerp(0,1.38f,cat.z-Z));
+                        float mark = -Spawn.x + (Id == 2 ? 1.43f : -aside);
+                        goal = Mathf.Lerp(goal, mark, room);
+                        goal = X + Mathf.Clamp(goal-X,-Pace*dt,Pace*dt);
+                    }
+                    X = goal;
                 }
                 else
                 {
@@ -117,14 +135,15 @@ namespace Hummer.Game
                 // sqrt(4.92² + (1.88 + .42)²) = 5.43 units from the launch.
                 // The jump, not the menu clock, makes them stop and turn.
                 students[i] = new Student(i, 0, 4, 1.88f, -1.18f, 1.30f);
-                // The path bends right, then left. A runner staying near the
-                // centre can see the next two faces as each pair steps aside.
-                students[i + 2] = new Student(i + 2, -1.42f, 11.25f, 2.83f, -.62f, 1.42f);
+                // Keep the first manual pose in sight on the narrow approach.
+                // Offset the paths so a wave never hides the camera.
+                students[i + 2] = new Student(i + 2, i == 0 ? .52f : -.52f,
+                    LoungeRow, .70f, i == 0 ? -.63f : 1.21f, 1.42f);
                 students[i + 4] = new Student(i + 4, 1.56f, 18.65f, 2.85f, 1.22f, 1.36f);
                 students[i + 6] = new Student(i + 6, -.52f, 26.3f, 3.35f, 2.1f, 1.55f);
             }
             target = students[1];
-            cast = new StudentCast(parent, 8, 1, 2, 3, 4, 5, 6, 7);
+            cast = new StudentCast(parent, 8, 1, 9, 3, 4, 5, 6, 7);
             cast.Draw(0, 0, Mirror(Spawn), students);
         }
 

@@ -21,7 +21,8 @@ namespace Hummer.Game
         string scene = "home", ground = "grass";
         int remaining, previous = -1, reply, paw, next;
         float running, stride, purrScale = 1;
-        double purrUntil;
+        double purrUntil, shutterUntil, bellAt;
+        float focus;
         bool muted, paused, hidden, lostFocus, held, interior, silent;
 
         public bool Muted
@@ -79,6 +80,45 @@ namespace Hummer.Game
             held = false;
             purrUntil = 0;
             last.Clear();
+            focus = 0;
+            bellAt = shutterUntil = 0;
+        }
+
+        // Travel includes a retry in the same scene. No pending bell,
+        // contact or purr belongs to the next attempt.
+        public void LeaveRound()
+        {
+            foreach (var voice in voices) if (voice) voice.Stop();
+            if (beds[2]) { beds[2].Stop(); beds[2].volume = 0; }
+            held = false;
+            running = stride = focus = 0;
+            bellAt = shutterUntil = purrUntil = 0;
+            last.Clear();
+        }
+
+        public void Photograph(ClassRound round, bool earned, float side)
+        {
+            if (silent) return;
+            focus = round.Listening;
+            if (earned)
+            {
+                shutterUntil = Time.unscaledTimeAsDouble + .16;
+                Effect("shutter", 1, 0);
+            }
+            else
+            {
+                if (round.RaisedPhone) Effect("phone", 1, Mathf.Clamp(side, -1, 1) * .37f);
+                if (round.PlantedPaw) Effect("settle", 1, 0);
+            }
+        }
+
+        public void EndRound(string cue)
+        {
+            focus = 0;
+            if (silent) return;
+            if (cue == "purr") Cue(cue, .78f);
+            // A legal picture at the deadline still deserves its own shutter.
+            if (cue == "bell") bellAt = Math.Max(Time.unscaledTimeAsDouble, shutterUntil + .12);
         }
 
         public void GameScene(string scene)
@@ -113,10 +153,21 @@ namespace Hummer.Game
                 if (i < 2) beds[i].Play();
                 break;
             }
+            double now = Time.unscaledTimeAsDouble;
+            if (bellAt > 0 && now >= bellAt)
+            {
+                bellAt = 0;
+                Cue("bell", .74f);
+            }
             var (song, garden) = scene switch {
                 "game" => (.63f, 6.3f), "photo" => (.48f, 5.8f),
                 "studio" => (.52f, 2.8f), _ => (.79f, 2.4f)
             };
+            // Lower the background around the look, leaving calls and
+            // footsteps intact. A broken pose immediately releases the mix.
+            float listen = now < shutterUntil ? 1 : focus;
+            song *= 1 - .47f * listen;
+            garden *= 1 - .24f * listen;
             var purr = beds[2];
             bool rumble = purr.clip && scene != "home" && (held || Time.unscaledTimeAsDouble < purrUntil);
             if (rumble && !purr.isPlaying) purr.Play();
@@ -148,6 +199,12 @@ namespace Hummer.Game
             if (airborne || speed <= .06f || before == (int)stride) return;
             bool left = stride < 1;
             Effect("step", (.48f + .52f * running) * (left ? 1 : .91f) * (indoors ? .73f : 1), left ? -.11f : .11f);
+        }
+
+        public void Land(string surface)
+        {
+            ground = surface;
+            Cue("land");
         }
 
         public void Cue(string id, float scale = 1f)
@@ -205,12 +262,18 @@ namespace Hummer.Game
             if (spec.duration == 0 || !Ready(id, spec.cooldown)) return;
             bool step = id == "step";
             string surface = step || id == "land" || id == "takeoff" ? ground : "";
+            if (surface == "path") scale *= step ? .81f : .78f;
             int variation = step ? paw++ % 4 : 0;
             var key = (id, surface, variation);
             if (!sounds.TryGetValue(key, out var sound))
                 sounds[key] = sound = Create(id, CampusFoley.Render(id, surface, variation), 1, CampusFoley.Rate);
-            if (++next >= voices.Length) next = 1;
-            Play(voices[next], sound, scale, pan, step ? Vary(.872f, .22f) : Vary(.957f, .086f));
+            // Reserve the last voice for a consistent, unstealable confirmation.
+            if (id == "shutter") Play(voices[voices.Length - 1], sound, scale, pan, 1);
+            else
+            {
+                if (++next >= voices.Length - 1) next = 1;
+                Play(voices[next], sound, scale, pan, step ? Vary(.872f, .22f) : Vary(.957f, .086f));
+            }
         }
 
         static void Play(AudioSource voice, AudioClip clip, float gain, float pan, float pitch)
@@ -231,7 +294,7 @@ namespace Hummer.Game
         }
     }
 
-    // Same short, non-musical resonances and filtered paw friction as src/audio.js.
+    // Short, non-musical resonances, cloth and filtered paw friction.
     internal static class CampusFoley
     {
         internal const int Rate = 32000;
@@ -240,7 +303,8 @@ namespace Hummer.Game
         {
             "step" => (.16, .096, .055f), "takeoff" => (.24, .14, .105f), "land" => (.26, .22, .105f),
             "catch" => (.18, .15, .13f), "climb" => (.21, .115, .13f), "slide" => (.34, .12, .16f),
-            "miss" => (.31, .122, .16f), "hover" => (.078, .061, .06f), "shutter" => (.245, .21, .1f),
+            "miss" => (.31, .122, .16f), "hover" => (.078, .061, .06f), "shutter" => (.245, .25, 0f),
+            "phone" => (.235, .119, .32f), "settle" => (.29, .099, .32f),
             "bell" => (1.45, .18, .46f), "coin" => (.19, .11, .11f), "wallet" => (.51, .15, .19f),
             "splash" => (.68, .21, .48f), "confirm" => (.19, .127, .06f), "heart" => (.64, .182, .2f),
             "butterfly" => (.44, .15, .09f), _ => default
@@ -309,8 +373,8 @@ namespace Hummer.Game
                 }
                 else
                 {
-                    Brush(at, .055, 420, 2700, .64 * gain, .0018);
-                    for (int i = 0; i < 4; ++i) Brush(at + Rand() * .032, .014, 1300, 5650, .24 * gain, .0008);
+                    Brush(at, .061, 420, 2190, .40 * gain, .004);
+                    for (int i = 0; i < 3; ++i) Brush(at + Rand() * .032, .019, 1000, 4200, .12 * gain, .002);
                 }
             }
 
@@ -354,13 +418,31 @@ namespace Hummer.Game
                     Layer(0, .072, 584, 747, .46, .005);
                     Brush(0, .038, 750, 4750, .36, .0017);
                     break;
+                case "phone":
+                    // Fabric sliding up the sleeve, then a thumb against the case.
+                    Brush(0, .205, 330, 2650, .67, .068);
+                    Brush(.045, .174, 1850, 5350, .115, .054);
+                    Brush(.113, .041, 660, 3370, .32, .002);
+                    Layer(.114, .071, 595, 394, .25, .002);
+                    Layer(.119, .069, 1160, 944, .11, .002);
+                    break;
+                case "settle":
+                    // Soft weight shift followed by a single forepaw tucking in.
+                    Brush(0, .24, 110, 985, 1.18, .041);
+                    Layer(.002, .183, 163, 92, .24, .021);
+                    Brush(.059, .219, 510, 1850, .37, .081);
+                    Brush(.135, .069, 310, 1810, .47, .006);
+                    Layer(.136, .063, 316, 193, .09, .006);
+                    break;
                 case "shutter":
-                    foreach (double t in new[] { 0, .072 })
-                    {
-                        Brush(t, .039, 1460, 7410, .9, .001);
-                        Layer(t, .055, 618, 212, .24, .001);
-                        Brush(t + .015, .075, 380, 3730, .38, .002);
-                    }
+                    // One sharp release and a quieter, lower spring return.
+                    Brush(0, .036, 1900, 9150, 1.03, .0007);
+                    Layer(.001, .034, 1690, 682, .24, .0008);
+                    Brush(.006, .068, 410, 4300, .7, .003);
+                    Layer(.009, .062, 548, 275, .18, .002);
+                    Brush(.061, .054, 1090, 6320, .61, .001);
+                    Layer(.062, .054, 785, 291, .135, .001);
+                    Brush(.068, .149, 330, 2600, .38, .011);
                     break;
                 case "bell":
                     foreach (var (t, energy) in new[] { (0.0, 1.0), (.106, .39), (.198, .15) })

@@ -14,7 +14,7 @@ Shader "Hummer/Grounding"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-            float4 _PawContact[4];
+            float4 _PawContact[4], _CheekContact;
             float _Airborne, _Resting;
             CBUFFER_END
             struct V { float4 p:SV_POSITION; float2 uv:TEXCOORD0; float3 pos:TEXCOORD1; };
@@ -34,6 +34,12 @@ Shader "Hummer/Grounding"
                 seated=lerp(seated,.73*nest,_Resting);
                 float inFlight=.655*exp(-2.10*r)*(1.-smoothstep(.52,1.,r));
                 float contact=lerp(seated,inFlight,air);
+                if(_CheekContact.w>0.){
+                    float2 cheek=v.pos.xz-_CheekContact.xz;
+                    float d=dot(cheek,cheek);
+                    float press=.56*exp(-d*108.)+.18*exp(-d*30.);
+                    contact+=(1.-contact)*_CheekContact.w*(1.-air)*press;
+                }
                 // Core contact softens and disappears when the paw lifts.
                 [unroll] for(int i=0;i<4;i++){
                     float3 pad=_PawContact[i].xyz;

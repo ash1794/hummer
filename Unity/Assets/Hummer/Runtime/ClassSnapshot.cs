@@ -13,17 +13,24 @@ namespace Hummer.Game
         bool expose,flightFrame;
         string caption;
         int printFrame;
-        bool firstPrint, liveFrame;
+        bool closePrint, loungePrint, liveFrame;
         float nextPreview;
-        bool Framing => round!=null && round.FirstSit && round.Count==0 && pose=="sit";
+        // Only an accepted pose opens the viewfinder. A free Lounge,
+        // a repeated Sit or a jump past the pair cannot fake a photo.
+        bool Framing => round!=null &&
+            (round.FirstSit && round.Count==0 && pose=="sit" ||
+             round.Holding && pose=="roll");
 
         void LoadFilm(System.Func<RenderTexture,bool> create=null)
         {
             if(negative)return;
-            int width=CompactRenderer?240:352;
+            // Downsample once in the photo target. A whisker covers only a
+            // fraction of a pixel in the print, especially when it rotates.
+            int width=CompactRenderer?320:512;
             negative=new RenderTexture(width,width*3/4,24,RenderTextureFormat.ARGB32)
             {
-                name="Class photo",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
+                name="Class photo",filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp,
+                useMipMap=true,autoGenerateMips=true
             };
             bool ready=false;
             try
@@ -62,7 +69,7 @@ namespace Hummer.Game
 
         void UnloadFilm()
         {
-            expose=flightFrame=firstPrint=liveFrame=false;
+            expose=flightFrame=closePrint=loungePrint=liveFrame=false;
             nextPreview=0;
             caption=null;
             if(lens)
@@ -90,7 +97,8 @@ namespace Hummer.Game
             }
             int gain=round.Count-before;
             if(gain<=0)return;
-            firstPrint=round.FirstSit;
+            closePrint=!motor.Landed && (round.FirstSit || pose=="roll");
+            loungePrint=closePrint && pose=="roll";
             if(!motor.Landed)
             {
                 flightFrame=false;
@@ -114,7 +122,14 @@ namespace Hummer.Game
             if(!live){liveFrame=false;nextPreview=0;}
             if(!expose&&(!live||frozen||poseTime<nextPreview))return;
             expose=false;
-            if(live || firstPrint && !flightFrame)
+            if(live)
+            {
+                nextPreview=poseTime+(CompactRenderer?1f/15:1f/24);
+                liveFrame=true;
+            }
+            if(!live && (!closePrint || flightFrame))FrameTrick();
+            else if(pose=="roll")FrameLounge();
+            else
             {
                 // Offset from the face rather than from the feet. The
                 // student's phone and the head use the same line of sight.
@@ -125,16 +140,27 @@ namespace Hummer.Game
                 lens.fieldOfView=23;
                 lens.transform.position=face+axis*1.07f;
                 lens.transform.LookAt(face-Vector3.up*.009f);
-                if(live)
-                {
-                    nextPreview=poseTime+(CompactRenderer?1f/15:1f/24);
-                    liveFrame=true;
-                }
             }
-            else FrameTrick();
             lens.enabled=true;
             printFrame=Time.frameCount;
             campus.GetComponent<CampusBatches>()?.DrawFor(lens);
+        }
+
+        void FrameLounge()
+        {
+            // Shoot along the ground from the side where his paws land.
+            // The body rolls away from its root so use both the animated
+            // cheek and forefeet to compose the picture, including on turns.
+            Vector3 face=hummer.FaceCentre;
+            Vector3 paws=(hummer.PawPoint(2)+hummer.PawPoint(3))*.5f;
+            Vector3 focus=Vector3.Lerp(face,paws,.37f);
+            // Follow the cheek down. Including ground-level paws in the
+            // vertical average while he stands cuts off the tips of his ears.
+            focus.y=Mathf.Max(face.y-.016f,player.position.y+.145f);
+            Vector3 offset=player.TransformDirection(new Vector3(.63f,.19f,1f));
+            lens.fieldOfView=28;
+            lens.transform.position=focus+offset.normalized*.92f;
+            lens.transform.LookAt(focus);
         }
 
         void FrameTrick()
@@ -156,30 +182,32 @@ namespace Hummer.Game
             const float duration=1.55f;
             if(Event.current.type!=EventType.Repaint || !negative || !negative.IsCreated())return;
             bool live=Framing && liveFrame;
-            if(!live && (caption==null || age<0 || age>=duration || (!firstPrint && printFrame>=Time.frameCount)))return;
+            if(!live && (caption==null || age<0 || age>=duration || (!closePrint && printFrame>=Time.frameCount)))return;
             // Leave the paper in place on the shutter frame. Only the
             // image stops and the small handwritten caption changes.
-            float show=live?poseTime/.16f:firstPrint?1:age/.13f;
+            float show=live?poseTime/.16f:closePrint?1:age/.13f;
             if(!live)show=Mathf.Min(show,(duration-age)/.22f);
             float u=reduced?1:Mathf.SmoothStep(0,1,show);
-            float w=live||firstPrint
+            float w=live||closePrint
                 ?Mathf.Min(Slim?Width*.345f:Width*.232f,Mathf.Min(Height*.315f,260))
                 :Mathf.Min(Slim?Width*.28f:Width*.185f,Mathf.Min(Height*.235f,198));
             float rim=w*.037f,h=w*.75f;
             // Keep the live paper inside the safe area from its first pixel.
             // A tiny lift replaces the sideways entrance beside Hummer.
-            bool portrait=live||firstPrint;
+            bool portrait=live||closePrint;
             float x=Left+rim*2-(portrait?0:(w+40)*(1-u)),y=Top+(Slim||Width<860?119:68);
             // Tall phones have free space alongside the cat, below the
             // classmates. Keep the print clear of faces and the next cue.
             if(Slim && Height>Width*1.23f)
             {
                 float bottom=touch?Pad.y-PadRadius-16:Height-90;
-                y=Mathf.Min(Height*.512f,bottom-h-38);
+                bool lounge=live?pose=="roll":loungePrint;
+                y=Mathf.Min(Height*(lounge?.46f:.512f),bottom-h-38);
             }
             if(portrait)y+=9*(1-u);
             var matrix=GUI.matrix;
-            float tilt=reduced?0:((live?-1:round.Count%4<2?1:-1)*(3+4*(1-u)));
+            int side=live?(pose=="roll"?1:-1):round.Count%4<2?1:-1;
+            float tilt=reduced?0:side*(3+4*(1-u));
             GUIUtility.RotateAroundPivot(tilt,new Vector2(x+w*.5f,y+h*.5f));
             float footer=Mathf.Clamp(w*.16f,19,30);
             Fill(R(x-rim+2,y-rim+4,w+2*rim,h+footer+rim),new Color(.08f,.045f,.03f,.35f),2);

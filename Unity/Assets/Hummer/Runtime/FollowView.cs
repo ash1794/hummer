@@ -212,7 +212,7 @@ namespace Hummer.Game
             Day(dimmed?1:walk?.Sunset??0);
             eye.clearFlags=CameraClearFlags.Skybox;
             contact.SetActive(true);
-            hummer.Contact(shade);
+            float lying=hummer.Contact(shade);
             float ground=fitting||end?p.y:motor.Grounded?p.y:Mathf.Min(p.y,motor.Height(p.x,p.z,p.y+.025f,.025f));
             var root=contact.transform;
             root.SetPositionAndRotation(new Vector3(p.x,ground+.008f,p.z),Quaternion.Euler(90,LookYaw,0));
@@ -220,6 +220,8 @@ namespace Hummer.Game
             float heightAbove=Mathf.Max(0,p.y-ground);
             float airborne=Mathf.SmoothStep(0,1,Mathf.Clamp01(heightAbove*.71f));
             root.localScale=Vector3.Lerp(new Vector3(.49f,1.06f,1),new Vector3(.84f,1.34f,1),airborne);
+            // Leave space for the cheek contact at the end of a flop.
+            if(lying>0)root.localScale+=new Vector3(.31f,.13f,0)*lying*(1-airborne);
             shade.SetFloat("_Airborne",heightAbove);
             if(fitting)
             {

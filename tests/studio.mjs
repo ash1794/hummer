@@ -3,6 +3,7 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,symlinkSync,readdirSync} from
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import sharp from 'sharp'
+import {verifyPhotoSounds} from './studio/unity-sound.mjs'
 import {verifyPhoto} from './studio/unity-visuals.mjs'
 import {auditCoverage,suite} from '../production/suites.mjs'
 import {coveredBy,promises} from '../production/intent.mjs'
@@ -18,6 +19,12 @@ const blank=await sharp({create:{width:1920,height:1080,channels:3,background:'#
 assert(blank.length>9000)
 await assert.rejects(verifyPhoto(blank,[1920,1080]),/Blank or flat/)
 await assert.rejects(verifyPhoto(blank,[390,844]),/wrong size/)
+const validAudio=[235,245,235,290,245].map(ms=>({ms}))
+verifyPhotoSounds(validAudio,2)
+verifyPhotoSounds(validAudio.slice(0,3),'waiting')
+for(const broken of [validAudio.slice(0,-1),[...validAudio,{ms:245}],validAudio.slice(1)])
+  assert.throws(()=>verifyPhotoSounds(broken,2),/Unexpected phone/)
+assert.throws(()=>verifyPhotoSounds(validAudio,'waiting'),/Unexpected phone/)
 const coverage=auditCoverage()
 assert(coverage.resources>=10)
 assert.throws(()=>auditCoverage([...readdirSync('tests'),'lost-suite.mjs']),/Unassigned lost-suite/)

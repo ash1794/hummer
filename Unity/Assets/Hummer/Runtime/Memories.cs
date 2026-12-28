@@ -58,7 +58,7 @@ namespace Hummer.Game
                     Show("Couldn’t save the class record.",4);
                 }
             }
-            sound.Cue("coin");
+            sound.EndRound(round.EndSound);
             // Compose the ensemble at 16:9. No movement or inputs advance during this exposure.
             float ratio=(float)Screen.width/Screen.height;
             float fw=Mathf.Min(1,16f/(9*ratio)),fh=Mathf.Min(1,9*ratio/16);

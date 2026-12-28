@@ -79,7 +79,8 @@ namespace Hummer.Game
         internal static StudentModels Current => shared;
         #endif
         int users;
-        internal readonly Outfit[] Outfits = new Outfit[9];
+        internal const int OutfitCount = 10;
+        internal readonly Outfit[] Outfits = new Outfit[OutfitCount];
         internal readonly Material Fabric, Ground;
 
         StudentModels()

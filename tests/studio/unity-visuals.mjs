@@ -48,13 +48,15 @@ export function verifyDesktop(f){
   assert(f.hold.feet>1 && f.hold.print<12,'Long press launched early or photo never cleared')
   assert(f.leap.feet<1 && f.leap.feet<f.hold.feet*.45,'Release did not lift Hummer off the path')
   assert(f.pause.panel>55 && f.pause.resume>33,'Pause panel did not open')
+  assert(f['wrong-sit'].print<10 && f['lounge-live'].print>10,'Lounge did not require the requested action')
+  assert(f['lounge-print'].print>10 && f['lounge-held'].print>10,'Missing Lounge close-up')
 }
 
 // Compare the picture only. The player, timer and students behind the
 // print must remain live while the print itself holds the shutter frame.
-export async function verifyExposure(wait,print,frozen){
+export async function verifyExposure(wait,print,frozen,region={left:57,top:102,width:177,height:115}){
   async function pixels(data){
-    return sharp(data).extract({left:57,top:102,width:177,height:115}).removeAlpha().raw().toBuffer()
+    return sharp(data).extract(region).removeAlpha().raw().toBuffer()
   }
   const [a,b,c]=await Promise.all([wait,print,frozen].map(pixels))
   function difference(x,y){

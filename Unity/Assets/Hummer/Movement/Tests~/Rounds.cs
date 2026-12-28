@@ -22,14 +22,17 @@ namespace Hummer.Game
         {
             // Arm lengths and rear lens centre from the student skeleton and handset.
             var bind=new Vector3[17];
-            bind[5]=new Vector3(-.238f,.774f,0);
-            bind[11]=new Vector3(.238f,.774f,0);
+            var shoulders=new[]{.238f,.283f,.25f,.277f};
+            var sizes=new[]{.966f,1.054f,1.006f,1.03f};
+            var strides=new[]{1.94f,2.07f,1.96f,2f};
             bind[6]=bind[12]=Vector3.down*.447f;
             bind[7]=bind[13]=Vector3.down*.385f;
             foreach(int wait in new[]{0,85,120,180})
-            for(int id=0;id<2;id++)
+            for(int id=0;id<4;id++)
             {
-                var m=new StudentMotion(id,.125f,.966f,1.94f,bind);
+                bind[5]=new Vector3(-shoulders[id],.774f,0);
+                bind[11]=new Vector3(shoulders[id],.774f,0);
+                var m=new StudentMotion(id,id==0?.125f:.119f,sizes[id],strides[id],bind);
                 float peak=0;
                 for(int frame=-wait;frame<170;frame++)
                 {
@@ -38,7 +41,9 @@ namespace Hummer.Game
                     m.Animate((wait+frame)/60f,1f/60,Vector3.zero,0,0,0,watch,3*Vector3.forward,false,0,"",true);
                     if(frame<0&&m.gesture>.001f)throw new Exception("Raised hands before the first jump");
                     if(frame>=0&&frame<32)peak=Mathf.Max(peak,m.gesture);
-                    if(id!=0||frame<32||frame>=130)continue;
+                    if((id&1)!=0||frame<32||frame>=130)continue;
+                    if(id==2&&frame>=55&&m.Crouch<.40f)
+                        throw new Exception("The Lounge photographer stood over the cat");
                     var upper=m.Q[0]*m.Q[11];
                     var lower=upper*m.Q[12];
                     var grip=lower*m.Q[13];
@@ -55,6 +60,56 @@ namespace Hummer.Game
 
     public sealed partial class ClassRound
     {
+        // With a straight approach the two people requesting Lounge must
+        // still fit a narrow phone at the jump, whatever the reading delay.
+        // 19.5:9, 70 degree vertical FOV and the default class boom. Allow
+        // space for half a face beyond the centre line of each student.
+        internal static void CheckLoungeFraming()
+        {
+            using var game=new ClassRound(null,(_,__)=>1);
+            float worst=0;
+            for(int tick=0;tick<900;tick++)
+            {
+                game.Step(1f/60,Spawn,0,false,false,false,"",0);
+                for(int i=2;i<=3;i++)
+                {
+                    var a=game.students[i];
+                    float front=Mathf.Min(game.students[2].Z,game.students[3].Z);
+                    float depth=(a.Z-front+3+3.36f)*.966f-.1f;
+                    float room=depth*.7002f*9/19.5f;
+                    worst=Mathf.Max(worst,Mathf.Abs(a.Position.x-Spawn.x)+.21f-room);
+                }
+            }
+            if(worst>0)throw new Exception($"Lounge pair outside portrait frame by {worst:F2} units");
+            // Vary when the run starts. With a straight sprint there must
+            // be room to see the raised phone and run between the two.
+            foreach(float speed in new[]{2.8f,8f})
+            for(int wait=0;wait<450;wait+=7)
+            {
+                using var approach=new ClassRound(null,(_,__)=>1);
+                for(int frame=0;frame<wait;frame++)
+                    approach.Step(1f/60,Spawn,0,false,false,false,"",0);
+                for(int frame=0;frame*speed/60<13;frame++)
+                {
+                    float z=frame*speed/60;
+                    var a=approach.students[2];
+                    var b=approach.students[3];
+                    float xa=a.X, xb=b.X;
+                    approach.Step(1f/60,Spawn+z*Vector3.forward,speed,true,false,false,"",0);
+                    if(Mathf.Abs(a.X-xa)>a.Pace/60+.001f || Mathf.Abs(b.X-xb)>b.Pace/60+.001f)
+                        throw new Exception("Student jumped to a mark");
+                    if(z>=7 && !((a.X+Spawn.x)>.94f && (b.X+Spawn.x)<-.94f))
+                        throw new Exception("Students overlapped or blocked the approach");
+                    // Let a close approach reach the nearer classmate,
+                    // then give the camera space once the cat goes past.
+                    if(z>10.24f && z<=10.40f && b.Range>1.2f)
+                        throw new Exception("The nearest student backed away from a close greeting");
+                    if(z>=12.15f && b.X+Spawn.x> -1.32f)
+                        throw new Exception("A student obscured the chase camera");
+                }
+            }
+        }
+
         internal static void CheckCrossing()
         {
             using var game=new ClassRound(null,(_,__)=>1);
@@ -130,6 +185,58 @@ namespace Hummer.Game
                 Check(game.Count==2,"first portrait not awarded");
                 for(int i=109;i<=235;i++)Frame("sit",i);
                 Check(game.Count==2 && !game.Opening,"repeated the picture");
+            }
+        }
+
+        static void CheckListening()
+        {
+            foreach (string mode in new[]{"sit","occluded","leave","retry","wrong","flop"})
+            {
+                bool second = mode=="wrong" || mode=="flop";
+                Vector3 p=ClassRound.Spawn+(second?11:0)*Vector3.forward;
+                using var game=new ClassRound(null,(_,__)=>mode=="occluded"?0:1);
+                int lifts=0,contacts=0,heard=-1,planted=-1;
+                void TickAt(int frame,string action="",int age=0,bool up=false,bool land=false)
+                {
+                    game.Step(Tick,p+(up?.5f:0)*Vector3.up,0,false,up,land,action,age*Tick);
+                    if(game.RaisedPhone){lifts++;heard=frame;}
+                    if(game.PlantedPaw){contacts++;planted=frame;}
+                    if(game.Listening<0 || game.Listening>1 || (game.Listening>0 && !game.Holding))
+                        throw new Exception("The mix ducks outside a valid exposure.");
+                }
+                void Check(bool pass,string why)
+                {
+                    if(!pass)throw new Exception($"Photo sound {mode}: {why}");
+                }
+                for(int i=-60;i<-1;i++)TickAt(i);
+                TickAt(-1,up:true);TickAt(0,land:true);
+                Check(lifts==0 && game.EndSound=="","idle or takeoff played outcome");
+                game.TakeOpening();
+                if(mode=="leave")p-=Vector3.forward*14;
+                if(second)
+                {
+                    for(int i=1;i<=80;i++)TickAt(i,mode=="wrong"?"sit":"",i);
+                    Check(game.Count==0 && contacts==0 && game.Listening==0,"celebrated the wrong pose");
+                    for(int i=1;i<=75;i++)TickAt(i+80,"roll",i);
+                    Check(contacts==1 && planted==112 && game.Count==2,"missed or repeated paw contact");
+                }
+                else
+                {
+                    for(int i=1;i<=108;i++)
+                    {
+                        bool broke=mode=="retry" && i>=98;
+                        TickAt(i,broke?"":"sit",broke?0:i);
+                        if(i==97 && mode=="retry")Check(game.Listening>.65f,"no hush before exposure");
+                        if(broke)Check(game.Listening==0 && game.Count==0,"interrupted look retained the mix");
+                    }
+                    if(mode=="retry")for(int i=1;i<=62;i++)TickAt(i+108,"sit",i);
+                    Check(contacts==0,"a seated cat played Lounge");
+                }
+                bool valid=mode!="occluded" && mode!="leave";
+                Check(valid?lifts==1 && heard==17:lifts==0,"phone timing, occlusion or duplicate");
+                Check(game.Count==(valid?2:0),"sound timing altered the picture");
+                for(int i=0;i<2800&&!game.Done;i++)TickAt(500+i);
+                Check(game.Done && game.EndSound=="bell","timeout sounded like a reward");
             }
         }
 
@@ -217,6 +324,9 @@ namespace Hummer.Game
                 if(Landed && game.TakeOpening()){pose="sit";age=0;input=Vector2.zero;}
                 Require(game.Count>=count&&game.Count<=8,"Score moved backwards or exceeded eight");
                 Require(game.Elapsed>=time&&game.Elapsed<=45,"Invalid clock");
+                Require(game.Listening>=0&&game.Listening<=1&&(game.Listening==0||game.Holding),"Ducked without valid pose");
+                Require(!game.PlantedPaw || game.Holding && pose=="roll","Phantom forepaw");
+                Require(!(game.Count>count && (game.RaisedPhone || game.PlantedPaw)),"Crowded shutter");
                 Require(game.Progress>=0&&game.Progress<=1&&Array.IndexOf(Requests,game.Request)>=0,"Broken cue");
                 Require(!float.IsNaN(Position.sqrMagnitude)&&Position.sqrMagnitude<1e6f,"Invalid position");
                 Require(game.Count!=8||(!game.HasTarget&&game.FinishTime>0),"Finished with a target");
@@ -236,6 +346,7 @@ namespace Hummer.Game
                 }
             }
             Require(game.Done&&(game.Count==8||game.Elapsed==45),"Softlock");
+            Require(game.EndSound==(game.Count==8?"purr":"bell"),"Wrong ending sound");
             if(profile==0||profile==1)Require(game.Count==8,"Unrecoverable route");
             float frozen=game.Elapsed;
             int final=game.Count;
@@ -248,7 +359,9 @@ namespace Hummer.Game
         {
             StudentMotion.CheckOpeningReactions();
             ClassRound.CheckCrossing();
+            ClassRound.CheckLoungeFraming();
             CheckFirstPortrait();
+            CheckListening();
             var world=new CampusGround(File.ReadAllBytes(args[0]));
             int n=int.Parse(args[1]),first=int.Parse(args[2]),failures=0;
             if(n<1||n>100000||first<0||first>int.MaxValue-n)throw new ArgumentOutOfRangeException();

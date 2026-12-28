@@ -3,6 +3,7 @@
 // callback in the input controller cannot reproduce that ownership race.
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import {verifyExposure} from './unity-visuals.mjs'
 
 export async function steerAndPose(page,canvas,shot,w,h){
   const cdp=await page.context().newCDPSession(page)
@@ -36,7 +37,20 @@ export async function steerAndPose(page,canvas,shot,w,h){
       'The steering finger must survive both secondary releases')
     assert(!trace.some(([type])=>type==='touchcancel'),'The browser cancelled a gesture')
     const paper=await verifyTouchPortrait(photo)
-    return {trace,paper}
+    // Finish steering with the same thumb. Give the second jump no
+    // automatic pose, then use only the gold button for the requested shot.
+    await point(1,93,h-138);await wait(2710);await lift(1);await wait(310)
+    await point(4,w-56,h-50);await wait(95);await lift(4)
+    const waiting=await shot('thumbs-lounge-cue',870)
+    await assert.rejects(verifyTouchPortrait(waiting),/Missing opening portrait/)
+    await point(5,w-111,h-116);await wait(92);await lift(5)
+    const live=await shot('thumbs-lounge-live',335)
+    const print=await shot('thumbs-lounge-print',820)
+    const frozen=await shot('thumbs-lounge-held',340)
+    await verifyTouchPortrait(live,true)
+    const lounge=await verifyTouchPortrait(print,true)
+    await verifyExposure(live,print,frozen,{left:35,top:364,width:95,height:70})
+    return {trace,paper,lounge}
   }finally{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]}).catch(()=>{})
     await cdp.detach()
@@ -45,10 +59,11 @@ export async function steerAndPose(page,canvas,shot,w,h){
 
 // At portrait aspect the print belongs next to the cat. A white border
 // floating across the students' faces cannot pass as a successful photo.
-export async function verifyTouchPortrait(photo){
+export async function verifyTouchPortrait(photo,lounge=false){
   const pixels=await sharp(photo).resize(180,360,{fit:'fill'}).removeAlpha().raw().toBuffer()
   let paper=0
-  for(let y=184;y<269;y++)for(let x=0;x<76;x++){
+  const top=lounge?162:184
+  for(let y=top;y<top+85;y++)for(let x=0;x<76;x++){
     const i=(180*y+x)*3
     if(pixels[i]>225&&pixels[i+1]>213&&pixels[i+2]>175&&pixels[i]>=pixels[i+1])paper++
   }

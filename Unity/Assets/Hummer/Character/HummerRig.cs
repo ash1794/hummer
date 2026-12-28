@@ -50,26 +50,34 @@ namespace Hummer.Game
             pads[index].forward*(.045f*transform.lossyScale.y);
         static readonly int AirHeight=Shader.PropertyToID("_Airborne");
         static readonly int Resting=Shader.PropertyToID("_Resting");
+        static readonly int Cheek=Shader.PropertyToID("_CheekContact");
         MaterialPropertyBlock contact;
         // Measure settling from the head and shoulders rather than the name
         // of a clip. The shadow arrives with the body, even mid-transition.
-        float Contacts()
+        float Contacts(out Vector4 cheek)
         {
             for(int i=0;i<4;i++) padPositions[i]=PawPoint(i);
-            float lift=transform.InverseTransformPoint(FaceCentre).y;
+            // When he lies on his side the cheek falls outside the chest
+            // shadow. Follow the joint, including the return to standing.
+            Vector3 p=FaceCentre;
+            float lift=transform.InverseTransformPoint(p).y;
+            cheek=new Vector4(p.x,p.y,p.z,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,.28f,lift)));
             return Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.06f,.37f,lift));
         }
-        public void Contact(Material material)
+        public float Contact(Material material)
         {
-            material.SetFloat(Resting,Contacts());
+            material.SetFloat(Resting,Contacts(out var cheek));
             material.SetVectorArray(PawContact,padPositions);
+            material.SetVector(Cheek,cheek);
+            return cheek.w;
         }
         internal void Ground(Renderer patch,float height)
         {
             contact??=new MaterialPropertyBlock();
             contact.SetFloat(AirHeight,height);
-            contact.SetFloat(Resting,Contacts());
+            contact.SetFloat(Resting,Contacts(out var cheek));
             contact.SetVectorArray(PawContact,padPositions);
+            contact.SetVector(Cheek,cheek);
             patch.SetPropertyBlock(contact);
         }
         HummerTake previous;
