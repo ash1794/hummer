@@ -34,6 +34,24 @@ namespace Hummer.Game
             };
             for(int i=0;i<120;i++)yield return null;
             yield return Snap("home");
+            LoadNotices();
+            string legal=string.Concat(noticePages);
+            string target=Application.platform switch {
+                RuntimePlatform.OSXPlayer=>"macOS Mono",
+                RuntimePlatform.WindowsPlayer=>"Windows Mono",
+                RuntimePlatform.WebGLPlayer=>"WebGL IL2CPP",
+                _=>throw new InvalidOperationException("Missing player notice test")
+            };
+            int report=Array.FindIndex(noticePages,p=>p.StartsWith("Unity "+Application.unityVersion+" "+target,StringComparison.Ordinal));
+            if(report<1 || !legal.Contains("com.unity.modules.nvidia") ||
+               !legal.Contains("AMD FidelityFX Super Resolution 1 (MIT)") || !legal.Contains("THIRD PARTY NOTICES"))
+                Debug.LogError("Player credits are incomplete.");
+            Debug.Log($"HUMMER_CREDITS {target} pages={noticePages.Length} report={report+1} characters={legal.Length}");
+            Open(Panel.License);
+            noticePage=Mathf.Max(0,report);
+            yield return Snap("player-notices");
+            noticePage=0;
+            Open(Panel.None);
             Enter(Place.Studio);
             yield return WaitScene();
             yield return Snap("meet");
@@ -178,6 +196,9 @@ namespace Hummer.Game
             for(int i=0;i<3;i++)yield return null;
             yield return Snap("share");
             if(card)File.WriteAllBytes(Path.Combine(folder,"card.png"),card.EncodeToPNG());
+            Debug.Log($"HUMMER_RENDER_CALLBACK samples={UpscaleStatus.Samples} peakBytes={UpscaleStatus.MaxBytes}");
+            if(UpscaleStatus.Samples<30 || UpscaleStatus.MaxBytes!=0)
+                Debug.LogError("Inspect per-camera allocations in stable gameplay.");
             bool passed=runtimeErrors==0&&group&&card&&round.Count==8;
             Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
             Application.Quit(passed?0:1);

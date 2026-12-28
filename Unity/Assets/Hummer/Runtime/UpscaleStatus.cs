@@ -15,6 +15,10 @@ namespace Hummer.Game
         internal static Camera Studio { get; set; }
         static string reportedActive;
         static bool reportedPortrait, hasReport;
+#if HUMMER_REVIEW
+        internal static int Samples;
+        internal static long MaxBytes;
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Install()
@@ -31,6 +35,9 @@ namespace Hummer.Game
 
         static void Begin(ScriptableRenderContext context, Camera camera)
         {
+            #if HUMMER_REVIEW
+            long before=System.GC.GetAllocatedBytesForCurrentThread();
+            #endif
             if (!Application.isPlaying || camera.cameraType != CameraType.Game ||
                 !(RenderPipelineManager.currentPipeline is UniversalRenderPipeline urp)) return;
             var pipeline = UniversalRenderPipeline.asset;
@@ -59,7 +66,16 @@ namespace Hummer.Game
             if (CampusGame.CompactRenderer && portrait && pipeline.renderScale!=1f)
                 Debug.LogError("Compact camera exceeded the presentation budget.");
             #endif
-            if (hasReport && reportedActive==active && reportedPortrait==portrait) return;
+            if (hasReport && reportedActive==active && reportedPortrait==portrait)
+            {
+                #if HUMMER_REVIEW
+                // Compare stable callbacks separately from a mode change,
+                // where the one-off renderer diagnostic is expected.
+                long bytes=System.GC.GetAllocatedBytesForCurrentThread()-before;
+                if(++Samples>10)MaxBytes=System.Math.Max(MaxBytes,bytes);
+                #endif
+                return;
+            }
             hasReport = true;
             reportedActive = active;
             reportedPortrait = portrait;
