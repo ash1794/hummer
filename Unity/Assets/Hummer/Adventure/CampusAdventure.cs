@@ -175,10 +175,10 @@ namespace Hummer.Game
         public CampusAdventure(Transform parent,Func<Vector3,Vector3,float> sight,bool fresh)
             : this(parent,sight,fresh,AdventureSlot.Current) {}
 
-        CampusAdventure(Transform parent,Func<Vector3,Vector3,float> sight,bool fresh,AdventureSlot storage)
+        CampusAdventure(Transform parent,Func<Vector3,Vector3,float> sight,bool fresh,AdventureSlot storage,AdventureData data=null)
         {
             slot=storage;
-            map=AdventureData.Load();
+            map=data??AdventureData.Load();
             motor=sight?.Target as CampusMotor;
             state=slot.Read(fresh);
             if (state==null)
@@ -206,8 +206,20 @@ namespace Hummer.Game
         }
 #if UNITY_EDITOR
         // Play the real rule system against an isolated slot in edit-mode tests.
-        public static CampusAdventure Isolated(string seed="") =>
-            new CampusAdventure(null,null,false,new AdventureSlot(seed));
+        public static CampusAdventure Isolated(string seed="",CampusMotor motor=null,Vector3? pounceTarget=null)
+        {
+            AdventureData copy=null;
+            if(pounceTarget.HasValue)
+            {
+                // The centre of the pitch has no barrier close to Nimbu.
+                // Reposition him on a private map to test a blocked landing.
+                copy=JsonUtility.FromJson<AdventureData>(JsonUtility.ToJson(AdventureData.Load()));
+                copy.friends[2].at=pounceTarget.Value;
+            }
+            Func<Vector3,Vector3,float> sight=motor==null?null:motor.Sight;
+            return new CampusAdventure(null,sight,false,new AdventureSlot(seed),copy);
+        }
+        public float ApproachSample(Vector2 input) => Approach(input);
         public string Snapshot => JsonUtility.ToJson(state);
         public Vector3[] RouteSnapshot()
         {

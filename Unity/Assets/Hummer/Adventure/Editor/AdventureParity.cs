@@ -106,9 +106,56 @@ namespace Hummer.Game
             }
             finally { UnityEngine.Object.DestroyImmediate(body); }
         }
-        static void Invitations()
+        static void Terrain(CampusMotor motor)
         {
-            using var game=CampusAdventure.Isolated();
+            // These positions are relative to the exported Dhaba table.
+            // Both are in range and on the same level, only one can see Toofan.
+            using var game=CampusAdventure.Isolated(motor:motor);
+            Check(game.Track("cat",1),"track the Dhaba");
+            var toofan=game.Target;
+            var stool=toofan+new Vector3(3.56f,0,1.32f);
+            var lawn=toofan-new Vector3(3.56f,0,1.32f);
+            bool Clear(Vector3 p,Vector3 q)=>motor.Sight(p+Vector3.up*.48f,q+Vector3.up*.48f,.12f,.06f)>=1;
+            Vector2 Aim(Vector3 from,Vector3 to)=>new Vector2(to.x-from.x,to.z-from.z).normalized;
+            Check(!Clear(stool,toofan)&&Clear(lawn,toofan),"Dhaba blocker fixture moved");
+            Step(game,stool,"purr",1.2f);
+            Check(game.Request!="purr" && game.Friends==0 && game.ApproachSample(Aim(stool,toofan))==0,
+                "a stool should block both a greeting and automatic braking");
+            Step(game,lawn);
+            Check(game.Request=="purr" && game.ApproachSample(Aim(lawn,toofan))>.7f &&
+                game.ApproachSample(-Aim(lawn,toofan))==0,"open approach or passing by");
+            Step(game,lawn,"purr",1.2f);
+            Check(game.Friends==1,"clear greeting");
+
+            Check(game.Track("cat",2),"track the field");
+            var slope=new Vector3(139.53f,.032f,127.77f);
+            Step(game,slope);
+            Check(!Clear(slope,game.Target) && game.RouteSnapshot().Length==2 &&
+                Distance(game.Waypoint,game.Target)<.01f && game.Request=="",
+                "walk down to the field without granting a distant greeting");
+
+            // Stand at the rail on the pitch. Both takeoffs are clear.
+            // Only a landing on the cat's side of it can count.
+            var near=new Vector3(132.85f,-2,5.82f);
+            var far=near+Vector3.right*3;
+            Check(!Clear(near,far),"pitch obstacle fixture moved");
+            using var jump=CampusAdventure.Isolated(motor:motor,pounceTarget:near);
+            Check(jump.Track("cat",2),"track the pounce fixture");
+            foreach(bool blocked in new[]{true,false})
+            {
+                var start=near-Vector3.right;
+                Step(jump,start);
+                Check(jump.Request=="pounce","missing pounce on the clear side");
+                Step(jump,start,"pounce",Tick,true);
+                Step(jump,blocked?far:start,"",0,false,true);
+                Check(jump.Friends==(blocked?0:1),"pounce landing ignored sight");
+            }
+            Debug.Log("HUMMER_TERRAIN approach=2 slope=1 pounces=2");
+        }
+
+        static void Invitations(CampusMotor motor)
+        {
+            using var game=CampusAdventure.Isolated(motor:motor);
             string[] names={"Chai","Toofan","Nimbu","Footnote","Miso"};
             string[] moves={"meow","purr","pounce","nap","roll"};
             float[] ages={.55f,1.12f,0,1.35f,1.06f};
@@ -142,8 +189,8 @@ namespace Hummer.Game
                         Vector3 lip=centre+normal*(normal.x==0?1.8f:2.7f)+tangent*1.1f;
                         Step(game,lip+normal*1.87f);
                         Check(game.Request!="jump","outside reading reach");
-                        game.RouteSnapshot();
-                        var waypoint=game.Waypoint;
+                        Check(game.RouteSnapshot().Length>2 && Distance(game.Waypoint,game.Target)>.5f,
+                            "inside the shelf before reaching the edge at "+normal+" via "+game.Waypoint);
                         Step(game,lip+normal*1.83f);
                         Check(game.Request=="jump" && game.RouteSnapshot().Length==2 &&
                             Distance(game.Waypoint,game.Target)<.01f,"step into reading reach at "+normal);
@@ -454,7 +501,14 @@ namespace Hummer.Game
             checks=0;
             Routes();
             FirstRun();
-            Invitations();
+            var follower=new GameObject("Adventure sight check");
+            try
+            {
+                var motor=new CampusMotor(follower.transform);
+                Terrain(motor);
+                Invitations(motor);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(follower); }
             RoamAndCollect();
             DiscoveryRewards();
             FreeRoamCombos();
