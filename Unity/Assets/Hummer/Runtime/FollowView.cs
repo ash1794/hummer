@@ -105,7 +105,6 @@ namespace Hummer.Game
             }
             studio.SetActive(true);
             hummer.FineCoat(true);
-            UpscaleStatus.Studio=eye;
             player.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
             coat=1;view=0;
             hummer.PortraitTail(false);
@@ -201,6 +200,10 @@ namespace Hummer.Game
             if(!player||place==Place.Home)return;
             bool fitting=place==Place.Studio,late=round!=null;
             bool end=walk?.Ending==true;
+            // The same groom should resolve in campus portraits and the
+            // six-cat close-up as it does in the fitting room. Keep the
+            // cheaper moving-player pass for the whole approach.
+            UpscaleStatus.Studio=fitting || photo || end ? eye : null;
             var p=hummer.transform.position;
             float narrow=1-Mathf.InverseLerp(.55f,1.24f,eye.aspect);
             float blend(float k)=>snap||reduced?1f:1-Mathf.Exp(-k*dt);

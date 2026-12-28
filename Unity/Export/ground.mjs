@@ -1,6 +1,7 @@
 // node Unity/Export/ground.mjs http://127.0.0.1:5173 Unity/Assets/Hummer [replay.bytes]
 // Build the same collision surfaces as the game. The optional replay belongs
 // outside Assets and is consumed by Movement/Editor/CampusMotorReplay.cs.
+import {courtWorld} from './courtyards.mjs'
 import {chromium} from 'playwright'
 import {existsSync} from 'node:fs'
 import {mkdir,rename,writeFile} from 'node:fs/promises'
@@ -21,6 +22,7 @@ try{
   const entry=url.origin+'/__campus_ground'
   await page.route('**/*',route=>{
     const address=route.request().url()
+    if(address===url.origin+'/src/world.js')return courtWorld(route)
     if(address===entry)return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Campus ground</title>'})
     return new URL(address).origin===url.origin?route.continue():route.abort()
   })

@@ -9,6 +9,10 @@ namespace Hummer.Game
     {
         static readonly int Dye = Shader.PropertyToID("_Dye");
         static readonly int Tone = Shader.PropertyToID("_Tint");
+        static readonly int Flank = Shader.PropertyToID("_Flank");
+        static readonly int Ink = Shader.PropertyToID("_Ink");
+        static readonly int Bib = Shader.PropertyToID("_Bib");
+        static readonly int Iris = Shader.PropertyToID("_Iris");
         static readonly int Lift = Shader.PropertyToID("_Lift");
         static readonly int Eye = Shader.PropertyToID("_Gaze");
         static readonly int EyeFrame = Shader.PropertyToID("_EyeFrame");
@@ -39,11 +43,29 @@ namespace Hummer.Game
         internal Vector3 PlumePoint(int sample) => nodes[data.Tail+1+sample].position;
         internal Vector3 PawPoint(int index) => pads[index].position +
             pads[index].forward*(.045f*transform.lossyScale.y);
+        static readonly int AirHeight=Shader.PropertyToID("_Airborne");
+        static readonly int Resting=Shader.PropertyToID("_Resting");
+        MaterialPropertyBlock contact;
+        // Measure settling from the head and shoulders rather than the name
+        // of a clip. The shadow arrives with the body, even mid-transition.
+        float Contacts()
+        {
+            for(int i=0;i<4;i++) padPositions[i]=PawPoint(i);
+            float lift=transform.InverseTransformPoint(FaceCentre).y;
+            return Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.06f,.37f,lift));
+        }
         public void Contact(Material material)
         {
-            for(int i=0;i<4;i++)
-                padPositions[i]=PawPoint(i);
+            material.SetFloat(Resting,Contacts());
             material.SetVectorArray(PawContact,padPositions);
+        }
+        internal void Ground(Renderer patch,float height)
+        {
+            contact??=new MaterialPropertyBlock();
+            contact.SetFloat(AirHeight,height);
+            contact.SetFloat(Resting,Contacts());
+            contact.SetVectorArray(PawContact,padPositions);
+            patch.SetPropertyBlock(contact);
         }
         HummerTake previous;
         float phase, clock, pace, steering, transition, blendTime, previousAge, entry;
@@ -86,7 +108,7 @@ namespace Hummer.Game
                 if(lid!=null)
                 {
                     parent=lidFrames[i+1]=Child(parent,"Lid plane");
-                    parent.localRotation=lid.Rotation;
+                    parent.localRotation=HummerShape.Orbit(i)*lid.Rotation;
                     parent.localScale=lid.Stretch;
                 }
                 nodes[i+1] = bones[i] = Child(parent,data.Names[i]);
@@ -120,19 +142,24 @@ namespace Hummer.Game
             scratch = new HummerPose(nodes.Length);
             band = new HummerPose(nodes.Length);
             plume = new HummerPlume(data.Tail+1);
-            Tint(Color.white);
+            Colourway(0,Color.white,Color.white,Color.white,Color.white,Color.white);
             Scarf(false,new Color32(195,51,43,255));
             Pose("",0,0,0,0);
             carriage.Bind(current.Joints);
             initialized = false;
         }
 
-        // Additional linear albedo, independent of the scarf and eyes.
-        public void Tint(Color tint)
+        // Palette values are linear. Variant zero keeps the authored hero
+        // atlas. Residents share the geometry and never clone a material.
+        internal void Colourway(int variant,Color baseCoat,Color flank,Color ink,Color bib,Color iris)
         {
             for (int i = 0; i < 2; i++)
             {
-                blocks[i].SetVector(Tone,tint);
+                blocks[i].SetVector(Tone,new Vector4(baseCoat.r,baseCoat.g,baseCoat.b,variant));
+                blocks[i].SetVector(Flank,flank);
+                blocks[i].SetVector(Ink,ink);
+                blocks[i].SetVector(Bib,bib);
+                blocks[i].SetVector(Iris,iris);
                 renderers[i].SetPropertyBlock(blocks[i]);
             }
         }
@@ -442,7 +469,9 @@ namespace Hummer.Game
             if (Playable && !tail.InStudio && standing && chair.width<=0)
             {
                 carriage.Apply(current.Joints,data.Tail+1,transform,drive,turn,dt,take==null,Interest);
-                tail.Carry(current.Joints,data.Tail+1,dt,speed,turn,clock);
+                current.Gaze.x+=carriage.Eyes.x;
+                current.Gaze.y+=carriage.Eyes.y;
+                tail.Carry(current.Joints,data.Tail+1,dt,speed,turn,clock,Interest.magnitude);
             }
             else { carriage.Reset(); tail.Relax(); }
             tail.Studio(current.Joints,data.Tail+1,dt,speed < .001f && standing);
@@ -459,6 +488,7 @@ namespace Hummer.Game
             {
                 var joint = current.Joints[i];
                 if(!ReferenceEquals(lidFrames[i],null))lidFrames[i].localPosition=joint.P;
+                else if(i==6 || i==9)nodes[i].SetLocalPositionAndRotation(joint.P,HummerShape.Orbit(i-1)*joint.Q);
                 else nodes[i].SetLocalPositionAndRotation(joint.P,joint.Q);
                 nodes[i].localScale = joint.S;
             }

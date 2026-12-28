@@ -11,7 +11,7 @@ namespace Hummer.Game
         const float SpatialScale = 1f / 1.2f;
         static UniversalRenderPipelineAsset scaled;
         static Camera owner;
-        // True only in the fitting room. A still close-up needs the finest fibres.
+        // The model is the subject of a portrait. Resolve its finest fibres.
         internal static Camera Studio { get; set; }
         static string reported;
 
@@ -43,7 +43,7 @@ namespace Hummer.Game
             if (!owner && post && !camera.allowDynamicResolution && pipeline.renderScale==1f &&
                 (spatial || (portrait && string.IsNullOrEmpty(active))))
             {
-                // Resolve thin fibres at or above native size in the studio.
+                // Resolve thin fibres at or above native size in a close-up.
                 // Cap supersampling cost on mobile and high-DPI displays.
                 float area=(float)camera.pixelWidth*camera.pixelHeight;
                 float limit=Application.isMobilePlatform?1600000f:3700000f;

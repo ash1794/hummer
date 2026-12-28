@@ -107,6 +107,7 @@ namespace Hummer.Game
 
         void Release()
         {
+            UnloadFilm();
             if(UpscaleStatus.Studio==eye)UpscaleStatus.Studio=null;
             Shader.SetGlobalFloat("_HummerStudio",0);
             ResetPresentation();
@@ -129,7 +130,8 @@ namespace Hummer.Game
             accumulator=0;
             lastScore=lastFriends=unanswered=0;
             lastCall=-10;
-            postcard=photo=attempted=auto=dimmed=false;
+            postcard=photo=attempted=greeting=auto=dimmed=false;
+            resumeAt=0;
             eye.ResetAspect();
             eye.rect=new Rect(0,0,1,1);
             sound.SetPaused(false);
@@ -172,10 +174,12 @@ namespace Hummer.Game
                 {
                     round=new ClassRound(cast.transform,motor.Sight);
                     motor.Reset(ClassRound.Spawn,0);
+                    LoadFilm();
                 }
                 else
                 {
                     walk=new CampusAdventure(cast.transform,motor.Sight,fresh);
+                    walk.GroundWith(contact);
                     // A bare resume keeps the saved mode. Both title choices
                     // restore this same walk and explicitly pick their mode.
                     if(fresh||explore.HasValue)walk.FreeRoam=explore??false;
@@ -217,7 +221,7 @@ namespace Hummer.Game
             if(paused) {walk?.Save(); OnApplicationFocus(false);}
         }
         void OnApplicationQuit(){ walk?.Save(); PlayerPrefs.Save(); }
-        void OnDestroy(){ ReleaseUI(); }
+        void OnDestroy(){ UnloadFilm(); ReleaseUI(); }
         void Show(string text,float seconds=2.1f){toast=text;toastTime=seconds;}
 
         // Keep simulation transforms authoritative for collision, input and
@@ -270,9 +274,21 @@ namespace Hummer.Game
             jumpRequested=true;
         }
 
+        // Holding the stick through a requested pose means "keep going"
+        // once the photo or greeting registers. A released stick stays put.
+        float resumeAt;
+        bool greeting;
         string landingPose="";
         float poseDeadline;
-        bool CanQueuePose=>round!=null&&motor.Jumping&&round.InReach;
+        // During the few frames after releasing a quick tap Hummer may
+        // still be crouching. A second thumb is already asking for the
+        // pose. It must survive the launch, but never charge the jump.
+        bool ReleasedCrouch=>!held&&motor.Phase=="gather";
+        // At spawn a motionless game has not sampled visibility yet. Accept
+        // the intent on release, including a down/up pair in one frame.
+        // The landing still has to grant the exact same student request.
+        bool CanQueuePose=>round!=null&&(motor.Jumping||ReleasedCrouch||(!held && jumpRequested))&&
+            (round.InReach||!round.Started);
         bool Queued=>landingPose!=""&&time<=poseDeadline;
 
         void Act(string id,bool idle=false)
@@ -283,7 +299,7 @@ namespace Hummer.Game
                 // Only buffer the advertised photo pose for this flight.
                 // The landing still has to earn that same request.
                 landingPose=id;
-                poseDeadline=time+.76f;
+                poseDeadline=time+1.15f;
                 return;
             }
             if(playing&&(motor.Jumping||motor.Swimming||motor.Phase=="gather"))return;
@@ -327,12 +343,16 @@ namespace Hummer.Game
             if(!idle)walk?.ActionPressed(id);
             pose=id;poseTime=0;auto=idle;rest=0;
             attempted=stick.sqrMagnitude>.0025f;
+            greeting=attempted && walk?.Request==id && id=="purr";
+            // A wrong move gets a brief reaction. With the stick held
+            // only a requested pose may hold him through the shutter.
+            resumeAt=round!=null && attempted && round.Request!=id?time+.22f:0;
             if(id=="meow"||id=="groom"||id=="roll"||id=="stretch")sound.Cue(id);
             if(id=="purr"&&place==Place.Studio)sound.Cue(id);
         }
         void CancelPose()
         {
-            pose="";poseTime=0;auto=false;rest=0;attempted=false;
+            pose="";poseTime=0;auto=false;rest=0;attempted=greeting=false;resumeAt=0;
         }
         float Duration()
         {
@@ -351,7 +371,11 @@ namespace Hummer.Game
         }
         void Poses(bool moving)
         {
-            if(!moving)attempted=false;
+            if(!moving) { attempted=greeting=false; resumeAt=0; }
+            if(moving && attempted && resumeAt>0 && time>=resumeAt)CancelPose();
+            if(greeting && walk.Request!="purr" && resumeAt==0)greeting=false;
+            if(moving && attempted && round!=null && resumeAt==0 && poseTime>.2f &&
+               !round.Holding && round.Request!=pose)CancelPose();
             if(moving&&!attempted&&pose!=""&&pose!="meow"&&pose!="purr"&&pose!="pounce")CancelPose();
             if(moving){rest=0;lastMovement=time;}
             if(pose!="")
@@ -417,26 +441,26 @@ namespace Hummer.Game
                     var drive=TouchDrive(Tick);
                     move=drive.throttle*stick.normalized;
                     runAmount=drive.sprint;
-                    // A measured approach leaves the friend in front of the
-                    // player for a greeting. A deliberate sprint still passes.
-                    if(walk!=null&&!walk.FreeRoam&&walk.TargetType=="cat"&&walk.HasTarget&&
-                       !motor.Jumping&&thumbReach<1.76f)
-                    {
-                        float closing=Vector3.Distance(player.position,walk.Target);
-                        float near=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.6f,4.1f,closing));
-                        float pass=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.28f,1.76f,thumbReach));
-                        float slow=near*(1-pass);
-                        move*=1-.66f*slow;
-                        runAmount*=1-slow;
-                    }
                     running=runAmount>.35f;
                 }
-                if(attempted&&pose!="meow"&&pose!="purr"&&pose!="")move=Vector2.zero;
+                if(attempted && pose!="" && pose!="meow" && (pose!="purr" || greeting))move=Vector2.zero;
                 float theta=MovementBearing(move)*Mathf.Deg2Rad;
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 string oldPhase=motor.Phase;
                 movement=new Vector2(move.x*c+move.y*s,move.y*c-move.x*s);
                 bool sprint=running;
+                if(walk!=null && motor.Grounded && !jumpRequested && motor.Phase!="gather" && moving)
+                {
+                    float ease=walk.Approach(movement);
+                    if(ease>0)
+                    {
+                        // Look, shorten the stride, then walk through. No
+                        // steering, snap or input release is required to pass.
+                        movement*=1-.77f*ease;
+                        runAmount=(runAmount<0?(sprint?1:0):runAmount)*(1-ease);
+                        sprint=runAmount>.35f;
+                    }
+                }
                 if(round!=null)KeepTakeoff(oldPhase,ref movement,ref sprint,ref runAmount);
                 motor.Step(Tick,movement,sprint,runAmount);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");
@@ -449,8 +473,9 @@ namespace Hummer.Game
             if(round!=null)
             {
                 int before=round.Count;
-                round.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,action,poseTime);
+                round.Step(Tick,p,motor.Speed,motor.Moving||ReleasedCrouch,motor.Jumping,motor.Landed,action,poseTime);
                 stats?.Step(false,playInput,round.Started);
+                Shutter(before);
                 if(before==0&&round.Count>0)stats?.Event("First Class Photo");
                 if(round.Done)stats?.Event("Class Finished",round.Count);
                 if(motor.Landed)
@@ -458,8 +483,13 @@ namespace Hummer.Game
                     if(Queued&&round.Request==landingPose)Act(landingPose);
                     landingPose="";
                 }
-                else if(!motor.Jumping||time>poseDeadline)landingPose="";
-                if(round.Count>before){photoAt=round.Elapsed;sound.Cue("shutter");}
+                else if((!motor.Jumping&&!ReleasedCrouch)||time>poseDeadline)landingPose="";
+                if(round.Count>before)
+                {
+                    photoAt=round.Elapsed;
+                    if(attempted && !motor.Landed)resumeAt=time+.23f;
+                    sound.Cue("shutter");
+                }
                 if(round.Done){StartCoroutine(FinishRound());return;}
             }
             else
@@ -471,7 +501,11 @@ namespace Hummer.Game
                     action,poseTime,motor.Missed,motor.Splash);
                 if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreKind=="bank"?"wallet":"coin");}
                 if(walk.Butterflies>wings)sound.Cue("butterfly");
-                if(walk.Friends>lastFriends)stats?.Event("Friend Invited",walk.Friends);
+                if(walk.Friends>lastFriends)
+                {
+                    stats?.Event("Friend Invited",walk.Friends);
+                    if(attempted && pose!="meow" && pose!="pounce")resumeAt=time+.32f;
+                }
                 if(lastFriends!=walk.Friends){lastFriends=walk.Friends;sound.Cue("heart");sound.Cue("reply");}
                 if(walk.Ending)
                 {
@@ -494,7 +528,12 @@ namespace Hummer.Game
             bool gesture=string.IsNullOrEmpty(phase)||walk?.Ending==true;
             var chair=gesture&&(pose=="sit"||pose=="stretch")?motor.ChairSupport():default;
             hummer.Interest=Vector3.zero;
-            if(gesture && pose=="" && motor.Speed<.022f && !ending && !motor.InRoom &&
+            if(gesture && pose=="" && !ending && walk?.Glance is Vector3 point)
+            {
+                var ray=point-hummer.FaceCentre;
+                if(ray.sqrMagnitude>.05f)hummer.Interest=ray.normalized;
+            }
+            else if(gesture && pose=="" && motor.Speed<.022f && !ending && !motor.InRoom &&
                (round?.HasTarget==true||walk?.TargetType=="cat"&&walk.HasTarget))
             {
                 bool people=round!=null;
@@ -509,7 +548,8 @@ namespace Hummer.Game
                     hummer.Interest=glance.normalized*interest;
                 }
             }
-            hummer.Pose(gesture?pose:phase,gesture?poseTime:motor.MotionAge,motor.Speed,motor.Turn,Tick,movement,running,chair);
+            float age=gesture?(round!=null&&!auto?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
+            hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }
 

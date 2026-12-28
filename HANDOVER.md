@@ -4,6 +4,15 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
+### Local playtest · 28 December 2026
+
+The current pass is limited to Hummer, the play loop and level design. The website below is unchanged. The first playtest question is whether a newcomer follows Chai to a second friend without opening the map or needing instructions from us. The other is whether the picture in Late to Class matches the trick they thought they did.
+
+- Start Adventure with a fresh save. Walk up to Chai, meow and try to tag the departing cat. Stop on the grass and check that Chai waits. Purr by Toofan at the Dhaba. Tap the next name or press X, run downhill, then pounce with Nimbu. A miss must leave the invitation open. Climb the library ledge for Footnote. Lounge with Miso by RH 2. Run back via the avenue and check that Miso joins you. All five should arrive on the rug before the nap starts. Free roam must still allow detours without sending invitations.
+- Start Late to Class and hold forward across a shutter. Try a sit immediately after releasing Jump. Both students should take the photo, then Hummer should move on. A flying shot requires a clean jump through the frame and a landing. Check that the print shows the player’s pose and outfit. The 45-second round leaves room for recovery.
+- Run `node Unity/sync.mjs`, then `node Unity/cli.mjs check` and `node Unity/Export/campus.test.mjs Unity/Assets/Hummer`. Use the [native review player](Unity/Assets/Hummer/Character/README.md) to check the first three approaches, five invitations, save, ending and photo timing. Run the [packaged player checks](Unity/Web/README.md) on the actual Unity Web output as well.
+- Keep analytics and playtest recordings private. Compare the share of starts reaching 60 active seconds, visits reaching a second invitation, successful rounds and repeat attempts once the build has players. Separate loading failures and returning saves from fresh starts where possible. The current counts describe the previous build. Phone browser emulation still needs a handset check.
+
 ### Website release · 28 December 2026
 
 The [live site](https://hummer.ash1794.me/) uses `352e65358c4cd73ff7930ae4`. A dedicated JPEG now supplies [the link preview](https://hummer.ash1794.me/unity/build/352e65358c4cd73ff7930ae4/hummer-on-campus.jpg). LinkedIn Post Inspector rendered it on the root URL. The Twitterbot and browser checks returned the same JPEG. The [promo pack](https://hummer.ash1794.me/unity/build/f1ae56b3f25ba331c705cd6a/Hummer-on-Campus-Promos.zip) contains the link, landscape, Story and feed images plus two paintings without lettering. See [link previews](Unity/Web/README.md#link-previews).

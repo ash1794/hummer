@@ -87,7 +87,7 @@ namespace Hummer.Game
         static Rect R(float x,float y,float w,float h)=>new Rect(x,y,w,h);
         // The stock IMGUI photo blit lifts sRGB a second time on a linear
         // player. Sample the same pixels as the native screenshot export.
-        void Picture(Rect r,Texture2D image,bool crop=true,Rect? source=null)
+        void Picture(Rect r,Texture image,bool crop=true,Rect? source=null)
         {
             if(Event.current.type!=EventType.Repaint||!image)return;
             Rect uv=source??new Rect(0,0,1,1);

@@ -14,10 +14,13 @@ export function parseIndex(text=read('RESOURCE_INDEX.md')){
 }
 export function locate(ref){
   const [file,section]=ref.split('#')
-  if(!/^[\w./-]+$/.test(file)||file.includes('..')||file.startsWith('/'))throw Error('Bad resource path')
+  if(!/^[\w.~/-]+$/.test(file)||file.includes('..')||file.startsWith('/'))throw Error('Bad resource path')
   const lines=read(file).split('\n')
   if(!section)return file
-  const index=lines.findIndex(l=>file.endsWith('.md')?l.replace(/^#+ /,'')===section:
+  const index=lines.findIndex(l=>file.endsWith('.md')?l.replace(/^#+ /,'')===section||
+    (/^#+ /.test(l)&&l.replace(/^#+ /,'').toLowerCase().replace(/ +/g,'-')===section):
+    file.endsWith('.cs')?new RegExp('(?:void|IEnumerator|bool|float)\\s+'+section+'\\s*\\(').test(l):
+    file.endsWith('.html')?l.includes('id="'+section+'"'):
     file.endsWith('.json')?l.trim().startsWith('"'+section+'":'):
     new RegExp('(?:function|class|const|let|def)\\s+'+section+'\\b').test(l))
   if(index<0)throw Error('Update missing section in RESOURCE_INDEX.md for '+ref)

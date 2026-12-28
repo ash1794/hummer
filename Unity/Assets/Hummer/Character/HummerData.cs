@@ -221,6 +221,8 @@ namespace Hummer.Game
                 for (int k = 0; k < 16; k++) binds[i][k] = reader.ReadSingle();
             for(int i=0;i<Lids.Length;i++)
                 if(Lids[i]!=null)binds[i]=Lids[i].Correction*binds[i];
+            var headSpace=binds[2];
+            var coatSpace=headSpace.inverse;
             var vertices = new Vector3[n];
             var normals = new Vector3[n];
             var colors = new Color[n];
@@ -238,7 +240,10 @@ namespace Hummer.Game
             for (int i = 0; i < n; i++)
             {
                 int field = i*fields, tag = i*stride;
-                var p = vertices[i] = new Vector3(values[field],values[field+1],values[field+2]);
+                var p = new Vector3(values[field],values[field+1],values[field+2]);
+                // Texture coordinates remain in the painted rest frame.
+                vertices[i]=part==0?HummerShape.Coat(p,headSpace,coatSpace):
+                    part==1?HummerShape.Detail(tags[tag+3],tags[tag+4],tags[tag+7]/255f,p):p;
                 growth[i] = new Vector4(-p.x,p.y,p.z,values[field+6]);
                 if (part == 0)
                 {

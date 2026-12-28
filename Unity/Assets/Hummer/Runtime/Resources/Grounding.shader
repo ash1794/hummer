@@ -15,7 +15,7 @@ Shader "Hummer/Grounding"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _PawContact[4];
-            float _Airborne;
+            float _Airborne, _Resting;
             CBUFFER_END
             struct V { float4 p:SV_POSITION; float2 uv:TEXCOORD0; float3 pos:TEXCOORD1; };
             V vert(float4 p:POSITION,float2 uv:TEXCOORD0)
@@ -30,6 +30,8 @@ Shader "Hummer/Grounding"
                 // A wider falloff keeps the shadow legible against high-frequency
                 // pavers and grass when it is foreshortened by the low camera.
                 float seated=.41*(1.-smoothstep(0.,.78,r))*(1.-saturate(r)*.99);
+                float nest=exp(-2.9*r)*(1.-smoothstep(.62,1.,r));
+                seated=lerp(seated,.73*nest,_Resting);
                 float inFlight=.655*exp(-2.10*r)*(1.-smoothstep(.52,1.,r));
                 float contact=lerp(seated,inFlight,air);
                 // Core contact softens and disappears when the paw lifts.

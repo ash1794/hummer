@@ -32,6 +32,23 @@ The first command loads the game's own `makeHummer()` in a clean page. It captur
 
 The second command independently decodes the three assets and compares them to a fresh browser character. It checks vertex attributes, joint names and parents, both inverse bind sets, every triangle, the coat displacements, the groomed guard strands, all animation takes, the looping endpoints and the actual skinned positions of sampled vertices. It also checks that walk, trot and run begin on the striped forepaw in straight and curved clips.
 
+## Review the Unity player
+
+The export comparison checks the shared source. At load time, `HummerShape.cs` reshapes the coat and facial details in the rest pose. `HummerRig.cs` also rotates the eye and eyelid controls with the sockets. `HummerCarriage.cs` and `HummerTail.cs` handle the moving silhouette. Review the results in the player with the actual coat material.
+
+On the Mac authoring setup, use a fresh output directory for each review. The last step needs NumPy and OpenCV in the selected Python environment.
+
+```sh
+HUMMER_REVIEW=1 node Unity/cli.mjs mac
+D=$(mktemp -d "$PWD/checks/engine/hero-review.XXXXXX")
+checks/engine/review/Mac/Hummer.app/Contents/MacOS/"Hummer Review" \
+  -screen-fullscreen 0 -screen-width 1280 -screen-height 800 \
+  -reviewPath "$D" -logFile "$D/run.log"
+python3 tests/unity-shadow.py "$D"
+```
+
+Compare `face`, `profile`, `profile-sit` and `face-photo` against the previous run at the same resolution. Follow the hindquarters through the numbered `stand` and `stride` captures, then check the chase, the cricket pitch, the library catch, `running-home`, `sunset-approach` and `all-home`. Review the timed photos against their shutter poses. Repeat at 430 × 932 in a new directory for portrait framing. The shadow measurement checks those two jumps. Likeness, rhythm and legibility in motion still need a human playthrough on the target device.
+
 ## Integrate
 
 Use a linear-color URP project. Keep `Character/Resources/HummerFur.shader` and its two relative HLSL includes together. All components are runtime code. The single player and friend cats share three meshes, textures, materials and animation samples.
@@ -59,4 +76,4 @@ rig.Pose(state, ageInSeconds, speed01, signedTurn, deltaTime, worldInput, sprint
 
 The skinned body, padded feet, eye geometry, gaze, eyelids, tongue, jaw, whiskers, ears, 29 independently animated tail anchors, loose tail fibres and removable scarf come from the same game character. The URP shader carries the pigmentation and grain in rest coordinates. Depth, shadow and motion-vector passes apply the same deformations. The motion-vector pass uses Unity's previous skinned positions and the previous frame's loose-fibre and whisker offsets.
 
-The recorded takes represent a level surface and the library catch. The motor controls trajectory, orientation and action choice. This port does not solve new paw placements for arbitrary uneven terrain, gaze targets or tail collisions against every possible obstacle. The shader uses URP light probes, main light and shadows, so the browser and Unity will differ in final lighting. Inspect the face and coat at play distance in the target project.
+The recorded takes represent a level surface and the library catch. The motor controls trajectory, orientation and action choice. Paw placement on arbitrary uneven terrain and tail collisions with scenery remain approximate. Gaze follows selected encounters. The shader uses URP light probes, main light and shadows, so the browser and Unity will differ in final lighting. Inspect the face and coat at play distance in the target project.

@@ -28,9 +28,17 @@ namespace Hummer.Game
                 hint="Jump then "+next;
             else if(round.Request==""&&!motor.Jumping&&round.Approaching)
             {
-                hint=touch?"Run to the pair":"Shift   Run to the next pair";
-                if(round.Count>=4&&string.IsNullOrEmpty(msg))
-                    msg="For a flying shot, run and hold Jump. Release to leap.";
+                // Once a pair is out to the side or behind, pushing up
+                // indefinitely runs away from them. Point back into the lane.
+                Vector3 delta=round.Target-player.position;
+                float turn=Mathf.DeltaAngle(bearing+manualOffset,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg);
+                if(Mathf.Abs(turn)>119)hint=touch?"Pull back to the pair":"S   Back to the pair";
+                else if(turn>29)hint=touch?"Move right to the pair":"D   Move right to the pair";
+                else if(turn< -29)hint=touch?"Move left to the pair":"A   Move left to the pair";
+                else hint=touch?"Push up to the next pair":"W   Move to the next pair";
+                if(round.Count>=2&&Mathf.Abs(turn)<=25&&motor.Speed>.36f && delta.magnitude<=11f &&
+                   !round.Correcting && round.Elapsed-photoAt>.75f)
+                    msg=touch?"Flying shot? Hold Jump at 4 m":"Flying shot? Hold Space at 4 m";
             }
             else if(motor.Jumping&&!round.InReach)
                 hint="Land near the pair";
@@ -76,6 +84,7 @@ namespace Hummer.Game
             if(Button(R(right-77,y,77,42),"Pause",false,15))Open(Panel.Pause);
             string wanted=late?round.Request:walk.SuggestedMove;
             string hint=late?round.Hint:walk.Hint;
+            bool leading=!late && hint=="" && wanted=="" && walk.RouteHint!="";
             string msg=late?round.Message:walk.Message;
             if(late)
             {
@@ -95,6 +104,7 @@ namespace Hummer.Game
                         Fill(R(w-edge-step,edge+step,step,h-2*(edge+step)),tint);
                     }
                 }
+                ShowPrint(age);
                 ClassGuide(ref hint,ref msg);
                 if(CanQueuePose)
                 {
@@ -174,6 +184,14 @@ namespace Hummer.Game
                 bool preview=late&&round.Count>0&&round.Upcoming!="";
                 float mw=late?(preview?144:82):Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
                 bool offLeft=pos<x, offRight=pos>right;
+                if(leading)
+                {
+                    // The existing marker is also a button. Teach one turn,
+                    // then name the place as soon as its route is in view.
+                    hint=(offLeft || offRight || centre.z<=0) && !expanded
+                        ? (touch?"Tap "+walk.TrailLabel+" to turn":"X   Turn toward "+walk.TrailLabel)
+                        : walk.RouteHint;
+                }
                 string arrow=offLeft?"<   ":offRight?"   >":"";
                 // Keep the direction visible until the jump cue can replace
                 // it. A close pair can also be just behind the portrait lens.
@@ -192,9 +210,10 @@ namespace Hummer.Game
                     if(!string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
                     // Keep the touch target above Moves, hints and the door prompt.
                     float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
-                    // Anchor the bottom edge above the cat. A marker rooted at
-                    // its top edge covered Chai completely on the opening lawn.
-                    float lift=!late && walk.TargetType=="cat" && centre.z>0 && !offLeft && !offRight ? 44 : 0;
+                    // Keep the marker above the residents. From the entrance
+                    // the whole sunset gathering fits behind one label.
+                    bool residents=!late && (walk.TargetType=="cat" || walk.TargetType=="stage");
+                    float lift=residents && centre.z>0 && !offLeft && !offRight ? 44 : 0;
                     float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,h-reserve));
                     var bounds=R(left,baseY,mw,34);
                     // Prioritize Hummer's silhouette over a central guide while
@@ -241,7 +260,7 @@ namespace Hummer.Game
                 {
                     float bx=right-98;
                     string primary=prompt?wanted:"meow";
-                    MoveButton(R(bx,h-100,98,64),primary,KeyHint(primary,false),true,19);
+                    MoveButton(R(bx,h-100,98,64),primary,KeyHint(primary,false),!leading,19);
                     string secondary=primary=="jump"?"meow":"jump";
                     MoveButton(R(bx-80,h-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
                     if(Button(R(bx+8,h-161,90,49),expanded?"Close":"Moves",false,16))expanded=!expanded;
@@ -275,7 +294,7 @@ namespace Hummer.Game
                 {
                     var a=moves[i];
                     string label=names||unit<52?a.key:unit<88?a.key+"\n"+a.label:KeyHint(a.id);
-                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||(!auto&&!prompt&&pose==a.id),14))Act(a.id);
+                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||(!leading&&!auto&&!prompt&&pose==a.id),14))Act(a.id);
                 }
                 if(!motor.Jumping&&!motor.InRoom&&walk.DoorSlug=="")
                     Notice(!string.IsNullOrEmpty(hint)?hint:"WASD   Move     Shift   Run     Space   Hop   /   Hold to leap",h-120);

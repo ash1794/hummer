@@ -19,7 +19,7 @@ namespace Hummer.Game
         readonly float size;
         readonly List<Vector3> route=new List<Vector3>(384);
         Vector3 last,next;
-        bool valid,hasBearing;
+        bool valid,hasBearing,withinReach;
         int goal=-1;
 
         public AdventureTrail(AdventureData map,Func<Vector3,Vector3,float> sight,CampusMotor motor)
@@ -127,6 +127,26 @@ namespace Hummer.Game
             return true;
         }
 
+        // A ray to a cat two units below the lawn intersects the ground
+        // on the way down. Sweep at paw height over the actual slope. Only
+        // the guide may use this shortcut. Greetings still require sight.
+        bool DownToField(Vector3 p,Vector3 q)
+        {
+            if(motor==null || !map.field.Contains(q) || q.y>-.1f || p.y-q.y<.35f ||
+               Mathf.Abs(p.y-motor.BaseHeight(p.x,p.z))>.05f)return false;
+            int n=Mathf.CeilToInt(Distance(p,q)/.175f);
+            float lastFloor=p.y;
+            for(int i=1;i<=n;i++)
+            {
+                var at=Vector3.Lerp(p,q,(float)i/n);
+                float floor=motor.BaseHeight(at.x,at.z);
+                if(Mathf.Abs(floor-lastFloor)>.16f || map.pool.Contains(at) ||
+                   motor.Height(at.x,at.z,float.PositiveInfinity,.325f)>floor+.035f)return false;
+                lastFloor=floor;
+            }
+            return Mathf.Abs(lastFloor-q.y)<.05f;
+        }
+
         void Walk(Vector3 p,Vector3 approach)
         {
             Flood(Cell(approach));
@@ -153,16 +173,24 @@ namespace Hummer.Game
             route.Add(approach);
         }
 
+        // The approach node is behind a cat already at the bricks. Cross
+        // the grab boundary immediately even for a sub-stride movement.
+        bool AtEdge(Vector3 p,AdventureSave.Mark mark) =>
+            mark.type=="cat" && map.friends[mark.index].ledge && map.shelf.Gap(p)<=map.reach+.00001f;
+        bool Stale(Vector3 p,AdventureSave.Mark mark,float stepSquared) =>
+            !valid || (p-last).sqrMagnitude>stepSquared || withinReach!=AtEdge(p,mark);
+
         void Build(Vector3 p,Vector3 target,AdventureSave.Mark mark)
         {
             valid=true;
+            withinReach=AtEdge(p,mark);
             hasBearing=false;
             last=p;
             route.Clear();
             route.Add(p);
             if (mark.type=="cat" && map.friends[mark.index].ledge)
             {
-                if (Mathf.Abs(p.y-target.y)>=.08f || Distance(p,target)>=3.6f)
+                if (!withinReach && (Mathf.Abs(p.y-target.y)>=.08f || Distance(p,target)>=3.6f))
                     Walk(p,map.friends[mark.index].foot);
                 route.Add(target);
             }
@@ -175,20 +203,24 @@ namespace Hummer.Game
                 else Walk(p,map.perches[first].at);
                 for (int i=first+1;i<=mark.index;i++) route.Add(map.perches[i].at);
             }
+            // Keep the prints, the look key and Chai on the same line
+            // across open ground. Shelves and stepped climbs keep their approach.
+            else if (motor!=null && mark.type=="cat" && (Visible(p,target) || DownToField(p,target))) route.Add(target);
             else Walk(p,target);
         }
 
         public IReadOnlyList<Vector3> Path(Vector3 p,Vector3 target,AdventureSave.Mark mark)
         {
-            if (!valid || (p-last).sqrMagnitude>.52f) Build(p,target,mark);
+            if (Stale(p,mark,.52f)) Build(p,target,mark);
             return route;
         }
         public Vector3 Next(Vector3 p,Vector3 target,AdventureSave.Mark mark)
         {
-            if (!valid || (p-last).sqrMagnitude>.03f) Build(p,target,mark);
+            if (Stale(p,mark,.03f)) Build(p,target,mark);
             if (hasBearing) return next;
             hasBearing=true;
-            if (Visible(p,target)) return next=target;
+            if ((mark.type=="cat" && route.Count==2 && motor!=null && !map.friends[mark.index].ledge) ||
+                Visible(p,target)) return next=target;
             // Preserve a short first stride when the next cell is hidden.
             next=route.Count>1?route[1]:target;
             for (int i=2;i<route.Count;i++)

@@ -23,6 +23,9 @@ namespace Hummer.Game
         Vector3 player,grounded;
         Room inside,door;
         Friend nearby;
+        int playmate=-1;
+        float takeoff,leadUntil;
+        bool runningTrail;
         string lastAction="",prompt="",objective="",journal;
         bool dirty,disposed,free,carried,wasAir,ignoreJump,jumpQueued;
         string queuedAction,blockedAction;
@@ -66,12 +69,75 @@ namespace Hummer.Game
         public Vector3 DoorDirection => door==null?Vector3.zero:new Vector3(-door.nx,0,-door.nz);
         public string Request { get; private set; }="";
         static bool StoryTarget(string type) => type=="cat" || type=="stage";
-        public string Objective => Ending || inside!=null?"":free && !HasTarget?"Free roam":objective;
-        public string Hint => Ending?"":prompt.Length>0?prompt:combo.Hint;
-        public string SuggestedMove => Request.Length>0?Request:Ending?"":combo.NextMove;
+        // One invitation at a time. The optional trick line still scores in
+        // Adventure, but it shouldn't ask for a sit during a chase or a greeting.
+        bool Following => !free && HasTarget && TargetType=="cat" && friends?.Leading==true && Request=="";
+        // A greeting ends a meeting. Leave the next trail legible through
+        // the reply, even when the combo could otherwise repeat that move.
+        // A deliberate trick or a detour hands the cue back to the player.
+        bool OnTrail => !free && HasTarget && StoryTarget(TargetType) &&
+            (Following || time<leadUntil || (runningTrail && !combo.Active));
+        bool StoryCue => OnTrail || (!free && HasTarget && TargetType=="cat" &&
+            (Friends<2 || Distance(player,Target)<10));
+        public string RouteHint
+        {
+            get
+            {
+                if(!OnTrail || Request!="" || Friends==0 || Distance(player,Target)<6.5f)return "";
+                if(Following)return friends.Tagged?"Stay with Chai":"Catch up to Chai";
+                if(TargetType=="stage")return "Join the sunset catnap";
+                return map.friends[TargetIndex].action switch {
+                    "meow"=>"Chai is on Mess Lawns",
+                    "purr"=>"Meet Toofan at the Dhaba",
+                    "pounce"=>"Race Nimbu on the cricket pitch",
+                    "nap"=>"Climb up to the library ledge",
+                    "roll"=>"Look for Miso by RH 2",
+                    _=>""
+                };
+            }
+        }
+        public string Objective => Ending || inside!=null?"":free && !HasTarget?"Free roam":Following?"Follow Chai":objective;
+        public string Hint => Ending?"":prompt.Length>0?prompt:StoryCue?"":combo.Hint;
+        public string SuggestedMove => Request.Length>0?Request:Ending || StoryCue?"":combo.NextMove;
         public bool CarriedPose => carried || blockedAction!=null;
         public string Area { get; private set; }
         public string Message { get; private set; }="";
+        // A held stick at sprint speed used to cross the entire greeting
+        // window while a new player read the hint. Slow only on a direct,
+        // unobstructed approach. Never brake on a sideways pass or a ledge.
+        internal float Approach(Vector2 travel)
+        {
+            if(free || !HasTarget || TargetType!="cat" || map.friends[TargetIndex].ledge)return 0;
+            var to=Target-player;
+            if(Mathf.Abs(to.y)>.55f || to.sqrMagnitude>46.24f)return 0;
+            var dir=new Vector2(to.x,to.z);
+            float aim=Vector2.Dot(dir.normalized,travel.normalized);
+            if(aim<.68f || (motor!=null && !trail.Visible(player,Target,.12f)))return 0;
+            float facing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.68f,.96f,aim));
+            return facing*Mathf.SmoothStep(0,1,Mathf.InverseLerp(6.8f,3.2f,dir.magnitude));
+        }
+
+        // The look target may be moving. Never steer the player or the
+        // camera toward it, or feed the fluttering position to navigation.
+        internal Vector3? Glance
+        {
+            get
+            {
+                if(inside!=null || Ending || motor==null)return null;
+                if(friends?.PlayTarget is Vector3 ball && Distance(ball,player)<7.6f &&
+                   motor.Sight(player+Vector3.up*.43f,ball,.1f,.015f)>.99f)return ball;
+                if(nearby!=null)return nearby.at+Vector3.up*.46f;
+                if(Request!="")return null;
+                if(wings?.Nearby is Vector3 wing &&
+                   motor.Sight(player+Vector3.up*.45f,wing)>.98f)return wing;
+                if(Following)
+                {
+                    var guide=friends.GuidePosition+Vector3.up*.4f;
+                    if(motor.Sight(player+Vector3.up*.45f,guide)>.98f)return guide;
+                }
+                return null;
+            }
+        }
         public Vector3 Target { get; private set; }
         public Vector3 Waypoint => HasTarget?trail.Next(grounded,Target,state.target):Target;
         public bool HasTarget => !Ending && inside==null && state.target!=null && (!free || !StoryTarget(TargetType));
@@ -95,12 +161,15 @@ namespace Hummer.Game
                 carried=lastAction.Length>0;
                 blockedAction=queuedAction;
                 if (wasAir || jumpQueued) ignoreJump=true;
+                playmate=-1;
+                leadUntil=0;
                 free=slot.Roaming=value;
                 ClearPrompt();
                 journal=null;
             }
         }
 
+        internal void GroundWith(GameObject stamp) => friends?.GroundWith(stamp);
         public CampusAdventure(Transform parent,Func<Vector3,Vector3,float> sight,bool fresh)
             : this(parent,sight,fresh,AdventureSlot.Current) {}
 
@@ -175,6 +244,7 @@ namespace Hummer.Game
             Save();
             disposed=true;
             listeners?.Dispose();
+            friends?.Dispose();
             wings?.Dispose();
             prints?.Dispose();
             if (outside!=null) UnityEngine.Object.Destroy(outside);
@@ -318,6 +388,39 @@ namespace Hummer.Game
             }
             return index;
         }
+        void Welcome(int index,Vector3 p)
+        {
+            ClearPrompt();
+            if(state.friends.Contains(index))return;
+            var cat=map.friends[index];
+            state.friends.Add(index);
+            leadUntil=time+8;
+            wings?.Burst(friends?.PositionOf(index)??cat.at,true);
+            Notify(cat.reply);
+            // Only a fresh invitation starts a run. Read the destination
+            // after the journal advances, including a manually tracked cat.
+            if(friends!=null && friends.Invite(index,trail,state.target,Target,p,Friends==map.friends.Length))
+                Message="Follow Chai to "+map.friends[TargetIndex].name+"!";
+        }
+
+        bool ResolvePounce(Vector3 p,bool airborne,bool landed,bool interrupted)
+        {
+            if(playmate<0)return false;
+            if(airborne && !interrupted && time-takeoff<1.1f)return true;
+            int i=playmate;
+            playmate=-1;
+            Vector3 field=map.friends[i].at;
+            // The leap must finish on the pitch. Casting from beside Nimbu
+            // and jumping away, missing a ledge or changing mode can't pay.
+            if(!interrupted && landed && time-takeoff<1.1f && Distance(p,field)<5.6f &&
+               Mathf.Abs(p.y-field.y)<.36f && (motor==null || trail.Visible(p,field,.12f)))
+            {
+                Welcome(i,p);
+                return true;
+            }
+            return false;
+        }
+
         void Interact(Vector3 p,string action,float age,bool airborne,bool holding)
         {
             int index=Nearest(p);
@@ -329,9 +432,7 @@ namespace Hummer.Game
                 if (cat.ledge)
                 {
                     var shelf=map.shelf;
-                    float dx=Mathf.Max(0,Mathf.Abs(p.x-shelf.at.x)-shelf.w*.5f);
-                    float dz=Mathf.Max(0,Mathf.Abs(p.z-shelf.at.z)-shelf.d*.5f);
-                    float gap=Mathf.Sqrt(dx*dx+dz*dz);
+                    float gap=shelf.Gap(p);
                     if (gap<=map.reach+.00001f)
                     {
                         if (holding) { Prompt("jump","Release to climb"); return; }
@@ -341,21 +442,27 @@ namespace Hummer.Game
                     if (airborne || gap>.16f || Mathf.Abs(p.y-shelf.at.y)>.075f) return;
                 }
                 bool launch=action=="pounce" && age<=.18f;
-                float radius=previous==cat?(launch?4.55f:3.86f):3.48f;
-                if (Distance(p,cat.at)<radius && Mathf.Abs(p.y-cat.at.y)<1.32f && (!airborne || launch))
+                // Hummer can call across a few metres. A displayed 2 m
+                // spans 2.50..4.17 world units. The other greetings need
+                // contact, and Footnote always requires the reading shelf.
+                float radius=cat.ledge?3.48f:index==0?5.45f:4.18f;
+                if(previous==cat)radius+=launch?.82f:.38f;
+                if (Distance(p,cat.at)<radius && Mathf.Abs(p.y-cat.at.y)<1.32f && (!airborne || launch)
+                    && (cat.ledge || motor==null || trail.Visible(p,cat.at,.12f)))
                 {
                     nearby=cat;
                     Prompt(cat.action,cat.ask);
                     if (action==cat.action && age>=map.Find(action).inviteAt && (action!="pounce" || launch))
                     {
-                        ClearPrompt();
-                        state.friends.Add(index);
-                        wings?.Burst(cat.at,true);
-                        Notify(cat.reply);
-                        // A game of tag is an invitation, never a second mission.
-                        // Read the next destination only after the save advances.
-                        if (friends!=null && friends.Invite(index,trail,state.target,Target,p))
-                            Message="Chai takes off. Catch him if you can!";
+                        if(launch)
+                        {
+                            if(!airborne)return;
+                            playmate=index;
+                            takeoff=time;
+                            friends?.Spring(index,p,Yaw);
+                            ClearPrompt();
+                        }
+                        else Welcome(index,p);
                     }
                 }
             }
@@ -409,6 +516,12 @@ namespace Hummer.Game
             if ((messageTime-=dt)<=0) Message="";
             action=action??"";
             bool start=action.Length>0 && (action!=lastAction || age<lastAge || action==queuedAction);
+            if(start && !carried)leadUntil=0;
+            // CampusMotor.Speed is a fraction of full sprint. A planted
+            // paw or a sideways detour frees the ambient suggestions again.
+            Vector3 step=position-player,goal=Target-player;
+            step.y=goal.y=0;
+            runningTrail=moving && speed>.21f && Vector3.Dot(step.normalized,goal.normalized)>.42f;
             if (start || action.Length==0) carried=false;
             if (action==blockedAction || (action=="pounce" && ignoreJump)) carried=true;
             queuedAction=blockedAction=null;
@@ -439,7 +552,8 @@ namespace Hummer.Game
                     if (!airborne) foreach (var entry in map.rooms) if (entry.Near(p)) { door=entry; break; }
                     Collect(p,airborne || splash);
                     if (free) ClearPrompt();
-                    else Interact(p,action,age,airborne || splash,caught && !landed);
+                    else if(!ResolvePounce(p,airborne,landed,missed || splash || caught))
+                        Interact(p,action,age,airborne || splash,caught && !landed);
                     if (dirty && !airborne && saveAge>=4) Save();
                 }
                 bool tagged=friends?.Tagged==true;
@@ -450,8 +564,9 @@ namespace Hummer.Game
                     wings?.Burst(friends.GuidePosition,true);
                     if(!Ending && TargetType=="cat" && Request=="")
                     {
-                        messageTime=2.5f;
-                        Message="Tag! Chai lets you win.";
+                        // Only a fresh invitation starts a run. A resume has
+                        // the friend already at sunset and can't pay twice.
+                        Discover("Tag! You caught Chai",5);
                     }
                 }
                 prints?.Step(time,dt,player,HasTarget?trail.Path(grounded,Target,state.target):null);

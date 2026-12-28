@@ -219,11 +219,21 @@ void Pavement(float3 positionWS, float2 vMapUv, inout float3 diffuseColor,
     float2 field=p/2.789719626168224-float2(-46.,0.);
     if(length(field/float2(18.,17.))<1.){
       float stripe=sin(field.x*1.64+.08*mottling.g);
-      turf*=1.+.046*smoothstep(-.22,.22,stripe);
+      turf*=.94+.115*smoothstep(-.33,.33,stripe);
+      turf*=1.+.09*mottling.g-.09*grain.b;
       float scuff=(1.-smoothstep(.25,1.22,abs(field.x+.27*mottling.g)))*
         (1.-smoothstep(.28,1.8,abs(abs(field.y)-4.72)));
       float track=sin(p.x*3.14+.39*grain.g);
       float3 clay=diffuseColor.rgb*float3(.91,.91,.96)*(1.+1.3*grit+.22*grain.g+.18*mottling.g-.19*scuff+.035*track);
+      // Broken chalk at the popping and return creases. Filter at
+      // grazing angles, preserving the worn line on the original texture.
+      float2 crease=abs(field)*2.789719626168224;
+      float end=abs(crease.y-13.87);
+      float chalk=min(max(end-.034,crease.x-3.08),
+                      max(abs(crease.x-2.19)-.034,abs(crease.y-15.95)-2.08));
+      float aa=max(.012,resolution*.66);
+      float paint=(1.-smoothstep(-aa,aa,chalk+.023*grain.r))*saturate(.81+.26*dust.r+.18*grain.g);
+      clay=lerp(clay,float3(.86,.78,.56),paint);
       turf=lerp(turf,clay,hard);
     }
     float3 macadam=diffuseColor.rgb*float3(.72,.82,.94)*(1.+grit+.175*grain.b+.12*mottling.g);

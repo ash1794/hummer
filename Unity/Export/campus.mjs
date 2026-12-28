@@ -10,8 +10,11 @@ import {pipeline} from 'node:stream/promises'
 import {createGzip} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
 
+import {courtyardHooks} from './courtyards.mjs'
+
 const hooks={
   '/src/world.js':[
+    ...courtyardHooks,
     // These small props normally load only when the two students appear.
     ['import {placeProps}', 'import {placeProps,setChaiTable}'],
     ['  const life=createLife(scene,terrain)',`  setChaiTable(scene)
@@ -24,7 +27,19 @@ const hooks={
   ],
   '/src/garden.js':[
     ['  function patch(i,j){','  let recordCell;function patch(i,j){'],
-    ['      if(rng()<.024&&border>.26&&hue>.31){',`      const flower=rng()<.024&&border>.26&&hue>.31
+    // The decorative planting mask clears the entire cricket oval. Put
+    // closely cut grass back on the outfield, down the real slope. Leave
+    // the clay wicket, the chalk arc and the kit bags free of long blades.
+    ['const border=mask.room(x,z,local)',`let border=mask.room(x,z,local)
+      if(recordCell && border<.072 && terrain.base(x,z)<-.001){
+        const ground=surfaces.cricket
+        const dx=abs(x-ground.x),dz=abs(z-ground.z)
+        const radial=hypot(dx,dz*ground.w/ground.d)
+        const edge=min(abs(radial-13.5*PLAN)-.23,max(dx-1.41*PLAN,dz-6.64*PLAN))
+        if(radial<ground.w*.5 && edge>.115 && terrain.floor(x,z,Infinity,.17)<=terrain.base(x,z)+.015)
+          border=min(.43,edge)
+      }`],
+    ['      if(rng()<.024&&border>.26&&hue>.31){',`      const flower=rng()<.024&&border>.26&&hue>.31&&y>=0
       recordCell?.(u*cells+v,border,y,flower)
       if(flower){`],
     ['  return {patch,step}',`  return {patch,step,sample(i,j,visit){

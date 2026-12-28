@@ -5,6 +5,8 @@ import {gunzipSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {Matrix4} from 'three'
+import {centre} from '../../src/layout.js'
+import {amphitheatreHeight} from '../../src/props.js'
 
 const root=resolve(process.argv[2]||'Unity/Assets/Hummer','Generated/Resources')
 
@@ -76,6 +78,12 @@ function check(area){
     for(let i=0;i<count;i++){
       const site=take(Float32Array,18)
       transform.set(...site.subarray(0,12),0,0,0,1)
+      if(name==='Sunset catnap · cotton dhurrie'){
+        // A valid mesh can still be underneath the raised stage floor.
+        const [,y]=transform.elements.slice(12,14)
+        assert.ok(Math.abs(y-amphitheatreHeight(centre.x,centre.z))<.001)
+        assert.equal(count,1)
+      }
       assert.ok(transform.determinant()>0,name)
       assert.ok(site[16]===0||site[16]<site[17])
       const key=[site[3],site[7],site[11]].join(',')
@@ -98,7 +106,7 @@ function check(area){
     assert.ok(tufts>1_000_000)
     assert.equal(new Set(patches).size,patches.length)
     const byName=new Map(rows.map(r=>[r.name,r.spans]))
-    for(const key of ['Pavement','Library · elevations','ASHOKA UNIVERSITY','Chai and jalebis',
+    for(const key of ['Pavement','Library · elevations','ASHOKA UNIVERSITY','Chai and jalebis','Sunset catnap · cotton dhurrie',
       'Garden walls · contact','Fallen leaves','Leaf shadows','Grass blades','Fine grass'])
       assert.ok(byName.has(key),key)
     for(const name of ['Broadleaf 0','Broadleaf 1','Broadleaf 2','Palm','Glossy foliage','Hibiscus','Daisies','Flower borders']){

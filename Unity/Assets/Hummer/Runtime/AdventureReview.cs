@@ -242,12 +242,82 @@ namespace Hummer.Game
             Debug.Log($"HUMMER_DOORS passed={passed}/12 wallTicks={wallTicks} lifted={retracted} maxPitch={wallAngle:F1} minReach={minReach:F2} maxStep={fastest:F1} maxRay={maxRay:F1} margin={edgeMargin:F3} contactPitch={closePitch:F1}");
         }
 
+        // No orbit or path button. A full forward hold, a pause to read,
+        // and the gold action should reach both cats on a portrait screen.
+        IEnumerator ReviewLawn()
+        {
+            Enter(Place.Adventure,true,false);
+            yield return WaitScene();
+            float oldAspect=eye.aspect;
+            eye.aspect=390f/844;
+            touch=true;
+            Advance(80);
+            int visible=0,samples=0;
+            for(int i=0;i<2;i++)
+            {
+                steeringFinger=17;stickCenter=Pad;
+                Deflect(Pad+Vector2.down*115f);
+                string ask=i==0?"meow":"purr";
+                int tick=0;
+                while(tick++<1280&&walk.Request!=ask)
+                {
+                    Advance(1);
+                    if(i==1 && tick>66 && walk.Residents.Leading)
+                    {
+                        Vector3 pos=eye.WorldToViewportPoint(walk.Residents.GuidePosition+Vector3.up*.34f);
+                        if(pos.z>0 && pos.x>.02f && pos.x<.98f && pos.y>.1f && pos.y<.88f)visible++;
+                        samples++;
+                    }
+                }
+                Advance(77);
+                var offset=walk.Target-player.position;
+                float reach=Vector3.Dot(player.forward,offset);
+                Debug.Log($"HUMMER_THUMB target={ask} ticks={tick} afterRead={reach:F2} guide={visible}/{samples}");
+                if(tick>=1280 || walk.Request!=ask || reach<.57f)
+                    Debug.LogError("Holding up ran through a greeting or lost the lawn.");
+                Act(ask);Advance(i==0?40:76);
+                if(walk.Friends!=i+1)Debug.LogError("A moving greeting didn't count.");
+                StopSteering();Advance(70);
+            }
+            if(samples<500 || visible<samples*.75f)
+                Debug.LogError("Chai is too hard to follow at mobile width.");
+            // Use the same recenter action as a tap on the gold target.
+            // Reaching the pitch should take one turn, even if a thumb stays
+            // down at full deflection until the pounce cue comes into view.
+            FaceGoal();Advance(89);
+            var mark=walk.Waypoint;
+            var launch=player.position;
+            steeringFinger=18;stickCenter=Pad;
+            Deflect(Pad+Vector2.down*115f);
+            int crossing=0;
+            while(crossing++<1030&&walk.Request!="pounce")
+            {
+                Advance(1);
+                if(crossing==642 && (walk.SuggestedMove!="" || walk.RouteHint==""))
+                    Debug.LogError("An optional trick displaced the cricket pitch mid-run.");
+                if(crossing==307 || crossing==642 || crossing==803)
+                {
+                    eye.aspect=oldAspect;
+                    yield return Snap("to-field-"+crossing);
+                    eye.aspect=390f/844;
+                }
+            }
+            Advance(52);
+            Debug.Log($"HUMMER_FIELD {launch} via {mark} to {walk.Target} at {player.position} ticks={crossing} cue={walk.Request}");
+            if(crossing>1030 || walk.Request!="pounce")
+                Debug.LogError("A single aim from the Dhaba missed the pitch.");
+            StopSteering();Advance(9);
+            Act("pounce");Advance(46);
+            if(walk.Friends!=3)Debug.LogError("The approach to Nimbu lost the joint landing.");
+            eye.aspect=oldAspect;
+            ClearInput();touch=false;
+        }
+
         IEnumerator ReviewTag()
         {
             var chai=walk.Residents;
             ClearInput();
-            if(!chai.Leading)Advance(140);
-            if(!chai.Waiting)Advance(72);
+            for(int t0=0;t0<212 && !chai.Waiting;t0++)Advance(1);
             var marker=chai.GuidePosition;
             Advance(24);
             bool waited=chai.Waiting && Vector3.Distance(marker,chai.GuidePosition)<.02f;
@@ -285,12 +355,70 @@ namespace Hummer.Game
                 yield break;
             }
             if (walk.FreeRoam) walk.FreeRoam = false;
-            bool caught = false, sunset = false;
+            bool caught = false, sunset = false, approached = false;
             int ticks = 0, blocked = 0, followThrough = 0;
+            int legs=0,flight=0;
+            bool aligned=false, framedStage=false;
+            float closest=20,highest=0,stepSize=0;
+            Vector3 companion=walk.Residents.PositionOf(4);
+            float homeStep=0,nearest=100;
+            int together=0;
+            bool avenue=false,arrived=false;
+            var nimbu=walk.Residents.PositionOf(2);
+            float furthest=0,largestStep=0;
+            Vector3 wicket=default,lastBall=default;
+            var lastGuide=walk.Residents.GuidePosition;
             var marker = player.position;
             for (; ticks < 14400 && !walk.Finished; ticks++)
             {
                 int invited = walk.Friends;
+                if(invited==5 && !walk.Ending)
+                {
+                    // Check each stride before Gather has any chance to
+                    // put a missing cat at its seat for the end photograph.
+                    Vector3 at=walk.Residents.PositionOf(4);
+                    if(!avenue && Vector3.Distance(at,walk.Stage)<99)
+                    {
+                        AdventureShortcut(KeyCode.X);
+                        avenue=true;
+                    }
+                    if(!walk.Residents.AtMat(4))
+                    {
+                        float separation=Vector3.Distance(player.position,at);
+                        nearest=Mathf.Min(nearest,separation);
+                        var screen=eye.WorldToViewportPoint(at+Vector3.up*.32f);
+                        if(screen.z>0 && screen.x>.07f && screen.x<.93f && screen.y>.12f && screen.y<.88f && separation<10)
+                        {
+                            if(++together==105)yield return Snap("running-home");
+                        }
+                    }
+                    homeStep=Mathf.Max(homeStep,Vector3.Distance(companion,at));
+                    companion=at;
+                    if(!arrived && walk.Request=="nap")
+                    {
+                        arrived=true;
+                        int waiting=0;
+                        for(int i=0;i<5;i++)if(walk.Residents.AtMat(i))waiting++;
+                        Debug.Log($"HUMMER_HOME visible={together} step={homeStep:F3} clearance={nearest:F3} waiting={waiting}");
+                        if(waiting<5 || homeStep>.21f || nearest<.66f || together<105)
+                            Debug.LogError("Return run lost a companion, crossed Hummer or skipped an arrival.");
+                        yield return Snap("all-home");
+                    }
+                }
+                // At the aisle the next paw print turns sharply into the
+                // arena. Use the same turn cue a portrait player can tap.
+                if(!framedStage && walk.TargetType=="stage" && Vector3.Distance(player.position,walk.Stage)<20)
+                {
+                    AdventureShortcut(KeyCode.X);
+                    framedStage=true;
+                }
+                if(invited==2 && !aligned && Vector3.Distance(player.position,walk.Target)<20)
+                {
+                    // Face the pitch with the actual waypoint button. Steering
+                    // aims the cat independently in this automated playthrough.
+                    AdventureShortcut(KeyCode.X);
+                    aligned=true;
+                }
                 stick = Vector2.zero;
                 running = false;
                 if (held && ((motor.Phase=="gather" && motor.PhaseAge>=.52f) ||
@@ -341,11 +469,81 @@ namespace Hummer.Game
                     caught = true;
                     yield return Snap("reading-catch");
                 }
+                if(invited==2 && (pose=="pounce" || flight>0))
+                {
+                    var other=walk.Residents.PositionOf(2);
+                    if(!(walk.Residents.PlayTarget is Vector3 ball) || ball.y< -1.929f || ball.y> -1.69f)
+                        Debug.LogError("Nimbu lost the ball or it left its bounce envelope.");
+                    else if(flight==0)wicket=lastBall=ball;
+                    else
+                    {
+                        if(Vector3.Distance(lastBall,ball)>.131f)
+                            Debug.LogError("Discontinuous pitch ball.");
+                        lastBall=ball;
+                        if(flight==17 && (ball.y< -1.8f || Vector3.Distance(wicket,ball)<1.12f))
+                            Debug.LogError("Pitch contact missed the leap.");
+                    }
+                    stepSize=Mathf.Max(stepSize,Vector3.Distance(other,nimbu));
+                    nimbu=other;
+                    closest=Mathf.Min(closest,Vector3.Distance(other,player.position));
+                    highest=Mathf.Max(highest,other.y+2);
+                    if(++flight==2||flight==10||flight==17||flight==24)
+                    {
+                        yield return Snap("pitch-"+flight);
+                        // Orthogonal witness of this same tick. Restore the
+                        // actual follow camera before advancing the simulation.
+                        Vector3 cameraAt=eye.transform.position;
+                        var look=eye.transform.rotation;
+                        var focus=player.position+Vector3.up*.27f;
+                        eye.transform.position=focus-player.right*2.25f+Vector3.up*.28f;
+                        eye.transform.LookAt(focus);
+                        yield return Snap("bound-"+flight);
+                        eye.transform.SetPositionAndRotation(cameraAt,look);
+                    }
+                    if(walk.Friends>invited)
+                    {
+                        Debug.Log($"HUMMER_PITCH flight={flight} step={stepSize:F3} clearance={closest:F3} height={highest:F3}");
+                        if(flight<10 || stepSize>.125f || closest<.66f || highest<.26f || !motor.Landed)
+                            Debug.LogError("Shared pounce lost its landing or clearance.");
+                    }
+                }
                 if (walk.Friends > invited)
                 {
+                    if(walk.Friends==5)companion=walk.Residents.PositionOf(4);
                     Debug.Log("HUMMER_INVITE " + walk.Friends + " " + pose + " tick " + ticks);
                     yield return Snap("invite-" + walk.Friends);
-                    if(walk.Friends==1)yield return ReviewTag();
+                    if(walk.Friends==1)
+                    {
+                        yield return ReviewTag();
+                        lastGuide=walk.Residents.GuidePosition;
+                    }
+                    if(walk.Friends==2)
+                    {
+                        Debug.Log($"HUMMER_CHASE legs={legs} furthest={furthest:F1} step={largestStep:F3}");
+                        if(legs<3 || furthest>18 || largestStep>.2f)
+                            Debug.LogError("Chai broke stride or disappeared on the way to Toofan.");
+                    }
+                }
+                if (walk.Friends==1 && walk.Residents.Leading)
+                {
+                    var guide=walk.Residents.GuidePosition;
+                    largestStep=Mathf.Max(largestStep,Vector3.Distance(guide,lastGuide));
+                    lastGuide=guide;
+                    furthest=Mathf.Max(furthest,Vector3.Distance(guide,player.position));
+                    if(legs<4 && Vector3.Distance(player.position,walk.Target)<98-23*legs)
+                    {
+                        legs++;
+                        yield return Snap("chase-"+legs);
+                    }
+                }
+                if (!approached && walk.TargetType=="stage" && Vector3.Distance(player.position,walk.Stage)<17)
+                {
+                    approached=true;
+                    yield return Snap("sunset-approach");
+                    var spot=eye.WorldToScreenPoint(walk.Stage+Vector3.up*.65f);
+                    if(spot.z<=0 || spot.x<=0 || spot.x>=Screen.width ||
+                       goalCue.Contains(new Vector2(spot.x, Screen.height-spot.y)/Scale))
+                        Debug.LogError("The sunset gathering is out of view or behind its waypoint.");
                 }
                 if (walk.Ending && walk.EndingTime >= 4 && !sunset)
                 {
@@ -357,7 +555,7 @@ namespace Hummer.Game
             while (takingPicture) yield return null;
             if (!group) Debug.LogError("Missing in-game sunset on the keepsake");
             ClearInput();
-            if (!caught || !sunset || walk.Friends != 5 || !walk.Finished || panel != Panel.End)
+            if (!caught || !approached || !arrived || !sunset || walk.Friends != 5 || !walk.Finished || panel != Panel.End)
             {
                 Debug.LogError($"HUMMER_ADVENTURE stalled at {walk.Objective}, {player.position}, {walk.Request}, {motor.Phase}");
                 yield break;

@@ -65,15 +65,28 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Shared walk, consent, multiplayer, offline fallback | `server/README.md#Client contract` · `src/visitors.js#visitors` | `tests/visitors-browser.mjs` |
 | Git privacy, license, credit, public source | `ops/SOURCE-RELEASE.md#Review the candidate` · `ops/source-scope.json#modules` | `tests/source-audit.mjs` |
 | Rebuild the coat, Blender installation and stale material inputs | `production/blender.mjs` · `model/build.sh` | `tests/blender.mjs` |
+| Unity Adventure opening and the first greeting | `Unity/Assets/Hummer/Adventure/CampusAdventure.cs#Approach` | `Unity/Assets/Hummer/Adventure/Editor/AdventureParity.cs#FirstRun` |
+| Following Chai and turning towards the cricket pitch | `Unity/Assets/Hummer/Adventure/CampusFriends.Run.cs` · `Unity/Assets/Hummer/Adventure/CampusAdventure.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs#ReviewLawn` |
+| Unity garden climbing routes and the final nap | `Unity/Export/courtyards.mjs` · `Unity/Export/catnap.mjs` | `Unity/Export/campus.test.mjs` |
+| Pouncing with Nimbu on Sunken Field | `Unity/Assets/Hummer/Adventure/PitchBall.cs` · `Unity/Assets/Hummer/Adventure/CampusFriends.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs#ReviewAdventure` |
+| Unity shutter timing and the printed keepsake | `Unity/Assets/Hummer/Runtime/ClassSnapshot.cs` · `Unity/Assets/Hummer/Class/ClassRules.cs#PoseSample` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ReviewStrideShots` |
+| Unity buffered pose, jump release or held movement | `Unity/Assets/Hummer/Runtime/CampusGame.cs` · `Unity/Assets/Hummer/Class/ClassRound.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ReviewShutter` |
+| Unity head shape, eye angle, fur growth and resident markings | `Unity/Assets/Hummer/Character/HummerShape.cs` · `Unity/Assets/Hummer/Character/HummerPigment.hlsl` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ScreenReview` |
+| Unity gaze, ear attention and tail carriage | `Unity/Assets/Hummer/Character/HummerCarriage.cs` · `Unity/Assets/Hummer/Character/HummerTail.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity wall framing, obstruction or sudden rotation | `Unity/Assets/Hummer/Runtime/FollowView.cs` · `Unity/Assets/Hummer/Movement/CampusCollision.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity missed photo, pair spacing or pose cue | `Unity/Assets/Hummer/Class/ClassRules.cs` · `Unity/Assets/Hummer/Runtime/Hud.cs` | `Unity/Assets/Hummer/Class/Editor/ClassChecks.cs` |
-| Unity round pressure, retry or invalid scoring | `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs` · `Unity/Web/README.md` | `sh Unity/Assets/Hummer/Movement/Tests~/rounds.sh 10000` |
-| Students miss Hummer's call or float at a stop | `Unity/Assets/Hummer/Adventure/CampusListeners.cs` · `Unity/Assets/Hummer/Class/StudentSeats.cs` · `Unity/Assets/Hummer/Class/StudentMotion.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
+| Unity round pressure, retry or invalid scoring | `Unity/Assets/Hummer/Movement/Tests~/Rounds.cs` · `Unity/Web/README.md` | `Unity/Assets/Hummer/Movement/Tests~/rounds.sh` with 10000 rounds |
+| Students miss Hummer's call | `Unity/Assets/Hummer/Adventure/CampusListeners.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
+| Students float at a stop | `Unity/Assets/Hummer/Class/StudentSeats.cs` · `Unity/Assets/Hummer/Class/StudentMotion.cs` | `Unity/Assets/Hummer/Runtime/AdventureReview.cs` |
 | Unity keyboard turns, manual aim and a stable class lane | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/FollowView.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs#ReviewKeyboardTurns` |
-| Unity held jump, HUD or missing landing shadow | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` · `tests/unity-shadow.py` |
-| Social thumbnail, LinkedIn, X, Story and feed posters | `Unity/Web/README.md#link-previews` · `ops/promo.mjs` · `Unity/Web/index.html` | `Unity/Web/package.test.mjs` · LinkedIn Post Inspector |
-| Visits, play starts, time played, outcomes and privacy | `Unity/Web/README.md#website-play-counts` · `Unity/Assets/Hummer/Runtime/PlayStats.cs` · `Unity/Web/index.html#hummer-stats` | `tests/unity-stats.sh` · `tests/unity-stats.mjs` |
-| Unity release, game ZIPs, mobile and iframe tests | `Unity/Web/README.md` · `ops/UNITY-DISTRIBUTION.md` | `tests/unity-play.mjs` · `Unity/Web/package.test.mjs` |
+| Unity held jump or HUD | `Unity/Assets/Hummer/Runtime/PlayerInput.cs` · `Unity/Assets/Hummer/Runtime/Hud.cs` | `Unity/Assets/Hummer/Runtime/PlayerReview.cs` |
+| Missing landing shadow | `Unity/Assets/Hummer/Runtime/Resources/Grounding.shader` · `Unity/Assets/Hummer/Runtime/PlayerReview.cs` | `tests/unity-shadow.py` |
+| Social thumbnail, LinkedIn and X | `Unity/Web/README.md#link-previews` · `Unity/Web/index.html` | `Unity/Web/package.test.mjs` · LinkedIn Post Inspector |
+| Story and feed posters | `Unity/Web/README.md#link-previews` · `ops/promo.mjs` | `Unity/Web/package.test.mjs` |
+| Visits, play starts, time played and outcomes | `Unity/Web/README.md#website-play-counts` · `Unity/Assets/Hummer/Runtime/PlayStats.cs` | `tests/unity-stats.sh` |
+| Website event privacy | `Unity/Web/index.html#hummer-stats` | `tests/unity-stats.mjs` |
+| Unity release, game ZIPs and mobile | `Unity/Web/README.md` · `ops/UNITY-DISTRIBUTION.md` | `Unity/Web/package.test.mjs` |
+| Unity iframe play and packaged delivery | `tests/unity-host.mjs` | `tests/unity-play.mjs` · `tests/unity-delivery.mjs` |
 | Unity editor, imports or cached build | `Unity/cli.mjs` · `Unity/sync.mjs` | `tests/unity-cli.mjs` |
 | Unity paw placement, rising from sit or sliding on a turn | `Unity/Assets/Hummer/Character/HummerFooting.cs` · `Unity/Assets/Hummer/Character/HummerRig.cs` | `Unity/Assets/Hummer/Editor/HummerBuild.cs` |
 | Unity portrait match, bones, hair or pose transfer | `Unity/Export/hero.mjs` · `Unity/Assets/Hummer/Character/README.md` | `Unity/Export/hero-check.mjs` |

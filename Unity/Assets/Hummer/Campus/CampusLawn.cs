@@ -67,6 +67,13 @@ namespace Hummer.Game
                         p.flower = (float)(.075 + .077 * Next());
                         p.bloom = new Vector4(1, (float)(.69 + .31 * Next()), Next() < .5 ? .23f : .8f, 0);
                     }
+                    // Below grade is the mown outfield. Keep its close
+                    // silhouette while keeping the clay and painted lines bare.
+                    if(p.point.y<0)
+                    {
+                        p.height*=.43f;
+                        p.tint*=.91f;
+                    }
                     plants[count++] = p;
                 }
             }
@@ -104,7 +111,7 @@ namespace Hummer.Game
             {
                 int key = i + j * 256;
                 if (!patches.TryGetValue(key, out var patch)) continue;
-                var center = new Vector3(-(i + .5f) * Grid, .1f, (j + .5f) * Grid);
+                var center = new Vector3(-(i + .5f) * Grid, .1f+(patch.height?[(Cells+1)*(Cells/2)]??0f), (j + .5f) * Grid);
                 if ((center - eye).sqrMagnitude > 24 * 24 || !CampusBatches.Visible(planes, center, 3.6f)) continue;
                 int slot = (i & 15) + Window * (j & 15);
                 Tile tile = cache[slot] ??= new Tile();
@@ -123,7 +130,7 @@ namespace Hummer.Game
                     if (d < 100 && p.flower > 0)
                         draw[2].Add(Place(p, p.cos * p.flower, p.sin * p.flower, p.flower), p.bloom);
                     if (d < 5.4f * 5.4f)
-                        draw[3].Add(Place(p, -p.sin * p.width, p.cos * p.width, .68f + .37f * p.height), p.tint);
+                        draw[3].Add(Place(p, -p.sin * p.width, p.cos * p.width, (p.point.y<0?.32f:.68f)+.37f*p.height), p.tint);
                 }
             }
             foreach (var batch in draw) batch.Flush();

@@ -34,8 +34,8 @@ namespace Hummer.Game
         }
         static void Routes()
         {
-            // Reference lengths from createAdventure.track() at the original
-            // spawn. Include the final approach point and each jump in order.
+            // Reference shortest paths from spawn on the exported Unity walk
+            // grid. Include the final approach point and each jump in order.
             using var game=CampusAdventure.Isolated();
             void Compare(string type,params int[] lengths)
             {
@@ -53,12 +53,12 @@ namespace Hummer.Game
                     Check(largest<4.45f,type+i+" route discontinuity");
                 }
             }
-            Compare("cat",10,101,180,193,181);
-            Compare("room",205,99,95,121,109,167);
-            Compare("stage",110);
-            Compare("perch",36,37,38,39,68,69);
-            Compare("butterfly",8,32,50,72,106,138,164,202,188,162,178,201,249,223,191,
-                163,141,81,39,49,58,76,323,385,316,71,232,348,122,66);
+            Compare("cat",11,118,197,204,184);
+            Compare("room",216,82,98,104,92,150);
+            Compare("stage",127);
+            Compare("perch",53,54,55,56,81,82);
+            Compare("butterfly",25,32,65,85,124,149,181,219,205,175,191,204,252,226,194,
+                166,144,82,30,52,75,85,340,402,319,56,215,351,119,83);
             game.Track("perch",2);
             var path=game.RouteSnapshot();
             for (int i=0;i<3;i++)
@@ -67,18 +67,59 @@ namespace Hummer.Game
             path=game.RouteSnapshot();
             Check(Mathf.Abs(Distance(path[path.Length-2],game.Target)-3.04079f)<.001f,"reading shelf approach");
         }
+        static void FirstRun()
+        {
+            using var game=CampusAdventure.Isolated();
+            Vector3 chai=game.Target;
+            Step(game,chai-Vector3.forward*6.5f,"meow",.5f);
+            Check(game.Friends==0 && game.SuggestedMove=="","a distant call must not invite or suggest a trick");
+            Step(game,chai-Vector3.forward*4.15f);
+            Check(game.Request=="meow","visible 2 m greeting");
+            Step(game,chai-Vector3.forward*4.15f,"meow",.55f);
+            Check(game.Friends==1 && game.TargetIndex==1 && game.SuggestedMove=="","one call, no early purr");
+            Step(game,chai,"meow",.66f);
+            Check(game.Friends==1,"one invitation per resident");
+            var body=new GameObject("Garden approach check");
+            try
+            {
+                var motor=new CampusMotor(body.transform);
+                // From the original heading, straight-up input should put
+                // a one-thumb player within purring range at the Dhaba.
+                motor.Reset(game.Spawn,game.SpawnYaw);
+                var stick=new Vector2(Mathf.Sin(game.SpawnYaw),Mathf.Cos(game.SpawnYaw));
+                for(int i=0;i<1080 && Distance(body.transform.position,game.Target)>2.6f;i++)
+                    motor.Step(Tick,stick,true);
+                Check(Distance(body.transform.position,game.Target)<=2.6f,
+                    "straight route missed Toofan at "+body.transform.position);
+                var wing=At(game,"butterfly",2);
+                motor.Reset(wing-Vector3.forward*2.52f,0);
+                Check(body.transform.position.y<.01f && wing.y>1.2f,"launch from lawn");
+                motor.Jump(true);
+                for(int i=0;i<90;i++)
+                {
+                    if(i==36)motor.ReleaseJump();
+                    motor.Step(Tick,Vector2.up,false);
+                    if(i>48 && motor.Grounded)break;
+                }
+                Check(Mathf.Abs(body.transform.position.y-wing.y)<.02f &&
+                    Distance(body.transform.position,wing)<1.46f,"garden landing at "+body.transform.position);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(body); }
+        }
         static void Invitations()
         {
             using var game=CampusAdventure.Isolated();
             string[] names={"Chai","Toofan","Nimbu","Footnote","Miso"};
             string[] moves={"meow","purr","pounce","nap","roll"};
             float[] ages={.55f,1.12f,0,1.35f,1.06f};
-            Check(game.Spawn.x>27.89f && game.Spawn.z>151.62f,"reflected spawn");
+            Check(Distance(game.Spawn,new Vector3(17.949f,0,164.837f))<.01f,"Mess Lawns spawn");
             Check(game.HasTarget && game.TargetIndex==0 && game.TrailLabel=="Chai","first friend marker");
             var facing = new Vector3(Mathf.Sin(game.SpawnYaw),0,Mathf.Cos(game.SpawnYaw));
             Check(Vector3.Dot(facing,(game.Waypoint-game.Spawn).normalized)>.995f &&
                   Vector3.Dot(facing,(game.Target-game.Spawn).normalized)>.995f,
                   "first view must frame Chai and the first walkable trail segment");
+            Check(Vector3.Dot(facing,(At(game,"cat",1)-game.Spawn).normalized)>.98f,
+                "the next friend should already be in the first view");
             Check(game.Track("stage",0),"early stage tracking");
             Step(game,game.Stage,"nap",2);
             Check(!game.Ending && game.TargetType=="cat" && game.TargetIndex==0,"early nap redirected to Chai");
@@ -91,6 +132,25 @@ namespace Hummer.Game
                 Check(game.Request==moves[i],"missing invitation "+i);
                 if (i==3)
                 {
+                    // Turn at the book, at either flank and at the far lip.
+                    // Move only 4 cm into reach to exercise the route cache.
+                    Vector3 centre=game.Target;
+                    centre.y=0;
+                    foreach(var normal in new[]{Vector3.forward,Vector3.back,Vector3.left,Vector3.right})
+                    {
+                        Vector3 tangent=new Vector3(normal.z,0,-normal.x);
+                        Vector3 lip=centre+normal*(normal.x==0?1.8f:2.7f)+tangent*1.1f;
+                        Step(game,lip+normal*1.87f);
+                        Check(game.Request!="jump","outside reading reach");
+                        game.RouteSnapshot();
+                        var waypoint=game.Waypoint;
+                        Step(game,lip+normal*1.83f);
+                        Check(game.Request=="jump" && game.RouteSnapshot().Length==2 &&
+                            Distance(game.Waypoint,game.Target)<.01f,"step into reading reach at "+normal);
+                        Step(game,lip+normal*.38f);
+                        Check(game.Request=="jump" && Distance(game.Waypoint,game.Target)<.01f,
+                            "turn into the wall at "+normal);
+                    }
                     var foot=game.Target;
                     foot.z+=3.04f;
                     foot.y=0;
@@ -121,9 +181,23 @@ namespace Hummer.Game
                     Step(game,p,"",0,false,true);
                     Step(game,p);
                     Step(game,p,"pounce",Tick,true);
+                    Check(game.Friends==i,"pounce credited at takeoff");
+                    Step(game,p,"",0,false,true,false,true);
+                    Check(game.Friends==i,"missed pounce invited a friend");
+                    Step(game,p,"pounce",Tick,true);
+                    Step(game,p+Vector3.forward*7,"",0,false,true);
+                    Check(game.Friends==i,"pouncing away counts");
+                    Step(game,p,"pounce",Tick,true);
+                    game.FreeRoam=true;
+                    game.FreeRoam=false;
+                    Step(game,p,"",0,false,true);
+                    Check(game.Friends==i,"pounce carried across a mode change");
+                    Step(game,p,"pounce",Tick,true);
                     Step(game,p,"",0,false,true);
                 }
                 Check(game.Friends==i+1 && game.Message.Length>0,"missing invitation "+names[i]);
+                Check(game.SuggestedMove=="","a second trick covered the next trail after "+names[i]);
+                Check(game.RouteHint.Length>0,"missing destination after "+names[i]);
                 Check(!game.Track("cat",i),"tracking an invited friend");
             }
             Check(game.TargetType=="stage","stage after all invitations");
@@ -379,6 +453,7 @@ namespace Hummer.Game
         {
             checks=0;
             Routes();
+            FirstRun();
             Invitations();
             RoamAndCollect();
             DiscoveryRewards();

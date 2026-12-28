@@ -113,6 +113,17 @@ namespace Hummer.Game.Editor
             }
             using (var r = new ClassRound(root, (eye, person) => 1))
             {
+                // 5.72 campus units is 3.43 m. The old radius turned the
+                // same 3 m cue into either a miss or a shot on the phone.
+                Vector3 edge = p - Vector3.forward * 2.61f;
+                Jump(r, edge);
+                Check(r.Request == "sit" && Mathf.RoundToInt((r.Target-edge).magnitude*.6f)==3,
+                    "Lost a visible 3 m landing");
+                Stand(r, edge, 55, "sit");
+                Check(r.Count == 2, "Partner left a valid edge portrait");
+            }
+            using (var r = new ClassRound(root, (eye, person) => 1))
+            {
                 // A near miss must never promise a pose that cannot be scored.
                 Vector3 shortOfPair = p - Vector3.forward * 3;
                 Jump(r, shortOfPair);

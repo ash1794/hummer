@@ -8,14 +8,15 @@ namespace Hummer.Game
     internal sealed class HummerCarriage
     {
         Vector3 straight;
-        float gaze,trail,focus,curiosity,elevation;
+        float gaze,trail,focus,curiosity,elevation,ear;
+        internal Vector2 Eyes { get; private set; }
         bool following;
 
         public void Bind(HummerJoint[] pose)
         {
             straight=Quaternion.Inverse(pose[0].Q*pose[3].Q)*Vector3.forward;
         }
-        public void Reset() { following=false; trail=focus=curiosity=elevation=0; }
+        public void Reset() { following=false; trail=focus=curiosity=elevation=ear=0; Eyes=Vector2.zero; }
 
         static void Swing(HummerJoint[] pose,int node,Vector3 centre,Quaternion q)
         {
@@ -43,10 +44,17 @@ namespace Hummer.Game
             // A short look towards a nearby face leads the shoulders.
             // Keep the authored blink and breathing underneath the glance.
             Vector3 local=rig.InverseTransformDirection(interest);
-            float amount=!moving&&local.z>.01f?Mathf.Clamp01(interest.magnitude):0;
+            float amount=Mathf.Clamp01(interest.magnitude)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.08f,.55f,local.z))*
+                (moving?.6f:1)*(1-focus);
             float wanted=Mathf.Clamp(Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg,-27,27);
             float lift=Mathf.Clamp(Mathf.Atan2(local.y,Mathf.Max(.01f,local.z))*Mathf.Rad2Deg,-7,16);
-            float seek=1-Mathf.Exp(-dt*(moving?16:6));
+            // Eyes acquire the moving subject, then the near pinna and
+            // the head. Fade this reaction out during a deliberate pivot.
+            Eyes=Vector2.Lerp(Eyes,new Vector2(-wanted*.00029f,lift*.00029f)*amount,1-Mathf.Exp(-dt*24));
+            ear=Mathf.Lerp(ear,wanted*amount,1-Mathf.Exp(-dt*12));
+            pose[5].Q=Quaternion.AngleAxis(ear*(ear>0?.73f:.25f),Vector3.up)*pose[5].Q;
+            pose[8].Q=Quaternion.AngleAxis(ear*(ear<0?.73f:.25f),Vector3.up)*pose[8].Q;
+            float seek=1-Mathf.Exp(-dt*(moving?8:5));
             curiosity=Mathf.Lerp(curiosity,wanted*amount,seek);
             elevation=Mathf.Lerp(elevation,lift*amount,seek);
             correction+=curiosity;

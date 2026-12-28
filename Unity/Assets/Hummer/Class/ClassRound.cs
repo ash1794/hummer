@@ -19,7 +19,11 @@ namespace Hummer.Game
         public string Upcoming => target == null ? "" :
             target.Want.Length > 0 ? target.Want : Poses[PoseIndex(target)];
         public float Progress { get; private set; }
-        const float PhotoReach = 5.45f;
+        // The distance marker rounds metres. Every visible landing that
+        // reads 3 m should earn the prompt. The second student can be up
+        // to 2.03 world units behind the first in the same crossing.
+        const float PhotoReach = 3.5f / .6f;
+        const float PairReach = PhotoReach + 2.06f;
         public bool InReach => target != null && target.Close(PhotoReach);
         public bool Approaching => target != null && target.Want.Length == 0 && !InReach;
         public bool Holding => Progress > 0 && Progress < 1;
@@ -49,6 +53,7 @@ namespace Hummer.Game
             public readonly float Lane, Radius, Pace;
             public float X, Z, Phase, Yaw, Gait, Speed, Watch, Since, Range, LastRange;
             public bool Won, Clear, InFrame;
+            float exitSide;
             public double Until;
             public string Want = "";
             public Vector3 Position => new Vector3(-X, 0, Z);
@@ -86,10 +91,23 @@ namespace Hummer.Game
                     Phase += dt * Pace / Radius * (1 - Mathf.Clamp01(Watch));
                     X = Lane + Radius * Mathf.Sin(Phase);
                 }
+                else
+                {
+                    // Finish the shutter reaction, then open a lane for
+                    // Hummer. Commit to a side once, never cross in front
+                    // of him when he swerves. Z remains the pair's own row.
+                    if (exitSide == 0)
+                        exitSide = Mathf.Abs(X-cat.x)>.12f ? Mathf.Sign(X-cat.x) : (Id%2==0?-1:1);
+                    float verge = -Spawn.x + exitSide*(4.8f+.27f*(Id%3));
+                    float leave = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.47f,.97f,Since));
+                    float clearance = Mathf.Max(0, (verge-X)*exitSide);
+                    float pace = Mathf.Min(2.06f,Mathf.Sqrt(5.2f*clearance));
+                    X += exitSide*Mathf.Min(clearance,dt*pace*leave);
+                }
                 float distance = Mathf.Abs(X - before);
                 Range = Length(cat.x - X, cat.z - Z);
                 float yaw = distance > .0003f ? Mathf.Atan2(X - before, 0) : Yaw;
-                if ((Won && Range < 5) || (Watch > .16f && distance < dt * .56f))
+                if ((Won && Since < .46f && Range < 5) || (Watch > .16f && distance < dt * .56f))
                     yaw = Mathf.Atan2(cat.x - X, cat.z - Z);
                 Yaw += Angle(yaw - Yaw) * (1 - Mathf.Exp(-dt * 6.9f));
                 Gait += distance;

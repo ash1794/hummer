@@ -20,6 +20,14 @@ for(const [q,id] of [
   ['credit on Git','ops/SOURCE-RELEASE.md']
 ])assert(find(q)[0].refs[0].startsWith(id),q)
 assert.deepEqual(find('zzz'),[])
+for(const [file,area] of [
+  ['Unity/Assets/Hummer/Character/HummerShape.cs','likeness'],
+  ['Unity/Assets/Hummer/Runtime/ClassSnapshot.cs','class'],
+  ['Unity/Export/courtyards.mjs','campus'],
+  ['Unity/Assets/Hummer/Adventure/CampusFriends.Run.cs','evening'],
+  ['tests/unity-play.mjs','class']
+])assert(coveredBy([file]).includes(area),file)
+assert.match(locate('Unity/Assets/Hummer/Runtime/AdventureReview.cs#ReviewLawn'),/:\d+  ReviewLawn$/)
 const moved=coveredBy(['src/cat.js'])
 assert(moved.includes('likeness')&&moved.includes('motion'))
 for(const k of Object.keys(promises))assert(suite('unit',{focus:[k]}).length)

@@ -16,8 +16,10 @@ namespace Hummer.Game
             public Friend profile;
             public Transform root;
             public HummerRig rig;
+            public Renderer shadow;
             public Phase phase;
-            public Vector3 at;
+            public Vector3 at,bound,plant;
+            public bool spring;
             public Vector3[] path;
             public int step,idle,side;
             public string action="";
@@ -30,6 +32,9 @@ namespace Hummer.Game
         readonly CampusMotor motor;
         readonly Func<Vector3,Vector3,float> sight;
         readonly Cat[] cats;
+        PitchBall ball;
+        internal Vector3? PlayTarget => ball?.InPlay==true?ball.Position:(Vector3?)null;
+        internal void Dispose() => ball?.Dispose();
 
         public CampusFriends(Transform parent,AdventureData map,AdventureSave state,CampusMotor motor,Func<Vector3,Vector3,float> sight)
         {
@@ -48,8 +53,24 @@ namespace Hummer.Game
             }
         }
 
+        public void GroundWith(GameObject stamp)
+        {
+            // Clone just the quad. The mesh and material stay shared with
+            // the player. Each rig writes its own four paw positions.
+            foreach(var c in cats)
+            {
+                var quad=UnityEngine.Object.Instantiate(stamp,c.root,false);
+                quad.transform.localRotation=Quaternion.Euler(90,0,0);
+                quad.transform.localScale=new Vector3(.54f,1.13f,1);
+                c.shadow=quad.GetComponent<Renderer>();
+                c.shadow.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                quad.SetActive(true);
+            }
+        }
+
         static void Seat(Cat c)
         {
+            c.spring=false;
             c.at=c.profile.seat;
             c.yaw=c.profile.angle;
             c.phase=Phase.Stage;
@@ -58,12 +79,62 @@ namespace Hummer.Game
             c.age=c.limit=c.speed=c.idle=0;
             c.queue.Clear();
         }
-        public void Gather() { foreach (var c in cats) Seat(c); }
-        public bool Invite(int index,AdventureTrail trail,AdventureSave.Mark goal,Vector3 target,Vector3 player)
+        public void Gather()
+        {
+            // Preserve each arrival and its heading. The fallback is for
+            // shortcuts or an invitation order that left a resident in transit.
+            foreach(var c in cats)if(c.phase!=Phase.Stage)Seat(c);
+            homebound=null;
+        }
+        internal Vector3 PositionOf(int index) => cats[index].at;
+        #if HUMMER_REVIEW
+        internal bool AtMat(int index) => cats[index].phase==Phase.Stage;
+        #endif
+
+        // Nimbu reacts to the *line* of Hummer's launch. Pick the open
+        // shoulder, coil, spring across the wicket and land alongside him.
+        internal void Spring(int index,Vector3 player,float yaw)
+        {
+            var c=cats[index];
+            if(c.phase!=Phase.Home)return;
+            var along=new Vector3(Mathf.Sin(yaw),0,Mathf.Cos(yaw));
+            var right=new Vector3(along.z,0,-along.x);
+            var offset=c.at-player;
+            float sign=Vector3.Dot(right,offset)<0?-1:1;
+            var step=right*sign*1.63f+along*Mathf.Clamp(3.2f-Vector3.Dot(along,offset),-.81f,1.23f);
+            var end=c.at+step;
+            if(!Clear(c.at,end) || motor!=null && Mathf.Abs(motor.Height(end.x,end.z)-c.at.y)>.28f)return;
+            c.spring=true;
+            c.plant=c.at;
+            c.bound=step;
+            c.seen=true;
+            c.wait=4;
+            c.age=c.speed=0;
+            c.action="pounce";c.limit=.56f;
+            c.queue.Clear();
+        }
+
+        static float SpringStep(Cat c,float dt)
+        {
+            // Keep the feet still during anticipation and follow-through.
+            // The paw-off interval matches the 0.56s take, including .09s
+            // to turn into the perpendicular leap.
+            float t=Mathf.Clamp01((c.age-.09f)/.39f);
+            c.at=c.plant+c.bound*t;
+            c.at.y=Mathf.Lerp(c.plant.y,c.profile.at.y,t)+1.23f*t*(1-t);
+            return Turn(c,Mathf.Atan2(c.bound.x,c.bound.z),c.age<.14f?11.8f:4.5f,dt);
+        }
+        public bool Invite(int index,AdventureTrail trail,AdventureSave.Mark goal,Vector3 target,Vector3 player,bool final)
         {
             var c=cats[index];
             if (c.phase!=Phase.Home) return false;
             c.phase=Phase.Reply;
+            if(final)
+            {
+                homebound=c;
+                previousHome=player;
+                homeSpeed=0;
+            }
             if (index==0 && goal?.type=="cat" && PlanRun(c,trail,goal,target,player))
             {
                 c.queue.Clear();
@@ -140,7 +211,7 @@ namespace Hummer.Game
             }
         }
 
-        float Trot(Cat c,float dt)
+        float Trot(Cat c,float dt,Vector3 player)
         {
             float heading=Bearing(c.at,c.path[c.step]);
             // Let the reply settle, then turn before accelerating.
@@ -149,7 +220,8 @@ namespace Hummer.Game
             bool takingOff=c.age<.95f;
             float turning=Turn(c,heading,takingOff?4.7f:8.8f,dt);
             float angle=Mathf.Abs(Wrap(heading-c.yaw)),d=Distance(c.at,c.profile.seat);
-            float pace=Mathf.Min(c.profile.pace,Mathf.Sqrt(13*d))*Mathf.Clamp01((takingOff?1.1f:1.58f)-angle);
+            float cruise=homebound==null?c.profile.pace:HomePace(c,player,d);
+            float pace=Mathf.Min(cruise,Mathf.Sqrt((homebound==null?13:30)*d))*Mathf.Clamp01((takingOff?1.1f:1.58f)-angle);
             c.speed=Damp(c.speed,pace,takingOff?6.4f:13,dt);
             float travel=c.speed*dt;
             while (travel>0)
@@ -189,6 +261,7 @@ namespace Hummer.Game
         }
         void Act(Cat c,Vector3 player)
         {
+            c.spring=false;
             if (c.phase==Phase.Reply && c.queue.Count==0)
             {
                 if (c==cats[0] && runEnd>0)
@@ -225,21 +298,48 @@ namespace Hummer.Game
             {
                 c.rig=HummerRig.Spawn(c.root);
                 c.rig.Scarf(false,Color.white);
-                // Match the original tabby, charcoal and cream palette in
-                // linear space, while leaving the rig's eyes and mouth intact.
-                Color source=RGB(map.baseCoat).linear,dest=RGB(c.profile.coat).linear;
-                float Channel(float a,float b) => Mathf.Clamp(Mathf.Pow(a/b,.76f),.16f,2.5f);
-                c.rig.Tint(new Color(Channel(dest.r,source.r),Channel(dest.g,source.g),Channel(dest.b,source.b)));
+                var f=c.profile;
+                c.rig.Colourway(f.variant,RGB(f.coat).linear,RGB(f.flank).linear,
+                    RGB(f.ink).linear,RGB(f.bib).linear,RGB(f.iris).linear);
             }
             float scale=c.profile.scale*Ease((78-range)/10);
             if (c.root.localScale.x!=scale) c.root.localScale=Vector3.one*scale;
             if (range>=35 && c.elapsed<.084f) return;
             string pose=c.phase==Phase.Descend && c.drop>.874f?"fall":c.action;
-            c.rig.Pose(pose,c.age,c.speed/9.25f,turn,Mathf.Min(c.elapsed,.1f));
+            if(c.phase==Phase.Home && !c.spring && c.profile.action=="pounce" && range<5.6f &&
+               c.action!="meow" && c.speed<.13f)pose="gather";
+            // Above Hummer's top gear increase cadence with distance too.
+            float gait=c.speed/9.25f;
+            c.rig.Pose(pose,c.age,Mathf.Min(gait,1),turn,Mathf.Min(c.elapsed,.1f)*Mathf.Max(1,gait));
+            if(c.shadow)
+            {
+                bool close=range<32;
+                if(c.shadow.enabled!=close)c.shadow.enabled=close;
+                if(close)
+                {
+                    float ground=motor!=null?motor.Height(c.at.x,c.at.z,c.at.y+.025f,.025f):c.at.y;
+                    float lift=Mathf.Max(0,c.at.y-ground);
+                    c.shadow.transform.localPosition=Vector3.up*((.008f-lift)/scale);
+                    c.rig.Ground(c.shadow,lift);
+                }
+            }
             c.elapsed=0;
         }
         public void Step(float dt,Vector3 p,bool call,float endingTime,int next)
         {
+            if(homebound!=null && dt>0)
+            {
+                homeSpeed=Damp(homeSpeed,Mathf.Min(9.25f,Distance(p,previousHome)/dt),8,dt);
+                previousHome=p;
+                // Share the stretch for as long as the player stays. Once
+                // Hummer gets up, let Miso join him on the way to the steps.
+                if(homebound.phase==Phase.Reply && homebound.action=="roll" &&
+                    homebound.age>1.25f && homeSpeed>1)
+                {
+                    homebound.queue.Clear();
+                    Leave(homebound,p);
+                }
+            }
             foreach (var c in cats)
             {
                 var f=c.profile;
@@ -271,18 +371,33 @@ namespace Hummer.Game
                 else if (c.phase!=Phase.Guide && c.phase!=Phase.Trot && c.phase!=Phase.Descend && (c.age+=dt)>=c.limit) Act(c,p);
                 bool watches=!ending && (c.phase==Phase.Reply || range<(stage?4:6.7f) || c.attention>0);
                 float goal=stage?f.angle:watches && range>.68f?Bearing(c.at,p):f.yaw;
-                float turning=c.phase==Phase.Guide?Guide(c,p,range,dt,call,next):c.phase==Phase.Trot?Trot(c,dt):c.phase==Phase.Descend?Descend(c,dt,p):
+                float turning=c.spring?SpringStep(c,dt):c.phase==Phase.Guide?Guide(c,p,range,dt,call,next):c.phase==Phase.Trot?Trot(c,dt,p):c.phase==Phase.Descend?Descend(c,dt,p):
                     c.action=="roll" || c.action=="nap"?0:Turn(c,goal,watches?2.9f:1.3f,dt);
                 if (f.approach && c.phase==Phase.Reply)
                 {
                     if (c.action=="") Approach(c,p,range,dt);
                     else c.speed=0;
                 }
-                if (c.phase!=Phase.Descend)
+                // After a missed play, trot back instead of snapping to
+                // the pitch mark. The successful reply flows into the exit.
+                if(c.phase==Phase.Home && !c.spring && f.action=="pounce" && Distance(c.at,f.at)>.01f)
                 {
-                    float jump=c.action=="pounce"?Mathf.Clamp01((c.age-.12f)/.4f):0;
+                    turning=Turn(c,Bearing(c.at,f.at),5.2f,dt);
+                    c.speed=Mathf.Min(2.75f,Distance(c.at,f.at)*6);
+                    c.at=Vector3.MoveTowards(c.at,f.at,c.speed*dt);
+                }
+                else if(c.phase==Phase.Home && f.action=="pounce")c.speed=0;
+                if (c.phase!=Phase.Descend && !c.spring)
+                {
+                    float jump=c.action=="pounce" && (f.action!="pounce" || range>=5.6f)?Mathf.Clamp01((c.age-.12f)/.4f):0;
                     float floor=motor!=null?motor.Height(c.at.x,c.at.z):c.phase==Phase.Home?f.at.y:c.at.y;
                     c.at.y=floor+.83f*jump*(1-jump);
+                }
+                if(f.action=="pounce")
+                {
+                    if(ball==null && range<26 && c.phase==Phase.Home)
+                        ball=new PitchBall(c.root.parent,c.shadow?c.shadow.gameObject:null);
+                    ball?.Step(dt,f.at,p,c.phase==Phase.Home,c.spring?c.bound:Vector3.zero);
                 }
                 Render(c,dt,turning,range);
             }

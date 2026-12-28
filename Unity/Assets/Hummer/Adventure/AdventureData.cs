@@ -19,6 +19,13 @@ namespace Hummer.Game
             public string name;
             public float w,d;
 
+            public float Gap(Vector3 p)
+            {
+                float dx=Mathf.Max(0,Mathf.Abs(p.x-at.x)-w*.5f);
+                float dz=Mathf.Max(0,Mathf.Abs(p.z-at.z)-d*.5f);
+                return Mathf.Sqrt(dx*dx+dz*dz);
+            }
+
             public bool Contains(Vector3 p,float margin=0f) =>
                 Mathf.Abs(p.x-at.x)<w*.5f+margin && Mathf.Abs(p.z-at.z)<d*.5f+margin;
         }
@@ -32,7 +39,7 @@ namespace Hummer.Game
         [Serializable] public class Friend
         {
             public string name,area,detail,action,ask,reply;
-            public int variant,coat;
+            public int variant,coat,flank,ink,bib,iris;
             public float pace,sleep,scale,yaw,angle;
             public bool sprawl,approach,ledge;
             public Vector3 at,foot,seat;

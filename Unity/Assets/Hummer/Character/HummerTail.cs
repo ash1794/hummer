@@ -9,7 +9,7 @@ namespace Hummer.Game
         const int Links = 28;
         const float Length = 1.495f/Links;
         readonly Vector3[] link = new Vector3[Links], velocity = new Vector3[Links];
-        float age, lowered;
+        float age, lowered, attention, stride;
         bool profile, studio, active;
 
         bool carrying;
@@ -19,12 +19,17 @@ namespace Hummer.Game
         // Keep the first section tangent to the pelvis. Walking and inquisitive
         // pauses lift the shaft, while running flattens it for balance. A
         // progressively slower response towards the tip leaves it free to lag.
-        internal void Carry(HummerJoint[] joints,int first,float dt,float speed,float turn,float t)
+        internal void Carry(HummerJoint[] joints,int first,float dt,float speed,float turn,float t,float look)
         {
-            float interest=.5f+.5f*Mathf.Sin(1.48f*t+.66f*Mathf.Sin(t*2.2f));
+            // The pelvis leads a change of pace. The light end of the tail
+            // catches up later, with a small curl while he is investigating.
+            if(!carrying) { stride=speed; attention=look; }
+            stride=Mathf.Lerp(stride,speed,1-Mathf.Exp(-dt*6.5f));
+            attention=Mathf.Lerp(attention,look,1-Mathf.Exp(-dt*(look>attention?5:1.9f)));
+            float interest=.45f+.33f*Mathf.Sin(1.48f*t+.66f*Mathf.Sin(t*2.2f))+.22f*attention;
             float moving=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.96f,speed));
             float bend=Mathf.SmoothStep(0,1,Mathf.Abs(turn)*1.58f);
-            float lift=(.71f+.21f*interest-.16f*bend)*(1-.91f*moving);
+            float lift=Mathf.Clamp01(.67f+.23f*interest+.12f*attention-.15f*bend)*(1-.94f*moving);
             var local=Quaternion.Inverse(joints[0].Q);
             var source=joints[first].P;
             float flick=Mathf.Pow(Mathf.Max(0,Mathf.Sin(2.21f*t+.47f*Mathf.Sin(t))),10);
@@ -38,15 +43,21 @@ namespace Hummer.Game
                 high.x=-.52f*high.x-.108f+.16f*Mathf.Sin(3.8f*t-4.5f*s);
                 high.y+=.28f*(1-s)+.20f*interest;
                 high.z-=.18f+.14f*bend;
-                high.x+=.5f*flick*s*s*s*Mathf.Sin(13*t-4*s);
+                float hook=Mathf.SmoothStep(0,1,(s-.64f)/.34f);
+                high.x+=.55f*flick*hook*Mathf.Sin(13*t-4*s);
+                high.z+=hook*(.27f+.22f*attention+.13f*Mathf.Sin(2.41f*t-3*s));
+                high.y-=hook*(.13f+.11f*interest);
+                high.x+=hook*turn*.33f;
                 float root=Mathf.SmoothStep(.32f,1,s*6);
                 v=Vector3.Lerp(v,local*high.normalized,lift*root).normalized;
                 // Keep a gentle lateral arc at the base of the plume. When
                 // carried upright it should leave the tips of both ears visible.
                 float bias=(1-bend)*(1-moving)*root*(1-Mathf.SmoothStep(0,1,(s-.65f)/.35f));
-                v.x=Mathf.Lerp(v.x,Mathf.Min(v.x,-.46f),bias);
+                float arc=-.37f+.11f*Mathf.Sin(t*1.78f-2.2f*s)+.06f*Mathf.Sin(3.01f*t-3.6f*s);
+                v.x=Mathf.Lerp(v.x,Mathf.Min(v.x,arc),bias);
+                v.y+=(speed-stride)*(.14f+.23f*s);
                 v.Normalize();
-                float delay=(.012f+.110f*s*s)*(1-.49f*moving);
+                float delay=(.013f+.155f*s*s)*(1-.38f*moving);
                 float gain=1-Mathf.Exp(-dt/delay);
                 if(carrying)
                 {

@@ -124,8 +124,11 @@ namespace Hummer.Game
             float dx = cat.x - Root.x, dz = cat.z - Root.z;
             Range = Length(dx, dz);
             if (Range >= 75) { last = -1; return; }
-            speed = won ? 0 : Clamp01(speed);
-            watch = won ? 1 : Clamp01(watch);
+            // Only the live cast steps aside. The end photo uses its own
+            // held pose, evaluated at a fixed negative scene time.
+            float leave = won && t>=0 ? Ease((since-.36f)/.60f) : 0;
+            speed = Clamp01(speed) * (won ? leave : 1);
+            watch = won ? 1-leave : Clamp01(watch);
             float focus = Range > .12f ? Atan2(dx, dz) : yaw;
             if (reset)
             {
@@ -170,6 +173,10 @@ namespace Hummer.Game
             float relax = won ? Ease((since - 1.21f) / .78f) * (1 - again) : 0;
             float arrive = won ? Beat(since, 0, .12f, .16f, .32f) : 0;
             float lean = won ? (id % 2 == 1 ? .164f : -.164f) * Beat(since, 0, .11f, .28f, .52f) : 0;
+            settle*=1-leave;
+            burst*=1-leave;
+            again*=1-leave;
+            hello*=1-leave;
             Crouch = Depth[id] * settle + .135f * arrive + .074f * listen;
             float cycle = gait / (scale * stride) + id * .413f, phase = cycle * PI * 2, time = t + id * 1.76f;
             float breath = .011f * Sin(time * 2.45f);
@@ -180,7 +187,7 @@ namespace Hummer.Game
             float back = -.29f * Crouch;
             float height = 1.407f - .04f * travel * (1 + Cos(2 * phase - .49f)) - .78f * Crouch;
             float turning = Ease(Abs(turn) / Max(.001f, dt) * .41f) * (1 - travel);
-            Feet(cycle, phase, travel, turning, since, won, sway, back, shift, ref height);
+            Feet(cycle, phase, travel, turning, since, won?(1-leave):0, sway, back, shift, ref height);
 
             bool kurta = id == 0 || id == 7;
             P[Body] = new Vector3(sway, height, back);
@@ -203,7 +210,7 @@ namespace Hummer.Game
             Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax);
         }
 
-        void Feet(float cycle, float phase, float travel, float turning, float since, bool won,
+        void Feet(float cycle, float phase, float travel, float turning, float since, float stance,
             float sway, float back, float shift, ref float height)
         {
             for (int i = 0; i < 2; i++)
@@ -212,7 +219,7 @@ namespace Hummer.Game
                 float step = (cycle + (i == 0 ? .5f : 0)) % 1, swing = Clamp01((step - .58f) / .42f);
                 float toe = Ease((step - .425f) / .21f) * (1 - Ease((step - .65f) / .283f));
                 float roll = travel * (.49f * toe - .195f * (1 - Ease(step / .135f) + Ease((step - .89f) / .11f)));
-                float brace = won ? Ease((since - i * .165f) / .21f) : 0;
+                float brace = stance * Ease((since - i * .165f) / .21f);
                 float slide = Ease((over - (s == lead ? 0 : .36f)) / .64f), delta = (slide - shift) / scale;
                 float lift = .088f * Sin(PI * slide) + .13f * travel * Square(Sin(PI * swing))
                     + .079f * turning * Max(0, s * Sin(pivot * 3.7f)) + .073f * Sin(PI * brace);

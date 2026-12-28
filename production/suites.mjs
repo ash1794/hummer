@@ -1,10 +1,14 @@
 import {readdirSync} from 'node:fs'
-import {casesFor,phases,promises} from './intent.mjs'
+import {casesFor,phases,promises,unityPlayerChecks} from './intent.mjs'
 import {parseIndex,locate} from './find.mjs'
 
 export function auditCoverage(files=readdirSync('tests')){
   const names=new Set(phases.flatMap(p=>casesFor(p)))
   const expected=[...names].map(n=>n+'.mjs')
+  for(const [file,area] of Object.entries(unityPlayerChecks)){
+    if(!Object.hasOwn(promises,area))throw Error('Unknown Unity promise for '+file)
+    expected.push(file.slice('tests/'.length))
+  }
   const missing=expected.filter(n=>!files.includes(n))
   const orphan=files.filter(n=>n.endsWith('.mjs')&&!expected.includes(n))
   if(missing.length||orphan.length)throw Error('Update production/intent.mjs. Missing '+missing.join(',')+' Unassigned '+orphan.join(','))

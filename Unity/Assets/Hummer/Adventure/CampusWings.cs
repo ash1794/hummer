@@ -124,6 +124,8 @@ namespace Hummer.Game
                 w.height+.22f*Mathf.Sin(t*1.73f)+.115f*Mathf.Cos(2.88f*t+w.offset)+.029f*Mathf.Sin(9.41f*t)+1.85f*rise,
                 .317f*Mathf.Cos(t)+.089f*Mathf.Cos(b)+.75f*rise*Mathf.Cos(spin));
         }
+        internal Vector3? Nearby { get; private set; }
+        float nearest;
         void Flutter(Wing w,float time,float distance,bool guide,float age)
         {
             float u=age/WingDuration,rise=.28f*Ease(u/.31f)+.72f*Ease((u-.12f)/.77f);
@@ -131,6 +133,7 @@ namespace Hummer.Game
                 (.23f+.047f*Mathf.Sin(Mathf.PI*u))*(1-Ease((u-.47f)/.41f));
             float t=time*w.speed+w.offset;
             var pos=Flight(w,t,rise,out float yaw);
+            if(distance<nearest && age<.29f) { nearest=distance; Nearby=pos; }
             float beat=time*(27.1f+4*w.hue)+w.offset+1.13f*Mathf.Sin(3.17f*t);
             float glide=Ease((Mathf.Sin(t*2.64f)-.68f)/.28f)*(1-rise);
             Butterfly(pos,size,yaw+3.2f*rise,-.43f+.19f*Mathf.Sin(t*2.11f)-.36f*rise,
@@ -145,7 +148,7 @@ namespace Hummer.Game
             if (e.love) for (int i=0;i<3;i++)
             {
                 float r=(u-i*.088f)/(1-i*.088f);
-                float size=(i==0?.118f:.073f)*Ease(r/.092f)*(1-Ease((r-.51f)/.49f));
+                float size=(i==0?.082f:.047f)*Ease(r/.092f)*(1-Ease((r-.51f)/.49f));
                 float shift=(i==0?0:i==1?-1:1)*(.09f+.09f*Ease(r/.37f))+.046f*Mathf.Sin(7*r+i);
                 Mote(e.at+new Vector3(shift,.11f+.55f*r+(i==0?.13f:0),.45f*shift),size,Rose,true);
             }
@@ -166,6 +169,8 @@ namespace Hummer.Game
         public void Step(float time,float dt,Vector3 player,int target,float ending)
         {
             used=0;
+            nearest=5.6f;
+            Nearby=null;
             centers.Clear(); uv.Clear(); sizes.Clear(); tones.Clear(); indices.Clear();
             for (int i=0;i<map.wings.Length;i++)
             {

@@ -64,6 +64,7 @@ namespace Hummer.Game
             Advance(60);
             ToggleStudioCloth();
             yield return Snap("cloth");
+            yield return ReviewLawn();
             Enter(Place.Adventure,true);
             yield return WaitScene();
             yield return Snap("greeting");
@@ -96,6 +97,7 @@ namespace Hummer.Game
             yield return ReviewHighJump(true);
             yield return ReviewReleaseOrder();
             yield return ReviewShutter();
+            yield return ReviewStrideShots();
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
@@ -142,6 +144,8 @@ namespace Hummer.Game
                     Debug.Log("HUMMER_PAIR "+seen+" at "+round.Elapsed);
                     yield return Snap("class-"+seen);
                 }
+                if(round.Count>0 && Mathf.Abs(round.Elapsed-photoAt-.25f)<Tick*.5f)
+                    yield return Snap("photo-"+round.Count);
                 if(i==31||i==58||i==170||i==267||i==480||i==711)yield return Snap("stride-"+i);
                 if(i%15==0)yield return null;
             }
@@ -160,6 +164,25 @@ namespace Hummer.Game
         }
         IEnumerator ReviewShutter()
         {
+            // Reproduce a real held-input run. A queued sit should stay put
+            // through the shutter and release even if W never goes up.
+            Enter(Place.Class);
+            yield return WaitScene();
+            Advance(60);
+            stick=Vector2.up;
+            BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
+            if(!CanQueuePose || motor.Jumping)Debug.LogError("Released crouch lost the second thumb.");
+            Act("sit");
+            for(int i=0;i<100&&round.Count==0;i++)Advance(1);
+            var shutter=player.position;
+            Advance(9);
+            bool exposed=round.Count==2 && pose=="sit" && Vector3.Distance(player.position,shutter)<.08f;
+            Advance(78);
+            float resume=player.position.z-shutter.z;
+            if(!exposed||resume<2 || pose=="sit")Debug.LogError("Held forward stuck at the first photo.");
+            Debug.Log($"HUMMER_RESUME held={exposed} travel={resume:F2}");
+            yield return Snap("past-first-pair");
+            ClearInput();
             Enter(Place.Class);
             yield return WaitScene();
             Advance(90);
@@ -184,6 +207,75 @@ namespace Hummer.Game
                 Debug.Log($"HUMMER_BUFFER {pair} score={round.Count}");
                 if(round.Count!=pair*2+2)Debug.LogError("Pose pressed 333 ms after jump was dropped.");
             }
+        }
+
+        IEnumerator ReviewStrideShots()
+        {
+            Enter(Place.Class);
+            yield return WaitScene();
+            Advance(46);
+            // An early sit, without the jump, must not pin a held stick.
+            stick=Vector2.up;
+            Act("sit");Advance(90);
+            float travelled=player.position.z-ClassRound.Spawn.z;
+            Debug.Log($"HUMMER_EARLY input=sit travel={travelled:F2} pose={pose}");
+            if(travelled<1.6f || round.Count!=0)
+                Debug.LogError("An unasked pose pinned the runner or awarded a photo.");
+            ClearInput();
+            Enter(Place.Class);
+            yield return WaitScene();
+            Advance(60);
+            BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
+            Act("sit");
+            if(!Queued)Debug.LogError("A standing jump dropped a sit during the release frame.");
+            for(int i=0;i<130&&round.Count<2;i++)Advance(1);
+            if(round.Count!=2)Debug.LogError("A standing jump did not resolve to both photos.");
+            // Check the animated skeleton at the scoring tick, before the
+            // presentation delay. A correct score once printed a standing cat.
+            float hips=hummer.Joint(hummer.TailBase).position.y-player.position.y;
+            Debug.Log($"HUMMER_SITTER tail={hips:F3} eyes={hummer.FaceCentre.y-player.position.y:F3}");
+            if(hips<.025f || hips>.135f)Debug.LogError("Sit was credited before the hips settled.");
+            yield return null;
+            Advance(14);
+            if(!negative||!negative.IsCreated()||caption!="Sit  +2")
+                Debug.LogError("The first pair did not print the seated exposure.");
+            yield return Snap("first-print");
+            Advance(14);
+            foreach(int i in new[]{1,2,3})
+            {
+                int score=round.Count;
+                stick=Vector2.up;running=true;
+                int ticks=0;
+                while(ticks++<140 && round.Target.z-player.position.z>6.15f)Advance(1);
+                float distance=round.Target.z-player.position.z;
+                BeginJump(Keyboard,default);
+                Advance(22);EndJump(Keyboard);
+                float apex=0,far=0;
+                int step=0;
+                do
+                {
+                    Advance(1);
+                    if(round.ExposeApex)yield return Snap("apex-"+i);
+                    if(player.position.y>apex)
+                    {
+                        apex=player.position.y;
+                        far=AdventureData.Distance(player.position,round.Target);
+                    }
+                } while(!motor.Landed && ++step<60);
+                Debug.Log($"HUMMER_FLY pair={i+1} score={round.Count} from={distance:F1} apex={apex:F2} gap={far:F2} pose={round.Request}");
+                if(i==1 && round.Count!=4)Debug.LogError("The first flying shot split a pair.");
+                if(round.Count<=score)
+                {
+                    // A shot offered on landing may not be converted into a
+                    // second free flight by tapping jump again.
+                    if(i==1 || round.Request=="")Debug.LogError("The lane lost a pending pose.");
+                    break;
+                }
+                yield return null;
+                Advance(9);
+                yield return Snap("fly-"+i);
+            }
+            ClearInput();
         }
 
         IEnumerator ReviewReleaseOrder()
@@ -230,7 +322,8 @@ namespace Hummer.Game
             Vector3 HipAxis() => hummer.Joint(14).position-hummer.Joint(28).position;
             var hip=HipAxis();
             const float aim=150;
-            float goal=aim*Mathf.Deg2Rad;
+            // Exercise a 150-degree reversal from the actual spawn bearing.
+            float goal=(player.eulerAngles.y+aim)*Mathf.Deg2Rad;
             var drive=new Vector2(Mathf.Sin(goal),Mathf.Cos(goal));
             float peak=0,lead=0,lateError=0,lag=0;
             var old=end.position;

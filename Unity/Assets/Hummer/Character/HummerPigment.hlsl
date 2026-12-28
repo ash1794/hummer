@@ -4,18 +4,54 @@ float4 HairTexture(float2 uv) { return SAMPLE_TEXTURE2D(_CoatGrain,sampler_CoatG
 float4 CoatTexture(float2 uv) { return SAMPLE_TEXTURE2D(_FibreMap,sampler_FibreMap,uv); }
 float4 Atlas(float2 uv) { return SAMPLE_TEXTURE2D(_Pigments,sampler_Pigments,uv); }
 
-// The pale friends can need a 2.5x gain on the dark saddle. Roll that
-// gain off in the white bib before applying the individual strand values.
-// Unit and darker tints keep the original linear response.
-float3 FurTint(float3 pigment)
+// The campus cats have their own markings in rest space, so a grey
+// tabby keeps its stripes while running and the bib follows the chest.
+// A single sample supplies the short hair. Only Hummer needs the atlas.
+float3 Resident(float3 p,float3 baked)
 {
-    if (_Tint.r<=1. && _Tint.g<=1. && _Tint.b<=1.) return pigment*_Tint.rgb;
-    float3 gain = max(0.,_Tint.rgb-1.);
-    return pigment*_Tint.rgb/(1.+gain*saturate(pigment));
+    float ax=abs(p.x), y=p.y;
+    float kind=_Tint.w;
+    float hair=CoatTexture(float2(p.z+.24*ax,.31*y-.18*p.z)*3.45).r-.5;
+    float tufts=.023*hair+.006*sin(39.*ax+12.*y);
+    float face=smoothstep(.39,.71,p.z)*smoothstep(.99,1.19,y);
+    float jaw=face*(1.-smoothstep(1.115,1.22,y+ax*.46+tufts));
+    float bib=smoothstep(.34,.58,p.z-.58*ax+tufts)*(1.-smoothstep(.90,1.136,y));
+    float belly=(1.-smoothstep(.54,.72,y+.45*ax))*(1.-smoothstep(.18,.27,ax));
+    float socks=1.-smoothstep(.105,.168,y+tufts+.026*sin(p.z*8.+kind));
+    float blaze=face*(1.-smoothstep(.034,.063,ax+.16*(y-1.16)+tufts));
+    float flank=1.-smoothstep(.7,1.09,y-.51*ax);
+    float phase=p.z*30.+ax*4.+3.*sin(5.*y+1.3*p.z)+tufts*30.;
+    float stripe=smoothstep(.13,.94,sin(phase))*(1.-smoothstep(.34,.52,abs(p.z)));
+    float bars=smoothstep(.14,.78,sin(68.*y+21.*p.z+tufts*24.));
+    float mark=lerp(stripe,bars,1.-smoothstep(.29,.51,y));
+    float brow=1.-smoothstep(.045,.20,baked.r+.014*hair);
+    mark=lerp(mark,brow,face);
+    float white=max(socks,max(bib,jaw));
+    if(kind<1.5) { // Chai, blue silver with a broken white blaze
+        white=max(white,max(.6*belly,blaze));
+    } else if(kind<2.5) { // Footnote, dark tuxedo with clean white paws
+        white=max(white,blaze*.68);
+        flank*=.56;
+        mark*=.32;
+    } else if(kind<3.5) { // Nimbu, cream and honey
+        white=max(white,max(.79*belly,blaze));
+        mark*=.64;
+    } else if(kind<4.5) { // Toofan, charcoal tabby
+        white=.81*jaw+.14*bib;
+        flank*=.86;
+    } else { // Miso, mottled patches with a dark half mask
+        float pie=.57*sin(12.*p.z+4.*p.x)+.38*cos(17.*y-8.*p.z+3.*p.x);
+        mark=lerp(smoothstep(.21,.44,pie+tufts),smoothstep(-.07,.11,p.x+tufts),face);
+        white=max(white,max(blaze,.80*belly));
+    }
+    float3 body=lerp(_Tint.rgb,_Flank.rgb,flank*.89);
+    body=lerp(body,_Ink.rgb,mark*.89);
+    return lerp(body,_Bib.rgb,saturate(white))*(.947+.43*hair);
 }
 
 float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
 {
+    if(_Tint.w>.5) return Resident(P,albedo);
     float faceMask = smoothstep(.724,.771,vType)*(1.-step(.95,vType));
     float ax=sqrt(.00039+P.x*P.x);
     // Rest-space growth directions react to the cheek bones, sternum and
@@ -93,6 +129,14 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
       float strand=lerp(CoatTexture(crest*3.1).r,CoatTexture(swept*3.4).r,side);
       response*=1.+temple*(1.-smoothstep(.36,.76,albedo.r))*(1.09*(strand-.5)+.24*(undercoat-.5));
     }
+    // Hummer has white hocks and a single marked forearm. Retain
+    // a few softer hairs where the dark breeches taper into the sock.
+    if (P.z<-.33 && P.y<.64){
+      float fringe=P.y+.039*(fibres-.5)+.037*sin(11.*P.z+14.*ax);
+      float sock=(1.-smoothstep(.27,.51,fringe))*smoothstep(.31,.46,-P.z);
+      float cuff=smoothstep(.117,.217,P.y)*smoothstep(.07,.13,-P.x);
+      albedo=lerp(albedo,float3(.79,.748,.68),sock*(.89-.72*cuff));
+    }
     // Broken tabby bars follow the dark dorsal patch in rest space.
     // Leave white locks and the crown behind the ears untouched.
     if(P.z<.277 && P.z>-.535 && P.y>.576 && P.y<1.18){
@@ -102,7 +146,7 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
       albedo*=1.+.43*bands*saddle;
       // The tabby mark sits across the withers. Taper the lower locks
       // before they reach the white flank, keeping both lobes separate.
-      if(all(abs(_Tint.rgb-1.)<.001)){
+      {
         float feather=.029*(tufts-.5)+.022*(fibres-.5)+.016*(undercoat-.5);
         float withers=smoothstep(-.38,-.26,P.z)*(1.-smoothstep(.234,.28,P.z));
         float low=1.-smoothstep(.807,.982,P.y+feather);
@@ -130,7 +174,7 @@ float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
       float3 tabby=float3(.156,.098,.066)*(.65+.81*bars);
       albedo=lerp(albedo,lerp(white,tabby,patch),fore*.91);
     }
-    return FurTint(albedo)*response;
+    return albedo*response;
 }
 
 float3 CoatLight(float3 outgoingLight, float3 albedo, float3 v, float3 normal, float3 sunView, float coatSun, float vType, float vClearance)
@@ -229,7 +273,12 @@ float3 DetailColor(float3 vPigment, float3 vRest, float coatSurface, float earCu
       albedo+=float3(.059,.023,.014)*transmit;
       albedo*=1.-.23*root;
     }
-    if (_Part < 1.5 && (coatSurface > .55 || earCup > .5)) albedo = FurTint(albedo);
+    if (_Part < 1.5 && _Tint.w>.5 && (coatSurface > .55 || earCup > .5)){
+      // Colour the locks along their rest length. Leave pink skin inside the ear.
+      float3 tone=lerp(_Ink.rgb,_Tint.rgb,smoothstep(.012,.117,vPigment.r));
+      if(earCup>.5) tone=lerp(tone,albedo,smoothstep(.04,.25,albedo.r-albedo.g));
+      albedo=tone*(.87+.37*saturate(albedo.r));
+    }
     return albedo;
 }
 
@@ -249,7 +298,7 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       outgoingLight=lerp(outgoingLight,albedo*(.366+.54*coatSun),.69);
     if(coatSurface < -2.5){
       float side = coatSurface < -3.5 ? -1. : 1.;
-      float2 st = vRest.xy + float2(side*_Gaze.z,.001) - _Gaze.xy;
+      float2 st = vRest.xy + float2(side*_Gaze.z,.0032) - _Gaze.xy;
       // Refract toward a recessed iris. Subtract the head-on ray so
       // the fitted gaze stays registered to the lids in portrait.
       float3 sight=RotateLock(_EyeFrame,viewWS)*float3(-1.,1.,1.);
@@ -267,7 +316,7 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       // Native takes carry the behavioural response. In the field
       // the sun also drops from y=.43 to y=.17 as evening falls.
       float sunset=1.-smoothstep(.17,.43,_MainLightPosition.y);
-      float aperture=_Gaze.w+.013*sunset;
+      float aperture=_Gaze.w+.0049+.009*sunset+.003*(1.-coatSun);
       float dusk=smoothstep(.016,.034,aperture);
       float2 axis=abs(st+float2(0.,.001))/float2(min(.033,.008+.738*aperture),.028+.005*dusk);
       float pupil=lerp(axis.x+axis.y*axis.y,length(axis),.667+.333*dusk);
@@ -279,7 +328,8 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float ray=HairTexture(fibre+float2(.008*strands,.021*pupil)).r;
       float fold=1.-smoothstep(1.03+.09*strands,1.21+.15*strands,pupil+.27*(.5-ray));
       float sunArc=smoothstep(.003,.031,-st.y+.29*st.x);
-      float3 field=outgoingLight*float3(.601,.630,.496)*(.31+.84*ray+.532*strands);
+      float3 eyeColour=_Tint.w>.5?_Iris.rgb:float3(.601,.630,.496);
+      float3 field=outgoingLight*eyeColour*(.31+.84*ray+.532*strands);
       field=lerp(field,float3(.224,.166,.072),(.14+.36*ray)*fold);
       field+=float3(.099,.069,.022)*sunArc*(.11+strands)*smoothstep(.38,.718,r);
       field*=.52+.48*smoothstep(.97,1.19,pupil);
@@ -296,22 +346,24 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float3 reflected=reflect(-eye,dome);
       float glass=1.-smoothstep(.72,1.11,length((vRest.xy+float2(side*.004,-.004))*float2(20.6,24.)));
       float sky=smoothstep(.064,.77,reflected.y);
-      float2 windowRay=reflected.xy-float2(-.212,.525);
+      // A slightly lower, wider reflection stays visible through a
+      // relaxed upper lid. Reflected rays anchor it to the moving cornea.
+      float2 windowRay=reflected.xy-float2(-.23,.397);
       float2 q=float2(windowRay.x+.17*windowRay.y,windowRay.y-.16*windowRay.x);
       float pane=exp(-dot(q,q)*6.4);
       float aa=clamp(fwidth(q.x)+fwidth(q.y),.012,.46);
       // A narrow mullion and a quiet secondary return break up
       // the specular shape without turning it into a pair of dots.
-      float border=max(abs(q.x)-.112,abs(q.y)-.064);
+      float border=max(abs(q.x)-.136,abs(q.y)-.097);
       float glint=(1.-smoothstep(-.51*aa,.59*aa,border))
         *(.16+.84*smoothstep(.008,.019+.41*aa,abs(q.x-.049)));
-      glint*=min(1.,.153/aa);
+      glint*=min(1.,.224/aa);
       float2 bead=(q-float2(.221,.072))*float2(16.5,21.);
       glint+=.247*exp(-dot(bead,bead));
       float light=glass*(.54+.46*coatSun)*(1.-.32*dusk)*smoothstep(.02,.59,reflected.z);
       float fresnel=1.-abs(dot(dome,eye));
       float sheen=fresnel*fresnel*smoothstep(-.32,.49,reflected.y)*glass;
-      field+=float3(.011,.019,.031)*(sky+.63*pane)*light+float3(.074,.11,.149)*sheen;
+      field+=float3(.023,.033,.048)*(sky+.86*pane)*light+float3(.074,.11,.149)*sheen;
       // At a shallow angle the dark pupil rolls under the far lip.
       // A reflected ribbon of sky stays on the exposed glass.
       float outer=smoothstep(.27,.87,abs(sight.x));
@@ -322,7 +374,7 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float rim=1.-smoothstep(-.042,.008,side*vRest.x);
       float film=outer*glass*(.042*sky+.46*skylight+.44*roll*rim*(.19+.81*horizon));
       field+=float3(.43,.57,.69)*film*(.53+.47*coatSun);
-      outgoingLight=field+float3(.542,.594,.623)*glint*light;
+      outgoingLight=field+float3(.92,1.02,1.08)*glint*light;
     }else if(coatSurface < -.5) {
       float reflection = smoothstep(.10,.74,reflect(-eye,normal).y);
       outgoingLight += float3(.066,.095,.116) * reflection * reflection;

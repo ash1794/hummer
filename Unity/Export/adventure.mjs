@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
+import {courtWorld,flutter} from './courtyards.mjs'
 import {chromium} from 'playwright'
 
 const [origin,destination]=process.argv.slice(2)
@@ -19,6 +20,7 @@ try{
     const request=new URL(route.request().url())
     if(request.origin!==url.origin)return route.abort()
     if(request.pathname==='/adventure-export.html')return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Campus data</title>'})
+    if(request.pathname==='/src/world.js')return courtWorld(route)
     const extra={
       '/src/friends.js':'habits,walkToStage',
       '/src/trails.js':'source',
@@ -37,7 +39,7 @@ try{
     return route.fulfill({response,body})
   })
   await page.goto(url.origin+'/adventure-export.html')
-  const {map,pattern}=await page.evaluate(async()=>{
+  const {map,pattern}=await page.evaluate(async flutter=>{
     window.strolls=[]
     const [{createWorld},{doorways},layout,{destinations},{habits,walkToStage},
       {createTrails,source},{coats},{actions},{CAT_SCALE,PLAN},{onSite}]=await Promise.all([
@@ -45,7 +47,12 @@ try{
         import('/src/friends.js'),import('/src/trails.js'),import('/src/cat.js'),import('/src/actions.js'),
         import('/src/scale.js'),import('/src/campus-props.js')
       ])
-    const {centre,cats,spawn,randomSeed,flutterSpots,landmarks,limit,streets,surfaces}=layout
+    const {centre,cats,randomSeed,flutterSpots,landmarks,limit,streets,surfaces}=layout
+    // Face Chai down the length of the paving. The Dhaba and the first
+    // hop now sit in the same view, so the second beat needs no camera cut.
+    const [chai,toofan]=cats
+    const heading=Math.atan2(chai.x-toofan.x,chai.z-toofan.z)
+    const spawn={x:chai.x+Math.sin(heading)*10.4,z:chai.z+Math.cos(heading)*10.4}
     const world=createWorld(true)
     const {terrain,route,scene}=world
     const point=({x,y,z},ground=terrain)=>({x:-x,y:y??ground.floor(x,z),z})
@@ -65,15 +72,17 @@ try{
       }
       const {name,area,detail,action,ask,reply,variant}=cat
       const {pace,sleep,sprawl=false,approach=false}=a
+      const [coat,flank,ink,bib,iris]=coats[variant]
       return {name,area,detail,action,ask,reply,variant,pace,sleep,sprawl,approach,
         at:point(shelf??cat),foot:point(cat),seat:point(seat),scale:a.scale/.71,
         yaw:-(a.facing+(shelf?.yaw??0)),angle:-a.angle,
-        coat:coats[cat.variant][0],ledge:!!shelf,road:path(1),other:shelf?path(-1):[],
+        coat,flank,ink,bib,iris,ledge:!!shelf,road:path(1),other:shelf?path(-1):[],
         rest:clips(a.rest),idle:clips(a.idle),hello:clips(a.hello),answer:clips(a.reply)}
     })
     const ledge=layout.readingLedge
     const rng=randomSeed(7112)
     const wings=flutterSpots.map(([x,z],i)=>{
+      if(flutter[i]){ x=-flutter[i][0]; z=flutter[i][1] }
       const {height,speed,hue,offset}=source(terrain,x,z,i,rng)
       return {at:point({x,z}),height,speed,hue,offset,area:layout.getArea(x,z),name:'Butterfly '+(i+1)}
     })
@@ -127,7 +136,7 @@ try{
       rooms,routes,guests:guestsOnLawn,grid,paths,field:site(surfaces.cricket),pool:site(surfaces.pool),
       landmarks:landmarks.map(([x,z,name])=>({x:-x,z,name}))
     }}
-  })
+  },flutter)
   assert.deepEqual(map.friends.map(f=>f.name),['Chai','Toofan','Nimbu','Footnote','Miso'])
   assert.deepEqual([map.wings.length,map.perches.length,map.rooms.length,map.moves.length],[30,6,6,9])
   assert.equal(map.routes.length,6)

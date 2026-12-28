@@ -131,9 +131,10 @@ namespace Hummer.Game
             return true;
         }
 
-        void LateUpdate()
+        void LateUpdate() => DrawFor(Camera.main);
+
+        internal void DrawFor(Camera camera)
         {
-            var camera = Camera.main;
             if (!camera) return;
             var root = transform.localToWorldMatrix;
             var eye = transform.InverseTransformPoint(camera.transform.position);

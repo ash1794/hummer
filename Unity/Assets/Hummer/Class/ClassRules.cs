@@ -21,6 +21,20 @@ namespace Hummer.Game
             "That goes on the noticeboard.", "Even the TA wants a copy."
         };
         static readonly float[] Delays = { .79f, .96f, 2.14f, 1.12f, .35f };
+        // In the lane the landing is already the start of the gesture.
+        // Skip the long standing lead-in, reach the seated hips or resting
+        // flank at the exposure, and ease back to the recorded clock. Free
+        // play keeps every sample including the unhurried preparation.
+        internal static float PoseSample(string action,float t)
+        {
+            float Ramp(float end)=>Mathf.SmoothStep(0,1,t/end);
+            return action switch {
+                "sit"=>t+.51f*Ramp(.28f)+.38f*Ramp(.78f),
+                "roll"=>t+.68f*Ramp(.94f)*(1-Mathf.SmoothStep(0,1,(t-1.3f)/2.8f)),
+                "stretch"=>t+.38f*Ramp(1.9f)*(1-Mathf.SmoothStep(0,1,(t-2.2f)/4.6f)),
+                _=>t
+            };
+        }
         // Expose the picture as soon as the pose reads. The underlying
         // stretch can still play out in full if the player stays put.
         int PoseIndex(Student a) => elapsed > 40.8 ? 4 : a.Id / 2;
@@ -31,6 +45,30 @@ namespace Hummer.Game
         Vector3 launch;
         float height;
         double launchTime;
+        internal bool ExposeApex { get; private set; }
+
+        // One photograph per crossing. A classmate standing just behind the
+        // photographer shares the frame if both have a clear view. Do not
+        // widen the timing window or allow a leap to ignore a pending pose.
+        void FramePair()
+        {
+            Student lead=null;
+            float best=2.55f;
+            foreach(var a in students)
+            {
+                if(a.Won || !a.Clear || a.Want.Length>0)continue;
+                float distance=(a.Range+a.LastRange)*.5f;
+                if(distance>best)continue;
+                lead=a;
+                best=distance;
+            }
+            if(lead==null)return;
+            lead.InFrame=ExposeApex=true;
+            var partner=students[lead.Id^1];
+            if(!partner.Won && partner.Clear && partner.Want.Length==0 &&
+               (partner.Range+partner.LastRange)*.5f<=2.55f+PairReach-PhotoReach)
+                partner.InFrame=true;
+        }
 
         // A completed jump and a completed pounce have the same effect. A
         // stray land notification or a cancelled pose has no effect.
@@ -70,7 +108,12 @@ namespace Hummer.Game
             }
             // The 42 cm threshold separates a running tap from a pounce or trot.
             bool peak = flight && !passed && height > .70f && cat.y < height;
-            if (peak) passed = true;
+            ExposeApex=false;
+            if (peak)
+            {
+                passed=true;
+                if(Count>0 && speed>.36f)FramePair();
+            }
             height = cat.y;
             bool longJump = landed && flight && Length(cat.x - launch.x, cat.z - launch.z) > 3.6f;
             Student lead = null;
@@ -79,12 +122,10 @@ namespace Hummer.Game
             foreach (Student a in students)
             {
                 if (a.Won) continue;
-                if (peak && speed > .36f && a.Clear && (a.Range + a.LastRange) * .5f <= 2.55f)
-                    a.InFrame = true;
                 if (flight) a.LastRange = a.Range;
                 // A player who starts in time can finish after the deadline.
                 bool posing = a.Want.Length > 0 && action == a.Want && elapsed - age < a.Until;
-                if (!a.Close(7.8f) || (!posing && a.Until <= elapsed))
+                if (!a.Close(PairReach) || (!posing && a.Until <= elapsed))
                 {
                     a.Want = "";
                     a.Until = 0;
@@ -98,7 +139,7 @@ namespace Hummer.Game
                     if (a.Want.Length == 0 && (lead == null || a.Range < lead.Range)) lead = a;
                 }
                 else if (a.Want.Length > 0 && move == a.Want &&
-                    (a.Close(6) || a.Close(7.8f) && students[a.Id ^ 1].Close(6)))
+                    (a.Close(6) || a.Close(PairReach) && students[a.Id ^ 1].Close(6)))
                     a.Won = true;
                 else if (move == "meow" && a.Want.Length == 0 && a.Close(7.5f))
                 {
@@ -124,7 +165,7 @@ namespace Hummer.Game
             {
                 // A landing belongs to one pair. Keep the partner in the
                 // photo even when the nearer student is on the edge of reach.
-                if (lead != null && a.Id / 2 == lead.Id / 2 && !a.Won && a.Want.Length == 0 && a.Close(7.65f))
+                if (lead != null && a.Id / 2 == lead.Id / 2 && !a.Won && a.Want.Length == 0 && a.Close(PairReach))
                 {
                     a.Want = Poses[pose];
                     // Someone still framing a shot at arm’s length keeps
@@ -133,7 +174,9 @@ namespace Hummer.Game
                 }
                 // A student who sees a cat spring up stops mid-step to look.
                 // This does not reserve a shot or extend the landing radius.
-                bool watchingJump = tookOff && !a.Won && a.Close(PhotoReach);
+                var partner = students[a.Id ^ 1];
+                bool watchingJump = tookOff && !a.Won && (a.Close(PhotoReach) ||
+                    a.Close(PairReach) && !partner.Won && partner.Close(PhotoReach));
                 a.Watch = a.Want.Length > 0 || watchingJump ? 1 : a.Until > elapsed ? .9f : 0;
                 if (a.Won) continue;
                 if (fallback == null || a.Range < fallback.Range) fallback = a;
