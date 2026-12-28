@@ -19,6 +19,7 @@ namespace Hummer.Game
         {
             var file=Resources.Load<TextAsset>("HummerHairs");
             if(!file)throw new InvalidOperationException("Re-export HummerHairs.bytes with the matching coat");
+            Mesh mesh=null;
             try
             {
                 using(var r=new BinaryReader(new MemoryStream(file.bytes,false)))
@@ -55,10 +56,14 @@ namespace Hummer.Game
                         }
                         for(int k=0;k<9;k++)triangles[strand*9+k]=5*strand+Triangles[k];
                     }
-                    var mesh=new Mesh {
-                        name="Hummer guard hairs", indexFormat=IndexFormat.UInt32,
-                        vertices=p, normals=n, colors32=c, bindposes=coat.bindposes, boneWeights=weights
-                    };
+                    mesh=new Mesh();
+                    mesh.name="Hummer guard hairs";
+                    mesh.indexFormat=IndexFormat.UInt32;
+                    mesh.vertices=p;
+                    mesh.normals=n;
+                    mesh.colors32=c;
+                    mesh.bindposes=coat.bindposes;
+                    mesh.boneWeights=weights;
                     mesh.SetUVs(0,growth);
                     mesh.SetUVs(1,mark);
                     mesh.SetIndices(triangles,MeshTopology.Triangles,0,false);
@@ -67,6 +72,7 @@ namespace Hummer.Game
                     return mesh;
                 }
             }
+            catch { RuntimeAssets.Remove(mesh); throw; }
             finally{Resources.UnloadAsset(file);}
         }
     }

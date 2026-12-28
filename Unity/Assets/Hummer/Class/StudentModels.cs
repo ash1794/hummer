@@ -33,7 +33,8 @@ namespace Hummer.Game
                     poses[i] = Matrix4x4.Translate(-offsets[i]);
                 }
                 Near = ReadMesh(data, poses, "Student " + id + " near");
-                Far = ReadMesh(data, poses, "Student " + id + " far");
+                try { Far = ReadMesh(data, poses, "Student " + id + " far"); }
+                catch { RuntimeAssets.Remove(Near); throw; }
             }
 
             static Vector3 ReadPoint(BinaryReader data) =>
@@ -57,12 +58,26 @@ namespace Hummer.Game
                     weights[i] = new BoneWeight { boneIndex0 = data.ReadByte(), weight0 = 1 };
                 }
                 for (int i = 0; i < count; i++) indices[i] = data.ReadUInt16();
-                return new Mesh { name = name, vertices = vertices, normals = normals, colors = colors,
-                    triangles = indices, bindposes = poses, boneWeights = weights };
+                var mesh = new Mesh();
+                try
+                {
+                    mesh.name = name;
+                    mesh.vertices = vertices;
+                    mesh.normals = normals;
+                    mesh.colors = colors;
+                    mesh.triangles = indices;
+                    mesh.bindposes = poses;
+                    mesh.boneWeights = weights;
+                    return mesh;
+                }
+                catch { RuntimeAssets.Remove(mesh); throw; }
             }
         }
 
         static StudentModels shared;
+        #if UNITY_EDITOR || HUMMER_REVIEW
+        internal static StudentModels Current => shared;
+        #endif
         int users;
         internal readonly Outfit[] Outfits = new Outfit[8];
         internal readonly Material Fabric, Ground;
@@ -71,14 +86,17 @@ namespace Hummer.Game
         {
             var file = Resources.Load<TextAsset>("HummerStudents");
             if (!file) throw new InvalidOperationException("Run Unity/Export/students.mjs before loading students.");
-            using (var data = new BinaryReader(new MemoryStream(file.bytes, false)))
+            try
             {
+                using var data = new BinaryReader(new MemoryStream(file.bytes, false));
                 if (data.ReadUInt32() != 0x31534348) throw new InvalidDataException("Expected HCS1 students");
                 for (int i = 0; i < Outfits.Length; i++) Outfits[i] = new Outfit(data, i);
                 if (data.BaseStream.Position != data.BaseStream.Length) throw new InvalidDataException("Trailing HCS1 data");
+                Fabric = new Material(Resources.Load<Shader>("ClassFabric"));
+                Ground = new Material(Resources.Load<Shader>("ClassGround"));
             }
-            Fabric = new Material(Resources.Load<Shader>("ClassFabric"));
-            Ground = new Material(Resources.Load<Shader>("ClassGround"));
+            catch { Clear(); throw; }
+            finally { Resources.UnloadAsset(file); }
         }
 
         internal static StudentModels Acquire()
@@ -88,23 +106,23 @@ namespace Hummer.Game
             return shared;
         }
 
-        internal static void Remove(UnityEngine.Object obj)
-        {
-            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
-            else UnityEngine.Object.DestroyImmediate(obj);
-        }
-
         internal void Release()
         {
             if (--users > 0) return;
             shared = null;
+            Clear();
+        }
+
+        void Clear()
+        {
             foreach (Outfit outfit in Outfits)
             {
-                Remove(outfit.Near);
-                Remove(outfit.Far);
+                if (outfit == null) continue;
+                RuntimeAssets.Remove(outfit.Near);
+                RuntimeAssets.Remove(outfit.Far);
             }
-            Remove(Fabric);
-            Remove(Ground);
+            RuntimeAssets.Remove(Fabric);
+            RuntimeAssets.Remove(Ground);
         }
     }
 }

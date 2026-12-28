@@ -6,12 +6,29 @@ using UnityEngine.Rendering.Universal;
 
 namespace Hummer.Game
 {
+    // Runtime objects are also built during edit-mode validation. Only
+    // generated instances belong here. Imported files use UnloadAsset.
+    internal static class RuntimeAssets
+    {
+        internal static void Remove(UnityEngine.Object value)
+        {
+            if(!value)return;
+            if(Application.isPlaying)UnityEngine.Object.Destroy(value);
+            else UnityEngine.Object.DestroyImmediate(value);
+        }
+    }
+
     // The same actor, inputs and clock drive both existing modes and the portrait room.
     public sealed partial class CampusGame : MonoBehaviour
     {
         enum Place { Home, Class, Adventure, Studio }
         enum Panel { None, Pause, Rules, Settings, Journal, End, Again, License }
-        [Serializable] sealed class Move { public string id, label, key; public float duration; }
+        [Serializable] sealed class Move
+        {
+            public string id, label, key;
+            public float duration;
+            [NonSerialized] public string keyboard, stacked;
+        }
         [Serializable] sealed class Catalog { public Move[] moves; }
         const float Tick = 1f/60f;
         const string RecordKey = "campus.class.time", CountKey = "campus.class.count";
@@ -89,7 +106,14 @@ namespace Hummer.Game
             #if UNITY_WEBGL && !UNITY_EDITOR && !HUMMER_REVIEW
             if(!portal)stats=new PlayStats(CampusEvent);
             #endif
-            moves=JsonUtility.FromJson<Catalog>(Resources.Load<TextAsset>("CatActions").text).moves;
+            var actions=Resources.Load<TextAsset>("CatActions");
+            try { moves=JsonUtility.FromJson<Catalog>(actions.text).moves; }
+            finally { Resources.UnloadAsset(actions); }
+            foreach(var move in moves)
+            {
+                move.keyboard=move.key+"   "+move.label;
+                move.stacked=move.key+"\n"+move.label;
+            }
             reduced=PlayerPrefs.GetInt("campus.reduced",0)==1;
             names=PlayerPrefs.GetInt("campus.names",0)==1;
             CreateCamera();
@@ -123,24 +147,29 @@ namespace Hummer.Game
             hummer.Scarf(index!=-2,walk!=null?walk.BandanaColor:CampusAdventure.SavedBandanaColor);
         }
 
-        void Release()
+        void ReleasePlay()
         {
             UnloadFilm();
             if(UpscaleStatus.Studio==eye)UpscaleStatus.Studio=null;
-            Shader.SetGlobalFloat("_HummerStudio",0);
+            if(sky&&RenderSettings.skybox==sky)Shader.SetGlobalFloat("_HummerStudio",0);
+            // Adventure.Dispose banks the current combo and saves before teardown.
+            walk?.Dispose(); walk=null;
+            round?.Dispose(); round=null;
+            CloseChart();
+            DiscardMemories();
+        }
+
+        void Release()
+        {
+            ReleasePlay();
             ResetPresentation();
             if(hummer){hummer.FineCoat(false);hummer.ExitPortrait();}
-            if (walk!=null) {walk.Save(); walk.Dispose(); walk=null;}
-            round?.Dispose(); round=null;
             if(cast){cast.SetActive(false);Destroy(cast);}
             if(room){room.SetActive(false);Destroy(room);}
             if(campus)campus.SetActive(false);
             if(contact)contact.SetActive(false);
             if(studio)studio.SetActive(false);
             if(player)player.gameObject.SetActive(false);
-            DiscardPhoto();
-            if(group){Destroy(group);group=null;}
-            if(card){Destroy(card);card=null;}
             ClearInput();
             pose=toast="";
             awaitingRoom=autoEntered=doorFade=false;
@@ -149,7 +178,7 @@ namespace Hummer.Game
             lastScore=lastFriends=unanswered=0;
             lastCall=-10;
             photoAt=-5;
-            postcard=photo=attempted=greeting=auto=dimmed=false;
+            photo=attempted=greeting=auto=dimmed=false;
             resumeAt=0;
             eye.ResetAspect();
             eye.rect=new Rect(0,0,1,1);
@@ -224,6 +253,9 @@ namespace Hummer.Game
         {
             if(working||takingPicture)return;
             if(next==Panel.Pause&&walk!=null)walk.Save();
+            if(next==Panel.End)PrepareResult();
+            if(next==Panel.Journal)journalCategory=-1;
+            else CloseChart();
             panel=next; inactive=0; accumulator=0;
             ResetPresentation();
             ClearInput();
@@ -240,7 +272,13 @@ namespace Hummer.Game
             if(paused) {walk?.Save(); OnApplicationFocus(false);}
         }
         void OnApplicationQuit(){ walk?.Save(); PlayerPrefs.Save(); }
-        void OnDestroy(){ UnloadFilm(); ReleaseUI(); }
+        void OnDestroy()
+        {
+            ReleasePlay();
+            if(RenderSettings.skybox==sky)RenderSettings.skybox=null;
+            if(RenderSettings.sun==sun)RenderSettings.sun=null;
+            ReleaseUI();
+        }
         void Show(string text,float seconds=2.1f){toast=text;toastTime=seconds;}
 
         // Keep simulation transforms authoritative for collision, input and

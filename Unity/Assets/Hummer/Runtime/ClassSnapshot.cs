@@ -14,7 +14,7 @@ namespace Hummer.Game
         string caption;
         int printFrame;
 
-        void LoadFilm()
+        void LoadFilm(System.Func<RenderTexture,bool> create=null)
         {
             if(negative)return;
             int width=CompactRenderer?240:352;
@@ -22,7 +22,23 @@ namespace Hummer.Game
             {
                 name="Class photo",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
             };
-            if(!negative.Create())return;
+            bool ready=false;
+            try
+            {
+                if(!(create?.Invoke(negative)??negative.Create()))return;
+                SetUpLens();
+                ready=true;
+            }
+            finally
+            {
+                // A failed GPU allocation must leave the next attempt free
+                // to open a new target, even if a camera was partially set up.
+                if(!ready)UnloadFilm();
+            }
+        }
+
+        void SetUpLens()
+        {
             lens=new GameObject("Classmate").AddComponent<Camera>();
             lens.enabled=false;
             lens.transform.SetParent(transform,false);
@@ -49,12 +65,12 @@ namespace Hummer.Game
             {
                 lens.enabled=false;
                 lens.targetTexture=null;
-                Destroy(lens.gameObject);
+                RuntimeAssets.Remove(lens.gameObject);
                 lens=null;
             }
             if(!negative)return;
-            negative.Release();
-            Destroy(negative);
+            if(negative.IsCreated())negative.Release();
+            RuntimeAssets.Remove(negative);
             negative=null;
         }
 

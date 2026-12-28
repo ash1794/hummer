@@ -219,7 +219,9 @@ namespace Hummer.Game.Editor
             ClassChecks.Run();
             AdventureParity.Run();
             RenderingChecks.Run();
+            root.GetComponent<CampusGame>().CheckResourceLifetime();
             var actor = new GameObject("Rig validation");
+            Action checkReleased;
             try
             {
                 var hero=HummerRig.Spawn(actor.transform);
@@ -227,6 +229,7 @@ namespace Hummer.Game.Editor
                     hero.Pose(move,.5f,0,0,1/60f);
                 hero.FineCoat(true);
                 hero.Coat(.3f);
+                checkReleased=CampusGame.CheckPortraitAssets(hero);
                 hero.Coat(1f);
                 hero.FineCoat(false);
                 var motor=new CampusMotor(actor.transform);
@@ -237,6 +240,7 @@ namespace Hummer.Game.Editor
                     throw new InvalidOperationException("Motor did not advance from spawn.");
             }
             finally{Object.DestroyImmediate(actor);}
+            checkReleased();
             if(command=="check") Debug.Log("HUMMER_OK check");
         }
 

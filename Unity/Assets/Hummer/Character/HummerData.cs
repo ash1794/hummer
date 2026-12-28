@@ -38,10 +38,10 @@ namespace Hummer.Game
         internal readonly Material[] Materials = new Material[3];
         internal readonly Dictionary<string,HummerTake> Takes = new Dictionary<string,HummerTake>();
         readonly Texture2D[] textures = new Texture2D[3];
-        Mesh[] studio;
-        Mesh hairs;
-        internal Mesh GuardHairs() => hairs ? hairs : (hairs=HummerHair.Read(Meshes[0]));
         static HummerData shared;
+        #if UNITY_EDITOR || HUMMER_REVIEW
+        internal static HummerData Current => shared;
+        #endif
         int owners;
 
         internal static HummerData Acquire()
@@ -67,19 +67,20 @@ namespace Hummer.Game
         {
             if (--owners > 0) return;
             shared = null;
-            if(hairs)UnityEngine.Object.Destroy(hairs);
-            if (studio != null)
-                foreach (var mesh in studio) if (mesh) UnityEngine.Object.Destroy(mesh);
-            foreach (var mesh in Meshes) UnityEngine.Object.Destroy(mesh);
-            foreach (var material in Materials) UnityEngine.Object.Destroy(material);
-            foreach (var texture in textures) UnityEngine.Object.Destroy(texture);
+            Clear();
         }
 
-        // Studio-only morphs use copies. A slider on the portrait cannot
-        // change the skinning path or material of a cat in the game.
+        void Clear()
+        {
+            foreach (var mesh in Meshes) RuntimeAssets.Remove(mesh);
+            foreach (var material in Materials) RuntimeAssets.Remove(material);
+            foreach (var texture in textures) RuntimeAssets.Remove(texture);
+        }
+
+        // The portrait rig owns its slider copies. Keeping them in shared
+        // data would pin them for the lifetime of every cat on campus.
         internal Mesh[] StudioMeshes()
         {
-            if (studio != null) return studio;
             var asset = Resources.Load<TextAsset>("HummerCoat");
             if (!asset) throw new InvalidOperationException("Re-export HummerCoat.bytes before using the coat slider.");
             var result = new Mesh[Meshes.Length];
@@ -101,11 +102,11 @@ namespace Hummer.Game
                         mesh.AddBlendShapeFrame("Pressed",100f,delta,null,null);
                     }
                 }
-                return studio = result;
+                return result;
             }
             catch
             {
-                foreach (var mesh in result) if (mesh) UnityEngine.Object.Destroy(mesh);
+                foreach (var mesh in result) RuntimeAssets.Remove(mesh);
                 throw;
             }
             finally { Resources.UnloadAsset(asset); }
@@ -118,7 +119,7 @@ namespace Hummer.Game
             return System.Text.Encoding.UTF8.GetString(reader.ReadBytes(size));
         }
 
-        HummerData(BinaryReader reader)
+        internal HummerData(BinaryReader reader)
         {
             if (!BitConverter.IsLittleEndian || reader.ReadInt32() != 0x524d5548 || reader.ReadInt32() != 3)
                 throw new InvalidDataException("Rebuild HummerHero.bytes with the matching exporter.");
@@ -149,6 +150,12 @@ namespace Hummer.Game
                     throw new InvalidDataException("Invalid eyelid index");
                 Lids[id]=new LidBasis(reader);
             }
+            try { ReadAssets(reader,count); }
+            catch { Clear(); throw; }
+        }
+
+        void ReadAssets(BinaryReader reader,int count)
+        {
             var shader = Resources.Load<Shader>("HummerFur");
             if (!shader) throw new InvalidOperationException("Missing Character/Resources/HummerFur.shader");
             var ink = textures[0] = new Texture2D(2,2,TextureFormat.RGBA32,true,false);
@@ -170,8 +177,9 @@ namespace Hummer.Game
             }
             for (int i = 0; i < Meshes.Length; i++)
             {
-                var mesh = Meshes[i] = ReadMesh(reader,i);
-                var mat = Materials[i] = new Material(shader) { name = mesh.name };
+                ReadMesh(reader,i);
+                var mat = Materials[i] = new Material(shader);
+                mat.name = Meshes[i].name;
                 mat.SetFloat("_Part",i);
                 mat.SetTexture("_Pigments",ink);
                 mat.SetTexture("_FibreMap",textures[1]);
@@ -210,7 +218,7 @@ namespace Hummer.Game
             return values;
         }
 
-        Mesh ReadMesh(BinaryReader reader,int part)
+        void ReadMesh(BinaryReader reader,int part)
         {
             if (reader.ReadInt32() != part) throw new InvalidDataException("Hummer mesh order");
             int n = reader.ReadInt32(), indexCount = reader.ReadInt32();
@@ -291,11 +299,15 @@ namespace Hummer.Game
                 if ((uint)index >= (uint)n) throw new InvalidDataException("Invalid Hummer index");
                 indices[i] = index;
             }
-            var mesh = new Mesh {
-                name = part == 0 ? "Hummer coat" : part == 1 ? "Hummer features and plume" : "Hummer scarf",
-                indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
-                vertices = vertices, normals = normals, colors = colors, bindposes = binds, boneWeights = weights
-            };
+            // Register ownership before any native upload can fail.
+            var mesh = Meshes[part] = new Mesh();
+            mesh.name = part == 0 ? "Hummer coat" : part == 1 ? "Hummer features and plume" : "Hummer scarf";
+            mesh.indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.colors = colors;
+            mesh.bindposes = binds;
+            mesh.boneWeights = weights;
             mesh.SetUVs(0,growth);
             mesh.SetUVs(1,markings);
             if (part == 1)
@@ -305,7 +317,6 @@ namespace Hummer.Game
             }
             mesh.SetIndices(indices,MeshTopology.Triangles,0,false);
             mesh.bounds = new Bounds(new Vector3(0,.65f,-.4f),Vector3.one*5.6f);
-            return mesh;
         }
     }
 }

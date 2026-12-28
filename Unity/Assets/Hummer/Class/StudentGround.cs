@@ -97,6 +97,6 @@ namespace Hummer.Game
 #endif
         }
 
-        internal void Dispose() => StudentModels.Remove(mesh);
+        internal void Dispose() => RuntimeAssets.Remove(mesh);
     }
 }

@@ -117,11 +117,15 @@ namespace Hummer.Game
             if (styles == null || styles.Length == 0) throw new ArgumentException(nameof(styles));
             foreach (int id in styles) if (id < 0 || id > 7) throw new ArgumentOutOfRangeException(nameof(styles));
             models = StudentModels.Acquire();
-            root = new GameObject("Students").transform;
-            root.SetParent(parent, false);
-            rigs = new Rig[styles.Length];
-            for (int slot = 0; slot < rigs.Length; slot++) rigs[slot] = new Rig(root, slot, styles[slot], models);
-            ground = new StudentGround(root, rigs.Length * 3, models.Ground);
+            try
+            {
+                root = new GameObject("Students").transform;
+                root.SetParent(parent, false);
+                rigs = new Rig[styles.Length];
+                for (int slot = 0; slot < rigs.Length; slot++) rigs[slot] = new Rig(root, slot, styles[slot], models);
+                ground = new StudentGround(root, rigs.Length * 3, models.Ground);
+            }
+            catch { Dispose(); throw; }
         }
 
         internal Action<string> RoomListener(int slot) => rigs[slot].Motion.ReplyToCat;
@@ -162,9 +166,13 @@ namespace Hummer.Game
         {
             if (disposed) return;
             disposed = true;
-            root.gameObject.SetActive(false);
-            StudentModels.Remove(root.gameObject);
-            ground.Dispose();
+            // Scene unload can remove children before the game releases this cast.
+            if (root)
+            {
+                root.gameObject.SetActive(false);
+                RuntimeAssets.Remove(root.gameObject);
+            }
+            ground?.Dispose();
             models.Release();
         }
     }

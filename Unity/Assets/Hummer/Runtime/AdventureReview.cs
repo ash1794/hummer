@@ -53,6 +53,7 @@ namespace Hummer.Game
             yield return ReviewInsets();
             var rooms=AdventureData.Load().rooms;
             bool priorMotion=reduced;
+            var originalCast=StudentModels.Current;
             for(int pass=0;pass<2;pass++)
             {
                 walk.FreeRoam=pass==1;
@@ -202,6 +203,8 @@ namespace Hummer.Game
                     yield return null;
                     Advance(23);
                     if(pass==0)yield return Snap("room-"+d.slug);
+                    if(originalCast==null||StudentModels.Current!=originalCast)
+                        Debug.LogError("Student meshes rebuilt entering "+d.slug);
                     bool inside=room&&room.activeInHierarchy&&walk.Area==d.name&&motor.InRoom;
                     int paid=walk.Coins-before;
                     if(pass==0&&d.slug=="library")
@@ -236,6 +239,7 @@ namespace Hummer.Game
                     if(!walk.ShowsOnlyRoom(null))Debug.LogError($"Outdoor content missing on exit frame {d.slug}");
                     reduced=priorMotion;
                     Advance(3);
+                    if(StudentModels.Current!=originalCast)Debug.LogError("Student meshes rebuilt leaving "+d.slug);
                     if(!inside||motor.InRoom||!campus.activeInHierarchy||paid!=(pass==0?15:0))
                         Debug.LogError($"Door {d.slug} in pass {pass}, inside {inside}, outside {!motor.InRoom}, paid {paid}");
                     else passed++;
@@ -568,7 +572,7 @@ namespace Hummer.Game
                 if (ticks % 24 == 0) yield return null;
             }
             while (takingPicture) yield return null;
-            if (!group) Debug.LogError("Missing in-game sunset on the keepsake");
+            if (!group||group.isReadable) Debug.LogError("Sunset crop must be a display-only texture.");
             ClearInput();
             if (!caught || !approached || !arrived || !sunset || walk.Friends != 5 || !walk.Finished || panel != Panel.End)
             {

@@ -24,6 +24,8 @@ namespace Hummer.Game
         Transform[] nodes, lidFrames;
         readonly SkinnedMeshRenderer[] renderers = new SkinnedMeshRenderer[3];
         SkinnedMeshRenderer hair;
+        Mesh guardHairs;
+        Mesh[] studioMeshes;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[3];
         HummerPose current, outgoing, scratch, band;
         HummerPlume plume;
@@ -172,11 +174,22 @@ namespace Hummer.Game
         #endif
         public void FineCoat(bool visible)
         {
-            visible &= !CampusGame.CompactRenderer;
-            if(visible && !hair && SystemInfo.supports32bitsIndexBuffer)
+            if(!visible)
+            {
+                if(hair)
+                {
+                    hair.enabled=false;
+                    RuntimeAssets.Remove(hair.gameObject);
+                    hair=null;
+                }
+                RuntimeAssets.Remove(guardHairs);
+                guardHairs=null;
+                return;
+            }
+            if(!CampusGame.CompactRenderer && !hair && SystemInfo.supports32bitsIndexBuffer)
             {
                 var skin=renderers[0];
-                var mesh=data.GuardHairs();
+                var mesh=guardHairs=HummerHair.Read(data.Meshes[0]);
                 hair=Child(nodes[0],mesh.name).gameObject.AddComponent<SkinnedMeshRenderer>();
                 hair.sharedMesh=mesh;
                 hair.sharedMaterial=skin.sharedMaterial;
@@ -189,7 +202,6 @@ namespace Hummer.Game
                 hair.SetPropertyBlock(blocks[0]);
                 hair.SetBlendShapeWeight(0,(1f-fullness)*100f);
             }
-            if(hair)hair.enabled=visible;
         }
 
         // Input follows the browser wardrobe's sRGB hex swatches.
@@ -210,7 +222,7 @@ namespace Hummer.Game
         {
             float value = Mathf.Clamp01(normalized);
             if (value == fullness) return;
-            var compact = data.StudioMeshes();
+            var compact = studioMeshes ??= data.StudioMeshes();
             for (int i = 0; i < renderers.Length; i++)
             {
                 if (!compact[i]) continue;
@@ -224,9 +236,18 @@ namespace Hummer.Game
             renderers[1].SetPropertyBlock(blocks[1]);
         }
 
+        void ReleaseStudio()
+        {
+            if(studioMeshes==null)return;
+            foreach(var mesh in studioMeshes)RuntimeAssets.Remove(mesh);
+            studioMeshes=null;
+        }
+
         public void PortraitTail(bool profile) { tail.Enter(profile); }
         public void ExitPortrait()
         {
+            Coat(1f);
+            ReleaseStudio();
             if (!tail.Exit()) return;
             outgoing.Copy(current);
             transition=0f;
@@ -531,6 +552,12 @@ namespace Hummer.Game
             initialized = true;
         }
 
-        void OnDestroy() { data?.Release(); }
+        void OnDestroy()
+        {
+            RuntimeAssets.Remove(guardHairs);
+            ReleaseStudio();
+            data?.Release();
+            data=null;
+        }
     }
 }

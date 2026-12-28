@@ -61,7 +61,6 @@ namespace Hummer.Game
 #endif
         public void SetRoom(Room room)
         {
-            Dispose();
             people.Clear();
             walks.Clear();
             time=lastAge=0;
@@ -87,7 +86,10 @@ namespace Hummer.Game
             }
             var styles=new int[people.Count];
             for (int i=0;i<styles.Length;i++) styles[i]=people[i].style;
+            // Keep one owner of the shared student meshes across a doorway.
+            var previous=cast;
             cast=new StudentCast(parent,styles);
+            previous?.Dispose();
             // Bind once per room, in the same order as the exported anchors.
             for (int i=0;i<people.Count;i++) people[i].replyToCat=cast.RoomListener(i);
         }

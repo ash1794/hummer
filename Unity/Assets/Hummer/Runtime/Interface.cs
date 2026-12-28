@@ -11,9 +11,15 @@ namespace Hummer.Game
             Rust=Pigment(0xa33f22), Deep=new Color(.038f,.122f,.156f,.92f);
         Font reading, display, headingFont, slant;
         Texture2D cover, veil, fade, chart, portrait, group, card;
-        GUIStyle style;
+        GUIStyle style, licenseStyle;
+        readonly GUIContent licenseText=new GUIContent();
+        readonly System.Collections.Generic.List<GUIContent> labels=new System.Collections.Generic.List<GUIContent>(32);
+        int labelIndex, shownPage=-1;
+        float licenseWidth, licenseHeight;
+        string pageNumber, supportButton, invitation;
         Material printMaterial;
-        float Scale=>Mathf.Max(.54f,Mathf.Min(Mathf.Max(1,Screen.height/878f),Screen.width/356f,Screen.height/508f));
+        // Three arguments select Mathf.Min(params float[]) on every read.
+        float Scale=>Mathf.Max(.54f,Mathf.Min(Mathf.Max(1,Screen.height/878f),Mathf.Min(Screen.width/356f,Screen.height/508f)));
         float Width=>Screen.width/Scale;
         float Height=>Screen.height/Scale;
         bool Slim=>Width<650;
@@ -55,7 +61,8 @@ namespace Hummer.Game
             noticePages=pages.ToArray();
         }
         static readonly string[] Categories={"cat","butterfly","perch","room"};
-        static readonly string[] Labels={"Friends","Butterflies","Perches","Places"};
+        static readonly string[] JournalTabs={"Friends","Wings","Perches","Places"};
+        static readonly string[] StudioViews={"Full body","Profile","Portrait"};
 #if HUMMER_REVIEW
         Rect? reviewSafeArea;
         Rect SafeArea=>reviewSafeArea??Screen.safeArea;
@@ -75,21 +82,23 @@ namespace Hummer.Game
             try
             {
                 if(ImageConversion.LoadImage(image,file.bytes,true))return image;
-                Destroy(image);
                 throw new System.IO.InvalidDataException("Invalid art "+key);
             }
+            catch { RuntimeAssets.Remove(image); throw; }
             finally { Resources.UnloadAsset(file); }
         }
 
         void PrepareInterface()
         {
+            useGUILayout=false;
+            invitation=challenge.Invitation;
+            if(indiaSupport.Length>0)supportButton="Buy me a coffee   ·   Copy "+indiaSupport;
             reading=Resources.Load<Font>("Reading");
             display=Resources.Load<Font>("Display");
             headingFont=Resources.Load<Font>("Heading");
             slant=Resources.Load<Font>("Slant");
             printMaterial=new Material(Resources.Load<Shader>("Print"));
             cover=Plate("Cover");
-            chart=Resources.Load<Texture2D>("Journal");
             portrait=Plate("Portrait");
             showPads=PlayerPrefs.GetInt("campus.pads",0)==1;
             touch=showPads||CompactRenderer;
@@ -109,6 +118,12 @@ namespace Hummer.Game
             veil.Apply();
             fade.Apply();
         }
+        void CloseChart()
+        {
+            if(chart)RuntimeAssets.Remove(chart);
+            chart=null;
+        }
+
         void ReleaseUI()
         {
             if(printMaterial)Destroy(printMaterial);
@@ -118,9 +133,6 @@ namespace Hummer.Game
             if(portrait)Destroy(portrait);
             if(veil)Destroy(veil);
             if(fade)Destroy(fade);
-            if(card)Destroy(card);
-            if(group)Destroy(group);
-            DiscardPhoto();
             if(sky)Destroy(sky);
             if(shade)Destroy(shade);
             if(floor)Destroy(floor);
@@ -153,12 +165,17 @@ namespace Hummer.Game
             style.normal.textColor=color;
             style.wordWrap=wrap;
             style.alignment=align;
+            // Unity also allocates when GUIContent.text changes. Reuse the
+            // content at each draw position across steady repaints.
+            if(labelIndex==labels.Count)labels.Add(new GUIContent());
+            var content=labels[labelIndex++];
+            if(content.text!=text)content.text=text;
             if(!wrap)
             {
-                float need=style.CalcSize(new GUIContent(text)).x;
+                float need=style.CalcSize(content).x;
                 if(need>rect.width)style.fontSize=Mathf.Max(9,Mathf.FloorToInt(size*rect.width/need));
             }
-            GUI.Label(rect,text,style);
+            GUI.Label(rect,content,style);
         }
         void Head(Rect r,string text,float size,Color color)=>Label(r,text,size,color,headingFont,TextAnchor.MiddleLeft);
         void Chip(Rect r,string text,float size=17,bool gold=false)
@@ -190,6 +207,22 @@ namespace Hummer.Game
         void OnGUI()
         {
             if(!reading)return;
+            #if HUMMER_REVIEW
+            if(measureUI)
+            {
+                var type=Event.current.type;
+                long start=GC.GetAllocatedBytesForCurrentThread();
+                DrawInterface();
+                MeasureUI(type,GC.GetAllocatedBytesForCurrentThread()-start);
+                return;
+            }
+            #endif
+            DrawInterface();
+        }
+
+        void DrawInterface()
+        {
+            labelIndex=0;
             float w=Width,h=Height;
             GUI.matrix=Matrix4x4.Scale(new Vector3(Scale,Scale,1));
             GUI.depth=0;
@@ -404,8 +437,8 @@ namespace Hummer.Game
                 y+=heading;
             }
             float nextRow=y+row+gap;
-            if(ModeButton(R(x,ClassFirst?nextRow:y,width,row),ClassFirst?"A":"Enter","Adventure","Story",challenge.IsChain?challenge.Invitation:"Meow to Chai. Invite 5 cats to nap."))Enter(Place.Adventure,explore:false);
-            if(ModeButton(R(x,ClassFirst?y:nextRow,width,row),ClassFirst?"Enter":"T","Late to class","45s",ClassFirst?challenge.Invitation:"Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
+            if(ModeButton(R(x,ClassFirst?nextRow:y,width,row),ClassFirst?"A":"Enter","Adventure","Story",challenge.IsChain?invitation:"Meow to Chai. Invite 5 cats to nap."))Enter(Place.Adventure,explore:false);
+            if(ModeButton(R(x,ClassFirst?y:nextRow,width,row),ClassFirst?"Enter":"T","Late to class","45s",ClassFirst?invitation:"Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
             y=nextRow;
             y+=row+gap;
             if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Find butterflies. Earn coins for bandanas."))Enter(Place.Adventure,explore:true);
@@ -422,9 +455,8 @@ namespace Hummer.Game
             if(Button(R(w-Left-116,Top,116,44),"Bandana",CampusAdventure.SavedBandana!=-2))ToggleStudioCloth();
             if(!Slim)Head(R(Left,Top+63,270,52),"Meet Hummer",34,Ink);
             float bw=Mathf.Min((w-2*Left)/3f,139),x=w/2-bw*1.5f;
-            string[] titles={"Full body","Profile","Portrait"};
-            for(int i=0;i<3;i++)
-                if(Button(R(x+i*bw,h-125,bw-6,42),titles[i],view==i))FramePortrait(i);
+            for(int i=0;i<StudioViews.Length;i++)
+                if(Button(R(x+i*bw,h-125,bw-6,42),StudioViews[i],view==i))FramePortrait(i);
             var line=R(x,h-73,bw*3-5,44);
             Fill(line,Deep,13);
             if(Button(R(x,h-73,68,44),"Sleek",false,15))coat=0;

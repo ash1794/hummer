@@ -185,7 +185,7 @@ namespace Hummer.Game
         void Back()
         {
             if(pendingPhoto){DiscardPhoto();return;}
-            if(postcard){postcard=false;return;}
+            if(postcard){CloseCard();return;}
             if(panel!=Panel.None)
             {
                 if(panel==Panel.End)ContinueAfter();

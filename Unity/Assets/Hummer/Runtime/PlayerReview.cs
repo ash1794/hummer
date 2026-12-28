@@ -22,6 +22,7 @@ namespace Hummer.Game
         int runtimeErrors;
         IEnumerator ScreenReview()
         {
+            if(reviewTeardown)yield break;
             string[] args=Environment.GetCommandLineArgs();
             int index=Array.IndexOf(args,"-reviewPath");
             if(index<0||index+1>=args.Length)yield break;
@@ -34,6 +35,7 @@ namespace Hummer.Game
             };
             for(int i=0;i<120;i++)yield return null;
             yield return Snap("home");
+            if(chart)Debug.LogError("Field journal map loaded before use.");
             LoadNotices();
             string legal=string.Concat(noticePages);
             string target=Application.platform switch {
@@ -50,6 +52,7 @@ namespace Hummer.Game
             Open(Panel.License);
             noticePage=Mathf.Max(0,report);
             yield return Snap("player-notices");
+            yield return ReviewUI("licenses");
             noticePage=0;
             Open(Panel.None);
             Enter(Place.Studio);
@@ -97,16 +100,25 @@ namespace Hummer.Game
             Advance(60);
             ToggleStudioCloth();
             yield return Snap("cloth");
+            hummer.Coat(.3f);
+            var portraitAssets=PortraitAssets(hummer);
             yield return ReviewLawn();
+            foreach(var mesh in portraitAssets)if(mesh)Debug.LogError("Kept portrait mesh "+mesh.name);
             Enter(Place.Adventure,true);
             yield return WaitScene();
             yield return Snap("greeting");
             Advance(132);
             yield return Snap("story");
+            yield return ReviewUI("adventure");
             yield return ReviewControls();
             Open(Panel.Journal);
             yield return Snap("map");
+            if((Width-2*Left>=833)!=(bool)chart)Debug.LogError("Map does not match the open journal.");
+            yield return ReviewUI("journal");
+            var oldChart=chart;
             Open(Panel.None);
+            yield return null;
+            if(chart||oldChart)Debug.LogError("Journal retained the map after closing.");
             stick=Vector2.up;
             Advance(34);
             yield return Snap("walk");
@@ -121,6 +133,7 @@ namespace Hummer.Game
             walk.Save();
             Open(Panel.Pause);
             yield return Snap("pause");
+            yield return ReviewCards();
             Open(Panel.None);
             yield return ReviewAdventure();
             yield return ReviewTurn();
@@ -137,6 +150,8 @@ namespace Hummer.Game
             Enter(Place.Class);
             yield return WaitScene();
             yield return Snap("lawn");
+            if(!negative||!negative.IsCreated()||!lens)Debug.LogError("Class film failed to open.");
+            yield return ReviewUI("class");
             var firstStudent=round.Target;
             Advance(85);
             yield return Snap("lawn-wait");
@@ -192,7 +207,7 @@ namespace Hummer.Game
             Debug.Log($"HUMMER_LANE dolly={maxDolly} angle={maxOrbit} lens={maxFov}");
             if(maxFov>.02f||maxOrbit>.05f||maxDolly>.002f)Debug.LogError("A student moved the camera.");
             yield return Snap("results");
-            if(group)File.WriteAllBytes(Path.Combine(folder,"group.png"),group.EncodeToPNG());
+            if(!group||group.isReadable)Debug.LogError("Class crop must be a display-only texture.");
             SaveCard();
             for(int i=0;i<3;i++)yield return null;
             yield return Snap("share");
@@ -200,9 +215,9 @@ namespace Hummer.Game
             Debug.Log($"HUMMER_RENDER_CALLBACK samples={UpscaleStatus.Samples} peakBytes={UpscaleStatus.MaxBytes}");
             if(UpscaleStatus.Samples<30 || UpscaleStatus.MaxBytes!=0)
                 Debug.LogError("Inspect per-camera allocations in stable gameplay.");
-            bool passed=runtimeErrors==0&&group&&card&&round.Count==8;
-            Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
-            Application.Quit(passed?0:1);
+            // This coroutine belongs to the game that is about to be destroyed.
+            var observer=new GameObject("Resource checks").AddComponent<ResourceReview>();
+            observer.StartCoroutine(ReviewTeardown());
         }
         IEnumerator ReviewCatchUp(Place scene)
         {
