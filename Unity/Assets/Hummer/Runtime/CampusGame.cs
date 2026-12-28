@@ -66,11 +66,19 @@ namespace Hummer.Game
             CompactRenderer|=Array.IndexOf(Environment.GetCommandLineArgs(),"-reviewCompact")>=0;
             #endif
             #endif
-            if(CompactRenderer)
+            // A previous session can leave the compact quality level selected.
+            // Restore the project default after switching back to a desktop.
+            var levels=QualitySettings.names;
+            int compact=Array.IndexOf(levels,CompactLevel);
+            int current=QualitySettings.GetQualityLevel();
+            if(compact<0)Debug.LogError("Missing compact shadow tier.");
+            else if(CompactRenderer&&compact!=current)QualitySettings.SetQualityLevel(compact);
+            else if(!CompactRenderer&&compact==current)
             {
-                int level=Array.IndexOf(QualitySettings.names,CompactLevel);
-                if(level>=0)QualitySettings.SetQualityLevel(level);
-                else Debug.LogError("Missing compact shadow tier.");
+                int desktop=Array.IndexOf(levels,Application.platform==RuntimePlatform.WebGLPlayer?"High":"Ultra");
+                if(desktop<0)desktop=Array.FindIndex(levels,name=>name!=CompactLevel);
+                if(desktop>=0)QualitySettings.SetQualityLevel(desktop);
+                else Debug.LogError("Missing desktop shadow tier.");
             }
             QualitySettings.vSyncCount = 1;
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
