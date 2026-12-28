@@ -24,6 +24,47 @@ namespace Hummer.Game
             pose[node].Q=q*pose[node].Q;
         }
 
+        // Add to a freshly sampled sit. The near ear swivels on its own,
+        // the eyes acquire the phone, then the neck catches up. Express
+        // the turn relative to the authored head so it never doubles a nod.
+        public void AcknowledgePhone(HummerJoint[] pose,ref Vector4 iris,float age,Vector3 axis)
+        {
+            float Ease(float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,age));
+            float release=1-Ease(2.11f,2.65f);
+            if(release==0)return;
+            // A swivel around the vertical alone disappears in the small
+            // print. Tip the pinna out briefly while the muzzle is still.
+            float flick=Ease(.59f,.76f)-Ease(.88f,1.19f);
+            pose[5].Q=Quaternion.AngleAxis(-20*flick,Vector3.forward)*
+                Quaternion.AngleAxis(31*flick,Vector3.up)*pose[5].Q;
+            float eyes=Ease(.90f,1.01f)*release;
+            float turn=Ease(1.19f,1.58f)*release;
+            var look=pose[0].Q*pose[3].Q*straight;
+            float yaw=Mathf.DeltaAngle(Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg,
+                Mathf.Atan2(axis.x,axis.z)*Mathf.Rad2Deg);
+            float pitch=(Mathf.Asin(axis.y)-Mathf.Asin(Mathf.Clamp(look.y,-1,1)))*Mathf.Rad2Deg;
+            yaw=Mathf.Clamp(yaw,-36,36);
+            pitch=Mathf.Clamp(pitch,-18,21);
+            iris.x=Mathf.Lerp(iris.x,0,turn)-yaw*.00053f*(eyes-turn);
+            iris.y=Mathf.Lerp(iris.y,0,turn)+pitch*.00029f*(eyes-turn);
+            if(turn<=0)return;
+            RotateNeck(pose,yaw*turn,pitch*turn);
+        }
+
+        static void RotateNeck(HummerJoint[] pose,float correction,float elevation)
+        {
+            var neck=pose[100].P;
+            var inverse=Quaternion.Inverse(pose[0].Q);
+            var up=inverse*Vector3.up;
+            var tilt=Quaternion.AngleAxis(-elevation,inverse*Vector3.right);
+            Swing(pose,3,neck,Quaternion.AngleAxis(correction,up)*tilt);
+            Swing(pose,99,neck,Quaternion.AngleAxis(correction*.67f,up)*Quaternion.Slerp(Quaternion.identity,tilt,.64f));
+            var ruff=Quaternion.AngleAxis(correction*.38f,up);
+            Swing(pose,2,neck,ruff);
+            Swing(pose,11,neck,ruff);
+            Swing(pose,100,neck,Quaternion.AngleAxis(correction*.18f,up));
+        }
+
         public void Apply(HummerJoint[] pose,int tail,Transform rig,Vector2 drive,float turn,float dt,bool ground,Vector3 interest)
         {
             if(!ground) { Reset(); return; }
@@ -59,16 +100,7 @@ namespace Hummer.Game
             elevation=Mathf.Lerp(elevation,lift*amount,seek);
             correction+=curiosity;
             if(Mathf.Abs(correction)+Mathf.Abs(elevation)>.01f)
-            {
-                var neck=pose[100].P;
-                var tilt=Quaternion.AngleAxis(-elevation,Quaternion.Inverse(pose[0].Q)*Vector3.right);
-                Swing(pose,3,neck,Quaternion.AngleAxis(correction,up)*tilt);
-                Swing(pose,99,neck,Quaternion.AngleAxis(correction*.67f,up)*Quaternion.Slerp(Quaternion.identity,tilt,.64f));
-                var ruff=Quaternion.AngleAxis(correction*.38f,up);
-                Swing(pose,2,neck,ruff);
-                Swing(pose,11,neck,ruff);
-                Swing(pose,100,neck,Quaternion.AngleAxis(correction*.18f,up));
-            }
+                RotateNeck(pose,correction,elevation);
             trail=Mathf.Lerp(trail,Mathf.Clamp(turn*21,-15,15),1-Mathf.Exp(-dt*13));
             if(Mathf.Abs(trail)<.02f)return;
             var hip=(pose[14].P+pose[28].P)*.5f;

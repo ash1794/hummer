@@ -332,7 +332,7 @@ namespace Hummer.Game
                 if(!CanQueuePose||round.Upcoming!="sit")Debug.LogError($"Class key setup failed +{extra}");
                 UseClassPrompt();
                 if(!Queued||pose=="sit"||round.Count!=0)Debug.LogError($"X missed requested landing pose +{extra}");
-                for(int tick=0;tick<116&&round.Count==0;tick++)Advance(1);
+                for(int tick=0;tick<172&&round.Count==0;tick++)Advance(1);
                 if(round.Count!=2||pose!="sit")Debug.LogError($"X did not score on landing +{extra}");
                 ClearInput();
             }
@@ -341,17 +341,16 @@ namespace Hummer.Game
 
         IEnumerator ReviewShutter()
         {
-            // Reproduce a real held-input run. A queued sit should stay put
-            // through the shutter and release even if W never goes up.
+            // The first landing needs no second tap. A held stick pauses
+            // through the shutter and resumes even if W never goes up.
             Enter(Place.Class);
             yield return WaitScene();
             Advance(60);
             stick=Vector2.up;
             BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
             if(!CanQueuePose || motor.Jumping)Debug.LogError("Released crouch lost the second thumb.");
-            yield return TapWhileSteering("sit");
-            if(!Queued)Debug.LogError("Second thumb missed the released crouch.");
-            for(int i=0;i<100&&round.Count==0;i++)Advance(1);
+            if(Queued)Debug.LogError("Unprompted pose was queued before landing.");
+            for(int i=0;i<158&&round.Count==0;i++)Advance(1);
             var shutter=player.position;
             Advance(9);
             bool exposed=round.Count==2 && pose=="sit" && Vector3.Distance(player.position,shutter)<.08f;
@@ -376,12 +375,13 @@ namespace Hummer.Game
                 Advance(13);
                 string wanted=pair==0?"sit":"roll";
                 if(!CanQueuePose||round.Upcoming!=wanted)Debug.LogError($"Missing in-flight {wanted}.");
-                yield return TapWhileSteering(wanted);
-                if(!Queued||pose==wanted||round.Count!=pair*2)Debug.LogError("Early pose should wait for landing.");
+                if(pair==1)yield return TapWhileSteering(wanted);
+                if(Queued!=(pair==1)||pose==wanted||round.Count!=pair*2)
+                    Debug.LogError("Only a requested pose should queue before landing.");
                 if(pair==1)yield return Snap("lounge-queued");
                 Advance(30);
                 if(pair==1)yield return Snap("lounge-exposure");
-                Advance(63);
+                Advance(pair==0?126:63);
                 Debug.Log($"HUMMER_BUFFER {pair} score={round.Count}");
                 if(round.Count!=pair*2+2)Debug.LogError("Pose pressed 333 ms after jump was dropped.");
             }
@@ -404,9 +404,14 @@ namespace Hummer.Game
             yield return WaitScene();
             Advance(60);
             BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
-            Act("sit");
-            if(!Queued)Debug.LogError("A standing jump dropped a sit during the release frame.");
-            for(int i=0;i<130&&round.Count<2;i++)Advance(1);
+            // No second key. Look for the live negative before the credit.
+            Advance(86);
+            if(!Framing||!round.Holding||round.Count!=0||pose!="sit")
+                Debug.LogError("One jump must start the first sit before awarding the picture.");
+            yield return null;
+            yield return Snap("phone-wait");
+            if(!liveFrame)Debug.LogError("Missing live view before the first print.");
+            for(int i=0;i<90&&round.Count<2;i++)Advance(1);
             if(round.Count!=2)Debug.LogError("A standing jump did not resolve to both photos.");
             // Check the animated skeleton at the scoring tick, before the
             // presentation delay. A correct score once printed a standing cat.

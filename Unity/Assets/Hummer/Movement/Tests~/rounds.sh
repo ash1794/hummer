@@ -13,6 +13,7 @@ first=${2:-0}
 unity_compile -optimize+ \
   -r:"$assemblies/UnityEngine.CoreModule.dll" \
   -out:"$out/Rounds.exe" "$motor"/*.cs "$motor"/Tests~/Rounds.cs \
-  "$motor"/../Class/ClassRound.cs "$motor"/../Class/ClassRules.cs
+  "$motor"/../Class/ClassRound.cs "$motor"/../Class/ClassRules.cs \
+  "$motor"/../Class/StudentMotion.cs "$motor"/../Class/StudentHands.cs "$motor"/../Class/StudentSeats.cs
 MONO_PATH="$assemblies" "$mono" "$out/Rounds.exe" \
   Unity/Assets/Hummer/Generated/Resources/CampusGround.bytes "$count" "$first" "$out"

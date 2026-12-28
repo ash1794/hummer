@@ -46,11 +46,22 @@ namespace Hummer.Game
         {
             if(!round.Started)
             {
-                msg="Jump by the first pair, then sit for a photo.";
+                msg="Jump in front of them. Hummer knows the rest.";
                 hint="Jump here";
                 return;
             }
             if(!round.HasTarget)return;
+            if(Framing)
+            {
+                msg="";
+                hint="Wait for it…";
+                return;
+            }
+            if(round.Opening && (round.Request=="jump" || CanQueuePose))
+            {
+                hint=CanQueuePose?"Here he comes…":"Jump here";
+                return;
+            }
             string next=KeyHint(round.Upcoming,!touch);
             if(round.Holding)return;
             if(round.Correcting)
@@ -152,7 +163,8 @@ namespace Hummer.Game
                 }
                 ShowPrint(age);
                 ClassGuide(ref hint,ref msg);
-                if(CanQueuePose)
+                if(Framing || (CanQueuePose && round.Opening))wanted="";
+                else if(CanQueuePose)
                 {
                     hint=Queued?queuedCue.Get(KeyHint(landingPose,false),static move=>move+" queued"):
                         landingCue.Get(KeyHint(wanted,!touch),static move=>move+" on landing");
@@ -243,7 +255,7 @@ namespace Hummer.Game
                 }
                 // Keep the direction visible until the jump cue can replace
                 // it. A close pair can also be just behind the portrait lens.
-                if(late ? round.Approaching||m>3.6f||centre.z<=0||offLeft||offRight : m>1.45f)
+                if(late ? (round.Started&&round.Approaching)||m>3.6f||centre.z<=0||offLeft||offRight : m>1.45f)
                 {
                     float left=Mathf.Clamp(pos-mw/2,x,right-mw);
                     // A waypoint can sweep through either top HUD stack, even
@@ -414,8 +426,8 @@ namespace Hummer.Game
                     Label(R(x,block.y+3*line,width,line),tip,16,Ink,reading,TextAnchor.MiddleLeft);
                 }
                 Guide(0,"Late to class   ·   8 students in 45 seconds",
-                    "Jump by the first pair. Sit for a photo.","Hold Jump. Release for a longer leap.",
-                    touch?"Tap the gold move by each pair.":"X   Use the requested move.");
+                    "Jump by the first pair. Hummer poses.","Hold Jump. Release for a longer leap.",
+                    touch?"Then tap each pair’s gold move.":"X   Use the requested move.");
                 Guide(2,"Adventure   ·   Sunset catnap",
                     "Follow the pawprints. Invite five cats.",
                     touch?"Tap the marker to face the next turn.":"X   Face the next turn or use a door.",

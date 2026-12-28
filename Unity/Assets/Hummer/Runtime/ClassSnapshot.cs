@@ -3,7 +3,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Hummer.Game
 {
-    // A classmate gets a single exposure of the real cat, including the
+    // A classmate frames the real cat and freezes the exposure, including the
     // player's coat and bandana. The running camera is never borrowed. Keep
     // just one small render target on the GPU and no screenshot readback.
     public sealed partial class CampusGame
@@ -13,6 +13,9 @@ namespace Hummer.Game
         bool expose,flightFrame;
         string caption;
         int printFrame;
+        bool firstPrint, liveFrame;
+        float nextPreview;
+        bool Framing => round!=null && round.FirstSit && round.Count==0 && pose=="sit";
 
         void LoadFilm(System.Func<RenderTexture,bool> create=null)
         {
@@ -59,7 +62,8 @@ namespace Hummer.Game
 
         void UnloadFilm()
         {
-            expose=flightFrame=false;
+            expose=flightFrame=firstPrint=liveFrame=false;
+            nextPreview=0;
             caption=null;
             if(lens)
             {
@@ -86,6 +90,7 @@ namespace Hummer.Game
             }
             int gain=round.Count-before;
             if(gain<=0)return;
+            firstPrint=round.FirstSit;
             if(!motor.Landed)
             {
                 flightFrame=false;
@@ -102,8 +107,38 @@ namespace Hummer.Game
         {
             if(!lens)return;
             if(lens.enabled)lens.enabled=false;
-            if(!expose||round==null||working||takingPicture)return;
+            if(round==null||working||takingPicture)return;
+            // A small, capped viewfinder on the same render target. Always
+            // render the winning tick, even between preview frames.
+            bool live=Framing;
+            if(!live){liveFrame=false;nextPreview=0;}
+            if(!expose&&(!live||frozen||poseTime<nextPreview))return;
             expose=false;
+            if(live || firstPrint && !flightFrame)
+            {
+                // Offset from the face rather than from the feet. The
+                // student's phone and the head use the same line of sight.
+                Vector3 face=hummer.FaceCentre;
+                Vector3 axis=player.TransformDirection(HummerRig.PhoneAxis);
+                // Fill the paper with the ears, eyes and chest. Preserve both
+                // ear tips throughout the flick, including compact phones.
+                lens.fieldOfView=23;
+                lens.transform.position=face+axis*1.07f;
+                lens.transform.LookAt(face-Vector3.up*.009f);
+                if(live)
+                {
+                    nextPreview=poseTime+(CompactRenderer?1f/15:1f/24);
+                    liveFrame=true;
+                }
+            }
+            else FrameTrick();
+            lens.enabled=true;
+            printFrame=Time.frameCount;
+            campus.GetComponent<CampusBatches>()?.DrawFor(lens);
+        }
+
+        void FrameTrick()
+        {
             var f=player.forward;
             var side=player.right*(round.Count%4<2?1:-1);
             bool portrait=!flightFrame && (pose=="sit" || pose=="meow");
@@ -114,28 +149,39 @@ namespace Hummer.Game
             lens.fieldOfView=portrait?33:36;
             lens.transform.position=focus+(direction+Vector3.up*tilt).normalized*reach;
             lens.transform.LookAt(focus);
-            lens.enabled=true;
-            printFrame=Time.frameCount;
-            campus.GetComponent<CampusBatches>()?.DrawFor(lens);
         }
 
         void ShowPrint(float age)
         {
             const float duration=1.55f;
-            if(Event.current.type!=EventType.Repaint || caption==null || age<0 || age>=duration ||
-               !negative || !negative.IsCreated() || printFrame>=Time.frameCount)return;
-            float u=reduced?1:Mathf.SmoothStep(0,1,Mathf.Min(age/.13f,(duration-age)/.22f));
-            float w=Mathf.Min(Slim?Width*.28f:Width*.185f,Mathf.Min(Height*.235f,198));
+            if(Event.current.type!=EventType.Repaint || !negative || !negative.IsCreated())return;
+            bool live=Framing && liveFrame;
+            if(!live && (caption==null || age<0 || age>=duration || (!firstPrint && printFrame>=Time.frameCount)))return;
+            // Leave the paper in place on the shutter frame. Only the
+            // image stops and the small handwritten caption changes.
+            float show=live?poseTime/.16f:firstPrint?1:age/.13f;
+            if(!live)show=Mathf.Min(show,(duration-age)/.22f);
+            float u=reduced?1:Mathf.SmoothStep(0,1,show);
+            float w=live||firstPrint
+                ?Mathf.Min(Slim?Width*.345f:Width*.232f,Mathf.Min(Height*.315f,260))
+                :Mathf.Min(Slim?Width*.28f:Width*.185f,Mathf.Min(Height*.235f,198));
             float rim=w*.037f,h=w*.75f;
             float x=Left+rim*2-(w+40)*(1-u),y=Top+(Slim||Width<860?119:68);
+            // Tall phones have free space alongside the cat, below the
+            // classmates. Keep the print clear of faces and the next cue.
+            if(Slim && Height>Width*1.23f)
+            {
+                float bottom=touch?Pad.y-PadRadius-16:Height-90;
+                y=Mathf.Min(Height*.535f,bottom-h-38);
+            }
             var matrix=GUI.matrix;
-            float tilt=reduced?0:((round.Count%4<2?1:-1)*(3+4*(1-u)));
+            float tilt=reduced?0:((live?-1:round.Count%4<2?1:-1)*(3+4*(1-u)));
             GUIUtility.RotateAroundPivot(tilt,new Vector2(x+w*.5f,y+h*.5f));
             float footer=Mathf.Clamp(w*.16f,19,30);
             Fill(R(x-rim+2,y-rim+4,w+2*rim,h+footer+rim),new Color(.08f,.045f,.03f,.35f),2);
             Fill(R(x-rim,y-rim,w+2*rim,h+footer+rim),Milk,2);
             Picture(R(x,y,w,h),negative,false);
-            Label(R(x,y+h,w,footer),caption,Mathf.Clamp(w*.109f,12,19),Ink,slant);
+            Label(R(x,y+h,w,footer),live?"Hummer…":caption,Mathf.Clamp(w*.109f,12,19),Ink,slant);
             GUI.matrix=matrix;
         }
     }

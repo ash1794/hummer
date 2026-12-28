@@ -16,6 +16,37 @@ namespace Hummer.Game
                 if(!ok)throw new InvalidOperationException("Class: "+why);
             }
 
+            // Isolate the phone reaction from the baked sit. A plausible
+            // shutter still should not pass if all the joints moved together.
+            var joints=new HummerJoint[101];
+            var attention=new HummerCarriage();
+            for(int k=0;k<joints.Length;k++)joints[k].Q=Quaternion.identity;
+            attention.Bind(joints);
+            int ear=-1,eyes=-1,head=-1;
+            var last=Quaternion.identity;
+            for(int i=0;i<=170;i++)
+            {
+                for(int k=0;k<joints.Length;k++)joints[k].Q=Quaternion.identity;
+                var iris=Vector4.zero;
+                attention.AcknowledgePhone(joints,ref iris,i*dt,HummerRig.PhoneAxis);
+                float angle=Quaternion.Angle(Quaternion.identity,joints[3].Q);
+                if(ear<0&&Quaternion.Angle(Quaternion.identity,joints[5].Q)>5)ear=i;
+                if(eyes<0&&Mathf.Abs(iris.x)>.002f)eyes=i;
+                if(head<0&&angle>2)head=i;
+                if(i==48)
+                    Require(Vector3.Angle(joints[5].Q*Vector3.up,Vector3.up)>15,
+                        "ear swivels but its silhouette never moves");
+                Require(Quaternion.Angle(last,joints[3].Q)<2,"head snapped during the phone look");
+                Require(joints[8].Q==Quaternion.identity,"the far ear mirrored the flick");
+                if(Mathf.Abs(i*dt-FirstSitTime)<dt*.5f)
+                    Require(Vector3.Angle(joints[3].Q*Vector3.forward,HummerRig.PhoneAxis)<1&&
+                        iris.sqrMagnitude<.000001f,"missed the phone at the shutter");
+                last=joints[3].Q;
+            }
+            Require(ear>0 && eyes>ear+5 && head>eyes+4,"ear, eyes and head must lead in that order");
+            Require(Quaternion.Angle(last,Quaternion.identity)<.1f,"locked in the phone stare");
+            Debug.Log($"HUMMER_PHONE ticks at 60Hz ear={ear} eyes={eyes} head={head}");
+
             // Let the real clock choose the request on either side of 40.8s.
             foreach(int tick in new[]{2447,2449})
             {

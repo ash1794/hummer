@@ -22,7 +22,8 @@ namespace Hummer.Game
             internal Rig(Transform parent, int slot, int id, StudentModels models)
             {
                 Outfit = models.Outfits[id];
-                Motion = new StudentMotion(id, Outfit.Hip, Outfit.Scale, Outfit.Stride, Outfit.Bind);
+                // The class photographer wears outfit 0 with a handset on the right wrist.
+                Motion = new StudentMotion(id == 8 ? 0 : id, Outfit.Hip, Outfit.Scale, Outfit.Stride, Outfit.Bind);
                 Root = new GameObject("Student " + slot).transform;
                 Root.SetParent(parent, false);
                 Root.localScale = Vector3.one * Outfit.Scale;
@@ -115,7 +116,7 @@ namespace Hummer.Game
         public StudentCast(Transform parent, params int[] styles)
         {
             if (styles == null || styles.Length == 0) throw new ArgumentException(nameof(styles));
-            foreach (int id in styles) if (id < 0 || id > 7) throw new ArgumentOutOfRangeException(nameof(styles));
+            foreach (int id in styles) if (id < 0 || id > 8) throw new ArgumentOutOfRangeException(nameof(styles));
             models = StudentModels.Acquire();
             try
             {
@@ -137,11 +138,12 @@ namespace Hummer.Game
         }
 
         public void Pose(int slot, float time, float dt, Vector3 position, float yaw, float gait,
-            float speed, float watch, Vector3 player, bool won = false, float since = 0, string seat = "")
+            float speed, float watch, Vector3 player, bool won = false, float since = 0, string seat = "",
+            bool openingPair = false)
         {
             Rig rig = rigs[slot];
             StudentMotion m = rig.Motion;
-            m.Animate(time, dt, Mirror(position), -yaw, gait, speed, watch, Mirror(player), won, since, seat);
+            m.Animate(time, dt, Mirror(position), -yaw, gait, speed, watch, Mirror(player), won, since, seat, openingPair);
             if (m.Range >= 75) return;
             m.RoomReply(time, Mirror(player), seat == "chair");
             rig.Apply();
@@ -158,7 +160,8 @@ namespace Hummer.Game
         {
             Begin();
             foreach (Student a in actors)
-                Pose(a.Id, time, dt, a.Position, -a.Yaw, a.Gait, a.Speed, a.Watch, Mirror(cat), a.Won, a.Since);
+                Pose(a.Id, time, dt, a.Position, -a.Yaw, a.Gait, a.Speed, a.Watch, Mirror(cat), a.Won, a.Since,
+                    openingPair: a.Id < 2);
             End();
         }
 

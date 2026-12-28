@@ -131,7 +131,7 @@ namespace Hummer.Game
                 students[i + 6] = new Student(i + 6, -.52f, 26.3f, 3.35f, 2.1f, 1.55f);
             }
             target = students[1];
-            cast = new StudentCast(parent, 0, 1, 2, 3, 4, 5, 6, 7);
+            cast = new StudentCast(parent, 8, 1, 2, 3, 4, 5, 6, 7);
             cast.Draw(0, 0, Mirror(Spawn), students);
         }
 

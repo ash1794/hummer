@@ -165,7 +165,7 @@ namespace Hummer.Game
         {
             ReleasePlay();
             ResetPresentation();
-            if(hummer){hummer.FineCoat(false);hummer.ExitPortrait();}
+            if(hummer){hummer.PhoneLook=-1;hummer.FineCoat(false);hummer.ExitPortrait();}
             if(campus)campus.SetActive(false);
             if(contact)contact.SetActive(false);
             if(studio)studio.SetActive(false);
@@ -550,7 +550,8 @@ namespace Hummer.Game
                 if(round.Done)stats?.Event("Class Finished",round.Count);
                 if(motor.Landed)
                 {
-                    if(Queued&&round.Request==landingPose)Act(landingPose);
+                    if(round.TakeOpening())Act("sit");
+                    else if(Queued&&round.Request==landingPose)Act(landingPose);
                     landingPose="";
                 }
                 else if((!motor.Jumping&&!ReleasedCrouch)||time>poseDeadline)landingPose="";
@@ -618,7 +619,11 @@ namespace Hummer.Game
                     hummer.Interest=glance.normalized*interest;
                 }
             }
-            float age=gesture?(round!=null&&!auto?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
+            bool sitter=gesture && pose=="sit" && round?.FirstSit==true;
+            // Sample ordinary sitting in real time. The photographer waits
+            // for the cat. No special motor state or input lock is required.
+            hummer.PhoneLook=sitter ? poseTime : -1;
+            float age=gesture?(round!=null&&!auto&&!sitter?ClassRound.PoseSample(pose,poseTime):poseTime):motor.MotionAge;
             hummer.Pose(gesture?pose:phase,age,motor.Speed,motor.Turn,Tick,movement,running,chair,commitVisuals || awaitingRoom);
             sound.Tick(Tick,motor.Speed,motor.Jumping,motor.InRoom?"terrace":motor.Swimming?"pool":round!=null?"grass":"path",pose=="purr",motor.InRoom);
         }

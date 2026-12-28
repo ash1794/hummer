@@ -39,8 +39,11 @@ function geometry(mesh){
   triangles+=indices.length/3
 }
 
-for(let id=0;id<studentCount;id++){
-  const {mesh,hip,stride,scale,near,far}=studentFigure(id,id===4?'phone':'pedestrian')
+// Slot 8 duplicates only the first classmate, with the handset attached
+// to the wrist. Their other campus roles keep both hands free.
+for(let slot=0;slot<=studentCount;slot++){
+  const id=slot%studentCount
+  const {mesh,hip,stride,scale,near,far}=studentFigure(id,slot===4||slot===8?'phone':'pedestrian')
   const bones=mesh.skeleton.bones
   assert.equal(bones.length,17)
   const metadata=Buffer.alloc(12)
@@ -66,4 +69,4 @@ for(let id=0;id<studentCount;id++){
 const file=join(out,'HummerStudents.bytes')
 mkdirSync(out,{recursive:true})
 writeFileSync(file,Buffer.concat(blocks))
-console.log(studentCount,'students,',vertices,'vertices,',triangles,'triangles across both detail levels in',file)
+console.log(studentCount+1,'outfits,',vertices,'vertices,',triangles,'triangles across both detail levels in',file)

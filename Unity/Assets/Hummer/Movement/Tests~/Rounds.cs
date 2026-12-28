@@ -16,6 +16,43 @@ namespace Hummer.Game
         public void Dispose() {}
     }
 
+    internal sealed partial class StudentMotion
+    {
+        internal static void CheckOpeningReactions()
+        {
+            // Arm lengths and rear lens centre from the student skeleton and handset.
+            var bind=new Vector3[17];
+            bind[5]=new Vector3(-.238f,.774f,0);
+            bind[11]=new Vector3(.238f,.774f,0);
+            bind[6]=bind[12]=Vector3.down*.447f;
+            bind[7]=bind[13]=Vector3.down*.385f;
+            foreach(int wait in new[]{0,85,120,180})
+            for(int id=0;id<2;id++)
+            {
+                var m=new StudentMotion(id,.125f,.966f,1.94f,bind);
+                float peak=0;
+                for(int frame=-wait;frame<170;frame++)
+                {
+                    // A quiet look, a hop, a held request and a missed shot.
+                    float watch=frame<0?.86f:frame<130?1:0;
+                    m.Animate((wait+frame)/60f,1f/60,Vector3.zero,0,0,0,watch,3*Vector3.forward,false,0,"",true);
+                    if(frame<0&&m.gesture>.001f)throw new Exception("Raised hands before the first jump");
+                    if(frame>=0&&frame<32)peak=Mathf.Max(peak,m.gesture);
+                    if(id!=0||frame<32||frame>=130)continue;
+                    var upper=m.Q[0]*m.Q[11];
+                    var lower=upper*m.Q[12];
+                    var grip=lower*m.Q[13];
+                    var wrist=m.P[0]+m.Q[0]*m.P[11]+upper*m.P[12]+lower*m.P[13];
+                    var lens=wrist+grip*new Vector3(-.125f,-.276f,-.041f);
+                    var aim=(new Vector3(0,.37f*1.07f,3)/m.scale-lens).normalized;
+                    if(!(wrist.y>m.P[0].y+.55f&&Vector3.Dot(grip*Vector3.back,aim)>.995f))
+                        throw new Exception("The phone lost Hummer before the shutter");
+                }
+                if(!(peak>.85f&&m.gesture<.01f))throw new Exception("Missing reaction or recovery");
+            }
+        }
+    }
+
     public sealed partial class CampusMotor
     {
         const float Tick=1f/60;
@@ -27,6 +64,53 @@ namespace Hummer.Game
             public int count, frames;
             public float finish;
             public string failure;
+        }
+
+        static void CheckFirstPortrait()
+        {
+            foreach(int wait in new[]{0,85,120,600})
+            foreach(string mode in new[]{"pose","interrupt","occluded","miss","later"})
+            {
+                using var game=new ClassRound(null,(_,__)=>mode=="occluded"?0:1);
+                Vector3 p=ClassRound.Spawn;
+                void Frame(string move="",int age=0,bool up=false,bool land=false)
+                    =>game.Step(Tick,p+(up?.5f:0)*Vector3.up,0,false,up,land,move,age*Tick);
+                void Check(bool test,string why)
+                {
+                    if(!test)throw new Exception($"Portrait {mode} after {wait} ticks: {why}");
+                }
+                for(int i=0;i<wait;i++)Frame();
+                Check(game.Elapsed==0 && !game.TakeOpening(),"reader started the timer or pose");
+                if(mode=="later")p+=Vector3.forward*11;
+                Frame(up:true);
+                Check(!game.TakeOpening(),"exposure before landing");
+                if(mode=="miss")p-=Vector3.forward*12;
+                Frame(land:true);
+                bool earn=mode=="pose"||mode=="interrupt";
+                Check(game.TakeOpening()==earn && !game.TakeOpening(),"wrong landing or double start");
+                if(!earn)
+                {
+                    if(mode=="later")Check(game.Request=="roll","second pair no longer asks");
+                    for(int i=0;i<150;i++)Frame();
+                    Check(game.Count==0,"free credit");
+                    continue;
+                }
+                for(int i=1;i<=107;i++)
+                {
+                    if(mode=="interrupt" && i>=64)Frame();
+                    else Frame("sit",i);
+                    Check(game.Count==0,"exposed before Hummer looked up");
+                }
+                if(mode=="interrupt")
+                {
+                    Check(game.Request=="sit"&&!game.FirstSit,"walk-away retained the pose");
+                    for(int i=1;i<=52;i++)Frame("sit",i);
+                }
+                else Frame("sit",108);
+                Check(game.Count==2,"first portrait not awarded");
+                for(int i=109;i<=235;i++)Frame("sit",i);
+                Check(game.Count==2 && !game.Opening,"repeated the picture");
+            }
         }
 
         Result Play(int seed)
@@ -65,7 +149,7 @@ namespace Hummer.Game
                     input=Vector2.zero;
                     if(!game.HasTarget)pose="";
                     else if(pose!="") {
-                        if(game.Count!=count||age>(pose=="stretch"?2.55f:1.65f))
+                        if(game.Count!=count||age>(game.FirstSit?2.05f:pose=="stretch"?2.55f:1.65f))
                         {pose="";age=0;}
                     }
                     else if(!Jumping&&Phase!="gather")
@@ -110,12 +194,14 @@ namespace Hummer.Game
                 count=game.Count;
                 time=game.Elapsed;
                 game.Step(Tick,Position,Speed,Moving,Jumping,Landed,pose,age);
+                if(Landed && game.TakeOpening()){pose="sit";age=0;input=Vector2.zero;}
                 Require(game.Count>=count&&game.Count<=8,"Score moved backwards or exceeded eight");
                 Require(game.Elapsed>=time&&game.Elapsed<=45,"Invalid clock");
                 Require(game.Progress>=0&&game.Progress<=1&&Array.IndexOf(Requests,game.Request)>=0,"Broken cue");
                 Require(!float.IsNaN(Position.sqrMagnitude)&&Position.sqrMagnitude<1e6f,"Invalid position");
                 Require(game.Count!=8||(!game.HasTarget&&game.FinishTime>0),"Finished with a target");
-                if(profile==4||profile==9)Require(game.Count==0,"Free points");
+                if(profile==4)Require(game.Count<=2,"Jump alone earned a later pose");
+                if(profile==9)Require(game.Count==0,"Free points behind wall");
                 if(profile==7)Require(Grounded&&game.Count==0,"Pressed without release");
             }
             if(profile==7)
@@ -140,6 +226,8 @@ namespace Hummer.Game
 
         public static int Main(string[] args)
         {
+            StudentMotion.CheckOpeningReactions();
+            CheckFirstPortrait();
             var world=new CampusGround(File.ReadAllBytes(args[0]));
             int n=int.Parse(args[1]),first=int.Parse(args[2]),failures=0;
             if(n<1||n>100000||first<0||first>int.MaxValue-n)throw new ArgumentOutOfRangeException();

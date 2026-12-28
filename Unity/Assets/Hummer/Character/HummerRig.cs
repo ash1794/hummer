@@ -40,6 +40,9 @@ namespace Hummer.Game
         // These are the same points the browser uses for paw plants. Keep
         // world coordinates, since the camera rotates around the portrait.
         internal Vector3 Interest { get; set; }
+        // Only the opening class portrait owns this secondary motion.
+        internal float PhoneLook { get; set; } = -1;
+        internal static readonly Vector3 PhoneAxis = new Vector3(.39f,.135f,1f).normalized;
         internal Vector3 FaceCentre => nodes[3].position;
         internal Vector3 EarLine => FaceCentre + Vector3.up * .21f;
         internal Vector3 PlumePoint(int sample) => nodes[data.Tail+1+sample].position;
@@ -517,6 +520,8 @@ namespace Hummer.Game
                 tail.Carry(current.Joints,data.Tail+1,dt,speed,turn,clock,Interest.magnitude);
             }
             else { carriage.Reset(); tail.Relax(); }
+            if(name=="sit" && PhoneLook>=0)
+                carriage.AcknowledgePhone(current.Joints,ref current.Gaze,PhoneLook,PhoneAxis);
             tail.Studio(current.Joints,data.Tail+1,dt,speed < .001f && standing);
             bool fading = transition < blendTime;
             if (fading)

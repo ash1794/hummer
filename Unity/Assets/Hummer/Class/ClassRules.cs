@@ -21,6 +21,22 @@ namespace Hummer.Game
             "That goes on the noticeboard.", "Even the TA wants a copy."
         };
         static readonly float[] Delays = { .79f, .96f, 2.14f, 1.12f, .35f };
+        // The first earned sit follows the real, unhurried clip. It has to
+        // pass the same visibility, reach, pose and time checks as a manual
+        // sit. A walk-away leaves the ordinary pose request available.
+        internal const float FirstSitTime = 1.8f;
+        bool openingUsed, offeredSit;
+        internal bool FirstSit { get; private set; }
+        internal bool Opening => !openingUsed && Count == 0 && target != null &&
+            target.Id < 2 && Upcoming == "sit";
+        internal bool TakeOpening()
+        {
+            if (!Opening || !offeredSit || Request != "sit" || Done) return false;
+            FirstSit = openingUsed = true;
+            return true;
+        }
+        float Exposure(int index) => index == 0 && FirstSit ? FirstSitTime : Delays[index];
+
         // In the lane the landing is already the start of the gesture.
         // Skip the long standing lead-in, reach the seated hips or resting
         // flank at the exposure, and ease back to the recorded clock. Free
@@ -74,6 +90,7 @@ namespace Hummer.Game
         // stray land notification or a cancelled pose has no effect.
         string Detect(string action, float age, bool airborne, bool landed)
         {
+            if (action != "sit" || airborne) FirstSit = false;
             if (action != lastAction || age < previousAge)
             {
                 seen = false;
@@ -88,7 +105,7 @@ namespace Hummer.Game
             if (touchdown) return "landing";
             if (seen || action.Length == 0) return "";
             int index = System.Array.IndexOf(Poses, action);
-            if (index < 0 || age < Delays[index]) return "";
+            if (index < 0 || age < Exposure(index)) return "";
             seen = true;
             return action;
         }
@@ -160,6 +177,7 @@ namespace Hummer.Game
             if (lead != null && target != null && !target.Won && target.Want.Length == 0 && InReach)
                 lead = target;
             int pose = lead == null ? -1 : PoseIndex(lead);
+            offeredSit = pose == 0;
             Student nearest = null, shot = null, fallback = null;
             foreach (Student a in students)
             {
@@ -205,7 +223,7 @@ namespace Hummer.Game
             {
                 if (action == shot.Want)
                 {
-                    Progress = Mathf.Clamp01(age / Delays[System.Array.IndexOf(Poses, shot.Want)]);
+                    Progress = Mathf.Clamp01(age / Exposure(System.Array.IndexOf(Poses, shot.Want)));
                     Hint = "Hold that pose…";
                 }
                 else

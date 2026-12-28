@@ -42,11 +42,28 @@ export function verifyDesktop(f){
   assert(f.groom.roam>35 && f.groom.grooming>35 && f.groom.paws>f['free-roam'].paws+1,
     'Groom did not light up and lower Hummer')
   assert(f.lane.roam<12 && f.lane.prompt>46 && f.lane.print<10,'Class did not open at the first pair')
-  assert(f.hop.feet<f.lane.feet && f.hop.prompt>46,'Short hop or landing cue missing')
-  assert(f['first-pair'].print>12 && f['first-pair'].prompt<18,'Class photo missing after X')
+  assert(f.hop.feet<f.lane.feet && f.hop.prompt<18,'Short hop missing or asked for a second key')
+  assert(f['phone-wait'].print>10 && f['phone-wait'].prompt<18,'Phone preview missing during the sit')
+  assert(f['first-pair'].print>10 && f['first-pair'].prompt<18,'Class photo missing after one jump')
   assert(f.hold.feet>1 && f.hold.print<12,'Long press launched early or photo never cleared')
   assert(f.leap.feet<1 && f.leap.feet<f.hold.feet*.45,'Release did not lift Hummer off the path')
   assert(f.pause.panel>55 && f.pause.resume>33,'Pause panel did not open')
+}
+
+// Compare the picture only. The player, timer and students behind the
+// print must remain live while the print itself holds the shutter frame.
+export async function verifyExposure(wait,print,frozen){
+  async function pixels(data){
+    return sharp(data).extract({left:57,top:102,width:177,height:115}).removeAlpha().raw().toBuffer()
+  }
+  const [a,b,c]=await Promise.all([wait,print,frozen].map(pixels))
+  function difference(x,y){
+    let delta=0
+    for(let i=0;i<x.length;i++)delta+=Math.abs(x[i]-y[i])
+    return delta/x.length
+  }
+  assert(difference(a,b)>5,'The phone image never changed before the shutter')
+  assert(difference(b,c)<1,'The portrait kept changing after the shutter')
 }
 
 export async function verifyPhoto(data,dims){

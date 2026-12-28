@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { steerAndPose } from './studio/unity-touch.mjs'
-import { desktopFrame, verifyDesktop, verifyPhoto } from './studio/unity-visuals.mjs'
+import { desktopFrame, verifyDesktop, verifyExposure, verifyPhoto } from './studio/unity-visuals.mjs'
 import { servePackage } from './unity-host.mjs'
 
 const [target,name,mode='desktop']=process.argv.slice(2)
@@ -179,7 +179,13 @@ try {
     await ready();await wait(1400);await tap(16,120)
     await key('t');await shot('lane',1800)
     await key('Space');await shot('hop',310)
-    await key('x');await shot('first-pair',1390)
+    // No pose key. The live print precedes a held frame and the move cue.
+    const live=await shot('phone-wait',745)
+    const print=await shot('first-pair',1610)
+    const frozen=await shot('frozen-print',380)
+    await verifyExposure(live,print,frozen)
+    await assert.rejects(verifyExposure(live,live,live),/never changed/)
+    await assert.rejects(verifyExposure(live,print,live),/kept changing/)
     await page.keyboard.down('Space');await shot('hold',2090)
     await page.keyboard.up('Space');await shot('leap',330)
     await wait(1000);await key('Tab');await shot('pause')

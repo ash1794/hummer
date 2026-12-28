@@ -19,7 +19,7 @@ namespace Hummer.Game
         public float Heading, Range, Crouch;
         public readonly float[] FootLift = new float[2], FootTurn = new float[2];
 
-        float last = -1, looking, attention, heard, gesture, pace, pivot;
+        float last = -1, looking, attention, heard, jumpWatch, gesture, pace, pivot;
         bool previousWin, returning;
         float priorX, priorZ, ground, over, stepX, stepZ, duration;
         int lead = 1;
@@ -112,7 +112,7 @@ namespace Hummer.Game
         }
 
         internal void Animate(float t, float dt, Vector3 position, float yaw, float gait, float speed,
-            float watch, Vector3 cat, bool won, float since, string seat)
+            float watch, Vector3 cat, bool won, float since, string seat, bool openingPair = false)
         {
             bool reset = last < 0 || t < last || t - last > .5f || (previousWin && !won) || priorSeat != seat;
             if (priorSeat != seat) ResetBones();
@@ -135,7 +135,7 @@ namespace Hummer.Game
                 attention = watch;
                 pace = speed;
                 Heading = won && since > .45f ? focus : yaw;
-                looking = gesture = pivot = 0;
+                looking = gesture = pivot = jumpWatch = 0;
                 heard = since;
             }
             last = t;
@@ -162,7 +162,12 @@ namespace Hummer.Game
             looking += Clamp((look - looking) * (1 - Exp(-dt * 28)), -dt * 8, dt * 8);
 
             float listen = attention * (1 - Ease(since / .34f));
-            float raise = listen * Beat(heard - .029f * (id % 4), .016f, .354f, .53f, .96f);
+            // The first pair can watch Hummer for minutes before he moves.
+            // Only a nearby jump or its pending portrait gets full attention.
+            jumpWatch = openingPair && !won && watch == 1 ? jumpWatch + dt : 0;
+            float handTime = openingPair ? jumpWatch : heard;
+            float raise = openingPair && id == 0 ? Ease((jumpWatch - .035f) / .29f) :
+                listen * Beat(handTime - .029f * (id % 4), .016f, .354f, .53f, .96f);
             gesture += Clamp((raise - gesture) * (1 - Exp(-dt * 18)), -dt * 3.6f, dt * 3.6f);
             // Lead with the hands and nod while the hips finish both steps.
             float settle = won ? Ease((since - .045f) / .5f) : 0;
@@ -207,7 +212,7 @@ namespace Hummer.Game
             Expression(1 - .96f * Pow(Max(0, Sin(time * 1.78f)), 263), joy);
             if (kurta) Q[Hair] = XYZ(.13f + .1f * travel * Sin(phase * 2) + .19f * Crouch, -.61f * headYaw,
                 .19f * travel * Sin(phase - .45f) + .08f * Sin(time));
-            Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax);
+            Arms(phase, time, travel, tilt, twist, catY, since, hello, burst, again, relax, openingPair);
         }
 
         void Feet(float cycle, float phase, float travel, float turning, float since, float stance,
