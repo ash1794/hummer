@@ -2,6 +2,16 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## What a cat parent should remember · 29 December 2026 IST
+
+The owner wanted a player to recognise a familiar act of selective attention. A student raises a phone. Hummer gives away that he heard it with one ear, follows it with his eyes and finally looks straight at the lens. Asking for a pose before the player had seen that exchange made the opening a reading test. The first successful approach now buys him time to sit by himself. A player who leaves early still forfeits the photograph.
+
+Swinging the chase camera round to show the face would take away the player's view down the path. A small live print lets the student supply that second viewpoint. It freezes on the same event that awards the photograph. The next pair waits for an intentional choice. Their low side angle makes the tucked paws visible on a narrow screen. The manual Lounge, a wrong Sit followed by recovery and a flying picture are useful comparisons because they ask different things of the same player.
+
+The early mix sometimes rewarded an approach before there was a picture. In `e75243c`, the fabric of a raised phone carries the invitation, a quieter background leaves space for the look, and the shutter belongs to the earned picture. Two classmates in one frame produce one shutter. The quieter contact is allowed to go unanswered. The time limit and a completed collection have different endings.
+
+Our first comparison asked whether a small sound change was audible between two development mixes. The next comparison uses the actual website package as its control. That changes animation, staging, prompts and sound together. A preference for one version cannot isolate a cause. Preserve what the observer remembers before asking about specific senses. See the [build diary](CHANGELOG.md) and [session protocol](design/PHOTO-RECALL.md).
+
 ## The first two photographs · 27 December
 
 A repeat player could finish Late to Class while a new player twice stopped at two of eight. The second pair moved out of line and the screen taught the optional flying shot at the same time the required pose changed. Repeating Sit looked like a broken control. An automated player that reads the internal target and request never has to discover either.

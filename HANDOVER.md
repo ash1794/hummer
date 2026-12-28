@@ -4,6 +4,14 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
+### Resume here · 29 December 2026 IST
+
+Work on branch `play/first-eight` in the Unity project. Keep Spark, Three.js, the trailer and publishing paused. Do not replace either comparison build. Run `git status -sb` before editing. Use `HUMMER_CHECK=1 "checks/second-photo/Play Hummer.command"` from the game root to verify the frozen development site, or omit the environment variable to play. Local evidence lives under ignored `checks/` and will be absent from a fresh clone. Use the source tags and the [Unity build instructions](Unity/Web/README.md) on another machine.
+
+The current comparison pairs the public Unity build and the frozen 1.1.0 candidate below. A fresh public response matched the local copy of the loading page, loader, framework, WASM and data. See `checks/ears/public.json` for hashes. Two random local ports serve the copies. Keep their assignment out of the review until the first impressions are recorded. The earlier listening page compares two **internal** builds and answers a different question.
+
+Neon was asked to tap Space once in each lane and recall the first eight seconds without being told what to look for. Check the Antigravity thread “Independent Blind Playtest of Unity Games” before starting another session. Save spontaneous recall before asking what was audible. A visual browser trace cannot answer a listening question. Record replay choice separately. Human playtests in [PHOTO-RECALL](design/PHOTO-RECALL.md) are still outstanding.
+
 ### Local Unity 1.1.0 playtest · 29 December 2026 IST
 
 The [build diary](CHANGELOG.md) keeps public website history separate from development. Source `e75243c` on `play/first-eight` produced local candidate `118ea4ed13557ae984ae3de5`. Its full package SHA-256 is `118ea4ed13557ae984ae3de5d60a52f93ca27435bed73f5e113d8d868a40cffc`. The latest verified public response is still `a482242f9b501a645aa60c69` on version `1.0.0`. No site, portal or public source was updated for this preview. Spark stays frozen. Keep the owner’s references and raw footage local.
