@@ -19,6 +19,7 @@ namespace Hummer.Game.Editor
         const string Folder = "Assets/Hummer/Generated/";
         const string Scene = Folder + "Hummer.unity";
         const string Pipeline = Folder + "Sunset.asset";
+        const string CompactPipeline = Folder + "SunsetCompact.asset";
         const string Renderer = Folder + "Forward.asset";
 
         [MenuItem("Hummer/Prepare and verify")]
@@ -67,6 +68,62 @@ namespace Hummer.Game.Editor
                 File.WriteAllBytes(dest,bytes);
         }
 
+        static UniversalRenderPipelineAsset ConfigurePipeline(UniversalRendererData renderer,string path,bool compact)
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+            if (!pipeline)
+            {
+                pipeline = UniversalRenderPipelineAsset.Create(renderer);
+                AssetDatabase.CreateAsset(pipeline, path);
+            }
+            pipeline.supportsHDR = false;
+            pipeline.mainLightShadowmapResolution = compact?1024:2048;
+            pipeline.shadowDistance = compact?23:54;
+            pipeline.shadowCascadeCount = compact?1:2;
+            pipeline.shadowDepthBias = .35f;
+            pipeline.shadowNormalBias = .18f;
+            using (var settings = new SerializedObject(pipeline))
+            {
+                settings.FindProperty("m_MainLightShadowsSupported").boolValue = true;
+                settings.FindProperty("m_SoftShadowsSupported").boolValue = true;
+                settings.FindProperty("m_AdditionalLightsRenderingMode").intValue = 0;
+                settings.FindProperty("m_Cascade2Split").floatValue = .2f;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            UpscaleSetup.Configure(pipeline);
+            EditorUtility.SetDirty(pipeline);
+            return pipeline;
+        }
+
+        static void RegisterQuality(UniversalRenderPipelineAsset desktop,UniversalRenderPipelineAsset compact)
+        {
+            // Add a dedicated tier at the end. Keep platform defaults and skin
+            // weights intact rather than reusing a low tier with one-bone skinning.
+            var quality=AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0];
+            using var settings=new SerializedObject(quality);
+            var levels=settings.FindProperty("m_QualitySettings");
+            int slot=Array.IndexOf(QualitySettings.names,CampusGame.CompactLevel);
+            if(slot<0)
+            {
+                slot=levels.arraySize;
+                levels.arraySize=slot+1;
+            }
+            var mobile=levels.GetArrayElementAtIndex(slot);
+            mobile.FindPropertyRelative("name").stringValue=CampusGame.CompactLevel;
+            mobile.FindPropertyRelative("excludedTargetPlatforms").arraySize=0;
+            mobile.FindPropertyRelative("skinWeights").intValue=4;
+            mobile.FindPropertyRelative("globalTextureMipmapLimit").intValue=0;
+            for(int i=0;i<levels.arraySize;i++)
+                levels.GetArrayElementAtIndex(i).FindPropertyRelative("customRenderPipeline").objectReferenceValue=i==slot?compact:desktop;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(quality);
+            if(Array.IndexOf(QualitySettings.names,CampusGame.CompactLevel)!=slot||
+                QualitySettings.GetRenderPipelineAssetAt(slot)!=compact||desktop==compact||
+                desktop.shadowCascadeCount!=2||compact.shadowCascadeCount!=1||
+                compact.mainLightShadowmapResolution!=1024||compact.shadowDistance!=23)
+                throw new InvalidOperationException("Incomplete Hummer shadow tiers.");
+        }
+
         static void Prepare(string command)
         {
             if (!Directory.Exists(Folder + "Resources"))
@@ -112,27 +169,9 @@ namespace Hummer.Game.Editor
                 "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
             if (!renderer.postProcessData) throw new InvalidOperationException("Missing URP post-process package data.");
             EditorUtility.SetDirty(renderer);
-            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(Pipeline);
-            if (!pipeline)
-            {
-                pipeline = UniversalRenderPipelineAsset.Create(renderer);
-                AssetDatabase.CreateAsset(pipeline, Pipeline);
-            }
-            pipeline.supportsHDR = false;
-            pipeline.mainLightShadowmapResolution = 2048;
-            pipeline.shadowDistance = 54;
-            pipeline.shadowCascadeCount = 2;
-            pipeline.shadowDepthBias = .35f;
-            pipeline.shadowNormalBias = .18f;
-            using (var settings = new SerializedObject(pipeline))
-            {
-                settings.FindProperty("m_MainLightShadowsSupported").boolValue = true;
-                settings.FindProperty("m_SoftShadowsSupported").boolValue = true;
-                settings.FindProperty("m_AdditionalLightsRenderingMode").intValue = 0;
-                settings.FindProperty("m_Cascade2Split").floatValue = .2f;
-                settings.ApplyModifiedPropertiesWithoutUndo();
-            }
-            UpscaleSetup.Configure(pipeline);
+            var pipeline=ConfigurePipeline(renderer,Pipeline,false);
+            var compact=ConfigurePipeline(renderer,CompactPipeline,true);
+            RegisterQuality(pipeline,compact);
             GraphicsSettings.defaultRenderPipeline = pipeline;
             // Runtime materials are reconstructed from compact exports. The
             // editor scene cannot tell the build pipeline which batches need instancing.
@@ -140,23 +179,22 @@ namespace Hummer.Game.Editor
             using (var config = new SerializedObject(graphics))
             {
                 config.FindProperty("m_InstancingStripping").intValue = 2;
+                config.FindProperty("m_FogStripping").intValue = 1;
+                config.FindProperty("m_FogKeepLinear").boolValue = false;
+                config.FindProperty("m_FogKeepExp").boolValue = false;
+                config.FindProperty("m_FogKeepExp2").boolValue = true;
                 config.ApplyModifiedPropertiesWithoutUndo();
             }
-            int level = QualitySettings.GetQualityLevel();
-            for (int i=0;i<QualitySettings.names.Length;i++)
-            {
-                QualitySettings.SetQualityLevel(i, false);
-                QualitySettings.renderPipeline = pipeline;
-            }
-            QualitySettings.SetQualityLevel(level, false);
-            EditorUtility.SetDirty(pipeline);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.fog=true;
+            RenderSettings.fogMode=FogMode.ExponentialSquared;
             var root = new GameObject("Hummer on Campus");
             root.AddComponent<CampusGame>();
             if(!EditorSceneManager.SaveScene(scene, Scene)) throw new IOException("Failed to save the game scene.");
             EditorBuildSettings.scenes = new[]{new EditorBuildSettingsScene(Scene, true)};
             AssetDatabase.SaveAssets();
             UpscaleSetup.Verify(AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(Pipeline));
+            UpscaleSetup.Verify(AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(CompactPipeline));
             foreach (string guid in AssetDatabase.FindAssets("t:Shader",new[]{"Assets/Hummer"}))
             {
                 var shader=AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
@@ -345,6 +383,32 @@ namespace Hummer.Game.Editor
             if(result.summary.result!=BuildResult.Succeeded||result.summary.totalErrors!=0)
                 throw new InvalidOperationException("Failed "+target+" player build.");
             Debug.Log($"HUMMER_OK {command}");
+        }
+    }
+
+    // Check the actual variants after Unity and URP have filtered the build.
+    // Coverage bits track clear and fogged passes for each sun shadow mode.
+    sealed class HummerVariants : IPreprocessShaders
+    {
+        public int callbackOrder=>int.MaxValue;
+        public void OnProcessShader(Shader shader,UnityEditor.Rendering.ShaderSnippetData pass,
+            System.Collections.Generic.IList<UnityEditor.Rendering.ShaderCompilerData> data)
+        {
+            if(!(shader.name=="Hummer/Campus"&&pass.passName=="Campus")&&
+               !(shader.name=="Hummer/Character"&&pass.passName=="Coat"))return;
+            var fog=new LocalKeyword(shader,"FOG_EXP2");
+            var single=new LocalKeyword(shader,"_MAIN_LIGHT_SHADOWS");
+            var cascades=new LocalKeyword(shader,"_MAIN_LIGHT_SHADOWS_CASCADE");
+            int coverage=0;
+            foreach(var variant in data)
+            {
+                var set=variant.shaderKeywordSet;
+                bool haze=set.IsEnabled(fog);
+                if(set.IsEnabled(single))coverage|=haze?2:1;
+                if(set.IsEnabled(cascades))coverage|=haze?8:4;
+            }
+            Debug.Log($"HUMMER_VARIANTS {shader.name} {pass.shaderType} count={data.Count} fogShadowMask={coverage}");
+            if(coverage!=15)throw new BuildFailedException("Missing clear or FOG_EXP2 sun shadow variant in "+shader.name);
         }
     }
 

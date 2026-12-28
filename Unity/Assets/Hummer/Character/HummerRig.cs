@@ -166,9 +166,13 @@ namespace Hummer.Game
 
         // Only the local cat uses the extra groom, while posing or in
         // photo mode. The coat at normal play distance stays unchanged.
+        #if HUMMER_REVIEW
+        internal bool HasGuardHairs=>hair!=null;
+        #endif
         public void FineCoat(bool visible)
         {
-            if(visible && !hair && !Application.isMobilePlatform && SystemInfo.supports32bitsIndexBuffer)
+            visible &= !CampusGame.CompactRenderer;
+            if(visible && !hair && SystemInfo.supports32bitsIndexBuffer)
             {
                 var skin=renderers[0];
                 var mesh=data.GuardHairs();

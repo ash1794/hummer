@@ -42,6 +42,11 @@ namespace Hummer.Game
         Vector3 priorPoint;
         Quaternion priorHeading;
         bool interpolate;
+        public const string CompactLevel="Hummer Compact";
+        #if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int CampusCompact();
+        #endif
         internal static bool CompactRenderer { get; private set; }
         Vector2 stick;
         float LookYaw => player.eulerAngles.y;
@@ -53,18 +58,23 @@ namespace Hummer.Game
             // Let requestAnimationFrame pace the canvas. Pointer input and
             // locomotion still enter the simulation at fixed 60 Hz.
             Application.targetFrameRate = -1;
-            CompactRenderer=Application.isMobilePlatform||Input.touchSupported||SystemInfo.deviceType==DeviceType.Handheld;
+            CompactRenderer=CampusCompact()!=0;
             #else
             Application.targetFrameRate = 60;
-            CompactRenderer=Application.isMobilePlatform;
+            CompactRenderer=Application.isMobilePlatform||SystemInfo.deviceType==DeviceType.Handheld;
+            #if HUMMER_REVIEW
+            CompactRenderer|=Array.IndexOf(Environment.GetCommandLineArgs(),"-reviewCompact")>=0;
             #endif
-            QualitySettings.vSyncCount = 1;
-            if(CompactRenderer&&GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+            #endif
+            if(CompactRenderer)
             {
-                pipeline.mainLightShadowmapResolution=1024;
-                pipeline.shadowDistance=23;
-                pipeline.shadowCascadeCount=1;
+                int level=Array.IndexOf(QualitySettings.names,CompactLevel);
+                if(level>=0)QualitySettings.SetQualityLevel(level);
+                else Debug.LogError("Missing compact shadow tier.");
             }
+            QualitySettings.vSyncCount = 1;
+            if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+                Debug.Log($"Hummer display compact={CompactRenderer} cascades={pipeline.shadowCascadeCount} atlas={pipeline.mainLightShadowmapResolution} reach={pipeline.shadowDistance}");
             Input.multiTouchEnabled = true;
             challenge=Challenge.Read(Application.absoluteURL);
             PrepareSupport();

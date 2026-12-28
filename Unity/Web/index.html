@@ -371,11 +371,16 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
   }
 
   // Keep Unity's automatic input mapping and canvas sizing, including fullscreen.
+  // Choose once for this player. An iPad can announce macOS with a trackpad.
+  // Merely supporting touch on a desktop is insufficient.
+  const compactRenderer = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+      matchMedia('(pointer: coarse)').matches;
+  window.hummerCompactRenderer = compactRenderer;
   function density() {
     const {clientWidth:w, clientHeight:h} = canvas;
-    const touch = matchMedia('(pointer: coarse)').matches;
-    const budget = touch ? 1000000 : 1920 * 1080;
-    const limit = h < 700 ? 1.1 : touch ? 1.5 : 1.25;
+    const budget = compactRenderer ? 1000000 : 1920 * 1080;
+    const limit = h < 700 ? 1.1 : compactRenderer ? 1.5 : 1.25;
     return Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(budget / Math.max(1, w * h)));
   }
 

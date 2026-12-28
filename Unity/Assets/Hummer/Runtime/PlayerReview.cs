@@ -29,6 +29,13 @@ namespace Hummer.Game
             Enter(Place.Studio);
             yield return WaitScene();
             yield return Snap("meet");
+            var tier=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if(!tier||tier.shadowCascadeCount!=(CompactRenderer?1:2)||
+               tier.mainLightShadowmapResolution!=(CompactRenderer?1024:2048)||
+               tier.shadowDistance!=(CompactRenderer?23:54))
+                Debug.LogError("Wrong active shadow tier.");
+            if(CompactRenderer&&hummer.HasGuardHairs)Debug.LogError("Compact portrait loaded desktop guard hairs.");
+            Debug.Log($"HUMMER_TIER compact={CompactRenderer} hair={hummer.HasGuardHairs}");
             FramePortrait(1);
             Advance(60);
             yield return Snap("profile");

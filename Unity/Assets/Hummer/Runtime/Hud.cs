@@ -396,7 +396,7 @@ namespace Hummer.Game
                 if(Button(settings,showPads?"Touch pads on":"Touch pads auto",false,15))
                 {
                     showPads=!showPads;
-                    touch=showPads||Application.isMobilePlatform||Input.touchCount>0;
+                    touch=showPads||CompactRenderer||Input.touchCount>0;
                     SaveSetting("campus.pads",showPads);
                 }
                 if(!portal&&Button(Row(3),Screen.fullScreen?"Windowed":"Full screen"))Screen.fullScreen=!Screen.fullScreen;

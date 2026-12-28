@@ -1,4 +1,11 @@
 mergeInto(LibraryManager.library, {
+  CampusCompact: function() {
+    // Alternate shells may supply only Unity's canvas and loader.
+    if (typeof window.hummerCompactRenderer === 'boolean') return window.hummerCompactRenderer ? 1 : 0;
+    return (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+      window.matchMedia('(pointer: coarse)').matches) ? 1 : 0;
+  },
   CampusEvent: function(name, mode, count) {
     try {
       if (window.hummerEvent) window.hummerEvent(UTF8ToString(name), UTF8ToString(mode), count);

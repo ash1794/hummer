@@ -163,3 +163,27 @@ test('Each shipping target carries the locked player notices and all manifest cr
   }
   assert.throws(()=>gameNotices('unknown'))
 })
+
+test('Web shell and Unity agree on compact devices and the canvas pixel cap',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const html=readFileSync(join(here,'../Unity/Web/index.html'),'utf8')
+  const policy=html.slice(html.indexOf('const compactRenderer ='),html.indexOf("retry.addEventListener('click'"))
+  const plugin=readFileSync(join(here,'../Unity/Assets/Hummer/Plugins/WebGL/Share.jslib'),'utf8')
+  for(const [platform,userAgent,maxTouchPoints,coarse,expected] of [
+    ['MacIntel','Macintosh',0,false,false],['Win32','Windows NT',10,false,false],
+    ['MacIntel','Macintosh',5,false,true],['iPhone','iPhone',5,true,true],
+    ['Linux armv8l','Android',5,false,true],['Linux','Linux',1,true,true]
+  ]){
+    const window={devicePixelRatio:3,matchMedia:q=>({matches:q==='(pointer: coarse)'&&coarse})}
+    const context={window,navigator:{platform,userAgent,maxTouchPoints},matchMedia:window.matchMedia,
+      canvas:{clientWidth:1180,clientHeight:820},LibraryManager:{library:{}},mergeInto:Object.assign}
+    runInNewContext(plugin,context)
+    const test=context.LibraryManager.library.CampusCompact
+    assert.equal(test(),Number(expected),'bare canvas '+platform)
+    const scale=runInNewContext(policy+';density()',context)
+    assert.equal(window.hummerCompactRenderer,expected,platform)
+    assert.equal(test(),Number(expected),'packaged '+platform)
+    assert(1180*820*scale**2<=(expected?1000000:1920*1080)+.01)
+    if(!expected)assert.equal(scale,1.25)
+  }
+})

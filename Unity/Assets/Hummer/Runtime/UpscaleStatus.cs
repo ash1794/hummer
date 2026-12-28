@@ -13,7 +13,8 @@ namespace Hummer.Game
         static Camera owner;
         // The model is the subject of a portrait. Resolve its finest fibres.
         internal static Camera Studio { get; set; }
-        static string reported;
+        static string reportedActive;
+        static bool reportedPortrait, hasReport;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Install()
@@ -23,7 +24,8 @@ namespace Hummer.Game
             RenderPipelineManager.endCameraRendering -= End;
             RenderPipelineManager.beginCameraRendering += Begin;
             RenderPipelineManager.endCameraRendering += End;
-            reported = null;
+            reportedActive = null;
+            hasReport = false;
             Studio = null;
         }
 
@@ -40,22 +42,27 @@ namespace Hummer.Game
             // choose their own resolution. A missing upscaler must stay at native size.
             bool portrait=camera==Studio;
             bool spatial=active==Fsr1Name && FSRUtils.IsSupported();
-            if (!owner && post && !camera.allowDynamicResolution && pipeline.renderScale==1f &&
+            if (!(portrait && CampusGame.CompactRenderer) && !owner && post && !camera.allowDynamicResolution && pipeline.renderScale==1f &&
                 (spatial || (portrait && string.IsNullOrEmpty(active))))
             {
                 // Resolve thin fibres at or above native size in a close-up.
-                // Cap supersampling cost on mobile and high-DPI displays.
+                // Only desktop portraits can exceed the canvas resolution.
                 float area=(float)camera.pixelWidth*camera.pixelHeight;
-                float limit=Application.isMobilePlatform?1600000f:3700000f;
+                const float limit=3700000f;
                 owner=camera;
                 scaled=pipeline;
                 pipeline.renderScale=portrait ?
                     Mathf.Clamp(Mathf.Sqrt(limit/Mathf.Max(area,1)),1,1.5f) : SpatialScale;
             }
 
-            string key=active+(portrait?" · portrait":" · game");
-            if (reported == key) return;
-            reported = key;
+            #if HUMMER_REVIEW
+            if (CampusGame.CompactRenderer && portrait && pipeline.renderScale!=1f)
+                Debug.LogError("Compact camera exceeded the presentation budget.");
+            #endif
+            if (hasReport && reportedActive==active && reportedPortrait==portrait) return;
+            hasReport = true;
+            reportedActive = active;
+            reportedPortrait = portrait;
             string selection = string.IsNullOrEmpty(active) ? "none" : active;
             Debug.Log($"Hummer URP selected {selection} | {SystemInfo.graphicsDeviceType} " +
                 $"shader level {SystemInfo.graphicsShaderLevel} | asset scale {pipeline.renderScale:F3} | " +
