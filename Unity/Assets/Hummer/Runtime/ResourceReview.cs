@@ -185,13 +185,29 @@ namespace Hummer.Game
                 foreach(var skin in game.player.GetComponentsInChildren<SkinnedMeshRenderer>(true))owned.Add(skin.sharedMesh);
                 var models=StudentModels.Current;
                 foreach(var outfit in models.Outfits){owned.Add(outfit.Near);owned.Add(outfit.Far);}
-                Destroy(game.gameObject);
+                // A host can remove the component while keeping its own children.
+                var host=game.gameObject;
+                GameObject unrelated=null;
+                if(mode==Place.Adventure)
+                {
+                    unrelated=new GameObject("Host child");
+                    unrelated.transform.SetParent(host.transform,false);
+                    Destroy(game);
+                }
+                else Destroy(host);
                 yield return null;
                 yield return null;
                 foreach(var asset in owned)if(asset)Debug.LogError(mode+" teardown retained "+asset.name);
                 if(StudentModels.Current!=null||HummerData.Current!=null||!ReferenceEquals(UpscaleStatus.Studio,null)||
                    RenderSettings.skybox||RenderSettings.sun)
                     Debug.LogError("Game teardown retained a shared cast, rig, camera or lighting.");
+                if(mode==Place.Adventure)
+                {
+                    if(!host||!unrelated||unrelated.transform.parent!=host.transform||
+                       host.transform.childCount!=1||host.GetComponent<CampusSound>())
+                        Debug.LogError("Removing CampusGame must release only its own scene objects.");
+                    if(host)Destroy(host);
+                }
                 Debug.Log($"HUMMER_TEARDOWN {mode} assets={owned.Count}");
             }
             bool passed=runtimeErrors==0&&images&&score==8;
