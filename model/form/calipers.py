@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-from mathutils.bvhtree import BVHTree
 
 
 def vertices(ob):
@@ -20,6 +19,8 @@ def vertices(ob):
 
 def eyelids(body, v, eyes):
     """Project actual geometry along +Y. Cast only through the orbital region."""
+    from mathutils.bvhtree import BVHTree
+
     indices = np.empty(len(body.data.loops), dtype="i4")
     body.data.loops.foreach_get("vertex_index", indices)
     quads = indices.reshape(-1, 4)
@@ -51,6 +52,43 @@ def eyelids(body, v, eyes):
     return np.stack(centres), np.stack(apertures)
 
 
+def standing_observations(vertices, leather, span, height):
+    """Standing anatomy, sagittal projection. Keep separate from target ranges.
+
+    The shoulder is at Y≈0. The tail never enters the pad plane in this
+    neutral pose. Signed values are useful even when a plate looks fine.
+    """
+    if not (np.isfinite(span) and np.isfinite(height) and min(height, span) > 0):
+        raise ValueError("Invalid standing scale")
+    x, y, z = vertices.T
+    points = {}
+    for side, sign in (("negative_x", -1), ("positive_x", 1)):
+        for end, mask in (("fore", y < 3), ("hind", y > 4)):
+            pad = vertices[mask & (x * sign > 0.06) & (z < 0.05 * height)]
+            if not len(pad):
+                raise ValueError(f"Missing support near floor for {end} {side}")
+            points[f"{end}_{side}"] = float(pad[:, 2].min())
+    below = min(points.values())
+    gaps = {label: (value - below) / height for label, value in points.items()}
+    sections = {}
+    for sign in (-1, 1):
+        mask = (sign * x > 0.06) & (y < 2.3)
+        depth = {}
+        for level in (0.14, 0.20, 0.30):
+            section = y[mask & (abs(z - below - level * height) <= 0.003 * height)]
+            if len(section) < 2:
+                raise ValueError("Empty foreleg slice")
+            depth[str(level)] = float(np.ptp(section) / height)
+        depth["paw"] = float(np.ptp(y[mask & (z < below + 0.043 * height)]) / height)
+        sections[str(sign)] = depth
+    return {
+        "support_z": points,
+        "gap_over_back_height": gaps,
+        "foreleg_depth_over_back_height": sections,
+        "nose_lead_over_pupil_spacing": float((y.min() - leather[:, 1].min()) / span),
+    }
+
+
 def measure(out, body, nose, eyes):
     if len(eyes) != 2:
         raise ValueError("Expected exactly two sculpt inserts")
@@ -73,6 +111,7 @@ def measure(out, body, nose, eyes):
     crown = np.quantile(z[(y < -1.48) & (abs(x) < 0.21)], 0.999)
     rear = np.median(y[(y > 9.26) & (z < 0.175) & (x > 0.66)])
     depth = np.median([np.ptp(z[abs(y - t) < 0.031]) for t in np.linspace(2.65, 4.45, 14)])
+    observations = standing_observations(v, a, span, height)
     values = {
         "pupilChin": (eye[2] - chin) / height,
         "earChin": (ears[:, 2].mean() - chin) / height,
@@ -110,6 +149,7 @@ def measure(out, body, nose, eyes):
         "floor": float(floor),
         "back": float(back),
         "metrics": result,
+        "observations": observations,
     }
     (out / "calipers.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print("Outside proportion ranges", [k for k, p in result.items() if not p["inside"]])

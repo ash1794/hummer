@@ -33,7 +33,7 @@ sc.name = "Hummer  /  Form study"
 sc.unit_settings.system = "METRIC"
 sc.unit_settings.scale_length = 0.38931 / 8.304
 sc["Scale convention"] = (
-    "1 scene unit per eye span. Body height aligned to the Unity model for comparison, not a veterinary measurement."
+    "Approximate eye spacing in authoring units. Back height derived from the Unity game scale."
 )
 sc["Study"] = "Hummer | form master | no coat, no motion assets"
 
@@ -162,6 +162,12 @@ def eye(side):
         + Z[:, :, None] * np.asarray(up)
         + D[:, :, None] * np.asarray(axis)
     )
+    # Match the rigid part of the skull transform in volumes.cpp. Both
+    # globes are entirely inside its constant-weight region.
+    scale = float((out / "headscale").read_text())
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("Invalid skull scale")
+    v = np.asarray(head) + (v - np.asarray(head)) * scale
     i = np.arange((nr - 1) * na)
     j = (i // na) * na + (i + 1) % na
     f = np.stack([i, i + na, j + na, j], axis=-1)

@@ -146,7 +146,7 @@ def main():
     misses = [k for k, v in calipers.items() if not v["inside"]]
     if source != fingerprints():
         raise RuntimeError("Inputs changed during build. Rebuild under a new name")
-    artifacts = ["Hummer.blend", "Hummer.npz", "Nose.npz", "audit.json", "calipers.json"] + [
+    artifacts = ["headscale", "Hummer.blend", "Hummer.npz", "Nose.npz", "audit.json", "calipers.json"] + [
         v + ".png" for v in views
     ]
     record = {

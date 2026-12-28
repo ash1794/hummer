@@ -3,15 +3,13 @@
 // A single falloff across the nose leather, underlying maxilla and pads.
 // The paired eyes remain fixed. A small shared displacement preserves
 // the seat at the nostrils and keeps the lips from dragging into a snout.
+constexpr double skullScale = 1.075;
 void refine(Grid &mesh) {
     for (auto &p : mesh.p) {
         double x = fabs(p[0]), y = -p[1], z = p[2] - eyesZ;
-        // Tuck the brisket behind the point of shoulder, open the
-        // angle between thorax and elbow. Preserve the planted fronts.
-        double t = ss(-.615, 1.14, y) * ss(4.02, 4.977, p[2]) * ss(8.47, 6.488, p[2]);
-        p[1] += (.239 + .262 * ss(.819, .21, x)) * t;
-        p[2] += .177 * t * ss(6.286, 4.457, p[2]) * ss(.898, .316, x);
-
+        // A narrow thorax behind the shoulder.
+        p[0] *= 1. - .046 * ss(-4.0, -1.574, y) * ss(1.839, .639, y) * ss(3.637, 5.697, p[2]) *
+                         ss(8.612, 7.21, p[2]);
         p[1] += .221 * ss(-1.46, -6.85, y);
         if (y < .5 || z > 1.9 || z < -1.71)
             continue;
@@ -22,9 +20,24 @@ void refine(Grid &mesh) {
             continue;
         double a = ss(2.56, 3.501, y) * ss(.996, .128, x);
         double w = a * ss(.120, -.547, z) * ss(-1.243, -.660, z);
-        p[1] -= .062 * w + .036 * a * g((z + .987) / .233);
+        p[1] -= .055 * w + .008 * a * g((z + .987) / .233);
+        p[1] += .043 * ss(3.092, 3.638, y) * ss(.732, .309, x) * ss(-.560, -.770, z) * ss(-1.38, -.99, z);
+        p[1] -= .019 * ss(3.18, 3.65, y) * ss(.475, .094, x) * g((z + .521) / .126);
+        p[2] += .017 * ss(3.12, 3.59, y) * ss(.589, .192, x) * g((z + .514) / .187);
         p[2] -= .021 * g((z + .992) / .24) * ss(2.46, 3.44, y) * ss(.751, .252, x);
-        p[2] -= .035 * w * ss(.716, .201, x) * ss(-.926, -.643, z);
+        p[2] -= .020 * w * ss(.716, .201, x) * ss(-.926, -.643, z);
+    }
+    for (auto &p : mesh.p) {
+        // The orbital unit remains rigid. Carry the change into the throat
+        // and occipital belly without a ring at the base of the skull.
+        double z = p[2] - eyesZ, y = -p[1];
+        double w = ss(-2.01, -.71, z + .336 * (y - 1.18)) * ss(.03, 1.56, y + .633 * z);
+        double factor = 1. + (skullScale - 1.) * w;
+        p[0] *= factor;
+        p[1] = (p[1] + neckY) * factor - neckY;
+        p[2] = eyesZ + z * factor;
+        // Continuous rise into the ramus when the chin comes forward.
+        p[1] += .042 * g((p[2] - 7.889) / .209) * ss(-1.168, -1.619, p[1]) * ss(.926, .136, fabs(p[0]));
     }
 }
 int main(int argc, char **argv) {
@@ -32,6 +45,7 @@ int main(int argc, char **argv) {
         return 2;
     std::string scene = argv[1], out = argv[2];
     double step = atof(argv[3]);
+    std::ofstream(out + "/headscale") << skullScale << "\n";
     if (!std::isfinite(step) || step < .5 || step > 1.5)
         return 2;
     if (scene == "bust") {

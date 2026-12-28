@@ -22,6 +22,14 @@ Open `standing/Hummer.blend` to sculpt directly, or edit the source and build un
 
 If the Blender file is edited directly, save that version in a new study, regenerate the projection meshes and renders from it, and audit again. A rebuild from the field will omit those manual strokes.
 
+## Check the standing form against photographs
+
+The field saves `headscale` so the removable eyes and eyelid surfaces share the same rigid transform. Treat the scale file as part of the mesh. Keep camera settings fixed between alternatives. A separate alignment plate can match pupil spacing and midpoint to a portrait. Estimate yaw, pitch, roll and distance independently, then compare the unpinned landmarks. For a profile, identify which points were used to fit the camera. Never count those as independent validation. Check a second photograph at another angle.
+
+The `observations` section of `calipers.json` records distances to the lowest paw, projected foreleg thickness on each side at three heights, sagittal paw length and the signed distance from the most forward skin to the nose tip. The front of the model is negative Y. A positive nose measurement means the leather leads. A single shoulder-to-floor ratio cannot establish an individual cat's coat thickness. Annotate the outer contour of the cat in two standing frames, record edge uncertainty and compare against the individual limb sections. Track changes in support pose and foreshortening separately. Keep the raw photographs and plates private.
+
+Run `python3 -B model/form/test_calipers.py` with NumPy for the manufactured overhanging lip, floating paw, offset stance and missing support cases. Run `python3 -B model/form/test_study.py` for the build and baseline checks.
+
 ## Recreate the released comparison
 
 Use a local checkout of `web/d24b3a164d6a648a276f2636` with its Unity resources generated, or an unchanged copy of the same character source and resources. Set `UNITY_BIN` to the licensed 6000.7.1f1 editor executable. This one command needs NumPy and SciPy in the calling Python environment.
@@ -39,3 +47,5 @@ Pass equally sized, similarly rendered views and locally authorized references t
 ## Anatomy reading
 
 The [domestic cat paw study](https://pubmed.ncbi.nlm.nih.gov/10932388/) and [claw-sheath study](https://pmc.ncbi.nlm.nih.gov/articles/PMC2736126/) informed placement of the forepaw's first digit and the folds above the retracted claws. Shape and stance are original and were compared with Hummer's own recordings. No external geometry or textures are incorporated.
+
+The [European Shorthair CT study](https://www.mdpi.com/2306-7381/8/8/161) provided skeletal context for the rounded cranium and zygomatic arches. Individual soft-tissue shapes come from the photographs. The study population does not establish Hummer's breed or exact dimensions.
