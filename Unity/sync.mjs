@@ -18,7 +18,8 @@ const sha=paths=>{
   }
   return h.digest('hex')
 }
-const publicArt=['hummer.webp','tea.webp','licenses.txt','garden.mp3','golden-hour.mp3','purr.mp3',
+const loops=['garden','golden-hour','purr']
+const publicArt=['hummer.webp','tea.webp','licenses.txt',...loops.map(n=>n+'.mp3'),
   ...Array.from({length:10},(_,i)=>'mew'+i+'.mp3')]
 const fonts=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
   .map(id=>'node_modules/@fontsource-variable/'+id.split('-latin-')[0]+'/files/'+id+'.woff2')
@@ -27,7 +28,7 @@ const tasks={
     'Unity/Packages/manifest.json','Unity/Notices/web.txt','Unity/Notices/mac.txt','Unity/Notices/win.txt',
     ...fonts,...publicArt.map(id=>'public/'+id)],
     names:['Cover.bytes','Portrait.bytes','ThirdPartyNotices.txt','CatActions.json','Reading.ttf','Display.ttf','Heading.ttf','Slant.ttf',
-          ...publicArt.filter(x=>x.endsWith('.mp3'))]},
+          ...loops.map(n=>n+'.wav'),...publicArt.filter(x=>x.startsWith('mew'))]},
   journal:{names:['Journal.png']},
   students:{names:['HummerStudents.bytes']},
   hero:{inputs:['model/hummer-coat.glb','model/coat-atlas.webp'],names:['HummerHero.bytes','HummerCoat.bytes','HummerHairs.bytes']},
@@ -130,8 +131,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     }
     await sync(values)
     if(!status){
-      // Migrate only the three retired generated resources. Leaving their
-      // cached copies here ships duplicate images under the same Unity key.
+      // Remove superseded inputs only after their replacements are installed.
+      for(const name of loops)if(existsSync(join(out,name+'.wav')))
+        for(const suffix of ['','.meta'])rmSync(join(out,name+'.mp3'+suffix),{force:true})
       for(const name of ['Cover.png','Portrait.png','Postcard.png']){
         if(!existsSync(join(out,'Cover.bytes'))||!existsSync(join(out,'Portrait.bytes')))break
         for(const suffix of ['','.meta'])rmSync(join(out,name+suffix),{force:true})

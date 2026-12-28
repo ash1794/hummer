@@ -44,10 +44,29 @@ try {
     // The release smoke test must not add artificial visits to the live site.
     if(location.origin==='https://hummer.ash1794.me')localStorage.setItem('plausible_ignore','true')
     window.audioProof=0
+    window.audioBeds={created:[],played:{}}
+    const create=BaseAudioContext.prototype.createBuffer
+    BaseAudioContext.prototype.createBuffer=function(channels,length,rate){
+      if(length/rate>3)window.audioBeds.created.push(length/rate)
+      return create.apply(this,arguments)
+    }
     const start=AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start=function(...args){
       const data=this.buffer?.getChannelData(0)
       if(data?.some(x=>Math.abs(x)>.0001))window.audioProof++
+      if(this.buffer?.duration>3 && data?.some(x=>Math.abs(x)>.0001)){
+        const seconds=Math.round(this.buffer.duration*1000)
+        let step=0,gap=0
+        for(let i=0;i<this.buffer.numberOfChannels;i++){
+          const c=this.buffer.getChannelData(i)
+          let a=0,b=0
+          while(a<c.length && Math.abs(c[a])<1e-5)a++
+          while(b<c.length && Math.abs(c[c.length-1-b])<1e-5)b++
+          step=Math.max(step,Math.abs(c[0]-c[c.length-1]))
+          gap=Math.max(gap,(a+b)/this.buffer.sampleRate)
+        }
+        window.audioBeds.played[seconds]={step,gap}
+      }
       return start.apply(this,args)
     }
   })
@@ -129,11 +148,18 @@ try {
     await page.keyboard.up('Space');await shot('leap',330)
     await wait(1000);await key('Tab');await shot('pause')
   }
-  const audio=await canvas.evaluate(()=>window.audioProof)
-  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,downloads,jpeg:data.length,errors}
+  const [audio,beds]=await canvas.evaluate(()=>[window.audioProof,window.audioBeds])
+  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,beds,downloads,jpeg:data.length,errors}
   writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))
   console.log(proof)
   assert(audio>0,'No non-silent sound scheduled')
+  assert.deepEqual(beds.created,[],'Long source PCM copied into a second runtime buffer')
+  for(const ms of [26650,47988]){
+    const key=Object.keys(beds.played).find(k=>Math.abs(Number(k)-ms)<100)
+    assert(key,'Missing decoded ambience at '+ms+' ms')
+  }
+  for(const {step,gap} of Object.values(beds.played))
+    assert(step<.05 && gap<.005,'Discontinuous or padded ambient loop')
   assert.deepEqual(errors,[])
 } catch(error) {
   const page=browser?.contexts()[0]?.pages()[0]

@@ -100,35 +100,15 @@ namespace Hummer.Game
             return sound;
         }
 
-        // Rotate the Web Audio loop so a full AudioSource loop has the same overlap.
-        // Purr ends between the two quiet breaths, before the recording's silent tail.
-        AudioClip Loop(AudioClip source, int index)
-        {
-            if (source.loadType != AudioClipLoadType.DecompressOnLoad) return source;
-            int channels = source.channels, hz = source.frequency;
-            int width = (int)Math.Round(hz * (index == 2 ? .18 : index == 1 ? 1.35 : .012));
-            int length = index == 2 ? (int)Math.Round(hz * 4.26329) : source.samples - width;
-            if (width < 2 || length < width || length + width > source.samples) return source;
-            // One prefix read works with the Web audio bridge and avoids a second
-            // native read for the overlap. Slice in channel-interleaved samples.
-            var pcm = new float[(length + width) * channels];
-            if (!source.GetData(pcm, 0)) return source;
-            var data = pcm.AsSpan(0, length * channels);
-            CampusFoley.Seam(data, pcm.AsSpan(data.Length), channels, index == 2);
-            // Unity clamps source volume to one. Pre-amplify only the quiet garden recording.
-            if (index == 1)
-                for (int i = 0; i < data.Length; ++i) data[i] = Mathf.Clamp(data[i] * GardenGain, -1, 1);
-            return Create(source.name + " loop", data, channels, hz) ?? source;
-        }
-
         void Update()
         {
             if (silent) return;
-            // Web audio can decode asynchronously. Build at most one PCM loop per frame.
+            // Web audio may decode asynchronously. The exporter has already
+            // joined each loop, so the imported clip is the only PCM buffer.
             for (int i = 0; i < beds.Length; ++i)
             {
                 if (!pending[i] || pending[i].loadState != AudioDataLoadState.Loaded) continue;
-                beds[i].clip = Loop(pending[i], i);
+                beds[i].clip = pending[i];
                 pending[i] = null;
                 if (i < 2) beds[i].Play();
                 break;
@@ -252,21 +232,6 @@ namespace Hummer.Game
     internal static class CampusFoley
     {
         internal const int Rate = 32000;
-
-        internal static void Seam(Span<float> head, ReadOnlySpan<float> tail, int channels, bool breath)
-        {
-            int width = tail.Length / channels;
-            for (int i = 0; i < width; ++i)
-            {
-                double x = (double)i / (width - 1), u = x * x * (3 - 2 * x), v = 1 - u;
-                double gain = breath ? 1 : 1 / Math.Sqrt(u * u + v * v);
-                for (int ch = 0; ch < channels; ++ch)
-                {
-                    int index = i * channels + ch;
-                    head[index] = (float)(gain * (v * tail[index] + u * head[index]));
-                }
-            }
-        }
 
         internal static (double duration, double peak, float cooldown) Spec(string name) => name switch
         {
