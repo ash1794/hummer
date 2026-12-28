@@ -2,6 +2,16 @@
 // settings, Git data, shared relay or tooling scripts cross this boundary.
 import {mkdirSync,writeFileSync,utimesSync,realpathSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
+import {privatePath} from './source-patterns.mjs'
+
+// Apply this projection to the trusted reference only. The candidate must
+// already have the hidden control and must match the reference byte for byte.
+export function soloIndex(html){
+  const index=html.replace(/id="coffee" data-upi="[a-z0-9._-]+@[a-z0-9.-]+"/i,'id="coffee" hidden')
+  if(/\bdata-upi\b/i.test(index)||index.match(/id="coffee" hidden/g)?.length!==1)
+    throw Error('Unexpected support control in solo source')
+  return index
+}
 
 const json=data=>JSON.stringify(data,null,2)+'\n'
 function packages(manifest,lock){
@@ -97,6 +107,7 @@ export function exportSolo({files,policy,digest,review,add,output}){
   const required=['index.html','package.json','package-lock.json',...policy.modules,...Object.keys(policy.assets)]
   for(const name of required){
     if(!/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(name)){reject(name,'unsafe-scope');continue}
+    if(privatePath.test(name)){reject(name,'private-path');continue}
     const file=files.get(prefix+name)
     if(!file?.body||file.mode!=='100644'){reject(name,'missing-or-irregular');continue}
     entries.set(name,file.body)
@@ -105,8 +116,9 @@ export function exportSolo({files,policy,digest,review,add,output}){
   if(blocked)return 0
   // A fork must not send support to the deployment owner's account.
   // Remove only the payment destination. Continue checking the complete menu.
-  const index=text('index.html').replace(/id="coffee" data-upi="[a-z0-9._-]+@[a-z0-9.-]+"/i,'id="coffee" hidden')
-  if(/data-upi\s*=/i.test(index)){reject('index.html','unexpected-support-address');return 0}
+  let index
+  try{index=soloIndex(text('index.html'))}
+  catch{reject('index.html','unexpected-support-address');return 0}
   entries.set('index.html',Buffer.from(index))
   const score=text('src/scorecard.js')
   // These are the existing visible credits and canonical links. Do not

@@ -7,6 +7,7 @@ import {lstatSync,readFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
+import {privatePath} from '../ops/source-patterns.mjs'
 
 const scopeFile='ops/source-scope.json'
 const unityWeb=['Unity/Web/index.html','Unity/Web/terms.txt','Unity/Web/hummer-on-campus.jpg']
@@ -37,7 +38,6 @@ const pathRules=[
   /^server\/(?:README\.md|licenses\.txt|rooms\.mjs)$/,
   /^tools\/skills\/simready-props\/(?:SKILL\.md|scripts\/[\w.-]+\.(?:mjs|py)|agents\/openai\.yaml)$/
 ]
-const privatePath=/(?:^|\/)(?:\.env|\.netrc|\.npmrc|\.ssh|\.aws|\.vercel|\.codex[^/]*|\.git|id_(?:rsa|ed25519)|credentials?|cookies?|secrets?|private|personal|reference|raw|captures|checks|dist|node_modules|audio-source|art-source)(?:[./]|$)|^ops\/(?:astra-auth|README-astra)\.|\.(?:pem|key|p12|pfx|jks|har|log)$/i
 const personalMedia=/(?:\b(?:IMG|VID|DSC|PXL|AUD)[_-]?\d{4,}|\bWA\d{4}|WhatsApp (?:Video|Audio|Image)|\bDCIM[\\/]|Camera Roll[\\/])/i
 const localSource=/(?:^|[\s'"(=`<>])(?:\/(?:Users|home|Volumes|private\/(?:var|tmp)|storage\/emulated|tmp|mnt\/[a-z]\/Users)\/[^\s"'\/]+\/|[a-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[\w.-]+[\\/]|file:\/\/)|\.codex-attachments[\\/]|\.photoslibrary[\\/]/im
 const credential=/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----|\b(?:gh[pousr]_[\w-]{16,}|github_pat_[\w-]{20,}|(?:hf_|npm_|glpat-|sk-(?:proj-)?|sk_live_)[\w-]{16,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|xox[baprs]-[\w-]{12,}|eyJ[\w-]{10,}\.[\w-]{8,}\.[\w-]{8,})|\b(?:bearer|basic)\s+[\w.~+/=-]{10,}|(?:https?|wss?|ssh):\/\/[^/\s@]{1,160}@/i

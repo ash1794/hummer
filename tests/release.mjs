@@ -1,37 +1,44 @@
-// node tests/release.mjs [directory] [--url http://127.0.0.1:4173/]
+// node tests/release.mjs [directory] [--exported] [--url http://127.0.0.1:4173/]
 // Build without local .env files. If given a directory (e.g. dist), also check
 // that it contains exactly this release. Never write into the candidate.
+// --exported projects the reference to the earlier browser source export.
 // --url adds a signed-out browser test to an already-running local preview.
 // Reports and screenshots go under checks/distribution/browser-<port>/.
 import assert from 'node:assert/strict'
-import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
-import {join, relative, resolve} from 'node:path'
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
+import {join, relative, resolve, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {isDeepStrictEqual} from 'node:util'
 import {gzipSync} from 'node:zlib'
 import {build, normalizePath} from 'vite'
 import sharp from 'sharp'
 import validator from 'gltf-validator'
+import {soloIndex} from '../ops/source-export.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const read=path=>readFileSync(join(root,path),'utf8')
-const args=process.argv.slice(2)
-let candidate,preview
-for(let i=0;i<args.length;i++){
-  const arg=args[i]
-  if(arg==='--url'||/^https?:/.test(arg)){
-    assert(!preview,'Provide a single local preview URL')
-    preview=new URL(arg==='--url'?args[++i]:arg)
-    assert(['127.0.0.1','localhost','[::1]'].includes(preview.hostname)&&
-      ['http:','https:'].includes(preview.protocol)&&preview.href===preview.origin+'/',
-      'Use the root of an existing loopback preview server')
-  }else{
-    assert(!arg.startsWith('-')&&!candidate,'Expected an optional directory and --url <local preview>')
-    candidate=resolve(arg)
-  }
-}
 const site='https://hummer.ash1794.me/'
-// Keep Vite's generated module IDs stable even when called from a parent folder.
-process.chdir(root)
+function options(args){
+  let candidate,preview,exported=false
+  for(let i=0;i<args.length;i++){
+    const arg=args[i]
+    if(arg==='--exported'){
+      assert(!exported,'Provide --exported only once')
+      exported=true
+    }else if(arg==='--url'||/^https?:/.test(arg)){
+      assert(!preview,'Provide a single local preview URL')
+      preview=new URL(arg==='--url'?args[++i]:arg)
+      assert(['127.0.0.1','localhost','[::1]'].includes(preview.hostname)&&
+        ['http:','https:'].includes(preview.protocol)&&preview.href===preview.origin+'/',
+        'Use the root of an existing loopback preview server')
+    }else{
+      assert(!arg.startsWith('-')&&!candidate,'Expected an optional directory, --exported and --url <local preview>')
+      candidate=resolve(arg)
+    }
+  }
+  assert(!exported||candidate,'Provide the exported build directory with --exported')
+  return {candidate,preview,exported}
+}
 const browserPackages=['@fontsource-variable/atkinson-hyperlegible-next','@fontsource-variable/newsreader','three']
 const packages=[...browserPackages,'ws']
 const publicNames=files(join(root,'public'),false)
@@ -68,20 +75,23 @@ function files(dir,allowAssets=true){
     if(allowAssets && item.isDirectory() && item.name==='assets'){
       for(const file of files(join(dir,'assets'),false))result.push('assets/'+file)
     }else{
-      assert(item.isFile(),'Unexpected directory or symlink: '+item.name)
+      assert(item.isFile(),'Unexpected directory or symlink in release')
       result.push(item.name)
     }
   }
   return result.sort()
 }
 
-function checkNotices(text){
+export function checkNotices(text){
   for(const pkg of [...browserPackages,'rolldown']){
     const license=read('node_modules/'+pkg+'/LICENSE').trim()
     assert(text.includes(license),'Missing or outdated license for '+pkg)
   }
   const vite=read('node_modules/vite/LICENSE.md').split('# Licenses of bundled dependencies')[0]
   assert(text.includes(vite.slice(vite.indexOf('MIT License')).trim()),'Missing or outdated Vite notice')
+  const fsr=read('src/fsr.js').match(/^\/\*!\s*([\s\S]*?)\s*\*\//)?.[1]
+  assert(fsr?.includes('Advanced Micro Devices')&&fsr.includes('Michal Drobot')&&text.includes(fsr),
+    'Missing or outdated FidelityFX FSR 1 notices')
 }
 
 function checkCode(name,text,names){
@@ -129,6 +139,13 @@ function checkCode(name,text,names){
 }
 
 function checkGraph(output){
+  // Vite resolves a worktree's node_modules link to its physical directory.
+  // Keep checking every package against the same narrow source allowlist.
+  const deps=realpathSync(join(root,'node_modules'))+sep
+  function source(file){
+    const path=resolve(root,file)
+    return normalizePath(path.startsWith(deps)?'node_modules/'+path.slice(deps.length):relative(root,path))
+  }
   const products=new Map(output.map(item=>[item.fileName,item]))
   const sources=new Map()
   for(const item of output){
@@ -137,7 +154,7 @@ function checkGraph(output){
     if(item.type==='asset'){
       assert(item.originalFileNames.length,'Unknown asset source: '+fileName)
       for(const path of item.originalFileNames){
-        const src=normalizePath(relative(root,resolve(root,path)))
+        const src=source(path)
         assert(origins.has(src),'Unapproved asset: '+src)
         sources.set(src,fileName)
       }
@@ -145,7 +162,7 @@ function checkGraph(output){
     }
     for(const id of item.moduleIds){
       if(/^\0vite\/(?:modulepreload-polyfill|preload-helper)\.js$/.test(id)||id==='\0rolldown/runtime.js')continue
-      const src=normalizePath(relative(root,id))
+      const src=source(id)
       assert(!/^src\/(?:walk|sharing|visitors)\.(?:js|css)$/.test(src),'Shared module in solo release: '+src)
       assert(/^(?:index\.html|src\/[\w/-]+\.(js|css)|node_modules\/three\/(build|examples\/jsm)\/[\w./-]+\.js)$/.test(src),
         'Unapproved browser module: '+src)
@@ -425,12 +442,14 @@ async function exercisePreview(browser,base,names,out,touch,trace){
   }finally{await context.close()}
 }
 
-async function audit(dir){
-  const {output}=await build({root,mode:'production',envDir:false,logLevel:'error',build:{outDir:dir,emptyOutDir:false}})
+async function audit(dir,{candidate,preview,exported}){
+  const plugins=exported?[{name:'solo-source',transformIndexHtml:{order:'pre',handler:soloIndex}}]:[]
+  const {output}=await build({root,mode:'production',envDir:false,configLoader:'native',plugins,
+    logLevel:'error',build:{outDir:dir,emptyOutDir:false}})
   const sources=checkGraph(output)
   const expected=[...publicFiles,...output.map(x=>x.fileName)].sort()
   assert.deepEqual(files(dir),expected,'Unexpected or missing build files')
-  if(candidate)assert.deepEqual(files(candidate),expected,'Candidate has extra, missing or stale files')
+  if(candidate)assert(isDeepStrictEqual(files(candidate),expected),'Candidate has extra, missing or stale files')
   const names=new Set(expected)
   let total=0,js=0,jsGzip=0
   for(const name of expected){
@@ -448,13 +467,18 @@ async function audit(dir){
   const kb=n=>Math.round(n/1000)+' kB'
   if(preview)await checkPreview(preview,dir,names)
   console.log('Release verified.',expected.length,'files,',kb(total),'total,',kb(js),'JS ('+kb(jsGzip)+' gzip).')
-  if(candidate)console.log('Candidate matches the isolated build:',candidate)
+  if(candidate)console.log('Candidate matches the isolated build.')
 }
 
-checkDependencies()
-assert(publicNames.includes('postcard.jpg'),'Missing approved share image public/postcard.jpg')
-assert.deepEqual(publicNames,publicFiles.sort(),'Review the public directory before copying')
 const workspace=join(root,'checks/distribution')
-mkdirSync(workspace,{recursive:true})
-const dir=mkdtempSync(join(workspace,'release-'))
-try{await audit(dir)}finally{rmSync(dir,{recursive:true,force:true})}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const args=options(process.argv.slice(2))
+  // Keep Vite's generated module IDs stable even when called from a parent folder.
+  process.chdir(root)
+  checkDependencies()
+  assert(publicNames.includes('postcard.jpg'),'Missing approved share image public/postcard.jpg')
+  assert.deepEqual(publicNames,publicFiles.sort(),'Review the public directory before copying')
+  mkdirSync(workspace,{recursive:true})
+  const dir=mkdtempSync(join(workspace,'release-'))
+  try{await audit(dir,args)}finally{rmSync(dir,{recursive:true,force:true})}
+}

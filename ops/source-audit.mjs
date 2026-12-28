@@ -4,6 +4,7 @@ import {spawnSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {parseArgs} from 'node:util'
+import {privatePath} from './source-patterns.mjs'
 
 let policy
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -130,7 +131,7 @@ function inspect(repo){
       const where=entry.head?current:past
       if(type==='commit')where.add(path,'submodule')
       if(mode==='120000')where.add(path,'symbolic-link')
-      if(/(^|\/)(?:\.env|\.npmrc|\.netrc|\.ssh|id_rsa|credentials?|cookies?|private|reference|raw|checks|audio-source|art-source|\.codex[^/]*|node_modules|dist|\.vercel)(?:\.|\/|$)|\.(?:pem|p12|pfx|key|har|log)$/i.test(path))where.add(path,'private-path')
+      if(privatePath.test(logical(path)))where.add(path,'private-path')
       if(/(?:^|\/)\.git(?:\/|$)|[\\\x00-\x1f]|(^|\/)\.\.(?:\/|$)/i.test(path))where.add(path,'unsafe-path')
       reviewText(path,t=>where.add(path,'path-'+t))
     }
@@ -162,9 +163,12 @@ function inspect(repo){
 const media=/\.(?:mp[34]|mov|mkv|webm|avi|m4[av]|wav|flac|aac|ogg|opus|gif|webp|avif|jpe?g|png|heic|tiff?|cr[23]|dng|svg|glb|gltf|blend|psd|pdf)$/i
 const patterns=[
   ['email',/[a-z0-9._%+-]{1,96}@[a-z0-9.-]{1,120}\.[a-z]{2,24}\b/i],
+  // UPI payment addresses have a provider handle without a dotted domain.
+  // Include the two support fields even when the address uses another encoding.
+  ['payment-handle',/(?:\b(?:data-upi|hummer-india)\b|\bupi:\/\/pay\b|(?:^|[\s"'\x60=(>\[:,/*{}+#])\w[\w.-]{0,95}@[a-z][a-z0-9-]{2,63}(?=$|[\s"'\x60)&<\],:;!?/*{}]|\.(?!\w)))/i],
   ['personal-path',/(?:\/(?:Users|home|Volumes|private\/(?:var|tmp)|storage\/emulated|tmp|mnt\/[a-z]\/Users)\/|[a-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+|~[\\/]\w|\.codex(?:-attachments)?[\\/]|file:\/\/\/)/i],
   ['private-key',/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----/],
-  ['credential',/(?:\b(?:gh[pousr]_[a-z0-9]{16,}|github_pat_[a-z0-9_]{20,}|glpat-[\w-]{12,}|sk-(?:proj-)?[\w-]{16,}|sk_live_[\w-]{12,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|xox[baprs]-[\w-]{12,}|npm_[a-z0-9]{20,}|eyJ[\w-]{10,}\.[\w-]{8,}\.[\w-]{8,}))/i],
+  ['credential',/\b(?:gh[pousr]_[\w-]{16,}|github_pat_[\w-]{20,}|glpat-[\w-]{12,}|sk-(?:proj-)?[\w-]{16,}|sk_live_[\w-]{12,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|xox[baprs]-[\w-]{12,}|(?:hf_|npm_)[\w-]{16,}|eyJ[\w-]{10,}\.[\w-]{8,}\.[\w-]{8,})/i],
   ['auth-value',/(?:\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{10,}|(?:https?|wss?|ssh):\/\/[^/\s:@]{1,90}:[^/\s@]{2,}@|(?:api[_.-]?key|access[_.-]?token|secret(?:[_.-]?key)?|password|refresh[_.-]?token|client[_.-]?secret|auth[_.-]?token|sessionid|cookie|token|signature)["']?\s*[:=]\s*["']?[a-z0-9%_.+~-]{8,})/i],
   ['embedded-data',/data:(?:image|video|audio|application)\/[^;\s]{1,64};base64,[\da-z+/]{20,}/i],
   ['lfs-pointer',/^version https:\/\/git-lfs\.github\.com\/spec\//m],
@@ -205,9 +209,12 @@ function review(path,body,add){
       if(/"uri"\s*:\s*"(?!data:)/.test(header))add('external-model-reference')
     }
     if(binary){
-      // Detect paths, identifiers and credentials inside binary metadata
-      // without trying to decode or execute the asset.
-      for(const value of raw.matchAll(/[ -~]{12,}/g))if(/[@\\/:=]|(?:ghp_|github_pat_|sk-|AKIA|BEGIN )/.test(value[0]))reviewText(value[0],add)
+      // Use the same rules for all printable metadata, including unaligned
+      // UTF-16LE fields. A second credential prefix list can silently drift.
+      for(const [value] of raw.matchAll(/[ -~]{12,}/g))reviewText(value,add)
+      for(const [,value] of raw.matchAll(/(?:^|\0)([ -~]{4,11})(?=\0|$)/g))reviewText(value,add)
+      for(const {index,0:value} of raw.matchAll(/(?:[ -~]\0){5,}/g))
+        reviewText(body.toString('utf16le',index,index+value.length),add)
       return
     }
   }
