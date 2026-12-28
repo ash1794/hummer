@@ -16,6 +16,14 @@ The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](
 
 The release tag `web/d24b3a164d6a648a276f2636` points to the player source. The package SHA-256 is `d24b3a164d6a648a276f26366c9179de625cf2eba7748b14e738f9655eb414f0`. The earlier `preview/1.1.0-<ID>` tags also identify the two test cuts on the development Mac.
 
+### Parked idea · Hummer knows the campus by smell
+
+**Future design discussion only.** Ashwin wants to explore what it feels like for a cat to make an unfamiliar place his own. Leave this out of 1.1.0. No implementation or release is scheduled.
+
+A scent catches Hummer’s attention. He follows it into unfamiliar ground, investigates and leaves a scent mark of his own. On a return visit he recognises the place. As he learns his way around, he moves with more confidence. The reward for exploring is watching a hesitant cat come to feel at home.
+
+Unexplored areas could look darker and become clearer as Hummer learns them. He might start with one familiar patch of campus. Both ideas are open. Before building, decide where familiarity should be visible (the world, the map, or both), what changes in Hummer’s behaviour, whether marking and familiarity mean different things, and whether any area starts unlocked. Keep access rules undecided. The first design question is what would make a player follow a smell and want to return.
+
 ### Website release · 29 December 2026 IST
 
 The website switched from `a482242f9b501a645aa60c69` to `d24b3a164d6a648a276f2636`. Both packages passed all 25 server-side file checks. The previous release and its immutable files remain available for old tabs or rollback. If a live regression requires reverting, confirm the current ID, verify the previous manifest, restore the previous website pointer and run the public checks against `checks/second-look/site19`. Avoid mixing individual player files across releases.
