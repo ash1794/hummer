@@ -80,8 +80,8 @@ namespace Hummer.Game
                 else hint=touch?"Push up to the next pair":"W   Move to the next pair";
                 // The first sit was automatic. Give the second pair one
                 // clear instruction before introducing optional flying shots.
-                if(round.Count==2 && round.Upcoming=="roll" && Mathf.Abs(turn)<=25 &&
-                   motor.Speed>.36f && round.Elapsed-photoAt>.75f)
+                if(round.Count==2 && round.Upcoming=="roll" && Mathf.Abs(turn)<=29 &&
+                   round.Elapsed-photoAt>=1.78f)
                     msg=touch?"Jump near them, then tap Lounge.":"Jump near them, then press R to lounge.";
                 else if(round.Count>=4&&Mathf.Abs(turn)<=25&&motor.Speed>.36f && delta.magnitude<=11f &&
                    !round.Correcting && round.Elapsed-photoAt>.75f)
@@ -89,6 +89,15 @@ namespace Hummer.Game
             }
             else if(motor.Jumping&&!round.InReach)
                 hint="Land near the pair";
+        }
+
+        void ClassHint(Rect cue,string hint,float size)
+        {
+            // A gold label asks for movement. Full gold buttons remain
+            // reserved for actions that can be pressed in this position.
+            bool move=round.Count>0 && round.Approaching && !motor.Jumping;
+            Fill(cue,Deep,13);
+            Label(cue,hint,size,move?Gold:Milk,display);
         }
 
         void PoseFeedback(Rect cue)
@@ -315,7 +324,7 @@ namespace Hummer.Game
                     if(!expanded)
                     {
                         var cue=R(right-span,by-63,span,54);
-                        if(!prompt)Chip(cue,hint,16);
+                        if(!prompt)ClassHint(cue,hint,16);
                         else MoveButton(cue,wanted,hint,true,18);
                         PoseFeedback(cue);
                     }
@@ -347,7 +356,7 @@ namespace Hummer.Game
                 var cue=R((x+right-ww)*.5f,h-76,ww,52);
                 if(cue.x>x+246)Chip(R(x,h-71,238,46),"WASD   Move     Shift   Run",16);
                 if(cue.xMax+180<right)Chip(R(right-172,h-71,172,46),"Drag to look",16);
-                if(!prompt)Chip(cue,hint,18);
+                if(!prompt)ClassHint(cue,hint,18);
                 else MoveButton(cue,wanted,CanQueuePose?hint:wanted=="jump"?
                     jumpKey.Get(hint,static text=>"Space    "+text):
                     photoKey.Get(KeyHint(wanted),static move=>move+" for the photo"),true,19);

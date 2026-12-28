@@ -53,6 +53,26 @@ namespace Hummer.Game
         }
     }
 
+    public sealed partial class ClassRound
+    {
+        internal static void CheckCrossing()
+        {
+            using var game=new ClassRound(null,(_,__)=>1);
+            const float dt=1f/60;
+            void Step(bool up)=>game.Step(dt,Spawn,0,false,up,false,"",0);
+            for(int i=0;i<100;i++)Step(false);
+            var a=game.students[0];
+            var b=game.students[1];
+            if(game.Started || a.Watch>0 || b.Watch>0 || a.Speed<.8f || b.Speed<.8f)
+                throw new Exception("First pair stopped for the menu clock");
+            Step(true);
+            float x=a.X, y=b.X;
+            for(int i=0;i<18;i++)Step(true);
+            if(a.Watch!=1 || b.Watch!=1 || a.X!=x || b.X!=y)
+                throw new Exception("First pair missed the jump");
+        }
+    }
+
     public sealed partial class CampusMotor
     {
         const float Tick=1f/60;
@@ -68,7 +88,7 @@ namespace Hummer.Game
 
         static void CheckFirstPortrait()
         {
-            foreach(int wait in new[]{0,85,120,600})
+            foreach(int wait in new[]{0,85,120,239,375,600})
             foreach(string mode in new[]{"pose","interrupt","occluded","miss","later"})
             {
                 using var game=new ClassRound(null,(_,__)=>mode=="occluded"?0:1);
@@ -227,6 +247,7 @@ namespace Hummer.Game
         public static int Main(string[] args)
         {
             StudentMotion.CheckOpeningReactions();
+            ClassRound.CheckCrossing();
             CheckFirstPortrait();
             var world=new CampusGround(File.ReadAllBytes(args[0]));
             int n=int.Parse(args[1]),first=int.Parse(args[2]),failures=0;

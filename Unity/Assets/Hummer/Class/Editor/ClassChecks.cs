@@ -113,9 +113,14 @@ namespace Hummer.Game.Editor
             }
             using (var r = new ClassRound(root, (eye, person) => 1))
             {
-                // 5.72 campus units is 3.43 m. The old radius turned the
-                // same 3 m cue into either a miss or a shot on the phone.
+                // Let the moving pair reach the middle of the path first.
+                // Check the distance at takeoff as well as on landing.
                 Vector3 edge = p - Vector3.forward * 2.61f;
+                Stand(r,edge,96);
+                r.Step(Tick,edge,0,true,false,false,"",0);
+                float metres=(r.Target-edge).magnitude*.6f;
+                Check(metres>3.4f && Mathf.RoundToInt(metres)==3 && r.Request=="jump",
+                    "Missing 3 m edge setup at "+metres);
                 Jump(r, edge);
                 Check(r.Request == "sit" && Mathf.RoundToInt((r.Target-edge).magnitude*.6f)==3,
                     "Lost a visible 3 m landing");

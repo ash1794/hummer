@@ -166,14 +166,18 @@ namespace Hummer.Game
                 ?Mathf.Min(Slim?Width*.345f:Width*.232f,Mathf.Min(Height*.315f,260))
                 :Mathf.Min(Slim?Width*.28f:Width*.185f,Mathf.Min(Height*.235f,198));
             float rim=w*.037f,h=w*.75f;
-            float x=Left+rim*2-(w+40)*(1-u),y=Top+(Slim||Width<860?119:68);
+            // Keep the live paper inside the safe area from its first pixel.
+            // A tiny lift replaces the sideways entrance beside Hummer.
+            bool portrait=live||firstPrint;
+            float x=Left+rim*2-(portrait?0:(w+40)*(1-u)),y=Top+(Slim||Width<860?119:68);
             // Tall phones have free space alongside the cat, below the
             // classmates. Keep the print clear of faces and the next cue.
             if(Slim && Height>Width*1.23f)
             {
                 float bottom=touch?Pad.y-PadRadius-16:Height-90;
-                y=Mathf.Min(Height*.535f,bottom-h-38);
+                y=Mathf.Min(Height*.512f,bottom-h-38);
             }
+            if(portrait)y+=9*(1-u);
             var matrix=GUI.matrix;
             float tilt=reduced?0:((live?-1:round.Count%4<2?1:-1)*(3+4*(1-u)));
             GUIUtility.RotateAroundPivot(tilt,new Vector2(x+w*.5f,y+h*.5f));

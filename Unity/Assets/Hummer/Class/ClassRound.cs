@@ -73,21 +73,10 @@ namespace Hummer.Game
                 Speed = Mathf.Abs(Mathf.Cos(phase));
             }
 
-            public void Walk(float dt, Vector3 cat, float beforeBell = 0)
+            public void Walk(float dt, Vector3 cat)
             {
                 float before = X;
-                // The first pair slow down to look at the cat. They stay in
-                // range for a standing jump however long the player watches.
-                bool arrive = beforeBell > 0 && Id < 2;
-                if (arrive)
-                {
-                    float duration = Id == 0 ? .54f : 1.36f;
-                    float u = Mathf.Clamp01(beforeBell / duration);
-                    Phase = -.12f + Pace * duration / Radius * (u - .5f * u * u);
-                    X = Lane + Radius * Mathf.Sin(Phase);
-                    Watch = Mathf.SmoothStep(0, .86f, Mathf.InverseLerp(.2f, 1, u));
-                }
-                else if (!Won)
+                if (!Won)
                 {
                     Phase += dt * Pace / Radius * (1 - Mathf.Clamp01(Watch));
                     X = Lane + Radius * Mathf.Sin(Phase);
@@ -123,7 +112,11 @@ namespace Hummer.Game
             this.sight = sight;
             for (int i = 0; i < 2; i++)
             {
-                students[i] = new Student(i, 0, 4, 4.3f, -.12f, 1.30f);
+                // Cross the lane mid-stride as the player finishes reading.
+                // Even at the far end of the arc the second student is only
+                // sqrt(4.92² + (1.88 + .42)²) = 5.43 units from the launch.
+                // The jump, not the menu clock, makes them stop and turn.
+                students[i] = new Student(i, 0, 4, 1.88f, -1.18f, 1.30f);
                 // The path bends right, then left. A runner staying near the
                 // centre can see the next two faces as each pair steps aside.
                 students[i + 2] = new Student(i + 2, -1.42f, 11.25f, 2.83f, -.62f, 1.42f);
@@ -149,7 +142,7 @@ namespace Hummer.Game
             }
             if (!Started)
             {
-                foreach (Student a in students) a.Walk(dt, cat, animationTime);
+                foreach (Student a in students) a.Walk(dt, cat);
             }
             else
             {
