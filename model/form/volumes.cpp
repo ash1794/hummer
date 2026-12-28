@@ -3,7 +3,7 @@
 // A single falloff across the nose leather, underlying maxilla and pads.
 // The paired eyes remain fixed. A small shared displacement preserves
 // the seat at the nostrils and keeps the lips from dragging into a snout.
-constexpr double skullScale = 1.075;
+constexpr double skullScale = 1.127;
 void refine(Grid &mesh) {
     for (auto &p : mesh.p) {
         double x = fabs(p[0]), y = -p[1], z = p[2] - eyesZ;
@@ -20,10 +20,11 @@ void refine(Grid &mesh) {
             continue;
         double a = ss(2.56, 3.501, y) * ss(.996, .128, x);
         double w = a * ss(.120, -.547, z) * ss(-1.243, -.660, z);
-        p[1] -= .055 * w + .008 * a * g((z + .987) / .233);
-        p[1] += .043 * ss(3.092, 3.638, y) * ss(.732, .309, x) * ss(-.560, -.770, z) * ss(-1.38, -.99, z);
-        p[1] -= .019 * ss(3.18, 3.65, y) * ss(.475, .094, x) * g((z + .521) / .126);
-        p[2] += .017 * ss(3.12, 3.59, y) * ss(.589, .192, x) * g((z + .514) / .187);
+        p[1] -= .047 * w + .008 * a * g((z + .987) / .233);
+        p[1] += .004 * ss(3.092, 3.638, y) * ss(.732, .309, x) * ss(-.560, -.770, z) * ss(-1.38, -.99, z);
+
+        p[1] += .005 * ss(3.18, 3.65, y) * ss(.475, .094, x) * g((z + .521) / .126);
+        p[2] += .011 * ss(3.12, 3.59, y) * ss(.589, .192, x) * g((z + .514) / .187);
         p[2] -= .021 * g((z + .992) / .24) * ss(2.46, 3.44, y) * ss(.751, .252, x);
         p[2] -= .020 * w * ss(.716, .201, x) * ss(-.926, -.643, z);
     }
@@ -31,7 +32,7 @@ void refine(Grid &mesh) {
         // The orbital unit remains rigid. Carry the change into the throat
         // and occipital belly without a ring at the base of the skull.
         double z = p[2] - eyesZ, y = -p[1];
-        double w = ss(-2.01, -.71, z + .336 * (y - 1.18)) * ss(.03, 1.56, y + .633 * z);
+        double w = ss(-2.43, -.783, z + .379 * (y - 1.18)) * ss(-.304, 1.488, y + .428 * z);
         double factor = 1. + (skullScale - 1.) * w;
         p[0] *= factor;
         p[1] = (p[1] + neckY) * factor - neckY;
@@ -40,6 +41,77 @@ void refine(Grid &mesh) {
         p[1] += .042 * g((p[2] - 7.889) / .209) * ss(-1.168, -1.619, p[1]) * ss(.926, .136, fabs(p[0]));
     }
 }
+// Fair the surface before subdividing. Use the same continuous falloff
+// on both sides and preserve the eyelid, pinna edge, mouth and pad plane.
+double fairing(const Grid::Tri &v) {
+    double x = fabs(v[0]), y = -v[1], z = v[2];
+    double face = ss(.593, 1.83, y) * ss(7.982, 8.92, z);
+    double scalp = ss(9.703, 9.985, z) * ss(11.012, 10.559, z);
+    double brow = ss(9.614, 9.821, z) * ss(10.271, 10.069, z) * ss(2.56, 3.2, y);
+    double tip = ss(.26, 1.087, x) * ss(.702, 1.532, y) * ss(10.594, 10.012, z) * ss(9.183, 9.791, z);
+    double shell = ss(9.423, 10.155, z) * ss(.251, .813, x) * ss(1.059, 1.867, y) * ss(3.008, 2.709, y);
+    // Smooth cheek and zygomatic arch. Do not wash over the lids.
+    double jaw = ss(8.109, 8.495, z) * ss(9.391, 9.04, z) * ss(1.115, 2.088, y);
+    double muzzle = ss(3.179, 3.681, y) * ss(.801, .326, x);
+    double ear = ss(9.965, 10.561, z) * ss(.438, .938, x);
+    double throat = ss(6.801, 7.436, z) * ss(9.771, 8.741, z) * ss(-1.487, -.562, y);
+    double back = ss(4.33, 5.783, z) * ss(9.14, 7.960, z) * ss(-9.9, -8.619, y) * ss(1.88, .962, y);
+    double legs = ss(.802, 2.236, z) * ss(6.747, 4.821, z) * ss(-10.523, -9.405, y) * ss(2.428, .729, y);
+    double arms = ss(3.379, 4.755, z) * ss(7.730, 6.004, z) * ss(-2.747, -1.179, y) * ss(1.816, .627, y);
+    double weight = .042 * legs + .173 * arms + .105 * back + .483 * throat;
+    weight = mix(weight, .316 * scalp + .124 * brow + .198 * tip + .245 * jaw, face);
+    weight = mix(weight, .026 + .041 * tip, shell);
+    weight = mix(weight, .012, ear);
+    weight *= 1. - .975 * ss(9.123, 9.294, z) * ss(9.832, 9.723, z) * ss(2.64, 2.989, y) * ss(.971, .754, x);
+    weight = mix(weight, .025 * ss(.139, .294, x), muzzle);
+    return min(1., weight);
+}
+void fair(Grid &m, double step) {
+    using XYZ = Grid::Tri;
+    // A consistently oriented closed quad mesh yields one outgoing edge
+    // per adjacent face. This makes the filter linear in vertex count.
+    struct Row {
+        std::array<unsigned, 12> nei;
+        unsigned count = 0;
+    };
+    vector<Row> graph(m.p.size());
+    for (auto f : m.f)
+        for (int j = 0; j < 4; j++) {
+            Row &r = graph[f[j]];
+            if (r.count >= r.nei.size())
+                std::abort();
+            r.nei[r.count++] = f[(j + 1) & 3];
+        }
+    struct Zone {
+        unsigned k;
+        float w;
+    };
+    vector<Zone> active;
+    for (unsigned i = 0; i < m.p.size(); i++) {
+        double w = fairing(m.p[i]);
+        if (w > .0001)
+            active.push_back({i, float(w)});
+    }
+    auto temp = m.p;
+    int n = int(std::round(504 * sq(.56 / step)));
+    for (int it = 0; it < n; it++) {
+        for (auto z : active) {
+            auto &r = graph[z.k];
+            XYZ a = {0, 0, 0};
+            const auto &p = m.p[z.k];
+            for (unsigned k = 0; k < r.count; k++) {
+                auto &q = m.p[r.nei[k]];
+                for (int j = 0; j < 3; j++)
+                    a[j] += q[j] - p[j];
+            }
+            float coeff = z.w / r.count;
+            for (int j = 0; j < 3; j++)
+                temp[z.k][j] = p[j] + a[j] * coeff;
+        }
+        m.p.swap(temp);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 4)
         return 2;
@@ -53,6 +125,7 @@ int main(int argc, char **argv) {
         m.sample([](double x, double y, double z) { return face(x, y - neckY, z - eyesZ); });
         m.extract();
         refine(m);
+        fair(m, step);
         m.write(out + "/Hummer");
     } else if (scene == "whole") {
         Grid m(step, {{-2.33, 0}, {-1.55, .03}, {1.55, .0185}, {2.33, .03}},
@@ -61,6 +134,7 @@ int main(int argc, char **argv) {
         m.sample(body);
         m.extract();
         refine(m);
+        fair(m, step);
         m.write(out + "/Hummer");
     } else
         return 1;

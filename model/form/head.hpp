@@ -14,8 +14,8 @@ const Loft vault{
 // Front of the pinned ear looks forward and out. Concave from its base
 // through to the folded, gently forward-leaning apex.
 const Loft pinna{
-    {-.074, .850, -.224, .270, .288}, {.168, .833, -.178, .408, .388}, {.333, .846, -.155, .493, .433},
-    {.526, .858, -.124, .555, .453},  {.673, .904, -.089, .590, .414}, {.814, .941, -.074, .553, .361},
+    {-.074, .850, -.224, .270, .288}, {.168, .813, -.150, .411, .357}, {.333, .826, -.139, .489, .387},
+    {.526, .849, -.112, .557, .398},  {.673, .896, -.085, .585, .394}, {.814, .941, -.074, .553, .361},
     {.978, .992, -.036, .506, .292},  {1.18, 1.056, .012, .429, .225}, {1.368, 1.121, .056, .351, .177},
     {1.53, 1.318, .097, .232, .112},  {1.643, 1.409, .144, .090, .057}};
 double auricle(double x, double y, double z, double side) {
@@ -26,9 +26,10 @@ double auricle(double x, double y, double z, double side) {
     // Blend toward an elliptical apex with a continuous first derivative.
     double tip = ss(.892, 1.467, z);
     a = mix(a, 1.365 + .625 * (z - 1.653), tip) - side * .036 * ss(.49, 1.68, z);
-    b = mix(b, .106 + .186 * (z - 1.653), tip);
+    b = mix(b, .091 + .154 * (z - 1.653), tip);
+    b -= .056 * ss(1.481, 1.653, z);
     double lipend = 1.653 - z;
-    w = mix(w, sqrt(max(.00002, lipend * (.187 + .477 * lipend))), tip);
+    w = mix(w, sqrt(max(.00002, lipend * (.223 + .412 * lipend))), tip);
     d = mix(d, sqrt(max(.00001, lipend * (.106 + .125 * lipend))), tip);
     b += side * .077 * ss(.20, 1.6, z);
     double r = .424 + side * .042 + .086 * ss(.4, 1.4, z), c = sqrt(1. - r * r);
@@ -36,17 +37,17 @@ double auricle(double x, double y, double z, double side) {
     if (z > 1.640) {
         // Move the tangent, rather than capping the last ring with a bead.
         double h = 1.653 - z;
-        double d2 = sq(u) / .187 + sq(v) / .106;
-        double rim = (d2 - h) / sqrt(1 + sq(2 * u / .187) + sq(2 * v / .106));
+        double d2 = sq(u) / .223 + sq(v) / .106;
+        double rim = (d2 - h) / sqrt(1 + sq(2 * u / .223) + sq(2 * v / .106));
         if (z >= 1.651)
             return rim;
         double t = ss(1.640, 1.651, z);
         return mix(oval(u, v, w, d), rim, t);
     }
-    double fold = .013 * g((z - .516) / .157) * ss(.255, .45, u);
-    v -= fold + .020 * g((z - .42) / .14) * ss(.208, .412, u);
+    double fold = .009 * g((z - .516) / .157) * ss(.255, .45, u);
+    v -= fold + .012 * g((z - .42) / .14) * ss(.208, .412, u);
     double q = u / w;
-    double roll = .023 * g((q + .75) / .108) * g((z - 1.04) / .58) * ss(1.53, 1.36, z);
+    double roll = .017 * g((q + .75) / .108) * g((z - 1.04) / .58) * ss(1.53, 1.36, z);
     double out = z < -.074 ? oval(u, v, z + .074, w, d, .207) : oval(u, v, w, d);
     double uz = ss(.039, .928, z), taper = ss(.67, 1.64, z);
     double wh = mix(.693, .956, uz) - .062 * taper * taper;
@@ -64,8 +65,8 @@ double auricle(double x, double y, double z, double side) {
         ear += .007 * lip * g((q - .83) / .075);
         ear -= .007 * G((u - .303) / .137, (z - .499) / .178) * g((v + .013) / .17);
         ear += .005 * G((u - .231) / .056, (z - .497 - .32 * (u - .207)) / .091) * g((v + .099) / .141);
-        ear = join(ear, stroke({u, v, z}, {.335, .129, .386}, {.358, .049, .522}, .057, .046), .114);
-        ear = join(ear, stroke({u, v, z}, {.358, .049, .522}, {.285, -.078, .652}, .046, .013), .126);
+        ear = join(ear, stroke({u, v, z}, {.328, .115, .386}, {.338, .040, .514}, .044, .032), .098);
+        ear = join(ear, stroke({u, v, z}, {.338, .040, .514}, {.282, -.045, .659}, .032, .013), .11);
 
         ear -= .017 * G((q + .477 + .248 * ss(.648, 1.053, z)) / .139, (z - .892) / .277) * ss(-.285, -.115, v);
         // Curled cartilage at the lateral pocket and inner supporting ridge.
@@ -81,7 +82,7 @@ double auricle(double x, double y, double z, double side) {
         ear += .017 * G((q - .76) / .098, (z - .766) / .245) * ss(-.135, .038, v);
         ear -= .017 * G((q - .452 + .232 * ss(.598, .905, z)) / .154, (z - .662) / .133) * ss(-.13, .048, v);
     }
-    return mix(ear, out, ss(1.538, 1.637, z));
+    return mix(ear, out, ss(1.382, 1.629, z));
 }
 // Width and reach of the nose bridge, height of the whisker pad, and
 // breadth of the masseter are independent of the braincase sections.
@@ -216,7 +217,7 @@ double face(double X, double y, double z) {
                 double xp = .201 + .071 * k + .018 * row;
                 double zp = -.661 + .028 * k - .062 * row + .002 * k * k;
                 double d = G((x - xp) / .014, (z - zp) / .014);
-                s += (.0095 * d - .0041 * G((x - xp) / .028, (z - zp) / .027)) * ss(1.085, 1.303, y);
+                s += (.0040 * d - .0015 * G((x - xp) / .028, (z - zp) / .027)) * ss(1.085, 1.303, y);
             }
     }
     if (x < .311 && y > 1.12 && z > -.896 && z < -.327) {
@@ -240,6 +241,16 @@ double face(double X, double y, double z) {
         double s0 = (y - midface(x, z)) * .806;
         s = mix(s, s0, w);
     }
+    if (x < .625 && y > .594 && z > -.571 && z < .557) {
+        static const Curve<1> dorsum{{-.59, 1.518}, {-.48, 1.461}, {-.40, 1.412}, {-.31, 1.349},
+                                     {-.2, 1.276},  {-.1, 1.225},  {0., 1.183},   {.12, 1.138},
+                                     {.24, 1.081},  {.35, 1.018},  {.44, .946},   {.56, .841}};
+        double w = ss(-.567, -.420, z) * ss(.551, .397, z) * ss(.594, .976, y);
+        double width = .356 + .22 * ss(.083, .471, z) + .114 * ss(-.121, -.404, z);
+        double t = ss(width, .028, x);
+        double depth = dorsum(z)[0] - (.678 - .355 * ss(-.17, .178, z)) * sq(x);
+        s = mix(s, .842 * (y - depth), t * w);
+    }
     if (z > .707) {
         double cap = oval(x, y + .135, z - .177, 1.278, 1.155, .860);
         s = mix(s, cap, ss(.707, .908, z));
@@ -248,20 +259,20 @@ double face(double X, double y, double z) {
         double dx = x - .497, dz = z - .003 * side;
         double u = dx / .236;
         // The upper eye margin stays quiet while the lower lid cups the globe.
-        double mid = .073 * u - .014 - .034 * u * u + .020 * u * u * u + .003 * side - .002 * u * side;
+        double mid = .061 * u - .014 - .029 * u * u + .013 * u * u * u + .003 * side - .002 * u * side;
         double above = ss(-.038, .058, dz - mid);
-        double v = (dz - mid) / (.144 - .005 * above + .003 * side + .004 * u);
+        double v = (dz - mid) / (.153 - .009 * above + .003 * side + .003 * u);
         double r =
             (sqrt(u * u + v * v * (.999 + (.514 - .369 * above) * u * u + .180 * u * u * u * u + .101 * u)) -
              1.) *
             .171;
-        double R = .399;
+        double R = .395;
         double d2 = sq(x - globeX) + sq(z - globeZ);
         double root = sqrt(max(.034, R * R - d2));
         double rise = root + min(0., R * R - d2 - .034) / (2. * root);
         double up = ss(-.05, .046, dz - .168 * dx);
         double skin = globeY + rise;
-        double edge = .016 + .012 * up + .019 * g((r - .011) / .016);
+        double edge = .010 + .008 * up + .012 * g((r - .011) / .018);
         double reach = ss(.158, .011, r) * ss(.385, .656, y) * (1. - ss(.981, 1.648, fabs(u)));
         double w = (y - skin - edge) * .89;
         // Carry the medial lid over the ascending maxilla with a smooth
@@ -269,14 +280,14 @@ double face(double X, double y, double z) {
         w -= .043 * ss(.022, .122, r) * ss(.524, .253, x) * ss(.070, -.120, z);
         reach *= 1. - .78 * ss(.016, .107, r) * ss(.422, .237, x) * ss(.090, -.119, z);
         reach *= 1. - .69 * ss(.014, .130, r) * ss(.073, .166, z);
-        w -= .007 * up * G((r - .035) / .013, (u - .066) / .805);
+        w -= .004 * up * G((r - .035) / .013, (u - .066) / .805);
         s = mix(s, w, reach);
         double globe = sqrt(d2 + sq(y - globeY)) - globeR;
         s = join(s, globe - .005, .019);
-        s += .011 * g((r - .059) / .024) * ss(.645, .802, y) * (.53 + .66 * up);
-        s -= .012 * g((r - .125) / .063) * ss(.642, .780, y) * (.31 + .76 * up);
-        s -= .008 * g((r - .088) / .030) * ss(.890, 1.045, y) * (1. - up);
-        s += .014 * G((x - .267) / .034, (z + .149) / .036) * ss(.821, .938, y);
+        s += .008 * g((r - .059) / .025) * ss(.645, .802, y) * (.53 + .66 * up);
+        s -= .008 * g((r - .125) / .080) * ss(.642, .780, y) * (.31 + .76 * up);
+        s -= .005 * g((r - .088) / .035) * ss(.890, 1.045, y) * (1. - up);
+        s += .011 * G((x - .267) / .034, (z + .149) / .036) * ss(.821, .938, y);
         s += .009 * g((z - .089 + .205 * (x - .753)) / .026) * G((x - .791) / .141, (y - .761) / .168);
         s += .011 * g((z + .234 - .38 * (x - .476)) / .051) * G((x - .55) / .183, (y - .92) / .241);
         s -= .010 * G((x - .561) / .294, (z - .235 - .124 * (x - .481)) / .152) * ss(.628, .854, y);
@@ -287,7 +298,7 @@ double face(double X, double y, double z) {
     // Fall of the brow, fold beneath the lid, zygomatic arch.
     if (z > -.545 && z < .612 && y > .322 && x < 1.21) {
         double gate = ss(.322, .707, y) * ss(-.545, -.359, z) * ss(.612, .409, z) * ss(1.21, .871, x);
-        s -= .020 * gate * G((z - .209 - .109 * (x - .626)) / .117, (x - .639) / .244);
+        s -= .017 * gate * G((z - .209 - .109 * (x - .626)) / .117, (x - .639) / .244);
         s += .007 * gate * G((z - .337 - .094 * (x - .573)) / .096, (x - .585) / .281);
         s += .006 * gate * G((z + .209 - .293 * (x - .462)) / .042, (x - .549) / .195);
         s -= .023 * gate * G((z + .277 - .328 * (x - .669)) / .129, (x - .762) / .220);
@@ -296,7 +307,8 @@ double face(double X, double y, double z) {
     }
     s -= .017 * G((z + .279 - .195 * (y - .36)) / .198, (y - .433) / .473) * ss(.659, 1.151, x);
     s += .014 * G((z + .511 - .158 * (y - .41)) / .218, (y - .613) / .334) * ss(.643, .935, x);
-    s = join(s, auricle(x, y, z, side), .173);
+    double fuse = ss(-.004, -.242, y) * ss(.191, .548, z) * ss(1.035, .688, z);
+    s = join(s, auricle(x, y, z, side), .184 + .106 * fuse);
     if (z > .173 && z < 1.189 && y < .782 && y > -.824 && x > .513) {
         double q = z - .041 * ss(.26, 1.57, z) + .014 * side;
         auto [a, b, w, d] = pinna(q);
@@ -307,16 +319,16 @@ double face(double X, double y, double z) {
         // The entrance of the concha is bordered by two short cartilage
         // folds. Their far ends disappear beneath the outer helix.
         double inside = ss(-.358, -.120, v) * ss(.498, .247, v) * fade;
-        s += .048 * G((u - .124 - .18 * (q - .462)) / .123, (q - .506) / .125) * inside;
+        s += .038 * G((u - .124 - .18 * (q - .462)) / .123, (q - .506) / .125) * inside;
         s -= .033 * G((u - .176 - .38 * (q - .413)) / .086, (q - .404) / .060) * inside;
-        s -= .038 * G((u - .329 + .426 * (q - .522)) / .074, (q - .492) / .202) * inside;
-        s += .024 * G((u - .381 + .408 * (q - .497)) / .042, (q - .509) / .123) * inside;
+        s -= .022 * G((u - .329 + .426 * (q - .522)) / .074, (q - .492) / .202) * inside;
+        s += .016 * G((u - .381 + .408 * (q - .497)) / .042, (q - .509) / .123) * inside;
         s -= .024 * G((u - .025 - .592 * (q - .533)) / .066, (q - .603) / .163) * inside;
         s -= .023 * G((u + .052 + .412 * (q - .578)) / .079, (q - .611) / .136) * inside;
         // Marginal fold and the small cutaneous pocket behind it.
         double lip = q - .539 - .504 * (u - .448);
-        s -= .016 * G((u - .459) / .103, (lip + .083) / .077) * ss(-.199, .067, v) * fade;
-        s += .018 * G((u - .498) / .093, (lip + .007) / .047) * ss(-.143, .012, v) * fade;
+        s -= .009 * G((u - .459) / .103, (lip + .083) / .077) * ss(-.199, .067, v) * fade;
+        s += .015 * G((u - .498) / .093, (lip + .007) / .047) * ss(-.143, .012, v) * fade;
     }
     return s;
 }
