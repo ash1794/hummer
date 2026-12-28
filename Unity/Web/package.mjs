@@ -38,7 +38,7 @@ function checkPaths(label,bytes){
     const path=raw.slice(index,index+512)
     // Two component links in Unity's pinned WebGL report include /projects/.
     // Exempt only the reported URLs. Keep checking any path after them.
-    if(label==='player notices'||label==='Web.data'){
+    if(label==='player notices'){
       if(raw.slice(0,index).endsWith('https://sourceforge.net')&&path.startsWith('/projects/polyclipping/files/'))continue
       if(raw.slice(0,index).endsWith('http://oss.sgi.com')&&path.startsWith('/projects/FreeB/'))continue
     }
@@ -82,7 +82,7 @@ function checkData(data,wasm){
     at+=length
   }
   check(!required.size&&position===data.length,error)
-  for(const marker of ['Game by ash1794','Hummer on Campus','ThirdPartyNotices','CampusShare','CampusCopy'])
+  for(const marker of ['Game by ash1794','Hummer on Campus','ThirdPartyNotices','PlayerNotices','CampusShare','CampusCopy'])
     check(data.includes(marker),error)
 }
 

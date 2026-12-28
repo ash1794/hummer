@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.IO.Compression;
 using UnityEngine;
 
 namespace Hummer.Game
@@ -28,7 +30,14 @@ namespace Hummer.Game
             foreach(string key in new[]{"ThirdPartyNotices","PlayerNotices"})
             {
                 var asset=Resources.Load<TextAsset>(key);
-                var body=asset.text;
+                string body;
+                if(key=="PlayerNotices")
+                {
+                    using var stream=new GZipStream(new MemoryStream(asset.bytes),CompressionMode.Decompress);
+                    using var reader=new StreamReader(stream);
+                    body=reader.ReadToEnd();
+                }
+                else body=asset.text;
                 Resources.UnloadAsset(asset);
                 int start=0;
                 while(start<body.Length)

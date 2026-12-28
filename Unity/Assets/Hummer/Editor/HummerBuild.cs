@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -55,8 +56,15 @@ namespace Hummer.Game.Editor
                         throw new InvalidOperationException("Include new vendor notice for "+id+" in shared credits.");
                 }
             }
-            const string dest=Folder+"Resources/PlayerNotices.txt";
-            if(!File.Exists(dest)||File.ReadAllText(dest)!=player)File.WriteAllText(dest,player);
+            // The app needs one offline report on demand. The Web package
+            // also carries the original readable text in licenses.txt.
+            const string dest=Folder+"Resources/PlayerNotices.bytes";
+            using var packed=new MemoryStream();
+            using(var stream=new GZipStream(packed,CompressionMode.Compress,true))
+            using(var writer=new StreamWriter(stream))writer.Write(player);
+            var bytes=packed.ToArray();
+            if(!File.Exists(dest)||!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(dest),bytes))
+                File.WriteAllBytes(dest,bytes);
         }
 
         static void Prepare(string command)
