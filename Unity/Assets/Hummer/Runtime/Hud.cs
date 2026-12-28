@@ -96,7 +96,8 @@ namespace Hummer.Game
             bool late=round!=null;
             if(walk?.Ending==true)return;
             if(Button(R(right-77,y,77,42),"Pause",false,15))Open(Panel.Pause);
-            string wanted=late?round.Request:walk.SuggestedMove;
+            float floor=touch?PadFloor:h;
+            string wanted=late?ClassPrompt:walk.SuggestedMove;
             string hint=late?round.Hint:walk.Hint;
             bool leading=!late && hint=="" && wanted=="" && walk.RouteHint!="";
             string msg=late?round.Message:walk.Message;
@@ -122,7 +123,6 @@ namespace Hummer.Game
                 ClassGuide(ref hint,ref msg);
                 if(CanQueuePose)
                 {
-                    wanted=round.Upcoming;
                     hint=Queued?KeyHint(landingPose,false)+" queued":KeyHint(wanted,!touch)+" on landing";
                 }
                 string clock="0:"+Mathf.CeilToInt(Mathf.Max(0,45-round.Elapsed)).ToString("00");
@@ -183,7 +183,7 @@ namespace Hummer.Game
                     bool exit=motor.InRoom;
                     float dw=Mathf.Min(w-x-Right,touch?222:290);
                     string title=exit?"Return to campus":"Enter "+walk.DoorName;
-                    ControlButton(R(w/2-dw/2,h-(touch?205:147),dw,43),touch?title:"[B]    "+title,true,16,PadCommand.Door);
+                    ControlButton(R((x+right-dw)*.5f,floor-(touch?205:147),dw,43),touch?title:"[B]    "+title,true,16,PadCommand.Door);
                 }
             }
             float middle=x+(Slim?183:240)+12;
@@ -230,12 +230,12 @@ namespace Hummer.Game
                     // the whole sunset gathering fits behind one label.
                     bool residents=!late && (walk.TargetType=="cat" || walk.TargetType=="stage");
                     float lift=residents && centre.z>0 && !offLeft && !offRight ? 44 : 0;
-                    float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,h-reserve));
+                    float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,floor-reserve));
                     var bounds=R(left,baseY,mw,34);
                     // Prioritize Hummer's silhouette over a central guide while
                     // he leaps. Edge arrows remain usable throughout the jump.
                     bool crossing=motor.Jumping&&bounds.x<w*.65f&&bounds.xMax>w*.35f;
-                    if(!crossing&&baseY+34<h-93)
+                    if(!crossing&&baseY+34<floor-93)
                     {
                         if(!expanded&&!photo)goalCue=bounds;
                         Chip(bounds,(offLeft?arrow:"")+(late?(preview?KeyHint(round.Upcoming,false)+"   ":""):walk.TrailLabel+"   ")+Mathf.RoundToInt(m)+" m"+(offRight?arrow:""),14);
@@ -276,20 +276,20 @@ namespace Hummer.Game
                 {
                     float bx=right-98;
                     string primary=prompt?wanted:"meow";
-                    MoveButton(R(bx,h-100,98,64),primary,KeyHint(primary,false),!leading,19);
+                    MoveButton(R(bx,floor-100,98,64),primary,KeyHint(primary,false),!leading,19);
                     string secondary=primary=="jump"?"meow":"jump";
-                    MoveButton(R(bx-80,h-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
-                    ControlButton(R(bx+8,h-161,90,49),expanded?"Close":"Moves",false,16,PadCommand.Menu);
+                    MoveButton(R(bx-80,floor-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
+                    ControlButton(R(bx+8,floor-161,90,49),expanded?"Close":"Moves",false,16,PadCommand.Menu);
                 }
                 if(expanded)
                 {
                     for(int i=0;i<moves.Length;i++)
                     {
                         Move a=moves[i];
-                        ControlButton(R(right-280+94*(i%3),h-318+50*(i/3),90,46),a.label,a.id==wanted,15,PadCommand.Choose,a.id);
+                        ControlButton(R(right-280+94*(i%3),floor-318+50*(i/3),90,46),a.label,a.id==wanted,15,PadCommand.Choose,a.id);
                     }
                 }
-                else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);
+                else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,floor-211);
             }
             else if(late)
             {

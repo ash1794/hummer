@@ -56,6 +56,9 @@ namespace Hummer.Game
         }
         public void Dispose() { cast?.Dispose(); cast=null; }
 
+#if HUMMER_REVIEW
+        internal bool Showing(string slug)=>inside?.slug==slug && cast!=null;
+#endif
         public void SetRoom(Room room)
         {
             Dispose();

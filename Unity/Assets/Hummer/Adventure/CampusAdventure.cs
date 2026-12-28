@@ -300,19 +300,33 @@ namespace Hummer.Game
             return true;
         }
 
-        public void Visit(string slug)
+#if HUMMER_REVIEW
+        internal bool ShowsOnlyRoom(string slug) =>
+            outside && outside.activeInHierarchy==(slug==null) && inside?.slug==slug && listeners.Showing(slug);
+#endif
+        // Switch the rendered cast immediately, even with the fade disabled.
+        // The visit, save and first-visit payout wait until a frame was shown.
+        internal int ShowRoom(string slug)
         {
             int index=map.RoomIndex(slug);
-            if (index<0 || Ending) return;
-            bool first=!state.visits.Contains(index);
-            if (first) state.visits.Add(index);
-            if (TargetType=="room" && TargetIndex==index) state.target=null;
+            if (index<0 || Ending) return -1;
+            if (inside?.slug==slug) return index;
             inside=map.rooms[index];
             door=null;
             Area=inside.name;
             ClearPrompt();
             if (outside!=null) outside.SetActive(false);
             listeners?.SetRoom(inside);
+            return index;
+        }
+
+        public void Visit(string slug)
+        {
+            int index=ShowRoom(slug);
+            if (index<0) return;
+            bool first=!state.visits.Contains(index);
+            if (first) state.visits.Add(index);
+            if (TargetType=="room" && TargetIndex==index) state.target=null;
             if (first) Discover(inside.name,15);
             else { Destination(); Save(); }
         }

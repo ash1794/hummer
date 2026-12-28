@@ -56,10 +56,16 @@ namespace Hummer.Game
         }
         static readonly string[] Categories={"cat","butterfly","perch","room"};
         static readonly string[] Labels={"Friends","Butterflies","Perches","Places"};
-        float Left=>Mathf.Max(18,Screen.safeArea.xMin/Scale+8);
-        float Top=>Mathf.Max(17,(Screen.height-Screen.safeArea.yMax)/Scale+8);
-        float Right=>Mathf.Max(18,(Screen.width-Screen.safeArea.xMax)/Scale+8);
-        float Bottom=>Mathf.Max(17,Screen.safeArea.yMin/Scale+8);
+#if HUMMER_REVIEW
+        Rect? reviewSafeArea;
+        Rect SafeArea=>reviewSafeArea??Screen.safeArea;
+#else
+        Rect SafeArea=>Screen.safeArea;
+#endif
+        float Left=>Mathf.Max(18,SafeArea.xMin/Scale+8);
+        float Top=>Mathf.Max(17,(Screen.height-SafeArea.yMax)/Scale+8);
+        float Right=>Mathf.Max(18,(Screen.width-SafeArea.xMax)/Scale+8);
+        float Bottom=>Mathf.Max(17,SafeArea.yMin/Scale+8);
 
         static Texture2D Plate(string key)
         {

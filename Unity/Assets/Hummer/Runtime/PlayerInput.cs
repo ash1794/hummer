@@ -130,7 +130,10 @@ namespace Hummer.Game
             stick=Vector2.Scale(offset.normalized,new Vector2(1,-1))*amount;
         }
         float PadRadius=>Mathf.Min(57,Height*.115f);
-        Vector2 Pad=>new Vector2(36+PadRadius,Height-PadRadius-31);
+        // Keep the zero-inset layout on the Web canvas, where CSS already
+        // takes the safe area out of the viewport.
+        float PadFloor=>Height-(Bottom-17);
+        Vector2 Pad=>new Vector2(Left+18+PadRadius,PadFloor-PadRadius-31);
 
         int keyTurn;
         float keyBearing,turnAt,manualUntil,manualOffset;
@@ -225,6 +228,14 @@ namespace Hummer.Game
             }
         }
 
+        // Feed X and the gold prompt from the same current action, including
+        // the frame where Jump was released but flight hasn't started.
+        string ClassPrompt=>CanQueuePose?round.Upcoming:round.Request;
+        void UseClassPrompt()
+        {
+            if(round!=null)Act(ClassPrompt);
+        }
+
         void ReadControls()
         {
             bool down(KeyCode key)=>Input.GetKeyDown(key);
@@ -284,7 +295,7 @@ namespace Hummer.Game
                 if(down(KeyCode.Q))ToggleNames();
                 if(down(KeyCode.Space))BeginJump(Keyboard,default);
                 if(Input.GetKeyUp(KeyCode.Space))EndJump(Keyboard);
-                if(down(KeyCode.X)&&round!=null)Act(round.Request);
+                if(down(KeyCode.X))UseClassPrompt();
             }
             if(!photo)
                 foreach(var move in moves)if(down(KeyCode.A+(move.key[0]-'A')))Act(move.id);
@@ -302,12 +313,12 @@ namespace Hummer.Game
                     if(tap.phase==TouchPhase.Began)
                     {
                         if(BeginControl(id,screen)){owned|=id==jumpOwner;continue;}
-                        if(steeringFinger<0&&playing&&!photo&&screen.x<Width*.43f&&screen.y>Height*.48f)
+                        if(steeringFinger<0&&playing&&!photo&&(screen.x<Width*.43f||Vector2.Distance(screen,Pad)<=PadRadius)&&screen.y>Height*.48f)
                         {
                             steeringFinger=id;
                             stickCenter=screen;
                         }
-                        else if(gazeFinger<0&&screen.y>90&&screen.y<Height-105){gazeFinger=id;gazePoint=tap.position;}
+                        else if(gazeFinger<0&&screen.y>90&&screen.y<PadFloor-105){gazeFinger=id;gazePoint=tap.position;}
                     }
                     if(tap.phase==TouchPhase.Canceled||tap.phase==TouchPhase.Ended)
                     {

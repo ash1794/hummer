@@ -130,6 +130,7 @@ namespace Hummer.Game
             yield return ReviewHighJump(true);
             yield return ReviewReleaseOrder();
             yield return ReviewShutter();
+            yield return ReviewClassKey();
             yield return ReviewStrideShots();
             yield return ReviewCatchUp(Place.Class);
             yield return ReviewCatchUp(Place.Adventure);
@@ -258,6 +259,62 @@ namespace Hummer.Game
                 Debug.LogError("Second thumb failed to own "+wanted+" during steering.");
             else Debug.Log($"HUMMER_MULTITOUCH {wanted} steer={steeringFinger} flight={motor.Jumping} cue={cue}");
             steeringFinger=owner;touch=before;
+        }
+
+        IEnumerator ReviewInsets()
+        {
+            // Exercise the actual painted controls, including their registered hitboxes.
+            bool wasTouch=touch, wasExpanded=expanded;
+            touch=true;
+            foreach(float left in new float[]{0,39})
+            {
+                const float bottom=53;
+                var safe=Rect.MinMaxRect(left*Scale,bottom*Scale,Screen.width,Screen.height);
+                reviewSafeArea=safe;
+                foreach(bool menu in new[]{false,true})
+                {
+                    expanded=menu;
+                    yield return new WaitForEndOfFrame();
+                    float limit=Height-bottom;
+                    void Inside(Rect r,string name)
+                    {
+                        if(r.width>0&&(r.xMin<left-.1f||r.yMax>limit+.1f||r.xMax>Width+.1f||r.yMin<0))
+                            Debug.LogError($"Unsafe {place} {name} at {r}, left={left} bottom={bottom}");
+                    }
+                    if(padCount<(menu?moves.Length:1))Debug.LogError("Missing touch controls "+place);
+                    Inside(jumpPad,"jump pad");
+                    Inside(jumpCue,"jump cue");
+                    for(int i=0;i<padCount;i++)Inside(padTargets[i].box,padTargets[i].command.ToString());
+                    Inside(new Rect(Pad.x-PadRadius,Pad.y-PadRadius,2*PadRadius,2*PadRadius),"stick");
+                }
+            }
+            Debug.Log($"HUMMER_INSETS {place} checked=4");
+            touch=wasTouch;expanded=wasExpanded;reviewSafeArea=null;
+            yield return new WaitForEndOfFrame();
+        }
+
+        IEnumerator ReviewClassKey()
+        {
+            // X must resolve the same move as touching the gold button.
+            // Check release, gather, and airborne, with W held down.
+            foreach(int extra in new[]{0,2,13})
+            {
+                Enter(Place.Class);
+                yield return WaitScene();
+                if(extra==0)yield return ReviewInsets();
+                if(photoAt>=0)Debug.LogError("Prior shutter survived new round");
+                Advance(60);
+                stick=Vector2.up;
+                BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
+                if(extra>0)Advance(extra);
+                if(!CanQueuePose||round.Upcoming!="sit")Debug.LogError($"Class key setup failed +{extra}");
+                UseClassPrompt();
+                if(!Queued||pose=="sit"||round.Count!=0)Debug.LogError($"X missed requested landing pose +{extra}");
+                for(int tick=0;tick<116&&round.Count==0;tick++)Advance(1);
+                if(round.Count!=2||pose!="sit")Debug.LogError($"X did not score on landing +{extra}");
+                ClearInput();
+            }
+            Debug.Log("HUMMER_CLASS_KEY phases=3");
         }
 
         IEnumerator ReviewShutter()

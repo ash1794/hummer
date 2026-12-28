@@ -50,7 +50,9 @@ namespace Hummer.Game
             }
             eye.aspect=originalAspect;
             ShowPhoto(false);ResetView();UpdateCamera(0,true);
+            yield return ReviewInsets();
             var rooms=AdventureData.Load().rooms;
+            bool priorMotion=reduced;
             for(int pass=0;pass<2;pass++)
             {
                 walk.FreeRoam=pass==1;
@@ -190,7 +192,10 @@ namespace Hummer.Game
                     var key=pass==0?KeyCode.B:KeyCode.X;
                     if(d.slug=="lecture"&&pass==0)yield return Snap("door-badge");
                     int before=walk.Coins;
+                    reduced=pass==1;
                     AdventureShortcut(key);
+                    if(!walk.ShowsOnlyRoom(d.slug)||campus.activeInHierarchy||doorFade==reduced)
+                        Debug.LogError($"Outdoor content on entry frame {d.slug} reduced={reduced}");
                     if(!motor.InRoom||walk.Coins!=before||!awaitingRoom)
                         Debug.LogError($"Premature credit or missed door for {d.slug}");
                     yield return new WaitForEndOfFrame();
@@ -228,6 +233,8 @@ namespace Hummer.Game
                         motor.Reset(start,0);ResetView();Advance(7);
                     }
                     AdventureShortcut(key);
+                    if(!walk.ShowsOnlyRoom(null))Debug.LogError($"Outdoor content missing on exit frame {d.slug}");
+                    reduced=priorMotion;
                     Advance(3);
                     if(!inside||motor.InRoom||!campus.activeInHierarchy||paid!=(pass==0?15:0))
                         Debug.LogError($"Door {d.slug} in pass {pass}, inside {inside}, outside {!motor.InRoom}, paid {paid}");

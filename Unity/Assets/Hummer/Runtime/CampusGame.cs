@@ -148,6 +148,7 @@ namespace Hummer.Game
             accumulator=0;
             lastScore=lastFriends=unanswered=0;
             lastCall=-10;
+            photoAt=-5;
             postcard=photo=attempted=greeting=auto=dimmed=false;
             resumeAt=0;
             eye.ResetAspect();
@@ -369,7 +370,7 @@ namespace Hummer.Game
             // A wrong move gets a brief reaction. With the stick held
             // only a requested pose may hold him through the shutter.
             resumeAt=round!=null && attempted && round.Request!=id?time+.22f:0;
-            if(id=="meow"||id=="groom"||id=="roll"||id=="stretch")sound.Cue(id);
+            if(id=="meow")sound.Cue(id);
             if(id=="purr"&&place==Place.Studio)sound.Cue(id);
         }
         void CancelPose()
@@ -607,6 +608,7 @@ namespace Hummer.Game
                 if(!room)return;
                 motor.EnterRoom(slug);
                 campus.SetActive(false);
+                walk.ShowRoom(slug);
                 awaitingRoom=true;
                 StartCoroutine(ConfirmRoom(slug,room));
             }

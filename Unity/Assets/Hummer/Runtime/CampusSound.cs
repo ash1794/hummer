@@ -199,6 +199,9 @@ namespace Hummer.Game
         void Effect(string id, float scale, float pan)
         {
             var spec = CampusFoley.Spec(id);
+#if HUMMER_REVIEW
+            if(spec.duration==0) Debug.LogError("Unknown sound cue "+id);
+#endif
             if (spec.duration == 0 || !Ready(id, spec.cooldown)) return;
             bool step = id == "step";
             string surface = step || id == "land" || id == "takeoff" ? ground : "";
