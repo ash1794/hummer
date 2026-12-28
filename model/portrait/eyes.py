@@ -151,7 +151,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     c, s = np.cos(a), np.sin(a)
     # The front face of the stroma runs from an elliptical, slightly
     # scalloped pupil margin to the circular ciliary region.
-    aperture = ((np.abs(c) / .106) ** 1.85 + (np.abs(s) / .116) ** 1.85) ** (-1 / 1.85)
+    aperture = ((np.abs(c) / .123) ** 1.85 + (np.abs(s) / .128) ** 1.85) ** (-1 / 1.85)
     aperture += .00045 * _periodic(rng, a, 70)
     band = np.linspace(0., 1., 128)[:, None]
     radius = aperture + band * (.235 - aperture)
@@ -169,7 +169,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     pigment *= np.clip(1. + variation, .14, 2.)[..., None]
     pigment = _mix((.004, .007, .005), pigment, _smooth(.0, .064, band))
     pigment = _mix(pigment, (.006, .005, .005), limbus)
-    pigment *= (.30 + .51 * _smooth(.12, -.055, radius * s))[..., None]
+    pigment *= (.275 + .45 * _smooth(.12, -.055, radius * s))[..., None]
     # Tiny trabecular gaps and shorter branching fibres break up the
     # spokes, particularly where the collarette crosses the iris.
     gaps = _periodic(rng, a + .037 * np.sin(19. * band + 4. * a), 193)
