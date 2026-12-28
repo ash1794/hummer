@@ -94,6 +94,54 @@ namespace Hummer.Game.Editor
             }
         }
 
+        static void Student()
+        {
+            var stage=new GameObject("Cutaway check");
+            try
+            {
+                using var cast=new StudentCast(stage.transform,0);
+                cast.Begin();
+                cast.Pose(0,0,1/60f,Vector3.forward*2,0,0,0,0,Vector3.zero);
+                cast.End();
+                var skin=stage.GetComponentInChildren<SkinnedMeshRenderer>();
+                Check(skin.skinnedMotionVectors && skin.motionVectorGenerationMode==MotionVectorGenerationMode.Object,
+                    "Student motion is missing the previous skinned pose.");
+                cast.ClearSight(Vector3.zero,Vector3.forward*4);
+                var block=new MaterialPropertyBlock();
+                skin.GetPropertyBlock(block);
+                Check(block.GetFloat("_LaneCutaway")>.99f,"Foreground student obscures the cat.");
+                cast.ClearSight(Vector3.zero,Vector3.back*4);
+                Check(!skin.HasPropertyBlock(),"An unobstructed student kept its cutaway override.");
+            }
+            finally { Object.DestroyImmediate(stage); }
+        }
+
+        // Ask Unity for the resources used after compilation. This runs
+        // during the headless Mac check and needs no graphics context.
+        static void Fragment(string key,string mode,ShaderData.Pass pass)
+        {
+            ShaderData.VariantCompileInfo Compile(params string[] keywords)
+            {
+                var info=pass.CompileVariant(ShaderType.Fragment,keywords,ShaderCompilerPlatform.Metal,BuildTarget.StandaloneOSX);
+                Check(info.Success,key+" "+mode+" "+string.Join(" ",info.Messages.Select(m=>m.message)));
+                return info;
+            }
+            if(key=="ClassFabric")
+            {
+                var info=mode=="UniversalForwardOnly"?Compile("FOG_EXP2","_SHADOWS_SOFT","_MAIN_LIGHT_SHADOWS_CASCADE"):Compile();
+                Check(info.ConstantBuffers.Any(b=>b.Name=="UnityPerMaterial" && b.Fields.Any(f=>f.Name=="_LaneCutaway")),
+                    "Missing per-material student cutaway in "+mode);
+            }
+            if(key=="HummerCampus" && mode=="UniversalForwardOnly")
+            {
+                var campus=Compile("INSTANCING_ON").TextureBindings.Select(t=>t.Name).ToArray();
+                var plants=Compile("INSTANCING_ON","HUMMER_VEGETATION").TextureBindings.Select(t=>t.Name).ToArray();
+                Check(plants.Contains("_BaseMap"),"Missing vegetation texture.");
+                foreach(string map in new[]{"_StreetIndex","_Bond","_Buildings"})
+                    Check(campus.Contains(map) && !plants.Contains(map),"Campus vegetation failed to exclude "+map);
+            }
+        }
+
         static void Passes(string key)
         {
             var shader=Resources.Load<Shader>(key);
@@ -108,13 +156,7 @@ namespace Hummer.Game.Editor
                 // (MOTIONVECTORS) while retaining the case of URP's tags.
                 var pass=passes.SingleOrDefault(p=>string.Equals(p.FindTagValue(tag).name,mode,StringComparison.OrdinalIgnoreCase));
                 Check(pass!=null,key+" is missing "+mode+" among "+string.Join(", ",passes.Select(p=>p.FindTagValue(tag).name)));
-                // The cutaway must survive optimization in all three passes.
-                // Metal reflects the constant buffer layout even in batch mode.
-                if(key!="ClassFabric" || EditorUserBuildSettings.activeBuildTarget!=BuildTarget.StandaloneOSX)continue;
-                var keywords=mode=="UniversalForwardOnly"?new[]{"FOG_EXP2","_SHADOWS_SOFT","_MAIN_LIGHT_SHADOWS_CASCADE"}:Array.Empty<string>();
-                var info=pass.CompileVariant(ShaderType.Fragment,keywords,ShaderCompilerPlatform.Metal,BuildTarget.StandaloneOSX);
-                Check(info.Success && info.ConstantBuffers.Any(b=>b.Name=="UnityPerMaterial" && b.Fields.Any(f=>f.Name=="_LaneCutaway")),
-                    "Missing per-material student cutaway in "+mode+" "+string.Join(" ",info.Messages.Select(m=>m.message)));
+                if(EditorUserBuildSettings.activeBuildTarget==BuildTarget.StandaloneOSX)Fragment(key,mode,pass);
             }
             bool Has(string name)=>shader.keywordSpace.FindKeyword(name).isValid;
             Check(Has("_MAIN_LIGHT_SHADOWS") && Has("_MAIN_LIGHT_SHADOWS_CASCADE") && Has("_SHADOWS_SOFT") &&
@@ -127,6 +169,7 @@ namespace Hummer.Game.Editor
         {
             Tail();
             BallShadow();
+            Student();
             foreach(string key in new[]{"HummerFur","ClassFabric","HummerCampus","StudioFloor"})Passes(key);
         }
     }
