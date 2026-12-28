@@ -315,6 +315,13 @@ namespace Hummer.Game
             {
                 var rect=R(Left,Top+57,w-2*Left,h-2*Top-62);
                 if(Button(R(Left,Top,96,43),"Back"))Back();
+                LoadNotices();
+                int previous=noticePage;
+                if(noticePage>0&&Button(R(w-Left-189,Top,49,43),"<"))noticePage--;
+                if(noticePage<noticePages.Length-1&&Button(R(w-Left-49,Top,49,43),">"))noticePage++;
+                if(previous!=noticePage)licensePosition=Vector2.zero;
+                Label(R(w-Left-138,Top,87,43),$"{noticePage+1} / {noticePages.Length}",16,Milk,display);
+                var notices=noticePages[noticePage];
                 var format=new GUIStyle(GUI.skin.label){wordWrap=true,richText=false,font=reading,fontSize=16};
                 format.normal.textColor=Milk;
                 float content=format.CalcHeight(new GUIContent(notices),rect.width-21);

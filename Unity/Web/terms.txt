@@ -16,7 +16,7 @@ On the official Hummer site we use self-hosted Plausible to count visits, loads,
 Game notices
 https://hummer.ash1794.me/unity/licenses.txt
 
-Unity 6000.7.1f1 WebGL IL2CPP player notices
+The licenses.txt file in this game includes the complete Unity 6000.7.1f1 WebGL IL2CPP player notices. Unity also publishes the original report here.
 https://storage.googleapis.com/live-platform-resources-prd/templates/assets/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619.pdf
 
 Unity rendering package notices follow.

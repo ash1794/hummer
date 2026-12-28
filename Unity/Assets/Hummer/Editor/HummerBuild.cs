@@ -26,10 +26,44 @@ namespace Hummer.Game.Editor
         public static void Win() => Build("win", BuildTarget.StandaloneWindows64, "Win/Hummer.exe");
         public static void Web() => Build("web", BuildTarget.WebGL, "Web");
 
+        static void PrepareNotices()
+        {
+            var target=EditorUserBuildSettings.activeBuildTarget;
+            string key=target switch
+            {
+                BuildTarget.WebGL => "web",
+                BuildTarget.StandaloneOSX => "mac",
+                BuildTarget.StandaloneWindows64 => "win",
+                _ => throw new InvalidOperationException("Review player notices for "+target)
+            };
+            var player=File.ReadAllText("Notices/"+key+".txt").Replace("\r\n","\n");
+            var common=File.ReadAllText(Folder+"Resources/ThirdPartyNotices.txt");
+            if(!player.StartsWith("Unity "+Application.unityVersion+" ",StringComparison.Ordinal))
+                throw new InvalidOperationException("Player notice version differs from the editor.");
+            // The pinned built-in modules ship as part of Unity. Refuse to
+            // silently drop a separately supplied vendor notice on upgrade.
+            foreach(var id in new[]{"com.unity.modules.amd","com.unity.modules.nvidia"})
+            {
+                var module=UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/"+id+"/package.json");
+                if(module==null||!common.Contains(id+" "+module.version))
+                    throw new InvalidOperationException("Missing player module credit for "+id);
+                foreach(var item in Directory.EnumerateFiles(module.resolvedPath,"*",SearchOption.AllDirectories))
+                {
+                    string name=Path.GetFileName(item).ToLowerInvariant();
+                    if(name.EndsWith(".meta")||!(name.Contains("notice")||name.Contains("tpn")||name.StartsWith("license")))continue;
+                    if(!common.Contains(File.ReadAllText(item).Trim()))
+                        throw new InvalidOperationException("Include new vendor notice for "+id+" in shared credits.");
+                }
+            }
+            const string dest=Folder+"Resources/PlayerNotices.txt";
+            if(!File.Exists(dest)||File.ReadAllText(dest)!=player)File.WriteAllText(dest,player);
+        }
+
         static void Prepare(string command)
         {
             if (!Directory.Exists(Folder + "Resources"))
                 throw new InvalidOperationException("Run node Unity/sync.mjs to prepare the project.");
+            PrepareNotices();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             PlayerSettings.companyName = "ash1794";
             PlayerSettings.productName = Review ? "Hummer Review" : "Hummer on Campus";
@@ -120,7 +154,7 @@ namespace Hummer.Game.Editor
                 var shader=AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(guid));
                 if (!shader || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Shader import failed: " + guid);
             }
-            foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs","CatActions","ThirdPartyNotices","Cover","Portrait"})
+            foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs","CatActions","ThirdPartyNotices","PlayerNotices","Cover","Portrait"})
                 if(!Resources.Load<TextAsset>(key)) throw new InvalidOperationException("Missing data " + key);
             foreach(string key in new[]{"Journal","HummerWing"})
                 if(!Resources.Load<Texture2D>(key)) throw new InvalidOperationException("Missing image " + key);

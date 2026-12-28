@@ -23,7 +23,9 @@ const publicArt=['hummer.webp','tea.webp','licenses.txt','garden.mp3','golden-ho
 const fonts=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
   .map(id=>'node_modules/@fontsource-variable/'+id.split('-latin-')[0]+'/files/'+id+'.woff2')
 const tasks={
-  art:{inputs:['Unity/Export/font.py','Unity/Web/terms.txt',...fonts,...publicArt.map(id=>'public/'+id)],
+  art:{inputs:['Unity/Export/font.py','Unity/Web/terms.txt','Unity/ProjectSettings/ProjectVersion.txt',
+    'Unity/Packages/manifest.json','Unity/Notices/web.txt','Unity/Notices/mac.txt','Unity/Notices/win.txt',
+    ...fonts,...publicArt.map(id=>'public/'+id)],
     names:['Cover.bytes','Portrait.bytes','ThirdPartyNotices.txt','CatActions.json','Reading.ttf','Display.ttf','Heading.ttf','Slant.ttf',
           ...publicArt.filter(x=>x.endsWith('.mp3'))]},
   journal:{names:['Journal.png']},

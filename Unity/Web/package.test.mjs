@@ -44,6 +44,8 @@ function verify(root,info){
   assert(readFileSync(terms).equals(readFileSync(join(root,'terms.txt'))))
   const credits=readFileSync(join(root,'licenses.txt'),'utf8')
   assert.match(credits,/Unity 6000\..*WebGL IL2CPP/)
+  assert(credits.includes(readFileSync(new URL('../Notices/web.txt',import.meta.url),'utf8')))
+  assert(!/Player-(?:Windows|macOS)-Mono-/.test(credits))
   assert(credits.indexOf('Unity 6')<credits.indexOf('Three.js'))
   assert(credits.includes('Atkinson Hyperlegible Next')&&credits.includes('Newsreader (Fontsource)'))
   const names=['index.html','terms.txt','licenses.txt',...files.map(f=>folder+'/'+f)]

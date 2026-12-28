@@ -36,6 +36,12 @@ function checkPaths(label,bytes){
   let count=0
   for(const {index} of raw.matchAll(paths)){
     const path=raw.slice(index,index+512)
+    // Two component links in Unity's pinned WebGL report include /projects/.
+    // Exempt only the reported URLs. Keep checking any path after them.
+    if(label==='player notices'||label==='Web.data'){
+      if(raw.slice(0,index).endsWith('https://sourceforge.net')&&path.startsWith('/projects/polyclipping/files/'))continue
+      if(raw.slice(0,index).endsWith('http://oss.sgi.com')&&path.startsWith('/projects/FreeB/'))continue
+    }
     if(label==='Web.framework.js'&&path.startsWith('/home/web_user"'))continue
     if(label==='Web.data'&&path.startsWith('/Library/PackageCache/com.unity.'))continue
     if(label==='Web.wasm'&&path.startsWith('/tmp/v2_join_div_%s_%x\0'))continue
@@ -144,7 +150,7 @@ function pack(){
   payload.set(image,file(new URL(image,import.meta.url),'Social preview'))
   // Include names and length-independent hashes. Source paths, Vite suffixes
   // and filesystem metadata never enter the release ID.
-  const notices=Buffer.from(gameNotices())
+  const notices=Buffer.from(gameNotices('web'))
   checkPaths('player notices',notices)
   const inputs=[...payload,['index.html',template],['terms.txt',legal],['licenses.txt',notices]]
   const sha256=digest(JSON.stringify(inputs.map(([name,bytes])=>[name,digest(bytes)])))

@@ -145,3 +145,21 @@ test('Unity cache keys follow Vite room factories and the campus boot chain',asy
   }
   assert(!exportInputs('hero').includes('src/rooms/library.js'))
 })
+
+test('Each shipping target carries the locked player notices and all manifest credits',async()=>{
+  const {gameNotices}=await import('../Unity/Export/notices.mjs')
+  const read=file=>readFileSync(join(here,'../Unity',file),'utf8')
+  const modules=JSON.parse(read('Packages/manifest.json')).dependencies
+  const [,version,revision]=/m_EditorVersionWithRevision: (\S+) \((\w+)\)/.exec(read('ProjectSettings/ProjectVersion.txt'))
+  for(const [target,label,pages] of [['web','WebGL IL2CPP',28],['mac','macOS Mono',32],['win','Windows Mono',36]]){
+    const text=gameNotices(target)
+    for(const [id,v] of Object.entries(modules))assert(text.includes(id+' '+v),'Missing '+id)
+    assert(text.includes('Unity '+version+' '+label+' player notices'))
+    assert(text.includes(revision)&&text.includes(read('Notices/'+target+'.txt')))
+    assert.equal(text.match(/^Product: +Player$/gm)?.length,1)
+    for(let i=1;i<=pages;i++)assert(text.includes('Page '+i+' of '+pages+' '))
+    const fsr=text.indexOf('AMD FidelityFX Super Resolution 1 (MIT)')
+    assert(fsr>text.indexOf('Player and rendering notices')&&fsr<text.indexOf('Authoring tools'))
+  }
+  assert.throws(()=>gameNotices('unknown'))
+})

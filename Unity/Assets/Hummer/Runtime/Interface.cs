@@ -17,7 +17,34 @@ namespace Hummer.Game
         bool Slim=>Width<650;
         int category, page;
         Vector2 licensePosition;
-        string notices;
+        string[] noticePages;
+        int noticePage;
+
+        void LoadNotices()
+        {
+            if(noticePages!=null)return;
+            // Keep text meshes small and load the legal text only on demand.
+            var pages=new System.Collections.Generic.List<string>();
+            foreach(string key in new[]{"ThirdPartyNotices","PlayerNotices"})
+            {
+                var asset=Resources.Load<TextAsset>(key);
+                var body=asset.text;
+                Resources.UnloadAsset(asset);
+                int start=0;
+                while(start<body.Length)
+                {
+                    int end=Mathf.Min(body.Length,start+3600);
+                    if(end<body.Length)
+                    {
+                        int line=body.LastIndexOf('\n',end-1,end-start);
+                        if(line>=start)end=line+1;
+                    }
+                    pages.Add(body.Substring(start,end-start));
+                    start=end;
+                }
+            }
+            noticePages=pages.ToArray();
+        }
         static readonly string[] Categories={"cat","butterfly","perch","room"};
         static readonly string[] Labels={"Friends","Butterflies","Perches","Places"};
         float Left=>Mathf.Max(18,Screen.safeArea.xMin/Scale+8);
@@ -49,7 +76,6 @@ namespace Hummer.Game
             cover=Plate("Cover");
             chart=Resources.Load<Texture2D>("Journal");
             portrait=Plate("Portrait");
-            notices=Resources.Load<TextAsset>("ThirdPartyNotices").text;
             showPads=PlayerPrefs.GetInt("campus.pads",0)==1;
             touch=showPads||Application.isMobilePlatform;
             veil=new Texture2D(256,1,TextureFormat.RGBA32,false);

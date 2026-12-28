@@ -50,7 +50,9 @@ Run the state tests with `sh tests/unity-stats.sh`. For the browser test, save t
 
 ## Notices
 
-The game imports `public/licenses.txt` through `Unity/Export/art.mjs`. This Web export produces no separate Unity runtime notice. Unity distinguishes [player notices from editor and build-support notices](https://support.unity.com/hc/en-us/articles/17460811610772-What-is-a-Third-Party-Notice-TPN-file). For the pinned [6000.7.1f1 release](https://unity.com/releases/editor/whats-new/6000.7.1f1), the [WebGL IL2CPP player report](https://storage.googleapis.com/live-platform-resources-prd/templates/assets/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619/Player_Windows_Web_GL_IL_2_CPP_6000_7_1f1_38cc69b619.pdf) matches revision `d6f3d73be958`. Check the installed rendering packages' notice files separately. The packager copies the supplied terms verbatim. Review those notices when changing editor or package versions.
+The player and the Web package include offline text. `Unity/Export/notices.mjs` checks the package inventory and editor revision and keeps AMD FSR 1 with the active renderer. `HummerBuild.PrepareNotices` embeds one report selected by build target. The credit panel loads the text on demand. The Web download also includes `licenses.txt`.
+
+The reports in `Unity/Notices/` come from the [6000.7.1f1 release](https://unity.com/releases/editor/whats-new/6000.7.1f1), revision `d6f3d73be958`. The first lines of each file identify the original PDF and its SHA-256. For an upgrade, use the [player reports](https://support.unity.com/hc/en-us/articles/17460811610772-What-is-a-Third-Party-Notice-TPN-file) for WebGL IL2CPP, macOS Mono and Windows Mono. Check the platform, revision, page count and rendering package notices. Extract every page in order, replace nonbreaking spaces, strip trailing whitespace, and review the text before updating the pins in `notices.mjs`. Check the installed AMD and NVIDIA modules for new notices and run `node --test tests/unity-cli.mjs` before rebuilding.
 
 ## Offline verification
 
