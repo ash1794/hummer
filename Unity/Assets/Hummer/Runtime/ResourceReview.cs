@@ -81,8 +81,8 @@ namespace Hummer.Game
             if(label!="2 / 8    Late      0:09"||!ReferenceEquals(label,ClockText(2,36.9f))||
                ClockText(3,36.9f)!="3 / 8    Late      0:09"||ClockText(3,37)!="3 / 8    Late      0:08"||
                ClockText(8,47)!="8 / 8    Late      0:00"||MarkerText("Sit",3.4f,-1)!="<   Sit   3 m"||
-               MarkerText("Sit",3.6f,-1)!="<   Sit   4 m"||MarkerText("Nap",3.6f,1)!="Nap   4 m   >"||
-               MarkerText("",3.6f,0)!="4 m")
+               MarkerText("Sit",3.6f,-1)!="<   Sit   4 m"||MarkerText("Nap",3.6f,-1)!="<   Nap   4 m"||
+               MarkerText("Nap",3.6f,1)!="Nap   4 m   >"||MarkerText("",3.6f,0)!="4 m")
                 throw new InvalidOperationException("HUD captions stale across a timer, score or target change.");
             // Check the warmed formatters separately from Unity's own IMGUI work.
             long start=GC.GetAllocatedBytesForCurrentThread();

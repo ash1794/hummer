@@ -49,7 +49,10 @@ namespace Hummer.Game
                 if(aspect==originalAspect)yield return Snap("face-photo");
             }
             eye.aspect=originalAspect;
+            var photoMeshes=PortraitAssets(hummer);
             ShowPhoto(false);ResetView();UpdateCamera(0,true);
+            yield return null;
+            foreach(var mesh in photoMeshes)if(mesh)Debug.LogError("Photo exit kept "+mesh.name);
             yield return ReviewInsets();
             var rooms=AdventureData.Load().rooms;
             bool priorMotion=reduced;

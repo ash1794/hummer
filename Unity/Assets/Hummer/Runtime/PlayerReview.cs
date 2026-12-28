@@ -58,6 +58,7 @@ namespace Hummer.Game
             Enter(Place.Studio);
             yield return WaitScene();
             yield return Snap("meet");
+            yield return ReviewUI("studio");
             var tier=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if(!tier||tier.shadowCascadeCount!=(CompactRenderer?1:2)||
                tier.mainLightShadowmapResolution!=(CompactRenderer?1024:2048)||
@@ -98,11 +99,16 @@ namespace Hummer.Game
             for(int i=0;i<30;i++)hummer.Pose("",0,0,0,Tick);
             FramePortrait(0);
             Advance(60);
+            bool worn=hummer.WearingScarf;
             ToggleStudioCloth();
+            if(worn==hummer.WearingScarf||hummer.WearingScarf!=(CampusAdventure.SavedBandana!=-2))
+                Debug.LogError("Studio scarf disagrees with the saved outfit.");
             yield return Snap("cloth");
             hummer.Coat(.3f);
             var portraitAssets=PortraitAssets(hummer);
+            var studentArchive=Resources.Load<TextAsset>("HummerStudents");
             yield return ReviewLawn();
+            if(studentArchive)Debug.LogError("Student archive survived after constructing the cast.");
             foreach(var mesh in portraitAssets)if(mesh)Debug.LogError("Kept portrait mesh "+mesh.name);
             Enter(Place.Adventure,true);
             yield return WaitScene();
@@ -266,6 +272,7 @@ namespace Hummer.Game
             touch=true;
             int owner=steeringFinger;
             if(owner<0)steeringFinger=17;
+            if(round!=null&&motor.Jumping&&wanted=="roll")yield return ReviewUI("touch-landing");
             yield return new WaitForEndOfFrame();
             Rect cue=default;
             for(int i=0;i<padCount;i++)
@@ -596,6 +603,7 @@ namespace Hummer.Game
             CancelPose(); Advance(90);
             touch=true;
             yield return Snap("touch-before");
+            yield return ReviewUI("touch-adventure");
             var region=jumpPad.width>0?jumpPad:jumpCue;
             if(region.width<=0){Debug.LogError("Missing touch jump control.");yield break;}
             float small=0,large=0;

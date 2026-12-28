@@ -5,7 +5,7 @@ namespace Hummer.Game
 {
     // The player owns heading, world travel and jumps. One child applies
     // CAT_SCALE. Node zero is the browser's animated mesh pivot, never the player.
-    public sealed class HummerRig : MonoBehaviour
+    public sealed class HummerRig : MonoBehaviour, System.IDisposable
     {
         static readonly int Dye = Shader.PropertyToID("_Dye");
         static readonly int Tone = Shader.PropertyToID("_Tint");
@@ -81,13 +81,21 @@ namespace Hummer.Game
 #endif
         public static HummerRig Spawn(Transform parent)
         {
-            var resources = HummerData.Acquire();
             var rig = new GameObject("Hummer").AddComponent<HummerRig>();
-            rig.data = resources;
-            rig.transform.SetParent(parent,false);
-            rig.transform.localScale = Vector3.one*resources.Scale;
-            rig.Build();
-            return rig;
+            try
+            {
+                rig.data = HummerData.Acquire();
+                rig.transform.SetParent(parent,false);
+                rig.transform.localScale = Vector3.one*rig.data.Scale;
+                rig.Build();
+                return rig;
+            }
+            catch
+            {
+                rig.Dispose();
+                RuntimeAssets.Remove(rig.gameObject);
+                throw;
+            }
         }
 
         static Transform Child(Transform parent,string name)
@@ -203,6 +211,8 @@ namespace Hummer.Game
                 hair.SetBlendShapeWeight(0,(1f-fullness)*100f);
             }
         }
+
+        internal bool WearingScarf => renderers[2].enabled;
 
         // Input follows the browser wardrobe's sRGB hex swatches.
         public void Scarf(bool visible,Color color)
@@ -552,11 +562,15 @@ namespace Hummer.Game
             initialized = true;
         }
 
-        void OnDestroy()
+        void OnDestroy() => Dispose();
+
+        public void Dispose()
         {
+            if(data==null)return;
             RuntimeAssets.Remove(guardHairs);
+            guardHairs=null;
             ReleaseStudio();
-            data?.Release();
+            data.Release();
             data=null;
         }
     }

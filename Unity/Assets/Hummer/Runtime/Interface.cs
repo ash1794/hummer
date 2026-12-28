@@ -78,9 +78,12 @@ namespace Hummer.Game
         {
             var file=Resources.Load<TextAsset>(key);
             if(!file)throw new System.IO.InvalidDataException("Missing art "+key);
-            var image=new Texture2D(2,2,TextureFormat.RGB24,false,false){name=key,wrapMode=TextureWrapMode.Clamp};
+            Texture2D image=null;
             try
             {
+                image=new Texture2D(2,2,TextureFormat.RGB24,false,false);
+                image.name=key;
+                image.wrapMode=TextureWrapMode.Clamp;
                 if(ImageConversion.LoadImage(image,file.bytes,true))return image;
                 throw new System.IO.InvalidDataException("Invalid art "+key);
             }
@@ -452,7 +455,7 @@ namespace Hummer.Game
         {
             float w=Width,h=Height;
             if(Button(R(Left,Top,86,44),"Back"))Enter(Place.Home);
-            if(Button(R(w-Left-116,Top,116,44),"Bandana",CampusAdventure.SavedBandana!=-2))ToggleStudioCloth();
+            if(Button(R(w-Left-116,Top,116,44),"Bandana",hummer.WearingScarf))ToggleStudioCloth();
             if(!Slim)Head(R(Left,Top+63,270,52),"Meet Hummer",34,Ink);
             float bw=Mathf.Min((w-2*Left)/3f,139),x=w/2-bw*1.5f;
             for(int i=0;i<StudioViews.Length;i++)

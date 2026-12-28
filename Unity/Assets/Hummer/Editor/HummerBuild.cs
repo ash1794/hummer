@@ -228,7 +228,8 @@ namespace Hummer.Game.Editor
             Action checkReleased;
             try
             {
-                var hero=HummerRig.Spawn(actor.transform);
+                // An edit-mode actor may never receive OnDestroy.
+                using var hero=HummerRig.Spawn(actor.transform);
                 foreach(var move in new[]{"","sit","groom","stretch","nap","roll","loaf","jump","climb"})
                     hero.Pose(move,.5f,0,0,1/60f);
                 hero.FineCoat(true);
