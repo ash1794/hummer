@@ -1,0 +1,105 @@
+"""Small regression fixtures for the quad generator and projection routines."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from distances import PIXELS_PER_UNIT
+from frame import register
+from make import HERE, ROOT, make, study_helpers
+from net import Cage, catmull, connections, orient, vnorm
+from surface import Surface, compile_library, triangles
+
+
+def cube():
+    cage = Cage(None)
+    base = np.array([[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]])
+    lower = cage.add(base)
+    upper = cage.add(base + [0, 0, 2], group="Upper")
+    cage.zone = "sides"
+    cage.strip(lower, upper)
+    cage.zone = "ends"
+    cage.cap(upper)
+    cage.cap(lower)
+    return cage.join()
+
+
+class GeometryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        checks = ROOT / "checks"
+        checks.mkdir(exist_ok=True)
+        tmp = tempfile.TemporaryDirectory(dir=checks)
+        cls.addClassCleanup(tmp.cleanup)
+        cls.folder = Path(tmp.name)
+        compile_library(cls.folder)
+
+    def test_subdivision(self):
+        p, f, z, m, g = cube()
+        self.assertTrue(np.all(vnorm(p, f) * p > 0.0))
+        q, h, area, weight, groups = catmull(p, f, z, m, g)
+        self.assertEqual((len(q), len(h)), (26, 24))
+        np.testing.assert_array_equal(h[::4, 0], f[:, 0])
+        np.testing.assert_array_equal(area, z.repeat(4))
+        np.testing.assert_array_equal(groups["Upper"][:4], g["Upper"])
+        self.assertEqual(len(groups["Upper"]), 9)
+        self.assertTrue(np.all(weight >= 0))
+        self.assertTrue(np.all(vnorm(q, h) * np.sign(q) >= 0.0))
+        connections(h, len(q))
+
+    def test_open_duplicate_and_disconnected(self):
+        p, f, *_ = cube()
+        with self.assertRaisesRegex(ValueError, "unmatched edges"):
+            orient(p, f[:-1])
+        with self.assertRaisesRegex(ValueError, "Non-manifold"):
+            connections(np.vstack([f, f[0]]), len(p))
+        with self.assertRaisesRegex(ValueError, "Disconnected"):
+            orient(np.vstack([p, p + 4]), np.vstack([f, f + len(p)]))
+
+    def test_projection_and_split(self):
+        v = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+        f = np.array([[0, 1, 2, 3]])
+        n = np.tile([0, 0, 1], (4, 1))
+        np.testing.assert_array_equal(triangles(f), [[0, 1, 2], [0, 2, 3]])
+        with Surface(v=v, f=f, n=n) as plane:
+            hit, _, cost, ids, bary = plane.query([[0.75, 0.25, 2], [0.25, 0.75, 2]], coordinates=True)
+            np.testing.assert_array_equal(ids, [0, 1])
+            np.testing.assert_allclose(cost, [4, 4])
+            np.testing.assert_allclose(hit, np.einsum("ijk,ij->ik", v[plane.f[ids]], bary))
+            _, _, t, ids, _ = plane.query(
+                [[0.25, 0.75, 2], [3, 4, 2]], (0, 0, -1), ray=True, coordinates=True
+            )
+            np.testing.assert_array_equal(ids, [1, -1])
+            self.assertEqual(t[0], 2.0)
+            self.assertGreater(t[1], 1.0e20)
+        with self.assertRaisesRegex(RuntimeError, "Closed BVH"):
+            plane.query([[0, 0, 0]])
+        with self.assertRaisesRegex(ValueError, "Out-of-range"):
+            Surface(v=v, f=f + 1, n=n)
+        with self.assertRaisesRegex(ValueError, "Invalid vertex"):
+            Surface(v=v, f=f, n=n[:-1])
+
+    def test_head_and_paw_frame(self):
+        source = np.array([[-0.5, -2.8, 9.51], [0, -1.1, 7.85], [0.6, 0, 0], [0.86, 9.5, 0]])
+        for scale in (1.075, 1.127):
+            world = register(source, scale)
+            # Bound the six-step registration residual at the close fitting view.
+            error = np.linalg.norm(register(world, scale, True) - source, axis=1)
+            self.assertLess(error.max() * PIXELS_PER_UNIT, 0.02)
+            np.testing.assert_allclose(
+                world[0], [0.0, -2.115, 9.499] + (source[0] - [0.0, -2.115, 9.499]) * scale, rtol=1.0e-6
+            )
+            np.testing.assert_array_equal(world[2:, 2], source[2:, 2])
+
+    def test_no_overwrite(self):
+        with self.assertRaises(FileExistsError):
+            make(self.folder, self.folder)
+
+    def test_fixed_split_in_blender(self):
+        study = study_helpers()
+        study.run([*study.blender(), HERE / "tests/broken_split.py"], self.folder / "split.log")
+
+
+if __name__ == "__main__":
+    unittest.main()
