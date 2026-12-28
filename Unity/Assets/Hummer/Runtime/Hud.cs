@@ -78,7 +78,12 @@ namespace Hummer.Game
                 else if(turn>29)hint=touch?"Move right to the pair":"D   Move right to the pair";
                 else if(turn< -29)hint=touch?"Move left to the pair":"A   Move left to the pair";
                 else hint=touch?"Push up to the next pair":"W   Move to the next pair";
-                if(round.Count>=2&&Mathf.Abs(turn)<=25&&motor.Speed>.36f && delta.magnitude<=11f &&
+                // The first sit was automatic. Give the second pair one
+                // clear instruction before introducing optional flying shots.
+                if(round.Count==2 && round.Upcoming=="roll" && Mathf.Abs(turn)<=25 &&
+                   motor.Speed>.36f && round.Elapsed-photoAt>.75f)
+                    msg=touch?"Jump near them, then tap Lounge.":"Jump near them, then press R to lounge.";
+                else if(round.Count>=4&&Mathf.Abs(turn)<=25&&motor.Speed>.36f && delta.magnitude<=11f &&
                    !round.Correcting && round.Elapsed-photoAt>.75f)
                     msg=touch?"Flying shot? Hold Jump at 4 m":"Flying shot? Hold Space at 4 m";
             }
@@ -238,7 +243,7 @@ namespace Hummer.Game
             if(mark)
             {
                 Vector3 dest=late?round.Target:walk.Waypoint;
-                Vector3 centre=eye.WorldToScreenPoint(dest+Vector3.up*(late?2.45f:.86f));
+                Vector3 centre=eye.WorldToScreenPoint(dest+Vector3.up*(late?2.94f:.86f));
                 float m=Vector3.Distance(player.position,late?round.Target:walk.Target)*.6f;
                 float pos=centre.x/Scale;
                 if(centre.z<0)pos=pos>Width*.5f?0:w;
@@ -273,7 +278,7 @@ namespace Hummer.Game
                     // Keep the marker above the residents. From the entrance
                     // the whole sunset gathering fits behind one label.
                     bool residents=!late && (walk.TargetType=="cat" || walk.TargetType=="stage");
-                    float lift=residents && centre.z>0 && !offLeft && !offRight ? 44 : 0;
+                    float lift=(late||residents) && centre.z>0 && !offLeft && !offRight ? 44 : 0;
                     float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,floor-reserve));
                     var bounds=R(left,baseY,mw,34);
                     // Prioritize Hummer's silhouette over a central guide while

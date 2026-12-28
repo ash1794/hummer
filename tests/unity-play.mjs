@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { steerAndPose } from './studio/unity-touch.mjs'
+import { steerAndPose, verifyTouchPortrait } from './studio/unity-touch.mjs'
 import { desktopFrame, verifyDesktop, verifyExposure, verifyPhoto } from './studio/unity-visuals.mjs'
 import { servePackage } from './unity-host.mjs'
 
@@ -191,14 +191,19 @@ try {
     await wait(1000);await key('Tab');await shot('pause')
   }
   let thumbs
-  if(mode==='touch'){
+  if(mobile){
     await page.reload({waitUntil:'domcontentloaded'})
     await ready();await wait(1400)
     await tap(w*.44,h*.707)
-    await shot('thumbs-lane',1480)
-    thumbs=await steerAndPose(page,canvas,shot,w,h)
+    const lane=await shot('thumbs-lane',1700)
+    await assert.rejects(verifyTouchPortrait(lane),/Missing opening portrait/)
+    if(ios){
+      await tap(w-56,h-50)
+      const image=await shot('thumbs-print',2570)
+      thumbs={paper:await verifyTouchPortrait(image)}
+    }else thumbs=await steerAndPose(page,canvas,shot,w,h)
   }
-  if(!ios)await checkMode('class')
+  await checkMode('class')
   const {audio,beds}=audioHistory[mobile?'adventure':'class']
   const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,beds,audioHistory,frames,thumbs,photo,downloads,jpeg:data.length,errors}
   writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))

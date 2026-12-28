@@ -35,16 +35,23 @@ export async function steerAndPose(page,canvas,shot,w,h){
     assert.equal(trace.filter(([type,...ids])=>type==='touchend'&&ids.length===1&&ids[0]===1).length,2,
       'The steering finger must survive both secondary releases')
     assert(!trace.some(([type])=>type==='touchcancel'),'The browser cancelled a gesture')
-    const pixels=await sharp(photo).resize(180,360,{fit:'fill'}).removeAlpha().raw().toBuffer()
-    let paper=0
-    for(let y=184;y<269;y++)for(let x=0;x<76;x++){
-      const i=(180*y+x)*3
-      if(pixels[i]>225&&pixels[i+1]>213&&pixels[i+2]>175&&pixels[i]>=pixels[i+1])paper++
-    }
-    assert(paper>260,'Steering and jumping did not earn the opening portrait')
+    const paper=await verifyTouchPortrait(photo)
     return {trace,paper}
   }finally{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]}).catch(()=>{})
     await cdp.detach()
   }
+}
+
+// At portrait aspect the print belongs next to the cat. A white border
+// floating across the students' faces cannot pass as a successful photo.
+export async function verifyTouchPortrait(photo){
+  const pixels=await sharp(photo).resize(180,360,{fit:'fill'}).removeAlpha().raw().toBuffer()
+  let paper=0
+  for(let y=184;y<269;y++)for(let x=0;x<76;x++){
+    const i=(180*y+x)*3
+    if(pixels[i]>225&&pixels[i+1]>213&&pixels[i+2]>175&&pixels[i]>=pixels[i+1])paper++
+  }
+  assert(paper>260,'Missing opening portrait beside Hummer')
+  return paper
 }
