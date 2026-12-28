@@ -85,11 +85,13 @@ Shader "Hummer/Character"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.positionWS,false),true,false);
                 float exposure=sun.shadowAttenuation;
                 float surface=clamp(i.growth.w,-4.,1.4);
-                float3 albedo;
-                if (_Part<.5)
-                    albedo=CoatColor(i.color.rgb,i.growth.xyz,surface,i.mark.xyz);
+                float3 albedo=i.color.rgb;
+                if (_Part>=.5)
+                    albedo=DetailColor(albedo,i.growth.xyz,surface,i.mark.w);
+                else if (_Tint.w>.5)
+                    albedo=Resident(i.growth.xyz,albedo);
                 else
-                    albedo=DetailColor(i.color.rgb,i.growth.xyz,surface,i.mark.w);
+                    albedo=CoatColor(albedo,i.growth.xyz,surface,i.mark.xyz);
                 float3 sky=max(SampleSH(n),float3(.135,.143,.157));
                 float3 key=sun.color*sun.distanceAttenuation*exposure*saturate(dot(n,sun.direction));
                 if (_HummerStudio>.5)

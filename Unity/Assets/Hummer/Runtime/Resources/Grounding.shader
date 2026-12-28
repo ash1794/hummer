@@ -18,7 +18,7 @@ Shader "Hummer/Grounding"
             float _Airborne, _Resting;
             CBUFFER_END
             struct V { float4 p:SV_POSITION; float2 uv:TEXCOORD0; float3 pos:TEXCOORD1; };
-            V vert(float4 p:POSITION,float2 uv:TEXCOORD0)
+            V vert(float3 p:POSITION,float2 uv:TEXCOORD0)
             {
                 V v;v.pos=TransformObjectToWorld(p);v.p=TransformWorldToHClip(v.pos);v.uv=uv*2.-1.;return v;
             }

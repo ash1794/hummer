@@ -51,7 +51,6 @@ float3 Resident(float3 p,float3 baked)
 
 float3 CoatColor(float3 albedo, float3 P, float vType, float3 vPigmentUV)
 {
-    if(_Tint.w>.5) return Resident(P,albedo);
     float faceMask = smoothstep(.724,.771,vType)*(1.-step(.95,vType));
     float ax=sqrt(.00039+P.x*P.x);
     // Rest-space growth directions react to the cheek bones, sternum and
@@ -194,7 +193,7 @@ float3 CoatLight(float3 outgoingLight, float3 albedo, float3 v, float3 normal, f
     outgoingLight+=lerp(float3(.038,.044,.052),float3(.063,.047,.04),coatSun)*albedo;
     outgoingLight=lerp(outgoingLight, albedo*lerp(float3(.62,.663,.705),float3(.92,.874,.83),coatSun),.155);
     outgoingLight*=.45+.55*smoothstep(-.003,.092,vClearance);
-    if(any(isnan(outgoingLight))||any(isinf(outgoingLight)))outgoingLight=float3(.24,.21,.19);
+    if(AnyIsNaN(outgoingLight)||AnyIsInf(outgoingLight))outgoingLight=float3(.24,.21,.19);
     outgoingLight=clamp(outgoingLight,(0.).xxx,(1.46).xxx);
     return outgoingLight;
 }
@@ -384,7 +383,7 @@ float3 DetailLight(float3 outgoingLight, float3 albedo, float3 eye, float3 norma
       float3 bright = max(outgoingLight - (.69).xxx, (0.).xxx);
       outgoingLight += .31 * (1. - exp(-3.22*bright)) - bright;
     }
-    if(any(isnan(outgoingLight))||any(isinf(outgoingLight))) outgoingLight=albedo*.52;
+    if(AnyIsNaN(outgoingLight)||AnyIsInf(outgoingLight)) outgoingLight=albedo*.52;
     outgoingLight=clamp(outgoingLight,(0.).xxx,(1.1).xxx);
     return outgoingLight;
 }

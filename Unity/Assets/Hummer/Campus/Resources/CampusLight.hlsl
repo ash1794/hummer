@@ -148,6 +148,6 @@ float4 CampusFragment(Surface s, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : 
         #endif
     }
     float3 lit=BlendDistanceFog(rgb,s.clipPos)*GetPreExposureMultiplier();
-    if(any(isnan(lit)) || any(isinf(lit)))lit=unity_FogColor.rgb;
+    if(AnyIsNaN(lit) || AnyIsInf(lit))lit=unity_FogColor.rgb;
     return float4(max(lit,0),paint.a);
 }
