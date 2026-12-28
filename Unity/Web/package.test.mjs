@@ -1,17 +1,64 @@
-// Exercise the CLI on a release build without launching a player or contacting the network.
+// Run the CLI on a fixture or a release build without launching Unity or contacting the network.
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {brotliDecompressSync,gunzipSync} from 'node:zlib'
+import {jpegFrame} from '../Export/jpeg.mjs'
 
-assert.equal(process.argv.length,4,'node Unity/Web/package.test.mjs <Web/Build> <main-freeze>')
-const [build,main]=process.argv.slice(2).map(p=>resolve(p))
+assert([2,4].includes(process.argv.length),'node Unity/Web/package.test.mjs [<Web/Build> <main-freeze>]')
 const script=fileURLToPath(new URL('./package.mjs',import.meta.url))
-const tmp=mkdtempSync(join(tmpdir(),'hummer-web-test-'))
+const project=fileURLToPath(new URL('../../',import.meta.url))
+const version=/^m_EditorVersion: (\S+)/m.exec(readFileSync(join(project,'Unity/ProjectSettings/ProjectVersion.txt'),'utf8'))[1]
+const original=readFileSync(new URL('./terms.txt',import.meta.url),'utf8')
+const custom=original+'\nRendering notice supplied only by the packaging fixture.\n'
+const engine=join(project,'checks/engine')
+mkdirSync(engine,{recursive:true})
+const tmp=mkdtempSync(join(engine,'hummer-web-test-'))
+const fixture=join(tmp,'fixture')
+const [build=fixture,main=join(tmp,'frozen')]=process.argv.slice(2).map(p=>resolve(p))
+
+// A minimal UnityWebData archive and a valid WebAssembly custom section keep
+// the rejection tests runnable before the first editor build.
+function playerFixture({editor=version,moduleVersion=editor,boot='wait-for-native-debugger=0\n',extra='',section='build'}={}){
+  mkdirSync(fixture,{recursive:true})
+  const wasm=Buffer.concat([Buffer.from([0,97,115,109,1,0,0,0,0,3+section.length+moduleVersion.length,section.length]),
+    Buffer.from(section+'\0'+moduleVersion+'\0')])
+  writeFileSync(join(fixture,'Web.wasm'),wasm)
+  writeFileSync(join(fixture,'Web.loader.js'),'function createUnityInstance(){return {wasmFileSize:'+wasm.length+'}}')
+  writeFileSync(join(fixture,'Web.framework.js'),'var unityFramework="CampusShare CampusCopy CampusEvent Hummer on Campus hummer-portal"')
+  const entries=[
+    ['data.unity3d','UnityFS\0\0\0\0\t5.x.x\0'+editor+'\0'],
+    ['boot.config',boot],['resources.resource','PlayerNotices ThirdPartyNotices'],
+    ['RuntimeInitializeOnLoads.json','{}'],['ScriptingAssemblies.json','{}'],
+    ['Il2CppData/Metadata/global-metadata.dat','Game by ash1794 Hummer on Campus CampusShare CampusCopy'],
+    ['Resources/unity default resources',Buffer.concat([Buffer.from([0]),Buffer.from(extra)])]
+  ].map(([name,data])=>[name,Buffer.from(data)])
+  const header=Buffer.alloc(20+entries.reduce((sum,[name])=>sum+12+name.length,0))
+  header.write('UnityWebData1.0\0')
+  header.writeUInt32LE(header.length,16)
+  let pos=20,offset=header.length
+  for(const [name,data] of entries){
+    header.writeUInt32LE(offset,pos)
+    header.writeUInt32LE(data.length,pos+4)
+    header.writeUInt32LE(name.length,pos+8)
+    header.write(name,pos+12)
+    pos+=name.length+12
+    offset+=data.length
+  }
+  writeFileSync(join(fixture,'Web.data'),Buffer.concat([header,...entries.map(([,data])=>data)]))
+}
+function mainFixture(){
+  mkdirSync(join(main,'assets'),{recursive:true})
+  for(const name of ['hummer.webp','hummer.svg','licenses.txt'])copyFileSync(join(project,'public',name),join(main,name))
+  for(const [family,style] of [['newsreader','normal'],['newsreader','italic'],['atkinson-hyperlegible-next','normal']]){
+    const name=family+'-latin-wght-'+style
+    copyFileSync(join(project,'node_modules/@fontsource-variable',family,'files',name+'.woff2'),join(main,'assets',name+'-Test.woff2'))
+  }
+}
+
 const terms=join(tmp,'test.txt'),out=join(tmp,'unity')
 const files=['Web.data','Web.framework.js','Web.loader.js','Web.wasm']
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -22,7 +69,8 @@ function run(changes={},expected){
   assert.equal(result.status,expected?1:0,result.stderr)
   if(expected){
     assert.match(result.stderr,expected)
-    assert(!result.stderr.includes('private-test-path'))
+    assert.equal(result.stdout,'')
+    assert.doesNotMatch(result.stderr,/private-test-path/i)
     if(!changes.out)assert(!existsSync(out))
     return
   }
@@ -43,7 +91,8 @@ function verify(root,info){
   assert(html.includes('<title>Hummer on Campus</title>'))
   assert(readFileSync(terms).equals(readFileSync(join(root,'terms.txt'))))
   const credits=readFileSync(join(root,'licenses.txt'),'utf8')
-  assert.match(credits,/Unity 6000\..*WebGL IL2CPP/)
+  assert(credits.includes('Unity '+version+' WebGL IL2CPP player notices'))
+  assert(credits.includes(custom.slice(custom.indexOf('Unity rendering package notices follow.')).trim()))
   assert(credits.includes(readFileSync(new URL('../Notices/web.txt',import.meta.url),'utf8')))
   assert(!/Player-(?:Windows|macOS)-Mono-/.test(credits))
   assert(credits.indexOf('Unity 6')<credits.indexOf('Three.js'))
@@ -53,15 +102,16 @@ function verify(root,info){
   const card=readFileSync(join(root,photo))
   assert(card.equals(readFileSync(new URL('./hummer-on-campus.jpg',import.meta.url))))
   assert(card.length<5_000_000 && card.readUInt16BE(0)===0xffd8)
-  const frame=card.indexOf(Buffer.from([0xff,0xc0]))
-  assert(frame>0,'Use a baseline JPEG')
+  const {marker,width,height}=jpegFrame(card)
+  assert.equal(marker,0xffc0,'Use a baseline JPEG')
   const url='https://hummer.ash1794.me/unity/'+photo
   const tags=new Map([...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)">/g)].map(([,k,v])=>[k,v]))
+  assert.equal(tags.get('referrer'),'no-referrer')
   assert.equal(tags.get('og:image'),url)
   assert.equal(tags.get('og:image:secure_url'),url)
   assert.equal(tags.get('og:image:type'),'image/jpeg')
-  assert.equal(tags.get('og:image:width'),String(card.readUInt16BE(frame+7)))
-  assert.equal(tags.get('og:image:height'),String(card.readUInt16BE(frame+5)))
+  assert.equal(tags.get('og:image:width'),String(width))
+  assert.equal(tags.get('og:image:height'),String(height))
   assert.equal(tags.get('og:image:width'),'1200')
   assert.equal(tags.get('og:image:height'),'630')
   assert.equal(tags.get('twitter:card'),'summary_large_image')
@@ -93,11 +143,50 @@ function verify(root,info){
 }
 
 try{
+  // Neither an APP segment nor entropy-coded scan data is a valid frame header.
+  const fake=Buffer.from([0xff,0xd8,0xff,0xe1,0,4,0xff,0xc0,0xff,0xda,0xff,0xc0])
+  assert.throws(()=>jpegFrame(fake),/SOF/)
   run({terms:null},/--terms/)
   run({},/End-user terms/)
   writeFileSync(terms,'  \n')
   run({},/UTF-8 text/)
+  playerFixture()
+  if(build===fixture)mainFixture()
+  const early={build:fixture}
   writeFileSync(terms,'Packaging test fixture. Not for distribution.\n')
+  run(early,/Unity version/)
+  const different=version+'9'
+  writeFileSync(terms,custom.replace(version,different))
+  run(early,/Unity version/)
+  playerFixture({editor:different})
+  run(early,/Unity version/)
+  playerFixture({moduleVersion:different})
+  writeFileSync(terms,custom)
+  run(early,/matching Web.wasm/)
+  playerFixture()
+  writeFileSync(terms,custom.replace('Unity rendering package notices follow.',''))
+  run(early,/rendering notices/)
+  const suffix='private-test-path'
+  const local=['','Users','example',suffix,'project'].join('/')
+  const codex=['.codex-attachments',suffix].join('/')
+  for(const path of [local.toLowerCase(),codex,'checks/'+codex.toUpperCase()]){
+    writeFileSync(terms,custom+'\n'+path)
+    run(early,/Private path/)
+  }
+  writeFileSync(terms,custom)
+  for(const extra of [local.toLowerCase(),codex,'Hummer Review',Buffer.from(codex,'utf16le'),
+    Buffer.from(local.replaceAll('/','\\'),'utf16le'),Buffer.concat([Buffer.from([1]),Buffer.from(local.toUpperCase(),'utf16le')])]){
+    playerFixture({extra})
+    run(early,/Private path or debug information/)
+  }
+  for(const flag of ['development=1','player-connection-debug=1','wait-for-native-debugger=1',
+    'development = 1','script-debugging=true']){
+    playerFixture({boot:'wait-for-native-debugger=0\n'+flag+'\n'})
+    run(early,/debugging disabled/)
+  }
+  playerFixture({section:'name'})
+  run(early,/stripped release Web.wasm/)
+  playerFixture()
   const bad=join(tmp,'Build')
   mkdirSync(bad)
   run({build:bad},/only the four/)
@@ -109,7 +198,6 @@ try{
   const loader=join(bad,'Web.loader.js')
   writeFileSync(loader,readFileSync(join(build,'Web.loader.js'),'utf8')+'\n//# sourceMappingURL=debug.map')
   run({build:bad},/debug information/)
-  const local=['','Users','example','private-test-path','project'].join('/')
   writeFileSync(loader,readFileSync(join(build,'Web.loader.js'),'utf8')+'\n// '+local+'\n')
   run({build:bad},/Private path/)
   if(process.platform!=='win32'){

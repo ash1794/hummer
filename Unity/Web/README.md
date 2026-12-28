@@ -12,6 +12,8 @@ node Unity/Web/package.mjs \
 
 Use the uncompressed release export from `node Unity/cli.mjs web`. The build directory must contain exactly `Web.data`, `Web.wasm`, `Web.framework.js` and `Web.loader.js`. The packager checks the archive table, game markers, loader size information, WebAssembly module, symbol files and common local path strings. A warning counts known Unity IL2CPP diagnostics that contain the public creator handle. The exported bytes stay intact. These checks cannot establish the provenance of compressed game assets. Use a reviewed build.
 
+Keep the WebGL IL2CPP version in the supplied terms in sync with the build and the reviewed Unity player report. The packager copies those terms to `terms.txt` and includes the section starting at “Unity rendering package notices follow.” in `licenses.txt`.
+
 The command prints JSON containing the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the social preview JPEG, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
 
 ## Serving the result
@@ -44,9 +46,13 @@ The site owner uses self-hosted [Plausible](https://plausible.io/docs/custom-eve
 
 For reach, read unique conversions of **Play Started** against unique visitors in the same date range. For play volume, read total conversions. Filter by `mode` or `entry` to compare play types and challenge links. Use today's date range for launch day. The saved **Audience · exclude QA** segment omits the tagged release check.
 
-Keep the referring origin and simple campaign labels in `utm_source`, `utm_medium` and `utm_campaign`. Never put personal data in these labels. On the root redirect use `Referrer-Policy: strict-origin`, then `no-referrer` on the player. The tracker discards all other query fields, fragments and referring paths. The integration sets no analytics cookies. Do Not Track, Global Privacy Control and Plausible's local opt-out skip the script.
+Keep the referring origin and simple campaign labels in `utm_source`, `utm_medium` and `utm_campaign`. Never put personal data in these labels. On the root redirect use `Referrer-Policy: strict-origin`, then `no-referrer` on the player. The page also sets a no-referrer meta tag. The tracker discards all other query fields, fragments and referring paths. The integration sets no analytics cookies. Do Not Track, Global Privacy Control and Plausible's local opt-out skip the script.
 
-Run the state tests with `sh tests/unity-stats.sh`. For the browser test, save the current public script referenced by `tracker.src` in `Unity/Web/index.html` under ignored `checks/`. Run `node tests/unity-stats.mjs <staged-site> <tracker-file>`. It intercepts every request, checks actual Unity input, loader failure, privacy filters and blocked scripts, and never sends test events to the service. Use `tests/unity-play.mjs` for release smoke tests with measurement opted out.
+The page queues a single visit and converts it to a pageview when sending. Automatic pageviews stay off because the tracker would also send engagement requests outside the filter. Class challenges allow 0 through 8 photos. Only eight photos can carry a time of 1 through 450 tenths, without leading zeros.
+
+Run the state tests with `sh tests/unity-stats.sh`. Run `node tests/unity-stats.mjs` in Chrome to check the source page with a simulated loader and tracker. Set `CHROME_CHANNEL=""` to use Playwright’s bundled Chromium. The browser test intercepts every request, including tracker downloads and events. It checks opt-outs, hidden tabs, campaign and challenge labels, load failures, interruptions and request headers.
+
+For integration, save the public script referenced by `tracker.src` in `Unity/Web/index.html` under ignored `checks/`. Run `node tests/unity-stats.mjs <tracker-file>` to exercise that script before building. Run `node tests/unity-stats.mjs <staged-site> <tracker-file>` to add real Unity input and a blocked tracker on the packaged player. Use `tests/unity-play.mjs` for release smoke tests with measurement opted out.
 
 ## Notices
 
@@ -56,11 +62,16 @@ The reports in `Unity/Notices/` come from the [6000.7.1f1 release](https://unity
 
 ## Offline verification
 
+Run the fixture checks before the first Unity export.
+
 ```sh
-node Unity/Web/package.test.mjs checks/engine/Web/Build "$MAIN_FREEZE"
+node Unity/Web/package.test.mjs
+python3 Unity/Export/portable.test.py
 ```
 
-The test uses temporary terms and two fresh directories. It compares both releases after changing the input font filenames, checks every decompressed file and rejects missing terms, unexpected files, symlinks, source maps, private paths, malformed WebAssembly, missing or ambiguous fonts and existing output directories. It never starts Unity or publishes anything.
+Repeat the Web test on the exact release with `node Unity/Web/package.test.mjs checks/engine/Web/Build "$MAIN_FREEZE"`. Both modes compare two packages after changing the font filenames. They check every decompressed file, the supplied rendering terms and the baseline JPEG frame. Rejection cases include an incorrect editor version, debug builds, unstripped WebAssembly, private paths and ambiguous fonts.
+
+The portable test uses the source shell to check portal metadata, links, payment handles, symlinks and Brotli files. The exporter verifies the ZIP, extracts the game and writes the manifest in a temporary directory. It moves the finished directory into place only after those steps succeed. These checks never start Unity or publish anything.
 
 ## Replay a round
 

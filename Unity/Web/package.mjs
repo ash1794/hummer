@@ -6,7 +6,7 @@ import {parseArgs} from 'node:util'
 import {Script} from 'node:vm'
 import {brotliCompressSync,constants,gzipSync} from 'node:zlib'
 
-import {gameNotices} from '../Export/notices.mjs'
+import {gameNotices,reviewedUnityVersion} from '../Export/notices.mjs'
 const usage='node Unity/Web/package.mjs --build <Web/Build> --main <main-freeze> --terms <terms.txt> --out <new-directory>'
 const player=['Web.data','Web.framework.js','Web.loader.js','Web.wasm']
 const faces=['newsreader-latin-wght-normal','newsreader-latin-wght-italic','atkinson-hyperlegible-next-latin-wght-normal']
@@ -29,29 +29,36 @@ function text(bytes,label){
 // Unity's stripped IL2CPP runtime can retain editor filenames in diagnostics.
 // Accept only this public handle and engine source files, never project paths.
 function checkPaths(label,bytes){
-  const raw=bytes.toString('latin1')
   const rejected='Private path or debug information in '+label
-  const paths=/[\\/](?:Users|home|projects|Volumes|private|Documents|Desktop|Downloads|\.ssh|\.codex|Library|var[\\/]folders|tmp|workspace|workspaces)[\\/]/g
+  const paths=/[\\/](?:Users|home|projects|Volumes|private|Documents|Desktop|Downloads|\.ssh|Library|var[\\/]folders|tmp|workspaces?)[\\/]|\.codex(?:-attachments|[\w.-]*[\\/])/gi
   const diagnostic=/^\/Users\/([^/]+)\/Applications\/Unity\/Hub\/Editor\/[\d.a-z]+\/Unity\.app\/Contents\/Resources\/Scripting\/il2cpp\/libil2cpp\/(?:vm|icalls)\/(?:\w[\w.]*\/)*\w+\.cpp\(\d+\) : Unsupported internal call for IL2CPP/
   let count=0
-  for(const {index} of raw.matchAll(paths)){
-    const path=raw.slice(index,index+512)
-    // Two component links in Unity's pinned WebGL report include /projects/.
-    // Exempt only the reported URLs. Keep checking any path after them.
-    if(label==='player notices'){
-      if(raw.slice(0,index).endsWith('https://sourceforge.net')&&path.startsWith('/projects/polyclipping/files/'))continue
-      if(raw.slice(0,index).endsWith('http://oss.sgi.com')&&path.startsWith('/projects/FreeB/'))continue
+  function scan(raw,known=false){
+    for(const {index} of raw.matchAll(paths)){
+      // Only byte-exact diagnostics and URLs from the reviewed release.
+      // A similarly named UTF-16 string is not part of these exceptions.
+      check(known,rejected)
+      const path=raw.slice(index,index+512)
+      if(label==='player notices'){
+        if(raw.endsWith('https://sourceforge.net',index)&&path.startsWith('/projects/polyclipping/files/'))continue
+        if(raw.endsWith('http://oss.sgi.com',index)&&path.startsWith('/projects/FreeB/'))continue
+      }
+      if(label==='Web.framework.js'&&path.startsWith('/home/web_user"'))continue
+      if(label==='Web.data'&&path.startsWith('/Library/PackageCache/com.unity.'))continue
+      if(label==='Web.wasm'){
+        if(path.startsWith('/tmp/v2_join_div_%s_%x\0'))continue
+        if(raw.endsWith('./Runtime/Shaders',index)&&path.startsWith('/Private/Variants/VariantParameters.cpp\0'))continue
+        if(diagnostic.exec(path)?.[1]==='ash1794'){count++;continue}
+      }
+      throw new InputError(rejected)
     }
-    if(label==='Web.framework.js'&&path.startsWith('/home/web_user"'))continue
-    if(label==='Web.data'&&path.startsWith('/Library/PackageCache/com.unity.'))continue
-    if(label==='Web.wasm'&&path.startsWith('/tmp/v2_join_div_%s_%x\0'))continue
-    check(label==='Web.wasm'&&diagnostic.exec(path)?.[1]==='ash1794',rejected)
-    count++
+    check(!/[a-z]:[\\/]+(?:users|projects|source|repos|workspace|builds?)[\\/]/i.test(raw),rejected)
+    check(!/sourceMappingURL|external_debug_info|\.symbols\.json|\.debug_(?:info|line|str)\b|Hummer Review/i.test(raw),rejected)
   }
-  for(const path of ['/Users/','\\Users\\','/home/','/projects/'])
-    check(!bytes.includes(Buffer.from(path,'utf16le')),rejected)
-  check(!/[a-z]:[\\/]+(?:users|projects|source|repos|workspace|builds?)[\\/]/i.test(raw),rejected)
-  check(!/sourceMappingURL|external_debug_info|\.symbols\.json|\.debug_(?:info|line|str)\b|Hummer Review/.test(raw),rejected)
+  scan(bytes.toString('latin1'),true)
+  // Unity binary strings can start on either byte boundary.
+  scan(bytes.toString('utf16le'))
+  scan(bytes.toString('utf16le',1))
   if(count)console.error('Warning: '+count+' Unity editor diagnostics in Web.wasm contain the public handle ash1794.')
 }
 
@@ -61,7 +68,7 @@ function checkData(data,wasm){
   const required=new Set(['data.unity3d','resources.resource','RuntimeInitializeOnLoads.json',
     'ScriptingAssemblies.json','boot.config','Il2CppData/Metadata/global-metadata.dat','Resources/unity default resources'])
   const end=data.readUInt32LE(16)
-  let at=20,position=end
+  let at=20,position=end,version
   while(at<end){
     check(at+12<=end&&end<=data.length,error)
     const offset=data.readUInt32LE(at),size=data.readUInt32LE(at+4),length=data.readUInt32LE(at+8)
@@ -70,13 +77,14 @@ function checkData(data,wasm){
     const name=data.toString('utf8',at,at+length)
     check(required.delete(name),error)
     if(name==='boot.config'){
-      const boot=data.toString('utf8',offset,offset+size)
-      check(/^wait-for-native-debugger=0$/m.test(boot)&&!/^(?:development|player-connection-debug|.*debugger.*)=1$/m.test(boot),
+      const boot=data.toString('utf8',offset,offset+size).split(/\r?\n/).map(line=>line.trim())
+      const flags=boot.filter(line=>/^(?:development|[\w-]*debug[\w-]*)\s*=/i.test(line))
+      check(flags.includes('wait-for-native-debugger=0')&&flags.every(line=>/=\s*0$/.test(line)),
         'Expected a release build with debugging disabled')
     }
     if(name==='data.unity3d'){
-      const version=/^UnityFS\0.{4}5\.x\.x\0([\d.a-z]+)\0/s.exec(data.toString('latin1',offset,offset+64))?.[1]
-      check(version&&wasm.includes(version),error)
+      version=/^UnityFS\0.{4}5\.x\.x\0([\d.a-z]+)\0/s.exec(data.toString('latin1',offset,offset+Math.min(size,64)))?.[1]
+      check(version&&wasm.includes('\0'+version+'\0'),error)
     }
     position+=size
     at+=length
@@ -84,6 +92,7 @@ function checkData(data,wasm){
   check(!required.size&&position===data.length,error)
   for(const marker of ['Game by ash1794','Hummer on Campus','ThirdPartyNotices','PlayerNotices','CampusShare','CampusCopy'])
     check(data.includes(marker),error)
+  return version
 }
 
 function readPlayer(dir){
@@ -97,7 +106,7 @@ function readPlayer(dir){
   try{module=new WebAssembly.Module(wasm)}catch{}
   check(module,'Invalid Web.wasm')
   check(!WebAssembly.Module.customSections(module,'name').length,'Expected a stripped release Web.wasm')
-  checkData(payload.get('Web.data'),wasm)
+  const version=checkData(payload.get('Web.data'),wasm)
   const loader=text(payload.get('Web.loader.js'),'Web.loader.js')
   const framework=text(payload.get('Web.framework.js'),'Web.framework.js')
   check(/^function createUnityInstance\(/.test(loader)&&Number(/wasmFileSize:(\d+)/.exec(loader)?.[1])===wasm.length,
@@ -105,8 +114,7 @@ function readPlayer(dir){
   check(/^var unityFramework=/.test(framework)&&['CampusShare','CampusCopy','CampusEvent','Hummer on Campus'].every(s=>framework.includes(s)),
     'Expected the Hummer Web.framework.js with sharing and game events')
   try{new Script(loader);new Script(framework)}catch{throw new InputError('Invalid Unity JavaScript')}
-  for(const [name,bytes] of payload)checkPaths(name,bytes)
-  return payload
+  return {payload,version}
 }
 
 function addFonts(main,payload){
@@ -139,19 +147,25 @@ function pack(){
   const dest=resolve(out)
   check(!stat(dest)&&!dest.startsWith(resolve(build)+sep),'Supply a new output directory outside the Unity build')
   const legal=file(terms,'End-user terms')
-  text(legal,'End-user terms')
+  const legalText=text(legal,'End-user terms')
   checkPaths('end-user terms',legal)
   const image='hummer-on-campus.jpg'
   const site='https://hummer.ash1794.me'
   const template=text(file(new URL('./index.html',import.meta.url),'Loading page'),'Loading page')
     .replaceAll('@@SOCIAL_IMAGE@@',site+'@@BUILD@@/'+image)
-  const payload=readPlayer(build)
+  const {payload,version}=readPlayer(build)
+  const stated=[...legalText.matchAll(/\bUnity\s+([\w.]+)\s+WebGL IL2CPP\b/g)]
+  check(stated.length===1&&stated[0][1]===version&&version===reviewedUnityVersion,
+    'Expected the same Unity version in the player, terms and reviewed WebGL IL2CPP report')
+  check(/Unity rendering package notices follow\.\s*\S/.test(legalText),'End-user terms must include the rendering notices')
   addFonts(main,payload)
   payload.set(image,file(new URL(image,import.meta.url),'Social preview'))
+  for(const [name,bytes] of payload)checkPaths(name,bytes)
+  checkPaths('loading page',Buffer.from(template))
+  const notices=Buffer.from(gameNotices('web',legalText))
+  checkPaths('player notices',notices)
   // Include names and length-independent hashes. Source paths, Vite suffixes
   // and filesystem metadata never enter the release ID.
-  const notices=Buffer.from(gameNotices('web'))
-  checkPaths('player notices',notices)
   const inputs=[...payload,['index.html',template],['terms.txt',legal],['licenses.txt',notices]]
   const sha256=digest(JSON.stringify(inputs.map(([name,bytes])=>[name,digest(bytes)])))
   const id=sha256.slice(0,24)

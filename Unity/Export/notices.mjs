@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto'
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n')
 const version='6000.7.1f1',revision='d6f3d73be958'
+export {version as reviewedUnityVersion}
 const player={
   web:['WebGL IL2CPP','35de124c0364039d4c0416ec465914475186c0f10ac6b773d115448b100f88f6'],
   mac:['macOS Mono','58e3acc9db689f3d860f3dd92c59579144b6353ba487b7466ead8592609dfbd3'],
@@ -36,9 +37,8 @@ export function playerNotices(target){
 
 // Only the common part is baked here. HummerBuild selects the matching player
 // report before importing Resources, so a phone never downloads desktop reports.
-export function sharedNotices(){
+export function sharedNotices(terms=read('../Web/terms.txt')){
   const original=read('../../public/licenses.txt')
-  const terms=read('../Web/terms.txt')
   const fonts=original.indexOf('Newsreader (Fontsource)')
   const legacy=original.indexOf('AMD FidelityFX Super Resolution')
   const rendering=terms.indexOf('Unity rendering package notices follow.')
@@ -66,6 +66,6 @@ export function sharedNotices(){
   ].join('\n\n')+'\n'
 }
 
-export function gameNotices(target){
-  return sharedNotices()+'\n'+playerNotices(target)
+export function gameNotices(target,terms){
+  return sharedNotices(terms)+'\n'+playerNotices(target)
 }

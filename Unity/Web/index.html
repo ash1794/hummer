@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2630">
 <meta name="description" content="Play as Hummer, the campus cat. Stop eight students for photos, invite five cats to a sunset nap or roam the campus at your own pace.">
@@ -261,7 +262,9 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
     'Challenge Copied', 'Download Requested', 'Share Handoff', 'Load Failed', 'Game Interrupted'
   ]);
   const modes = new Set(['Adventure', 'Free roam', 'Late to class', 'Meet Hummer']);
-  const entry = /^#late=[0-8](?:-\d{1,3})?$/.test(location.hash) ? 'Class challenge'
+  // Match Challenge.Read. Only eight photos can carry a time, in tenths.
+  const timed = /^#late=8-([1-9]\d{0,2})$/.exec(location.hash);
+  const entry = /^#late=[0-8]$/.test(location.hash) || (timed && Number(timed[1]) <= 450) ? 'Class challenge'
     : /^#beat=[1-9]\d{0,3}$/.test(location.hash) ? 'Coin challenge' : 'Standard';
   const page = new URL('/unity/', location.origin);
   const campaign = new URLSearchParams(location.search);
@@ -277,7 +280,9 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
 
   // Initialize only on a visible visit. Buffer a slow tracker without making
   // the game wait for it, and never retry an event or count a second pageview.
-  let pending = [];
+  // Plausible's automatic pageview also enables engagement posts that bypass
+  // transformRequest. Convert one queued visit to a pageview at send time.
+  let pending = [['Hummer Visit']];
   const enqueue = (...args) => { if (pending && pending.length < 32) pending.push(args); };
   window.plausible = enqueue;
   window.hummerEvent = (name, mode, count) => {
@@ -301,14 +306,16 @@ nav a {display:inline-flex;align-items:center;min-height:44px}
   function start() {
     if (document.visibilityState !== 'visible') return;
     document.removeEventListener('visibilitychange', start);
-    // The official script sends the pageview first, then drains the queue.
     enqueue.q = pending;
     enqueue.o = {
+      autoCapturePageviews: false,
       transformRequest(event) {
-        if (event.n !== 'pageview' && !names.has(event.n)) return null;
+        if (event.n === 'Hummer Visit') {
+          event.n = 'pageview';
+          event.p = {entry};
+        } else if (!names.has(event.n)) return null;
         event.u = page.href;
         event.r = referrer;
-        if (event.n === 'pageview') event.p = {entry};
         return event;
       }
     };
