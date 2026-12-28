@@ -187,13 +187,15 @@ export async function pack(slug){
   const ints=(...a)=>bytes(new Int32Array(a)),floats=(...a)=>bytes(new Float32Array(a))
   const blob=data=>{ints(data.byteLength);bytes(data)}
   const string=s=>blob(new TextEncoder().encode(s))
-  ints(0x32435548,textures.length)
+  ints(0x33435548,textures.length)
   for(const tex of textures){
     const {width,height,data}=tex.image
     const flags=Number(tex.wrapS===1000)+2*(tex.wrapT===1000)+4*(tex.colorSpace==='srgb')+
       8*(tex.magFilter===1003)+16*tex.generateMipmaps+32*!!data+(tex.anisotropy<<8)
-    ints(flags,width,height)
+    const oversized=Math.max(width,height)>2048
+    ints(flags|(oversized?64:0),width,height)
     if(data){
+      if(oversized)throw Error('Oversized raw shader map needs an explicit compact export')
       if(tex.flipY)throw Error('Unexpected inverted raw texture')
       if(data.length===width*height*4)blob(data)
       else if(data.length===width*height){
@@ -220,6 +222,22 @@ export async function pack(slug){
         }
       }
       blob(new Uint8Array(await image.arrayBuffer()))
+      if(oversized){
+        // Select a ready-to-upload alternative before decoding on a small GPU.
+        // Preserve alpha and colour space, and sample the original canvas once.
+        const small=document.createElement('canvas')
+        const step=2**Math.ceil(Math.log2(Math.max(width,height)/2048))
+        small.width=Math.max(1,Math.ceil(width/step))
+        small.height=Math.max(1,Math.ceil(height/step))
+        const ctx=small.getContext('2d')
+        ctx.imageSmoothingEnabled=!(flags&8)
+        ctx.imageSmoothingQuality='high'
+        ctx.drawImage(tex.image,0,0,small.width,small.height)
+        const alt=await new Promise(done=>small.toBlob(done,image.type,.93))
+        if(!alt||alt.type!==image.type)throw Error('Cannot encode compact campus texture')
+        ints(small.width,small.height)
+        blob(new Uint8Array(await alt.arrayBuffer()))
+      }
     }
   }
   ints(materials.length)

@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -34,8 +35,8 @@ namespace Hummer.Game
             try
             {
                 var render = root.AddComponent<CampusBatches>();
-                var input = new Input(source.bytes);
-                if (input.Int() != 0x32435548) throw new InvalidDataException("Unexpected Hummer campus version");
+                using var input = new Input(source.GetData<byte>());
+                if (input.Int() != 0x33435548) throw new InvalidDataException("Unexpected Hummer campus version");
                 var textures = new Texture2D[input.Count(512)];
                 for (int i = 0; i < textures.Length; i++) textures[i] = ReadMap(input, render);
                 var materials = new Material[input.Count(512)];
@@ -62,52 +63,128 @@ namespace Hummer.Game
             finally { Resources.UnloadAsset(source); }
         }
 
-        // Avoid millions of individual reads from GZipStream. Bulk-copy
-        // vertex channels in their native little-endian layout.
-        sealed class Input
+        // TextAsset.GetData borrows Unity's packed storage. The asset stays
+        // alive until the inflater is disposed, including on a corrupt record.
+        sealed class Packed : Stream
         {
-            readonly byte[] data;
-            int cursor;
-            public bool Finished => cursor == data.Length;
-            public Input(byte[] source)
+            readonly NativeArray<byte> bytes;
+            int at;
+            public Packed(NativeArray<byte> src) => bytes=src;
+            public override int Read(byte[] buffer,int offset,int count)
             {
-                int length = BitConverter.ToInt32(source, source.Length - 4);
-                if (!BitConverter.IsLittleEndian || length <= 0 || length > 256 * 1024 * 1024)
-                    throw new InvalidDataException("Unsupported campus archive");
-                data = new byte[length];
-                using var gz = new GZipStream(new MemoryStream(source, false), CompressionMode.Decompress);
-                for (int used = 0; used < length;)
-                {
-                    int n = gz.Read(data, used, length - used);
-                    if (n == 0) throw new EndOfStreamException();
-                    used += n;
-                }
-                if (gz.ReadByte() != -1) throw new InvalidDataException("Unexpected trailing data");
-            }
-            public int Int() { int n = BitConverter.ToInt32(data, cursor); cursor += 4; return n; }
-            public float Float() { float n = BitConverter.ToSingle(data, cursor); cursor += 4; return n; }
-            public int Count(int limit)
-            {
-                int n = Int();
-                if (n < 0 || n > limit) throw new InvalidDataException("Invalid record length");
+                int n=Math.Min(count,bytes.Length-at);
+                if(n>0)NativeArray<byte>.Copy(bytes,at,buffer,offset,n);
+                at+=n;
                 return n;
             }
-            public Vector4 Vector() => new Vector4(Float(), Float(), Float(), Float());
-            public T[] Array<T>(int count) where T : unmanaged
-            {
-                int length = checked(count * Marshal.SizeOf<T>());
-                var values = MemoryMarshal.Cast<byte, T>(data.AsSpan(cursor, length)).ToArray();
-                cursor += length;
-                return values;
-            }
-            public string Text() => Encoding.UTF8.GetString(Array<byte>(Count(4096)));
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => bytes.Length;
+            public override long Position { get=>at; set=>throw new NotSupportedException(); }
+            public override void Flush() {}
+            public override long Seek(long offset,SeekOrigin origin)=>throw new NotSupportedException();
+            public override void SetLength(long value)=>throw new NotSupportedException();
+            public override void Write(byte[] buffer,int offset,int count)=>throw new NotSupportedException();
         }
 
-        static Texture2D ReadMap(Input r, CampusBatches owner)
+        // Bounded staging for large mesh channels and skipped texture encodings.
+        sealed class Input : IDisposable
         {
-            int flags = r.Int(), width = r.Count(8192), height = r.Count(8192);
-            var raw = r.Array<byte>(r.Count(128 * 1024 * 1024));
-            bool rgba = (flags & 32) != 0, mip = (flags & 16) != 0;
+            readonly byte[] scratch=new byte[65536];
+            readonly BinaryReader reader;
+            int remaining;
+            public bool Finished => remaining==0 && reader.BaseStream.ReadByte()==-1;
+            public Input(NativeArray<byte> source)
+            {
+                int i=source.Length-4;
+                if(!BitConverter.IsLittleEndian||i<14)throw new InvalidDataException("Unsupported campus archive");
+                remaining=source[i]|(source[i+1]<<8)|(source[i+2]<<16)|(source[i+3]<<24);
+                if(remaining<=0||remaining>256*1024*1024)throw new InvalidDataException("Invalid campus archive size");
+                var gz=new GZipStream(new Packed(source),CompressionMode.Decompress);
+                reader=new BinaryReader(new BufferedStream(gz,65536));
+            }
+            public void Dispose()=>reader.Dispose();
+            void Reserve(int bytes)
+            {
+                if(bytes<0||bytes>remaining)throw new EndOfStreamException("Truncated campus record");
+                remaining-=bytes;
+            }
+            public int Int() { Reserve(4); return reader.ReadInt32(); }
+            public float Float() { Reserve(4); return reader.ReadSingle(); }
+            public int Count(int limit)
+            {
+                int n=Int();
+                if(n<0||n>limit)throw new InvalidDataException("Invalid record length");
+                return n;
+            }
+            public Vector4 Vector()=>new Vector4(Float(),Float(),Float(),Float());
+            void Fill(byte[] block,int count)
+            {
+                for(int done=0;done<count;)
+                {
+                    int n=reader.Read(block,done,count-done);
+                    if(n<=0)throw new EndOfStreamException();
+                    done+=n;
+                }
+            }
+            public void Skip(int count)
+            {
+                Reserve(count);
+                while(count>0)
+                {
+                    int n=Math.Min(count,scratch.Length);
+                    Fill(scratch,n);
+                    count-=n;
+                }
+            }
+            public T[] Array<T>(int count) where T : unmanaged
+            {
+                int length=checked(count*Marshal.SizeOf<T>());
+                Reserve(length);
+                var values=new T[count];
+                if(values is byte[] bytes)Fill(bytes,length);
+                else
+                {
+                    var dst=MemoryMarshal.AsBytes(values.AsSpan());
+                    for(int pos=0;pos<length;)
+                    {
+                        int n=Math.Min(length-pos,scratch.Length);
+                        Fill(scratch,n);
+                        scratch.AsSpan(0,n).CopyTo(dst.Slice(pos,n));
+                        pos+=n;
+                    }
+                }
+                return values;
+            }
+            public string Text()=>Encoding.UTF8.GetString(Array<byte>(Count(4096)));
+        }
+
+        static Texture2D ReadMap(Input r,CampusBatches owner)
+        {
+            int flags=r.Int(),width=r.Count(8192),height=r.Count(8192);
+            int max=SystemInfo.maxTextureSize;
+            int length=r.Count(128*1024*1024);
+            bool dual=(flags&64)!=0,small=dual&&(CampusGame.CompactRenderer||Math.Max(width,height)>max);
+            byte[] raw=null;
+            if(small)r.Skip(length);
+            else raw=r.Array<byte>(length);
+            if(dual)
+            {
+                int w=r.Count(2048),h=r.Count(2048),bytes=r.Count(128*1024*1024);
+                if(small)
+                {
+                    width=w;height=h;
+                    raw=r.Array<byte>(bytes);
+                }
+                else r.Skip(bytes);
+            }
+            if(width==0||height==0||width>max||height>max)
+                throw new InvalidDataException("Campus texture exceeds the selected device limit.");
+            bool rgba=(flags&32)!=0,mip=(flags&16)!=0;
+            #if HUMMER_REVIEW
+            if(dual)Debug.Log($"HUMMER_MAP small={small} size={width}x{height} cap={max}");
+            #endif
             var map = owner.Keep(new Texture2D(rgba ? width : 2, rgba ? height : 2,
                 TextureFormat.RGBA32, mip, (flags & 4) == 0));
             if (rgba)

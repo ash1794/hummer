@@ -23,9 +23,8 @@ function check(area){
     return values
   }
   const many=fn=>Array.from({length:int()},fn)
-  assert.equal(int(),0x32435548)
-  const textures=many(()=>{
-    const flags=int(),w=int(),h=int(),data=blob()
+  assert.equal(int(),0x33435548)
+  function verifyImage(flags,w,h,data){
     assert.ok(w>0&&h>0)
     if(flags&32)assert.equal(data.length,w*h*4)
     else if(data.readUInt16BE(0)===0xffd8){
@@ -42,8 +41,25 @@ function check(area){
       assert.equal(data.readUInt32BE(16),w)
       assert.equal(data.readUInt32BE(20),h)
     }
+  }
+  let compact=0
+  const textures=many(()=>{
+    const flags=int(),w=int(),h=int()
+    verifyImage(flags,w,h,blob())
+    assert.equal(!!(flags&64),Math.max(w,h)>2048,'every large map must ship with a reduced alternative')
+    if(flags&64){
+      assert(!(flags&32),'raw maps require a dedicated reduction policy')
+      const smallW=int(),smallH=int()
+      verifyImage(flags,smallW,smallH,blob())
+      assert(Math.max(smallW,smallH)<=2048)
+      assert(Math.abs(w/h-smallW/smallH)<.002)
+      if(w===2560&&h===3840)assert.deepEqual([smallW,smallH],[1280,1920])
+      compact++
+    }
     return [w,h]
   })
+  if(area==='Campus')assert(compact>0,'compact campus texture missing')
+  if(area==='Room-library')assert(compact>=2,'missing portable library surfaces')
   const materials=many(()=>{
     const kind=int()
     int() // render state
