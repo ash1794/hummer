@@ -162,6 +162,22 @@ namespace Hummer.Game
             Debug.Log("HUMMER_PLAYED count="+round.Count+" finish="+round.FinishTime+" errors="+runtimeErrors+" signedOff="+passed);
             Application.Quit(passed?0:1);
         }
+        IEnumerator TapWhileSteering(string wanted)
+        {
+            bool before=touch;
+            touch=true;
+            int owner=steeringFinger;
+            if(owner<0)steeringFinger=17;
+            yield return new WaitForEndOfFrame();
+            Rect cue=default;
+            for(int i=0;i<padCount;i++)
+                if(padTargets[i].command==PadCommand.Move&&padTargets[i].move==wanted)cue=padTargets[i].box;
+            if(cue.width<=0||!BeginControl(29,cue.center)||gazeFinger!=-1||steeringFinger!=(owner<0?17:owner))
+                Debug.LogError("Second thumb failed to own "+wanted+" during steering.");
+            else Debug.Log($"HUMMER_MULTITOUCH {wanted} steer={steeringFinger} flight={motor.Jumping} cue={cue}");
+            steeringFinger=owner;touch=before;
+        }
+
         IEnumerator ReviewShutter()
         {
             // Reproduce a real held-input run. A queued sit should stay put
@@ -172,7 +188,8 @@ namespace Hummer.Game
             stick=Vector2.up;
             BeginJump(Keyboard,default);Advance(3);EndJump(Keyboard);
             if(!CanQueuePose || motor.Jumping)Debug.LogError("Released crouch lost the second thumb.");
-            Act("sit");
+            yield return TapWhileSteering("sit");
+            if(!Queued)Debug.LogError("Second thumb missed the released crouch.");
             for(int i=0;i<100&&round.Count==0;i++)Advance(1);
             var shutter=player.position;
             Advance(9);
@@ -198,7 +215,7 @@ namespace Hummer.Game
                 Advance(13);
                 string wanted=pair==0?"sit":"roll";
                 if(!CanQueuePose||round.Upcoming!=wanted)Debug.LogError($"Missing in-flight {wanted}.");
-                Act(wanted);
+                yield return TapWhileSteering(wanted);
                 if(!Queued||pose==wanted||round.Count!=pair*2)Debug.LogError("Early pose should wait for landing.");
                 if(pair==1)yield return Snap("lounge-queued");
                 Advance(30);

@@ -60,11 +60,24 @@ namespace Hummer.Game
             }
         }
 
+        void ControlButton(Rect box,string caption,bool gold,float font,PadCommand command,string move=null)
+        {
+            if(!touch)
+            {
+                if(Button(box,caption,gold,font))TakeCommand(command,move);
+                return;
+            }
+            // Menu, door, two prompts and the move grid are the maximum.
+            padTargets??=new PadTarget[moves.Length+4];
+            padTargets[padCount++]=new PadTarget{box=box,command=command,move=move};
+            DrawButton(box,caption,gold,font);
+        }
+
         void MoveButton(Rect box,string move,string caption,bool gold,float font,bool pad=false)
         {
             if(move!="jump")
             {
-                if(Button(box,caption,gold,font))Act(move);
+                ControlButton(box,caption,gold,font,PadCommand.Move,move);
                 return;
             }
             // ReadControls handles the down and up edges, even with a second
@@ -77,6 +90,7 @@ namespace Hummer.Game
 
         void Dashboard()
         {
+            padCount=0;
             jumpCue=jumpPad=goalCue=goalHeader=default;
             float w=Width,h=Height,x=Left,y=Top,right=w-Right;
             bool late=round!=null;
@@ -162,14 +176,14 @@ namespace Hummer.Game
                 // remains reachable on touch even at the back of the stacks.
                 if(motor.InRoom&&Vector3.Distance(player.position,motor.RoomExit)>3.6f)
                 {
-                    if(Button(R(right-77,y+98,77,37),touch?"Exit":"Exit   B",false,15))Door();
+                    ControlButton(R(right-77,y+98,77,37),touch?"Exit":"Exit   B",false,15,PadCommand.Door);
                 }
                 else if(!string.IsNullOrEmpty(walk.DoorSlug)||motor.InRoom)
                 {
                     bool exit=motor.InRoom;
                     float dw=Mathf.Min(w-x-Right,touch?222:290);
                     string title=exit?"Return to campus":"Enter "+walk.DoorName;
-                    if(Button(R(w/2-dw/2,h-(touch?205:147),dw,43),touch?title:"[B]    "+title,true,16))Door();
+                    ControlButton(R(w/2-dw/2,h-(touch?205:147),dw,43),touch?title:"[B]    "+title,true,16,PadCommand.Door);
                 }
             }
             float middle=x+(Slim?183:240)+12;
@@ -256,7 +270,7 @@ namespace Hummer.Game
                         PoseFeedback(cue);
                     }
                     MoveButton(R(right-76,by,76,59),"jump","Jump",false,17,true);
-                    if(Button(R(right-161,by,78,59),expanded?"Close":"Moves",false,15))expanded=!expanded;
+                    ControlButton(R(right-161,by,78,59),expanded?"Close":"Moves",false,15,PadCommand.Menu);
                 }
                 else
                 {
@@ -265,15 +279,14 @@ namespace Hummer.Game
                     MoveButton(R(bx,h-100,98,64),primary,KeyHint(primary,false),!leading,19);
                     string secondary=primary=="jump"?"meow":"jump";
                     MoveButton(R(bx-80,h-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
-                    if(Button(R(bx+8,h-161,90,49),expanded?"Close":"Moves",false,16))expanded=!expanded;
+                    ControlButton(R(bx+8,h-161,90,49),expanded?"Close":"Moves",false,16,PadCommand.Menu);
                 }
                 if(expanded)
                 {
                     for(int i=0;i<moves.Length;i++)
                     {
                         Move a=moves[i];
-                        if(Button(R(right-280+94*(i%3),h-318+50*(i/3),90,46),a.label,a.id==wanted,15))
-                        {expanded=false;Act(a.id);}
+                        ControlButton(R(right-280+94*(i%3),h-318+50*(i/3),90,46),a.label,a.id==wanted,15,PadCommand.Choose,a.id);
                     }
                 }
                 else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,h-211);

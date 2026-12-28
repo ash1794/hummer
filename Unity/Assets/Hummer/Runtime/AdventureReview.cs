@@ -275,7 +275,8 @@ namespace Hummer.Game
                 Debug.Log($"HUMMER_THUMB target={ask} ticks={tick} afterRead={reach:F2} guide={visible}/{samples}");
                 if(tick>=1280 || walk.Request!=ask || reach<.57f)
                     Debug.LogError("Holding up ran through a greeting or lost the lawn.");
-                Act(ask);Advance(i==0?40:76);
+                yield return TapWhileSteering(ask);
+                Advance(i==0?40:76);
                 if(walk.Friends!=i+1)Debug.LogError("A moving greeting didn't count.");
                 StopSteering();Advance(70);
             }

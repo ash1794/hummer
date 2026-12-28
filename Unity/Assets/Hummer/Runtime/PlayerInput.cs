@@ -9,6 +9,39 @@ namespace Hummer.Game
         int jumpOwner=NoPress;
         Rect jumpCue, jumpPad, goalCue, goalHeader;
 
+        enum PadCommand { Move, Choose, Menu, Door }
+        struct PadTarget { public Rect box; public PadCommand command; public string move; }
+        PadTarget[] padTargets;
+        int padCount;
+
+        void TakeCommand(PadCommand command,string move)
+        {
+            switch(command)
+            {
+                case PadCommand.Door: Door();break;
+                case PadCommand.Menu: expanded=!expanded;break;
+                case PadCommand.Choose: expanded=false;Act(move);break;
+                default: Act(move);break;
+            }
+        }
+
+        // Match the last painted control before giving the pointer to the
+        // stick or camera. A button never acquires a drag or a release action.
+        bool BeginControl(int id,Vector2 point)
+        {
+            if(!playing||frozen||walk?.Ending==true)return false;
+            for(int i=padCount-1;i>=0;i--)
+            {
+                var target=padTargets[i];
+                if(!target.box.Contains(point))continue;
+                sound.Cue("hover");
+                inactive=0;
+                TakeCommand(target.command,target.move);
+                return true;
+            }
+            return BeginJump(id,point)||TurnTouch(id,point);
+        }
+
         bool TurnTouch(int id,Vector2 point)
         {
             // GUI.Button receives the primary pointer. A second thumb
@@ -142,6 +175,7 @@ namespace Hummer.Game
             landingPose="";
             steeringFinger=gazeFinger=-1;
             jumpOwner=NoPress;
+            padCount=0;
             jumpCue=jumpPad=goalCue=goalHeader=default;
             motor?.CancelJump();
         }
@@ -267,8 +301,7 @@ namespace Hummer.Game
                     if(id==jumpOwner)owned=true;
                     if(tap.phase==TouchPhase.Began)
                     {
-                        if(BeginJump(id,screen)){owned|=id==jumpOwner;continue;}
-                        if(TurnTouch(id,screen))continue;
+                        if(BeginControl(id,screen)){owned|=id==jumpOwner;continue;}
                         if(steeringFinger<0&&playing&&!photo&&screen.x<Width*.43f&&screen.y>Height*.48f)
                         {
                             steeringFinger=id;
@@ -310,10 +343,9 @@ namespace Hummer.Game
             {
                 var screen=new Vector2(pointer.x/Scale,y);
                 dragging=false;
-                if(!BeginJump(Mouse,screen))
+                if(!BeginControl(Mouse,screen))
                 {
-                    if(goalCue.Contains(screen))FaceGoal();
-                    else if(showPads&&playing&&!photo&&Vector2.Distance(screen,Pad)<=PadRadius)
+                    if(showPads&&playing&&!photo&&Vector2.Distance(screen,Pad)<=PadRadius)
                     {
                         steeringFinger=PointerPad;
                         stickCenter=Pad;

@@ -153,13 +153,17 @@ namespace Hummer.Game
         }
         bool Button(Rect r,string text,bool gold=false,float size=17,bool light=false)
         {
+            DrawButton(r,text,gold,size,light);
+            return Pressed(r);
+        }
+        void DrawButton(Rect r,string text,bool gold,float size,bool light=false)
+        {
             bool hover=r.Contains(Event.current.mousePosition);
             Color fill=gold?Gold:light?Pigment(0xf7dfba):Deep;
             Color fg=gold||light?Ink:Milk;
             Fill(r,hover?Gold:light?Pigment(0xd6b082):new Color(1,.94f,.79f,.38f),12);
             Fill(R(r.x+1,r.y+1,r.width-2,r.height-2),hover?Color.Lerp(fill,Color.white,.11f):fill,11);
             Label(R(r.x+6,r.y,r.width-12,r.height),text,size,fg,display);
-            return Pressed(r);
         }
         bool Pressed(Rect r)
         {
