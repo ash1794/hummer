@@ -204,7 +204,7 @@ namespace Hummer.Game
                 if(mode==Place.Adventure)
                 {
                     if(!host||!unrelated||unrelated.transform.parent!=host.transform||
-                       host.transform.childCount!=1||host.GetComponent<CampusSound>())
+                       host.transform.childCount!=1||host.GetComponent<CampusSound>()||host.GetComponent<AudioSource>())
                         Debug.LogError("Removing CampusGame must release only its own scene objects.");
                     if(host)Destroy(host);
                 }

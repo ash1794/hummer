@@ -155,6 +155,8 @@ namespace Hummer.Game
             // Adventure.Dispose banks the current combo and saves before teardown.
             walk?.Dispose(); walk=null;
             round?.Dispose(); round=null;
+            if(cast){cast.SetActive(false);Destroy(cast);cast=null;}
+            if(room){room.SetActive(false);Destroy(room);room=null;}
             CloseChart();
             DiscardMemories();
         }
@@ -164,8 +166,6 @@ namespace Hummer.Game
             ReleasePlay();
             ResetPresentation();
             if(hummer){hummer.FineCoat(false);hummer.ExitPortrait();}
-            if(cast){cast.SetActive(false);Destroy(cast);}
-            if(room){room.SetActive(false);Destroy(room);}
             if(campus)campus.SetActive(false);
             if(contact)contact.SetActive(false);
             if(studio)studio.SetActive(false);
@@ -277,6 +277,15 @@ namespace Hummer.Game
             ReleasePlay();
             if(RenderSettings.skybox==sky)RenderSettings.skybox=null;
             if(RenderSettings.sun==sun)RenderSettings.sun=null;
+            // Removing this component can leave the host and its unrelated
+            // children alive. Release only the objects created by this game.
+            if(sound)Destroy(sound);
+            if(eye)Destroy(eye.gameObject);
+            if(sun)Destroy(sun.gameObject);
+            if(player)Destroy(player.gameObject);
+            if(campus)Destroy(campus);
+            if(studio)Destroy(studio);
+            if(contact)Destroy(contact);
             ReleaseUI();
         }
         void Show(string text,float seconds=2.1f){toast=text;toastTime=seconds;}
