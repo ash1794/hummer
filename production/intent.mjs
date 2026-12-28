@@ -27,7 +27,7 @@ export const promises={
     'Unity/Assets/Hummer/Campus/ Unity/Assets/Hummer/Adventure/PitchBall Unity/Export/courtyards Unity/Export/catnap Unity/Export/campus Unity/Export/ground src/rooms/ src/architecture src/atmosphere src/doors src/dhaba src/garden src/grounding src/journal src/layout src/lawn src/life src/paving src/perches src/physics src/props src/scale src/students src/trails src/trees src/world src/campus-props src/campus/',
     'Block a broken route, invisible obstacle, decorative perch without a landing, or ledge that cannot be left.',
     'Follow a normal route through Mess Lawns, the Dhaba, Sunken Field, library and amphitheatre. Land on a garden seat and catch the library ledge. Ask a campus player what they recognise and which path feels false.',
-    'campus-props lawn dhaba toofan approach player-perches required-catch camera-benches camera-reading','campus-routes campus-memories lawn-browser player-journal player-perches required-catch'),
+    'unity-campus-shader campus-props lawn dhaba toofan approach player-perches required-catch camera-benches camera-reading','campus-routes campus-memories lawn-browser player-journal player-perches required-catch'),
   class:area('Eight students and a class photo in 45 seconds',
     'Unity/Assets/Hummer/Class/ Unity/Assets/Hummer/Runtime/ClassSnapshot Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/PlayerReview Unity/Assets/Hummer/Runtime/CampusGame src/bell src/class src/late src/audio src/students src/controls src/game src/main index.html tests/late/',
     'Stop an automatic clock start, repeated-input win, mismatched guest, clipped portrait, lost record or change to the adventure.',
@@ -37,12 +37,12 @@ export const promises={
     'Unity/Assets/Hummer/Adventure/ Unity/Export/adventure Unity/Assets/Hummer/Runtime/AdventureReview Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/CampusGame src/actions src/adventure src/combos src/wardrobe src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
     'Stop repeated discovery payouts, passive income, unasked invitations in Free roam, lost saves, a skipped catch, challenge spillover or automatic sharing.',
     'Start Free roam from the title. Visit two rooms, equip Brick and reload. Choose Adventure and keep your coins and visits. Meow once, tag Chai, purr beside Toofan and pounce with Nimbu. Each greeting must point to the next friend. Reach sunset, then check the best line, both crops and the invitation link.',
-    'adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves wardrobe-browser','player-bandanas player-butterflies scorecard storage-browser sunset player'),
+    'unity-stats adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves wardrobe-browser','player-bandanas player-butterflies scorecard storage-browser sunset player'),
   delivery:area('A private source workspace and a self-contained, playable build',
-    'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ Unity/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
+    'tests/unity/ tests/studio/ tests/unity-stats.sh tests/PlayStatsChecks.cs public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ Unity/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
     'Reject unreviewed files, a stale build, missing notices, unintended connections, a broken retry or a partial rollback.',
     'Verify the live origin and every response against the candidate. Test clean profiles and real phone performance. Publication of source or a contest entry is separate.',
-    'actors blender preflight source-audit studio unity-cli unity-published-fixture','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
+    'actors blender preflight source-audit studio unity-cli unity-published-fixture unity-stats unity-campus-shader','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
 }
 
 // These run on a packaged Unity player with its own loopback server and
@@ -52,8 +52,7 @@ export const unityPlayerChecks={
   'tests/unity-play.mjs':'class',
   'tests/unity-published.mjs':'delivery',
   'tests/unity-host.mjs':'delivery',
-  'tests/unity-delivery.mjs':'delivery',
-  'tests/unity-stats.mjs':'evening'
+  'tests/unity-delivery.mjs':'delivery'
 }
 export const phases=['unit','play','ship']
 export function coveredBy(paths){

@@ -16,6 +16,30 @@ Keep the WebGL IL2CPP version in the supplied terms in sync with the build and t
 
 The command prints JSON containing the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the social preview JPEG, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
 
+## Verification
+
+Use a current Node installation, `npm ci`, Python 3 and Chrome or a compatible Chromium with WebGL 2. Set `CHROME_CHANNEL` to an empty string to use Playwright’s bundled Chromium in the Unity browser checks. The site and compressed portal checks also need Playwright WebKit. Install the necessary browsers before testing offline.
+
+From the project root, run the parts that cover the change. Flags can be combined. All tests write to ignored folders in `checks/`. The only command below that contacts the public website is the final origin verification.
+
+```sh
+npm run test:unity
+npm run test:staged
+node Unity/sync.mjs
+npm run test:unity -- --editor --mutations
+npm run test:unity -- --mac
+npm run test:unity -- --site "$SITE" --portal "$PLAIN" --portal "$COMPRESSED"
+```
+
+- The first command runs source preflight, synthetic export failures, the WebGL probe, source privacy checks, the stats shell, the broken-origin fixture and both packagers without opening Unity. The staged command also checks the Git index in isolation. Include each intended source file in the index first.
+- For `--editor`, sync assets and close the project in the matching Unity Editor. This pass checks imported data and the bundled C# compiler, compares the movement replay to the scene, runs Editor checks and exercises 10,000 seeded rounds. The shell checks require a POSIX environment. Use `UNITY_SCRIPTING` if the SDK is outside the expected Hub folders.
+- `--mutations` tests an isolated copy of Unity. Six intentional logic changes must trigger their own named assertions. The clean project must pass before and after. A missing Editor licence, compile failure or timeout is a failed test. Each copy lives under `checks/` and is removed on exit.
+- `--mac` builds and opens the private review player in two sizes. This exercises the two story endings, low and high quality, photo cancellation, memory lifetimes and touch layout. Keep the review player out of distribution.
+- Set `SITE` to the parent of the packaged `unity/` folder with the icon and cover. Each optional `--portal` takes a portable export directory containing `distribution.json`. Their build IDs must agree. The tests use loopback servers and intercept external requests. Use `--tracker "$LOCAL_TRACKER"` with `--site` to exercise a previously saved tracker in place of the test double. The player checks measure the initial response, a failed bootstrap, retry, warm return, two-finger control, visible mode changes, audio across reloads and the actual JPEG download. Check the recorded images and test physical phones separately.
+- After an approved release, run `node tests/unity-published.mjs https://hummer.ash1794.me "$SITE"` with the exact frozen directory for that release. This checks redirects and asset headers and bytes without running the page or recording a visit. Keep the previous build available until the new one passes.
+
+See the [issue-by-issue guide](../../design/ENGINEERING-REVIEW.md) for the boundary cases and remaining device checks.
+
 ## Serving the result
 
 Mount the generated directory at `/unity/`. The cover and icon use `/hummer.webp` and `/hummer.svg`. The terms and notices live at `/unity/terms.txt` and `/unity/licenses.txt`. Redirect the root to the game and preserve query strings and challenge fragments. Its fonts and player files live under `/unity/build/<id>/`. Keep the page URL stable for browser saves. Revalidate the page, terms and notices, and cache the files under each release ID as immutable.

@@ -24,12 +24,13 @@ export const job=(name,file,args=[],env={},timeout=120)=>({name,cmd:process.exec
 export function suite(phase,{focus,url,dir,full=false,repo}={}){
   if(phase!=='unit'&&!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url))throw Error('Expected temporary loopback server')
   const list=[]
+  const cases=casesFor(phase,focus)
   const add=(name,args=[],tag='',env={})=>list.push(job(phase+'-'+name+tag,'tests/'+name+'.mjs',args,{...url&&{URL:url},...env},phase==='unit'?60:360))
-  for(const n of casesFor(phase,focus)){
+  for(const n of cases){
     if(phase==='unit'){
       if(n==='source-audit'){
         // Audit Git history only on an exact committed candidate.
-        if(full)add(n,[repo])
+        add(n,full?[repo]:['--snapshot'])
       }else add(n)
     }else if(phase==='play'){
       switch(n){
@@ -51,6 +52,12 @@ export function suite(phase,{focus,url,dir,full=false,repo}={}){
         break
       default:add(n,[url])
     }
+  }
+  // Distribution tests use the real entry points with throwaway fixtures.
+  // They must also run in a staged snapshot with no Editor or imported assets.
+  if(phase==='unit'&&cases.includes('unity-cli')){
+    list.push(job('unit-unity-package','Unity/Web/package.test.mjs'),
+      {name:'unit-unity-portable',cmd:process.platform==='win32'?'python':'python3',args:['Unity/Export/portable.test.py'],env:{},timeout:60})
   }
   return list
 }

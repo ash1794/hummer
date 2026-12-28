@@ -20,6 +20,8 @@ The official website uses self-hosted Plausible to count visits and [game milest
 
 Use the editor release in [ProjectVersion.txt](Unity/ProjectSettings/ProjectVersion.txt) with Web Build Support. Run `npm ci` and `node Unity/sync.mjs` from this directory, then open the `Unity` folder as the editor project. Use `node Unity/cli.mjs check` and `node Unity/cli.mjs web` with that project closed in the editor. [Build, package and test](Unity/Web/README.md) the Web player before distributing it. See the [distribution plan](ops/UNITY-DISTRIBUTION.md) for the portable builds.
 
+Use `npm run test:unity` for the fast source, packaging, shader and analytics checks. The [engineering review](design/ENGINEERING-REVIEW.md) maps each finding to its regression check. The [Unity verification commands](Unity/Web/README.md#verification) include native play, a simulated phone, faulty inputs and a local rehearsal of the packaged release.
+
 ### Earlier browser implementation
 
 The following command starts the frozen Three.js implementation for reference. It also supplies the shared campus, motion and artwork used in the Unity export.

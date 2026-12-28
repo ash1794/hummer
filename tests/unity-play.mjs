@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { steerAndPose } from './studio/unity-touch.mjs'
+import { desktopFrame, verifyDesktop, verifyPhoto } from './studio/unity-visuals.mjs'
 import { servePackage } from './unity-host.mjs'
 
 const [target,name,mode='desktop']=process.argv.slice(2)
@@ -18,9 +20,10 @@ const errors=[],log=[],downloads=[]
 const mobile=mode!=='desktop',ios=mode==='webkit'
 const viewport=ios?{width:375,height:812}:mobile?{width:390,height:750}:{width:1152,height:740}
 const origin=new URL(url).origin
+const audioHistory={},frames={}
 let browser
 try {
-  browser=ios?await webkit.launch():await chromium.launch({channel:'chrome',args:['--mute-audio']})
+  browser=ios?await webkit.launch():await chromium.launch({channel:(process.env.CHROME_CHANNEL??'chrome')||undefined,args:['--mute-audio']})
   const device=ios?devices['iPhone 13']:devices['Pixel 7']
   const page=await browser.newPage({
     ...mobile?device:{},viewport,screen:viewport,deviceScaleFactor:mobile?2.75:1,acceptDownloads:true
@@ -43,6 +46,12 @@ try {
   await page.addInitScript(()=>{
     // The release smoke test must not add artificial visits to the live site.
     if(location.origin==='https://hummer.ash1794.me')localStorage.setItem('plausible_ignore','true')
+    window.fullscreenCalls=0
+    const fullscreen=Element.prototype.requestFullscreen
+    if(fullscreen)Element.prototype.requestFullscreen=function(...args){
+      window.fullscreenCalls++
+      return fullscreen.apply(this,args)
+    }
     window.audioProof=0
     window.audioBeds={created:[],played:{}}
     const create=BaseAudioContext.prototype.createBuffer
@@ -77,10 +86,33 @@ try {
     await canvas.waitFor({state:'visible'})
     await frame.locator('#unity-loading-container').waitFor({state:'hidden',timeout:95000})
   }
+  const checkMode=async label=>{
+    const [audio,beds]=await canvas.evaluate(()=>[window.audioProof,window.audioBeds])
+    assert(audio>0,'No non-silent sound scheduled')
+    assert.deepEqual(beds.created,[],'Long source PCM copied into a second runtime buffer')
+    for(const ms of [26650,47988]){
+      const key=Object.keys(beds.played).find(k=>Math.abs(Number(k)-ms)<100)
+      assert(key,'Missing decoded ambience at '+ms+' ms')
+    }
+    for(const {step,gap} of Object.values(beds.played))
+      assert(step<.05 && gap<.005,'Discontinuous or padded ambient loop')
+    audioHistory[label]={audio,beds}
+    if(hosted){
+      const portal=await canvas.evaluate(()=>({
+        hosted:document.querySelector('meta[name="hummer-portal"]')?.content,
+        payment:!!document.querySelector('meta[name="hummer-india"]'),
+        stats:!!(document.querySelector('#hummer-stats')||window.plausible||window.hummerEvent),
+        fullscreen:window.fullscreenCalls
+      }))
+      assert.deepEqual(portal,{hosted:'1',payment:false,stats:false,fullscreen:0},label+' portal isolation')
+    }
+  }
   const wait=ms=>page.waitForTimeout(ms)
   const shot=async (label,ms=550)=>{
     await wait(ms)
-    await page.screenshot({path:join(out,label+'.png'),scale:'css'})
+    const picture=await page.screenshot({path:join(out,label+'.png'),scale:'css'})
+    if(!mobile)frames[label]=await desktopFrame(picture)
+    return picture
   }
   const key=async (k,ms=120)=>{await page.keyboard.down(k);await wait(ms);await page.keyboard.up(k)}
   await ready()
@@ -133,33 +165,48 @@ try {
   const data=readFileSync(path)
   assert(data.length>9000 && data[0]===255 && data[1]===216 && data.at(-2)===255 && data.at(-1)===217)
   assert.equal(downloads.length,1,'duplicate photo export')
+  const photo=await verifyPhoto(data,dims)
   await shot('saved')
+  if(hosted&&!mobile)await key('F11')
+  await checkMode('adventure')
   if(!mobile){
     await page.reload({waitUntil:'domcontentloaded'})
     await ready();await wait(1400);await tap(16,120)
     await key('o');await shot('free-roam',1600)
     await key('g');await shot('groom',950)
+    await checkMode('roam')
     await page.reload({waitUntil:'domcontentloaded'})
     await ready();await wait(1400);await tap(16,120)
     await key('t');await shot('lane',1800)
-    await key('Space');await shot('hop',365)
-    await wait(540);await key('c');await shot('first-pair',1100)
+    await key('Space');await shot('hop',310)
+    await key('x');await shot('first-pair',1390)
     await page.keyboard.down('Space');await shot('hold',2090)
     await page.keyboard.up('Space');await shot('leap',330)
     await wait(1000);await key('Tab');await shot('pause')
   }
-  const [audio,beds]=await canvas.evaluate(()=>[window.audioProof,window.audioBeds])
-  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,beds,downloads,jpeg:data.length,errors}
-  writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))
-  console.log(proof)
-  assert(audio>0,'No non-silent sound scheduled')
-  assert.deepEqual(beds.created,[],'Long source PCM copied into a second runtime buffer')
-  for(const ms of [26650,47988]){
-    const key=Object.keys(beds.played).find(k=>Math.abs(Number(k)-ms)<100)
-    assert(key,'Missing decoded ambience at '+ms+' ms')
+  let thumbs
+  if(mode==='touch'){
+    await page.reload({waitUntil:'domcontentloaded'})
+    await ready();await wait(1400)
+    await tap(w*.44,h*.707)
+    await shot('thumbs-lane',1480)
+    thumbs=await steerAndPose(page,canvas,shot,w,h)
   }
-  for(const {step,gap} of Object.values(beds.played))
-    assert(step<.05 && gap<.005,'Discontinuous or padded ambient loop')
+  if(!ios)await checkMode('class')
+  const {audio,beds}=audioHistory[mobile?'adventure':'class']
+  const proof={mode,profile:hosted?.profile||'site',unity:hosted?.unity,bytes:hosted?.total,homeMs,coverPercent,dims,audio,beds,audioHistory,frames,thumbs,photo,downloads,jpeg:data.length,errors}
+  writeFileSync(join(out,'results.json'),JSON.stringify(proof,null,2))
+  console.log(mode,proof.profile,proof.unity||'',{homeMs,coverPercent,dims,audio,photo,downloads,errors})
+  if(!mobile){
+    verifyDesktop(frames)
+    // A screenshot with working pixels from the previous state cannot pass
+    // as a new action. Also catches overly permissive visual thresholds.
+    for(const [after,before] of [['profile','meet'],['groom','free-roam'],['hop','lane'],
+      ['first-pair','hop'],['leap','hold'],['pause','leap']]){
+      assert.throws(()=>verifyDesktop({...frames,[after]:frames[before]}),assert.AssertionError,
+        'The display check accepted stale pixels for '+after)
+    }
+  }
   assert.deepEqual(errors,[])
 } catch(error) {
   const page=browser?.contexts()[0]?.pages()[0]

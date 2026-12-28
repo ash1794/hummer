@@ -13,6 +13,7 @@
     "test": "node production/studio.mjs test",
     "test:matches": "node tests/late/run.mjs",
     "test:swarm": "node tests/swarm/run.mjs",
+    "test:unity": "node production/unity-checks.mjs",
     "test:staged": "node production/studio.mjs staged",
     "save": "node production/studio.mjs save",
     "proof": "node production/studio.mjs proof",

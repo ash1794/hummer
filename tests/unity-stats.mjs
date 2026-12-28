@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright'
 
 const args=process.argv.slice(2)
-assert(args.length<=2,'node tests/unity-stats.mjs [<preview>] [<saved tracker>]')
+assert(args.length<=2,'node tests/unity-stats.mjs [<preview>] [<saved tracker> | --fixture]')
 const root=args.length===2?args[0]:null
 const assets=root||fileURLToPath(new URL('../public/',import.meta.url))
 const html=root?readFileSync(join(root,'unity/index.html'),'utf8'):
@@ -23,7 +23,7 @@ const invalid='?utm_source=private%40test&utm_medium=%2Fsecret&utm_campaign='+'a
 
 // Model the tracker queue and transform hook. A native pageview can enable
 // automatic engagement requests outside that hook, including on tab hide.
-const tracker=args.length?readFileSync(args.at(-1),'utf8'):`(() => {
+const tracker=args.length && args.at(-1)!=='--fixture'?readFileSync(args.at(-1),'utf8'):`(() => {
   const {o,q}=window.plausible;
   const send=event=>fetch('${api}',{method:'POST',body:JSON.stringify(event)});
   function track(name, options={}) {

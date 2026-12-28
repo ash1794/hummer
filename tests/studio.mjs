@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,symlinkSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import sharp from 'sharp'
+import {verifyPhoto} from './studio/unity-visuals.mjs'
 import {auditCoverage,suite} from '../production/suites.mjs'
 import {coveredBy,promises} from '../production/intent.mjs'
 import {find,locate} from '../production/find.mjs'
@@ -10,6 +12,12 @@ import {freeze,measure,unchanged} from '../production/artifact.mjs'
 import {checkPackaging} from './studio/packaging.mjs'
 import {checkReview} from './studio/review.mjs'
 
+// A complete JPEG, even one much larger than 9 KB, can be a blank frame.
+const blank=await sharp({create:{width:1920,height:1080,channels:3,background:'#000'}})
+  .jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer()
+assert(blank.length>9000)
+await assert.rejects(verifyPhoto(blank,[1920,1080]),/Blank or flat/)
+await assert.rejects(verifyPhoto(blank,[390,844]),/wrong size/)
 const coverage=auditCoverage()
 assert(coverage.resources>=10)
 assert.throws(()=>auditCoverage([...readdirSync('tests'),'lost-suite.mjs']),/Unassigned lost-suite/)
@@ -27,12 +35,23 @@ for(const [file,area] of [
   ['Unity/Assets/Hummer/Runtime/ClassSnapshot.cs','class'],
   ['Unity/Export/courtyards.mjs','campus'],
   ['Unity/Assets/Hummer/Adventure/CampusFriends.Run.cs','evening'],
-  ['tests/unity-play.mjs','class']
+  ['tests/unity-play.mjs','class'],
+  ['tests/unity-stats.mjs','evening'],
+  ['tests/unity-campus-shader.mjs','campus'],
+  ['Unity/Export/portable.py','delivery']
 ])assert(coveredBy([file]).includes(area),file)
 assert.match(locate('Unity/Assets/Hummer/Runtime/AdventureReview.cs#ReviewLawn'),/:\d+  ReviewLawn$/)
 const moved=coveredBy(['src/cat.js'])
 assert(moved.includes('likeness')&&moved.includes('motion'))
 for(const k of Object.keys(promises))assert(suite('unit',{focus:[k]}).length)
+const steps=suite('unit')
+assert.equal(new Set(steps.map(t=>t.name)).size,steps.length)
+for(const path of ['tests/unity-cli.mjs','tests/unity-published-fixture.mjs','tests/unity-stats.mjs',
+  'tests/unity-campus-shader.mjs','Unity/Web/package.test.mjs','Unity/Export/portable.test.py'])
+  assert(suite('unit',{focus:['delivery']}).some(t=>t.args[0]===path),path)
+const auditArgs=options=>suite('unit',options).find(t=>t.name==='unit-source-audit').args
+assert.deepEqual(auditArgs({}),['tests/source-audit.mjs','--snapshot'])
+assert.deepEqual(auditArgs({full:true,repo:'release'}),['tests/source-audit.mjs','release'])
 assert.throws(()=>suite('ship',{url:'https://example.invalid/'}))
 assert.throws(()=>suite('play',{url:'http://127.0.0.1:8000/something'}))
 const variants=suite('ship',{url:'http://127.0.0.1:5678/',dir:'example',full:true})
