@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Hummer on Campus · Local Luau preview</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="game" aria-label="Hummer on Campus" tabindex="0"></canvas>
+<section id="home">
+  <header><b>Game by ash1794</b><span>Local Luau preview</span></header>
+  <div class="intro">
+    <h1>Hummer <span><i>on</i> Campus</span></h1>
+    <p class="kicker">Choose a mode</p>
+    <div id="modes">
+      <button data-mode="adventure" class="gold"><kbd>Enter</kbd><span>Adventure<small>Meow to Chai. Invite five cats to nap.</small></span><b>Story</b></button>
+      <button data-mode="class"><kbd>T</kbd><span>Late to class<small>Jump. Pose. Stop eight students for photos.</small></span><b>45s</b></button>
+      <button data-mode="roam"><kbd>O</kbd><span>Free roam<small>Find butterflies. Earn coins for bandanas.</small></span><b>No timer</b></button>
+      <div class="row twins"><button data-mode="studio"><kbd>H</kbd>Meet Hummer</button><button data-cmd="help"><kbd>?</kbd>How to play</button></div>
+    </div>
+  </div>
+  <footer><button data-cmd="sound">Mute</button><span>Ashoka University, Sonipat<br><small>Unofficial fan game</small></span></footer>
+</section>
+<section id="play" hidden>
+  <div id="hud">
+    <div class="top left">
+      <button id="goal" data-cmd="focus"></button>
+      <div id="wallet" class="row"><button data-cmd="map">Map <kbd>M</kbd></button><button id="coins" data-cmd="wardrobe"></button></div>
+    </div>
+    <div class="top right">
+      <div class="row"><button id="switch"></button><button id="pause" data-cmd="pause">Pause</button></div>
+      <button id="camera" data-cmd="shot">Photo <kbd>V</kbd></button>
+    </div>
+    <div id="target"><button data-cmd="focus"></button></div>
+    <output id="note"></output>
+    <div id="dock">
+      <button id="door" hidden data-cmd="door">Enter</button>
+      <div id="moves"></div>
+      <div id="classControls"><button id="classAction" class="gold"></button><progress max="1" value="0"></progress></div>
+      <div class="row" id="angles"><button data-angle="0" class="gold">Full body</button><button data-angle="1">Profile</button><button data-angle="2">Portrait</button></div>
+    </div>
+    <div id="touch">
+      <div id="pad" role="group" aria-label="Walk or run"><span></span></div>
+      <div><button id="more" data-cmd="moves">Moves</button><button id="leap" class="gold">Jump</button></div>
+    </div>
+    <div id="print" hidden><canvas></canvas><b></b></div>
+    <div id="flash"></div>
+  </div>
+</section>
+<dialog id="modal"></dialog>
+<output id="loading">Preparing Hummer…</output>
+<script type="module" src="/app.js"></script>
+</body></html>
