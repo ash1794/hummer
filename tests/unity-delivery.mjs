@@ -32,10 +32,10 @@ for(const path of ['/unity/index.html','/hummer.webp','/hummer.svg',
 }
 let failOnce=true
 const server=createServer((req,res)=>{
-  const path=new URL(req.url,'http://localhost/').pathname
+  const {pathname:path,search}=new URL(req.url,'http://localhost/')
   seen.push(path)
   if(path==='/'||path==='/unity'){
-    res.writeHead(302,{Location:'/unity/','Cache-Control':'no-store'})
+    res.writeHead(302,{Location:'/unity/'+search,'Cache-Control':'no-store','Referrer-Policy':'strict-origin'})
     return res.end()
   }
   if(failOnce && path===prefix+'Web.loader.js'){
@@ -58,11 +58,23 @@ try{
   browser=privateWindow?await chromium.launch(options):await chromium.launchPersistentContext('',{...options,...device})
   const page=privateWindow?await browser.newPage(device):await browser.newPage()
   page.on('pageerror',e=>errors.push(e.message))
-  page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!/^(blob:|data:)/.test(r.url()))errors.push('Offsite '+r.resourceType())})
   const cdp=await page.context().newCDPSession(page)
   await cdp.send('Network.enable')
+  // A Playwright page.route disables the HTTP cache and defeats the warm-start test.
+  // Stop external traffic at request time and keep the browser cache in play.
+  cdp.on('Fetch.requestPaused',async({requestId,request,resourceType})=>{
+    const local=request.url.startsWith(origin+'/')||/^(blob:|data:)/.test(request.url)
+    if(!local)errors.push('Offsite '+resourceType)
+    try{
+      if(local)await cdp.send('Fetch.continueRequest',{requestId})
+      else await cdp.send('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})
+    }catch(e){if(!page.isClosed())errors.push(e.message)}
+  })
+  await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]})
   const shot=async label=>page.screenshot({path:join(out,label+'.png'),scale:'css'})
-  await page.goto(origin+'/#late=2')
+  const query='?utm_source=delivery&test=one%20two'
+  await page.goto(origin+'/'+query+'#late=2')
+  assert.equal(page.url(),origin+'/unity/'+query+'#late=2','Redirect lost query or fragment')
   const retry=page.locator('#retry')
   await retry.waitFor({state:'visible',timeout:6000})
   assert.match(await page.locator('#message').textContent(),/connection/i)
@@ -90,6 +102,7 @@ try{
     await shot('halfway')
   }
   const cold=await menu('cold')
+  assert.equal(new URL(page.url()).search,query,'Retry lost campaign parameters')
   assert.deepEqual(seen.filter(p=>p.startsWith(prefix+'Web.')).sort(),files.map(f=>prefix+f).sort())
   seen.length=0
   await page.goto(origin+'/unity/?repeat=1#late=2',{waitUntil:'domcontentloaded'})

@@ -42,7 +42,7 @@ export const promises={
     'public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ Unity/ index.html vite.config.js package ops/ production/ tools/ .gitignore',
     'Reject unreviewed files, a stale build, missing notices, unintended connections, a broken retry or a partial rollback.',
     'Verify the live origin and every response against the candidate. Test clean profiles and real phone performance. Publication of source or a contest entry is separate.',
-    'actors blender preflight source-audit studio unity-cli','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
+    'actors blender preflight source-audit studio unity-cli unity-published-fixture','rooms-relay visitors-browser','startup coat-cache release published published-fixture')
 }
 
 // These run on a packaged Unity player with its own loopback server and
@@ -50,6 +50,7 @@ export const promises={
 // Each entry names the gameplay promise it exercises, including its helper.
 export const unityPlayerChecks={
   'tests/unity-play.mjs':'class',
+  'tests/unity-published.mjs':'delivery',
   'tests/unity-host.mjs':'delivery',
   'tests/unity-delivery.mjs':'delivery',
   'tests/unity-stats.mjs':'evening'
