@@ -1,0 +1,4 @@
+interface:
+  display_name: "Character Sculpt"
+  short_description: "Build, retopologize and verify a character in Blender"
+  default_prompt: "Use $character-sculpt to compare the grey sculpt of my character with its references, then retopologize the approved shape and check the bends."

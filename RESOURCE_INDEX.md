@@ -4,6 +4,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 
 | What needs work | Read first | Check |
 | --- | --- | --- |
+| Grey sculpt, retopology, baking, skinning and blind art review | `.agents/skills/character-sculpt/SKILL.md` · `.agents/skills/character-sculpt/references/checks.md` | `.agents/skills/character-sculpt/references/hummer.md` |
 | Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |
 | Ear flicker or pixels changing on repaint | `src/cat.js#coatShader` · `Unity/Assets/Hummer/Character/HummerPigment.hlsl` | `tests/replay.mjs` |
 | Ear rim, inner fringe or cheek clips on a roll | `src/grounding.js#cupContact` · `src/grounding.js#cheekContact` | `tests/ear-contact.mjs` |
