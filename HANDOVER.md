@@ -4,9 +4,15 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### Website release · 27 December 2026
+### Website release · 28 December 2026
 
-The [live player](https://hummer.ash1794.me/) is `583405e8449b7e1752fe8903`. It adds [website play counts](Unity/Web/README.md#website-play-counts) to the keyboard camera build. The tagged production check reached the first class photo. An isolated touch replay exercised all eight students, a challenge copy and a second start without sending test events. WebKit emulation on the live site confirmed a photo export with tracking disabled. The portal packages keep their own release schedule.
+The [live site](https://hummer.ash1794.me/) uses `352e65358c4cd73ff7930ae4`. A dedicated JPEG now supplies [the link preview](https://hummer.ash1794.me/unity/build/352e65358c4cd73ff7930ae4/hummer-on-campus.jpg). LinkedIn Post Inspector rendered it on the root URL. The Twitterbot and browser checks returned the same JPEG. The [promo pack](https://hummer.ash1794.me/unity/build/f1ae56b3f25ba331c705cd6a/Hummer-on-Campus-Promos.zip) contains the link, landscape, Story and feed images plus two paintings without lettering. See [link previews](Unity/Web/README.md#link-previews).
+
+The four Unity player files and three fonts matched the previous release byte for byte. The touch browser check passed with photo export. A physical Android check is still open. Portal builds remain separate.
+
+### Previous analytics release · 27 December 2026
+
+The previous release was `583405e8449b7e1752fe8903`. It added [website play counts](Unity/Web/README.md#website-play-counts) to the keyboard camera build. The tagged production check reached the first class photo. An isolated touch replay exercised all eight students, a challenge copy and a second start without sending test events. WebKit emulation on the live site confirmed a photo export with tracking disabled. The portal packages keep their own release schedule.
 
 ### Previous keyboard camera release
 

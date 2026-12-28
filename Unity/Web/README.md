@@ -12,13 +12,21 @@ node Unity/Web/package.mjs \
 
 Use the uncompressed release export from `node Unity/cli.mjs web`. The build directory must contain exactly `Web.data`, `Web.wasm`, `Web.framework.js` and `Web.loader.js`. The packager checks the archive table, game markers, loader size information, WebAssembly module, symbol files and common local path strings. A warning counts known Unity IL2CPP diagnostics that contain the public creator handle. The exported bytes stay intact. These checks cannot establish the provenance of compressed game assets. Use a reviewed build.
 
-The command prints JSON containing the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
+The command prints JSON containing the full SHA-256 digest, a 24-character release ID and the public build path. The hash covers the four files, the three WOFF2 fonts, the social preview JPEG, the HTML template, the supplied terms and the generated licence notices. Renaming a source directory or changing a Vite filename suffix leaves the ID unchanged.
 
 ## Serving the result
 
 Mount the generated directory at `/unity/`. The cover and icon use `/hummer.webp` and `/hummer.svg`. The terms and notices live at `/unity/terms.txt` and `/unity/licenses.txt`. Redirect the root to the game and preserve query strings and challenge fragments. Its fonts and player files live under `/unity/build/<id>/`. Keep the page URL stable for browser saves. Revalidate the page, terms and notices, and cache the files under each release ID as immutable.
 
-Add `precompressed br gzip` inside the site's existing [Caddy file_server](https://caddyserver.com/docs/caddyfile/directives/file_server) block. Keep the original files and their `.br` and `.gz` siblings together. The browser requests the original names. Serve `.wasm` as `application/wasm`, `.js` as JavaScript and `.data` as `application/octet-stream`. The package uses Brotli quality 8 and gzip level 9 for the player, HTML and terms. WOFF2 files are already compressed.
+Add `precompressed br gzip` inside the site's existing [Caddy file_server](https://caddyserver.com/docs/caddyfile/directives/file_server) block. Keep the original files and their `.br` and `.gz` siblings together. The browser requests the original names. Serve `.wasm` as `application/wasm`, `.js` as JavaScript and `.data` as `application/octet-stream`. The package uses Brotli quality 8 and gzip level 9 for the player, HTML and terms. WOFF2 and JPEG files are already compressed.
+
+## Link previews
+
+The game loads `/hummer.webp`. The social card is the separate 1200 × 630 baseline JPEG `Unity/Web/hummer-on-campus.jpg`. Packaging gives it an absolute URL under the release ID. The X and Open Graph tags should agree. The portable exporter removes these tags and omits the card.
+
+To typeset new promotional artwork, run `node ops/promo.mjs <wide.png> <tall.png> <new-output-folder>` with the two finished paintings. It uses the in-game brushstroke and local fonts. Review the link card at small size and the landscape, Story and feed posters at their intended aspect ratios. Keep faces, lettering and web addresses clear of interface controls. Copy only the approved `Hummer-link.jpg` to `Unity/Web/hummer-on-campus.jpg`, update the `socialPreview` digest in `production/preflight.mjs` and check that both alt tags describe the new art. Keep private references out of the source tree.
+
+Run `node Unity/Web/package.test.mjs checks/engine/Web/Build "$MAIN_FREEZE"`. After deployment, open the root URL in [LinkedIn Post Inspector](https://www.linkedin.com/post-inspector/), verify the preview visually and fetch the image with Twitterbot's user agent. Checking metadata alone cannot verify a platform's cached thumbnail.
 
 ## Website play counts
 

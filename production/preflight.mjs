@@ -12,6 +12,8 @@ const scopeFile='ops/source-scope.json'
 const shared=['src/sharing.css','src/sharing.js','src/visitors.js','src/walk.js']
 // Authoring input only. It must never be copied to public/ or imported by src/.
 const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434'
+// Public, finished link card only. The painting inputs stay outside the public tree.
+const socialPreview='335543931a3da6d4d901a3173dbefc86ba6c4f7812f8ac19c91fccfd3d7e08c7'
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const limit=32*1024*1024
 // Unity skips folders ending with a tilde during imports. Allow this only for the replay tests.
@@ -174,7 +176,8 @@ function reviewText(file,add){
 function inspect(file,scope,add){
   const {path,bytes}=file
   if(!bytes)return
-  const pin=path==='model/markings.png'?markings:scope.assets.get(path)
+  const pin=path==='model/markings.png'?markings:
+    path==='Unity/Web/hummer-on-campus.jpg'?socialPreview:scope.assets.get(path)
   if(pin){
     if(digest(bytes)!==pin)add(file,'changed')
     if(!/\.(?:txt|svg)$/i.test(path))return

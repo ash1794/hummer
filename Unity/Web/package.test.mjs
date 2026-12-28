@@ -47,7 +47,28 @@ function verify(root,info){
   assert(credits.indexOf('Unity 6')<credits.indexOf('Three.js'))
   assert(credits.includes('Atkinson Hyperlegible Next')&&credits.includes('Newsreader (Fontsource)'))
   const names=['index.html','terms.txt','licenses.txt',...files.map(f=>folder+'/'+f)]
-  const expected=[]
+  const photo=folder+'/hummer-on-campus.jpg'
+  const card=readFileSync(join(root,photo))
+  assert(card.equals(readFileSync(new URL('./hummer-on-campus.jpg',import.meta.url))))
+  assert(card.length<5_000_000 && card.readUInt16BE(0)===0xffd8)
+  const frame=card.indexOf(Buffer.from([0xff,0xc0]))
+  assert(frame>0,'Use a baseline JPEG')
+  const url='https://hummer.ash1794.me/unity/'+photo
+  const tags=new Map([...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)">/g)].map(([,k,v])=>[k,v]))
+  assert.equal(tags.get('og:image'),url)
+  assert.equal(tags.get('og:image:secure_url'),url)
+  assert.equal(tags.get('og:image:type'),'image/jpeg')
+  assert.equal(tags.get('og:image:width'),String(card.readUInt16BE(frame+7)))
+  assert.equal(tags.get('og:image:height'),String(card.readUInt16BE(frame+5)))
+  assert.equal(tags.get('og:image:width'),'1200')
+  assert.equal(tags.get('og:image:height'),'630')
+  assert.equal(tags.get('twitter:card'),'summary_large_image')
+  for(const key of ['title','description','image','image:alt']){
+    assert(tags.get('og:'+key))
+    assert.equal(tags.get('twitter:'+key),tags.get('og:'+key))
+  }
+  assert(html.includes('href="/hummer.webp" as="image"'))
+  const expected=[photo]
   for(const name of names){
     const path=join(root,name),data=readFileSync(path)
     if(name.startsWith(folder))assert(data.equals(readFileSync(join(build,name.slice(folder.length+1)))))

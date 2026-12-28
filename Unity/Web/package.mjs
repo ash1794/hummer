@@ -120,7 +120,7 @@ function addFonts(main,payload){
 
 function write(path,data){
   writeFileSync(path,data,{flag:'wx',mode:0o644})
-  if(path.endsWith('.woff2'))return
+  if(path.endsWith('.woff2')||path.endsWith('.jpg'))return
   const br=brotliCompressSync(data,{params:{[constants.BROTLI_PARAM_QUALITY]:8}})
   writeFileSync(path+'.br',br,{flag:'wx',mode:0o644})
   writeFileSync(path+'.gz',gzipSync(data,{level:9}),{flag:'wx',mode:0o644})
@@ -135,9 +135,13 @@ function pack(){
   const legal=file(terms,'End-user terms')
   text(legal,'End-user terms')
   checkPaths('end-user terms',legal)
+  const image='hummer-on-campus.jpg'
+  const site='https://hummer.ash1794.me'
   const template=text(file(new URL('./index.html',import.meta.url),'Loading page'),'Loading page')
+    .replaceAll('@@SOCIAL_IMAGE@@',site+'@@BUILD@@/'+image)
   const payload=readPlayer(build)
   addFonts(main,payload)
+  payload.set(image,file(new URL(image,import.meta.url),'Social preview'))
   // Include names and length-independent hashes. Source paths, Vite suffixes
   // and filesystem metadata never enter the release ID.
   const notices=Buffer.from(gameNotices())
