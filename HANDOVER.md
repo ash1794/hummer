@@ -4,6 +4,20 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
+### Local Unity 1.1.0 playtest · 29 December 2026 IST
+
+The [build diary](CHANGELOG.md) keeps public website history separate from development. Source `e75243c` on `play/first-eight` produced local candidate `118ea4ed13557ae984ae3de5`. Its full package SHA-256 is `118ea4ed13557ae984ae3de5d60a52f93ca27435bed73f5e113d8d868a40cffc`. The latest verified public response is still `a482242f9b501a645aa60c69` on version `1.0.0`. No site, portal or public source was updated for this preview. Spark stays frozen. Keep the owner’s references and raw footage local.
+
+The first earned landing allows Hummer to sit, hear the phone, turn an ear and give the lens a look. Leave before the shutter and no credit is granted. The second shot is a decision. Press R, use X on the prompt or tap Lounge to see his tucked paws. The student moves aside and the live print freezes at the shutter. The camera stays behind Hummer. Recovering from a wrong Sit needs no extra jump. A later sprint and long jump can still earn a flying picture. The class bell marks time running out, a purr marks all eight, and the path, grass and water have separate sounds.
+
+Use `checks/second-photo/Play Hummer.command` to serve the frozen local package in `site-i`. Its Mac review in `review-i.1yaMlA` scored eight and reported zero errors. The round sweep in `sweep-h.log` tested 10,000 seeds under the same rules. The final tuning changed the small portrait texture and two effect mixes. The browser checks in `checks/engine/review-1FvTCw` passed 13 checks. Desktop Chrome, portrait Chrome touch and mobile WebKit are emulations or desktop runs. Real phone performance is open. The staged snapshot in `checks/studio/staged-b1287d8-GKu3op` passed 75 checks and detected 19 deliberately broken examples.
+
+Under `checks/second-photo/`, compare the archived website run in `published-a482` to `after-i` with the same inputs. `endings-i` contains the full run, the zero-score timeout and the mute test. `retry-i` covers desktop and portrait. The automation finished all eight in 19.9 seconds in Chrome. This is a replay time, with no human speed or retention claim. The earlier Neon pass prompted the clearer second-pair staging and lower portrait. It did not evaluate the final mix.
+
+The two comparison videos in `reel/Hummer-Build-Diary-01.zip` use the new gameplay audio, raised 8.5 dB for sharing. Keep the separate offline listening test at its recorded levels. `reel/Hummer-Listening-Test.html` compares matched clips from internal builds `ed2ea39ce4506de3e5bdc88a` and `118ea4ed13557ae984ae3de5`. Run the [unprompted recall and listening study](design/PHOTO-RECALL.md) before deciding on further changes. The listening controls, completion and local answer download were exercised on Chrome and WebKit. Human results are still open.
+
+For future releases follow [recording a release](Unity/Web/README.md#recording-a-release). The six backfilled local `web/<build ID>` tags map the archived website pages to source commits. The preview has its own local tag. Check the version and exact ID with `node ops/web-history.mjs --published checks/second-photo/live-page.html` on the saved public response. Fetch a new response before promoting any future release.
+
 ### Website release · 28 December 2026 · Engineering follow-up
 
 The [live game](https://hummer.ash1794.me/unity/) serves `a482242f9b501a645aa60c69`. GitHub’s `main` fast-forwarded to `dca4d24`, bringing in all 23 commits from `engineering/early-checks`. The deployed package is the tested Unity Web player from `ac8b2f4`. The remaining commits through `dca4d24` changed tests, tooling and documentation only.
