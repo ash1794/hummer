@@ -4,6 +4,16 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
+### Engineering follow-up · 28 December 2026
+
+[Walk through all 55 findings](design/ENGINEERING-REVIEW.md) or use the [verification commands](Unity/Web/README.md#verification). The ten L1 changes and the gameplay work below are on the public website. Local branch `engineering/early-checks` contains the subsequent 30 L2 and 15 L3 review responses. Fourteen of those concern the earlier player or offline tools. They do not re-enable the optional relay. The local Unity Web player from `ac8b2f4` is `a482242f9b501a645aa60c69`. The test runner and guide were added at `2e7902c`. This follow-up has not been pushed or deployed.
+
+The staged suite ran 75 checks and detected all 19 older deliberately broken examples. The 26-step Unity run covered 47 resource omissions, all 256 class-photo combinations, seven flying-photo scenarios, a 114-recording movement comparison, 10,000 deterministic rounds, the two Mac layouts, six intentional Unity regressions, Web delivery and both portable formats. Both native runs completed Adventure with the ledge catch, save and sunset, scored 8/8 in class and checked six doors with and without a fade. A second Web rehearsal also checked that stale screenshots fail.
+
+The local evidence is under ignored `checks/`. The interactive guide is in `second-look/cto/guide.html`, the staged run in `studio/staged-ac8b2f4-sfXWEm`, the combined rehearsal in `engine/review-zlRmcb` and the browser repeat in `engine/review-FKR07x`. The public server matched the frozen Follow Chai build on 3 redirects and 20 responses. Keep these release identities separate.
+
+Before promoting the follow-up, measure startup, two-thumb input, temperature and frame pacing on real phones. The local 12 Mbps retry returned a usable menu in about 33 seconds on a cold connection and about a second on a warm return. The compact Mac player and simulated Chrome and WebKit runs do not answer those hardware questions. Windows upscaling remains unverified. Source publication and website deployment are separate decisions. The clean solo export audit covers only a 124-file projection of the older browser game, while the full source contains public credits, payment markers, Git metadata and synthetic test strings.
+
 ### Website release · 28 December 2026 · Follow Chai
 
 The [live game](https://hummer.ash1794.me/unity/) serves `3393e089d5bf8bd2d5bf2229` from source `fdcb3f9`. Hummer can chase and tag his friends, play with the ball and bring everyone back for sunset. Late to Class gives the player time to recover and captures the chosen pose. This release also includes the ten high-priority engineering corrections covering touch controls, rendering, memory, frame pacing, export inputs, source checks and credits.
