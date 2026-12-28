@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
-import {createServer} from 'node:http'
+import {Agent,createServer,get} from 'node:http'
 import {join} from 'node:path'
 import test from 'node:test'
 import {setTimeout as wait} from 'node:timers/promises'
@@ -82,6 +82,51 @@ async function refused(url,code,options={},protocols=[],path='/walk'){
     await assert.rejects(once(socket,'open'),new RegExp('Unexpected server response: '+code))
   }finally{socket.terminate()}
 }
+
+test('plain walk responses close persistent HTTP connections promptly',async t=>{
+  const {url}=await fixture(t)
+  const agent=new Agent({keepAlive:true})
+  t.after(()=>agent.destroy())
+  for(const [path,status] of [['/walk',426],['/nope',404],['/walk/',404],['/walk?x',404]]){
+    const request=get(url+path,{agent,headers:{Connection:'keep-alive'}})
+    const [response]=await once(request,'response'),socket=response.socket
+    response.resume()
+    assert.equal(response.statusCode,status)
+    assert.equal(response.headers.connection,'close')
+    if(status===426)assert.equal(response.headers.upgrade,'websocket')
+    await within(()=>socket.destroyed,900)
+  }
+})
+
+test('the address limit protects an active walk and releases seats on disconnect',async t=>{
+  for(const maxPerAddress of [0,-1,1.5,NaN,241])
+    assert.throws(()=>attachRooms(createServer(),{maxPerAddress}),/limit per address/)
+  const {url,relay,server}=await fixture(t,{maxPerAddress:2})
+  const live=await connect(t,url),second=await connect(t,url)
+  live.send(pose)
+  await within(()=>live.latest.length)
+  await refused(url,429,{origin:url,headers:{'X-Forwarded-For':'192.0.2.2'}})
+  assert.equal(relay.clients.size,2)
+  // Give one loopback socket a different peer address, without requiring
+  // the host to have a second network interface.
+  server.prependOnceListener('connection',socket=>{
+    Object.defineProperty(socket,'remoteAddress',{value:'192.0.2.2'})
+  })
+  const other=await connect(t,url)
+  assert.equal(relay.clients.size,3)
+  other.socket.close(1000)
+  await within(()=>relay.clients.size===2)
+  second.socket.terminate()
+  await within(()=>relay.clients.size===1)
+  const next=await connect(t,url)
+  next.send(at(5))
+  await within(()=>live.latest.length===2)
+  assert.deepEqual(live.latest,[[0,...pose],[1,...at(5)]])
+  next.socket.close(1000)
+  await within(()=>relay.clients.size===1)
+  assert.equal((await connect(t,url)).you,1)
+  assert.equal(live.closed,undefined)
+})
 
 test('upgrade accepts only the exact path, direct origin and host',async t=>{
   const {url}=await fixture(t)
@@ -252,16 +297,22 @@ test('slow peers skip obsolete states, recover to the latest, then time out if p
 test('heartbeat removes half-open sockets and valid movement keeps an idle player present',async t=>{
   const {url}=await fixture(t)
   const live=await connect(t,url),silent=await connect(t,url),halfOpen=await connect(t,url,{autoPong:false})
+  const idle=await connect(t,url)
+  idle.send(pose)
+  silent.socket.ping()
   const started=performance.now()
   const interval=setInterval(()=>{
     for(const peer of [live,halfOpen])if(!peer.closed)peer.send(pose)
   },1000)
   t.after(()=>clearInterval(interval))
+  await within(()=>silent.closed,5000)
+  assert.equal(silent.closed,1008)
+  assert.equal(idle.closed,undefined)
   await within(()=>halfOpen.closed,12000)
   assert.equal(halfOpen.closed,1006)
   assert(halfOpen.pings>=1&&performance.now()-started>9000)
-  await within(()=>silent.closed,7500)
-  assert.equal(silent.closed,1008)
+  await within(()=>idle.closed,7500)
+  assert.equal(idle.closed,1008)
   assert(performance.now()-started>14000)
   assert(live.pings>=2)
   assert.equal(live.closed,undefined)
@@ -275,7 +326,7 @@ test('standalone CLI binds a local port without logging messages and stops with 
   const port=probe.address().port,url=base(probe)
   probe.close()
   await once(probe,'close')
-  const child=spawn(process.execPath,[join(root,'server/rooms.mjs')],{env:{WALK_PORT:String(port)}})
+  const child=spawn(process.execPath,[join(root,'server/rooms.mjs')],{env:{WALK_PORT:String(port),WALK_MAX_PER_ADDRESS:'1'}})
   const exit=once(child,'exit')
   let stdout='',stderr=''
   child.stdout.on('data',chunk=>stdout+=chunk)
@@ -288,6 +339,7 @@ test('standalone CLI binds a local port without logging messages and stops with 
   const p=await connect(t,url)
   p.send(pose)
   await within(()=>p.latest.length===1)
+  await refused(url,429,{origin:url})
   child.kill('SIGTERM')
   await within(()=>child.exitCode!==null||child.signalCode)
   assert.deepEqual(await exit,[0,null])
@@ -301,7 +353,7 @@ test('Vite dev, restart and preview share the endpoint while HMR stays on its ow
   const scratch=mkdtempSync(join(out,'rooms-'))
   t.after(()=>rmSync(scratch,{recursive:true,force:true}))
   const settings={host,port:0,strictPort:true}
-  const options={root,mode:'shared',envDir:false,cacheDir:join(scratch,'cache'),logLevel:'error',clearScreen:false}
+  const options={root,mode:'shared',envDir:false,cacheDir:join(scratch,'cache'),configLoader:'native',logLevel:'error',clearScreen:false}
   const app=await devServer({...options,server:{...settings,watch:null}})
   try{
     await app.listen()

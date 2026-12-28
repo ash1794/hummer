@@ -17,7 +17,7 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const out=join(root,'checks','player-visitors')
 mkdirSync(out,{recursive:true})
 const cacheDir=mkdtempSync(join(out,'vite-'))
-const app=await createServer({root,mode:'shared',cacheDir,envDir:false,logLevel:'error',
+const app=await createServer({root,mode:'shared',cacheDir,envDir:false,configLoader:'native',logLevel:'error',
   server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false,watch:null}})
 const accepted=new Set(),fillers=new Set(),players=[],errors=[],records=[]
 let browser,url,down=false
@@ -303,8 +303,12 @@ try{
     const p=__hummer.peers.group.getObjectByName(id)?.position
     return p&&Math.hypot(p.x-x,p.y-y,p.z-z)<.12
   },[visitor,end])
-  await a.press('Space')
-  await b.page.waitForFunction(([id,y])=>__hummer.peers.group.getObjectByName(id).position.y>y+.5,[visitor,end[1]])
+  // A tap at rest peaks at 0.5 units. Hold for a jump high enough to
+  // cross that threshold between the relay's discrete snapshots.
+  await a.page.keyboard.down('Space')
+  try{
+    await b.page.waitForFunction(([id,y])=>__hummer.peers.group.getObjectByName(id).position.y>y+.5,[visitor,end[1]])
+  }finally{await a.page.keyboard.up('Space')}
   await b.shot('jump')
   await a.page.waitForFunction(()=>!__hummer.move.state.jumping)
   await a.press('r')

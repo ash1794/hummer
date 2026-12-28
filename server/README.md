@@ -47,7 +47,8 @@ The relay picks a random room with space, opening a new room only when all curre
 
 ## Limits and privacy
 
-- Incoming text is limited to 512 bytes, 16 fragments and 64 buffered chunks. Compression is disabled. Each socket has a burst allowance of 24 frames, replenished at 24 per second, including control frames. Only valid movement refreshes the 15-second presence timeout.
+- Each immediate TCP address can open 12 sockets by default. Further handshakes return HTTP 429 until a connection closes. Set `WALK_MAX_PER_ADDRESS` on the standalone process or pass `maxPerAddress` to `attachRooms` to choose a limit from 1 to 240.
+- Incoming text is limited to 512 bytes, 16 fragments and 64 buffered chunks. Compression is disabled. Each socket has a burst allowance of 24 frames, replenished at 24 per second, including control frames. Send the first valid pose within three seconds. After that, only valid movement refreshes the 15-second presence timeout.
 - The relay pings every five seconds. A missing reply by the next ping ends the connection. The browser responds automatically. See the [ws heartbeat example](https://github.com/websockets/ws#how-to-detect-and-close-broken-connections).
 - Above a 16 KiB send backlog, a socket skips snapshots. Two seconds of sustained backlog closes it with 1013. Invalid state, excess messages and idle senders close with 1008. Oversized frames close with 1009. At capacity the handshake returns HTTP 503.
 - The application has no account, chat, analytics, access log, database or recovery history. It does not read cookies or use IP addresses to identify players. The network layer and any proxy still receive ordinary connection metadata. All players in one room receive each other’s game coordinates, including the area number. Never send names, location data from the device or tokens.
@@ -57,6 +58,6 @@ The relay picks a random room with space, opening a new room only when all curre
 
 Serve the browser files from `dist/` and run the relay separately, with the Node package manifest, lockfile, `server/` and `npm ci --omit=dev`. Keep the relay on loopback. Set `WALK_ORIGIN` to the exact public HTTPS origin, such as `https://game.example`, without a path or trailing slash. Route only `/walk` to the process. Preserve Host including a nonstandard port, Origin and the [WebSocket upgrade headers](https://nginx.org/en/docs/http/websocket.html). Forwarded headers are ignored for origin checks.
 
-Disable access logging and request tracing on that route. Strip cookies and authorization headers at the proxy. Set appropriate connection limits there. Review upstream hosting logs before making any privacy claims. One process gives every player access to the same room pool. Restarting it ends every current walk.
+Disable access logging and request tracing on that route. Strip cookies and authorization headers at the proxy. Enforce per-client connection limits there. All players behind one proxy address share the relay's address limit, so size it for their combined traffic. The relay ignores forwarded addresses and drops each counter when its last socket closes. Review upstream hosting logs before making any privacy claims. One process gives every player access to the same room pool. Restarting it ends every current walk.
 
 The server uses [ws](https://github.com/websockets/ws) 8.23.4 under the [MIT license](licenses.txt). The release audit checks that notice and rejects the Node package in browser bundles.

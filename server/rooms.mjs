@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {WebSocket,WebSocketServer} from 'ws'
 
 const seats=6,capacity=240,rate=15,inputLimit=24
-const heartbeat=5000,idle=15000,maxQueue=16*1024
+const heartbeat=5000,firstPose=3000,idle=15000,maxQueue=16*1024
 const bounds=[
   [-512,512],[-32,128],[-512,512],[-Math.PI*2,Math.PI*2], // position and yaw
   [0,1],[-1,1],[0,11,true],[-40,40],                     // speed, turn, phase, vy
@@ -48,13 +48,15 @@ function refuse(socket,code){
   socket.end('HTTP/1.1 '+code+' '+STATUS_CODES[code]+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n',()=>socket.destroy())
 }
 
-export function attachRooms(server,{origin,exclusive=false}={}){
+export function attachRooms(server,{origin,exclusive=false,maxPerAddress=12}={}){
+  if(!Number.isInteger(maxPerAddress)||maxPerAddress<1||maxPerAddress>capacity)
+    throw Error('Invalid walk connection limit per address')
   const allowed=checkOrigin(origin)
   const sockets=new WebSocketServer({
     noServer:true,perMessageDeflate:false,maxPayload:512,
     maxFragments:16,maxBufferedChunks:64,closeTimeout:1000
   })
-  const rooms=new Set()
+  const rooms=new Set(),connections=new Map()
   let timer
 
   function reserve(){
@@ -122,7 +124,7 @@ export function attachRooms(server,{origin,exclusive=false}={}){
         if(!player)continue
         const {ws,you}=player
         if(ws.readyState!==WebSocket.OPEN){player.leave();continue}
-        if(now-player.last>=idle){
+        if(now-player.last>=(player.pose?idle:firstPose)){
           player.leave()
           ws.close(1008)
           continue
@@ -169,7 +171,19 @@ export function attachRooms(server,{origin,exclusive=false}={}){
     if(!allowed(req))return refuse(socket,403)
     if(req.headers['sec-websocket-protocol']!==undefined)return refuse(socket,400)
     if(sockets.clients.size>=capacity)return refuse(socket,503)
-    sockets.handleUpgrade(req,socket,head,join)
+    // Count only completed handshakes, using the immediate TCP peer.
+    // A rejected player still occupies a connection until close completes.
+    const address=socket.remoteAddress
+    if((connections.get(address)??0)>=maxPerAddress)return refuse(socket,429)
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      connections.set(address,(connections.get(address)??0)+1)
+      ws.once('close',()=>{
+        const left=connections.get(address)-1
+        if(left)connections.set(address,left)
+        else connections.delete(address)
+      })
+      join(ws)
+    })
   }
   function close(){
     server.off('upgrade',upgrade)
@@ -186,9 +200,9 @@ export function attachRooms(server,{origin,exclusive=false}={}){
 
 export function walkRequest(req,res,next){
   if(req.url==='/walk'){
-    res.writeHead(426,{Upgrade:'websocket','Cache-Control':'no-store'}).end()
+    res.writeHead(426,{Connection:'close',Upgrade:'websocket','Cache-Control':'no-store'}).end()
   }else if(next&&!req.url.startsWith('/walk?')&&!req.url.startsWith('/walk/'))next()
-  else res.writeHead(404).end()
+  else res.writeHead(404,{Connection:'close'}).end()
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
@@ -196,8 +210,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid WALK_PORT')
   const server=createServer({headersTimeout:5000,requestTimeout:10000,maxHeaderSize:8192},walkRequest)
   server.maxConnections=capacity+32
-  const relay=attachRooms(server,{origin:process.env.WALK_ORIGIN,exclusive:true})
-  const stop=()=>{relay.close();server.close()}
+  server.keepAliveTimeout=1000
+  const limit=process.env.WALK_MAX_PER_ADDRESS
+  const relay=attachRooms(server,{origin:process.env.WALK_ORIGIN,exclusive:true,
+    maxPerAddress:limit===undefined?undefined:Number(limit)})
+  const stop=()=>{relay.close();server.close();server.closeIdleConnections?.()}
   process.once('SIGTERM',stop)
   process.once('SIGINT',stop)
   server.listen(port,'127.0.0.1')
