@@ -13,7 +13,7 @@ The independent source review covered 414 files at `5117c3f`. It raised 55 findi
 | L2 | Correct a conditional failure, resource issue or untrustworthy check | 23 | 7 | 30 |
 | L3 | Prevent a narrower edge case, visual defect or workflow failure | 8 | 7 | 15 |
 
-The Follow Chai website release `3393e089d5bf8bd2d5bf2229` contains the ten L1 fixes. The other 45 entries describe work in the follow-up branch. The review classified items 034–040 and 049–055 as dormant. Fixes there protect offline work or the earlier player. The hosted game remains single-player Unity Web. The follow-up tests are local engineering verification. The external reviewer has not independently rechecked the changes.
+The Follow Chai website release `3393e089d5bf8bd2d5bf2229` contains the ten L1 fixes. The remaining 45 responses were merged into `main` at `dca4d24`. Website release `a482242f9b501a645aa60c69` includes the Unity changes from both passes. The review classified items 034–040 and 049–055 as dormant. Fixes there protect offline work or the earlier player. The hosted game remains single-player Unity Web. The follow-up was checked locally and the hosted files were verified against the tested build. The external reviewer has not independently rechecked the changes.
 
 ## When to catch it
 
@@ -34,7 +34,7 @@ The earliest check in each row covers part of the risk. Continue through the rel
 
 Numbers match the original CTO review. Each row names the failure a future rewrite must avoid and links to the executable protection or the production code it exercises.
 
-### L1 · Live release
+### L1 · Follow Chai release
 
 | ID | What could go wrong | What to require next time | First check and code |
 | --- | --- | --- | --- |
