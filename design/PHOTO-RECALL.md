@@ -47,3 +47,23 @@ Use a separate group or run this after the unprompted photo study. Keep device a
 4. In a separate pass turn sound off. A first-time player must still see the request, the successful freeze and the next action. A game that rewards only listeners has failed.
 
 The initial listening deck uses the same 8.38–11.38 s window in both local cuts. Its three seconds include the approach, takeoff and landing. The successful shutter falls around 10.50 s. A corrective Lounge in the other run scores after 12 s, outside the excerpt. The earlier mix is a matched internal build, distinct from the much older website game. Use identical input schedules when repeating the experiment. These recordings compare the complete mixes. Isolating one particular sound would require changing it alone.
+
+## What the blind reviews established
+
+The three independent Neon sessions on 29 December 2026 IST are machine observations. Leave the five human rows above empty until people play. The reviewers received neutral labels or a fresh game and no description of the intended changes.
+
+| Setting | Observed response | Limit |
+| --- | --- | --- |
+| One jump in the browser, preview first and website second | Preferred the website. It left an unfinished job, pressing C to get the photo. Saw the preview at 2/8 and knew where to head next. | No audible output. Its first preview snapshots skipped from 0:45 to 0:24 and the viewports differed. This cannot settle the opening performance. |
+| Matched eight-second recordings, website first and preview second | Preferred the preview. Recalled the sideways look, deadpan turn to the phone, small pop and shutter. Wanted to sprint to the next pair and try Lounge. | Audio plus four visual samples per second. Could not resolve the ear twitch. Reported a chime where the player scheduled only the shutter. The website requires C, so a one-jump script leaves it waiting. |
+| Free play on the follow-up, portrait browser with keyboard | Discovered Lounge from the prompt. Reached 4/8, opened Scorecard expecting a breakdown, went Back and chose Play again. Reached 4/8 again. Could not explain why the last Stretch failed. | Gaps of 6–13 seconds between captures, no audio. This tells us about discoverability on one attempt. It cannot measure player retention, timing or phone performance. |
+
+### What to observe next
+
+Have people play through the bell without prescribing the jump or pose. Record what they expected after the first landing, whether the next request was clear, what they think happened to the last attempted pose, and which picture they choose to show someone. Let them choose to stop. Avoid telling them how the cat reacts before collecting recall. The current game counts first photos, finishes and new class starts in the same session. Those events cannot tell us what someone remembered or why they replayed.
+
+### What the automated opponents tested
+
+[Pet the Cat](https://astra-games.ycombinator.com/prompts/653) suggested making stillness a way to interact with another cat. [Desk to Valley](https://astra-games.ycombinator.com/prompts/964) and [Lanternwake](https://astra-games.ycombinator.com/prompts/411) suggested comparing repetitive and adaptive choices from the same start. The examples come from the Astra 100 prompt study.
+
+Run `sh Unity/Assets/Hummer/Movement/Tests~/rounds.sh 10000` from the game root. The paired test writes `checks/engine/rounds/second-choice.tsv`. In 32 matched schedules, staying put, reaching the next pair and waiting, or repeating Sit always stopped at 2/8. Choosing Lounge or correcting Sit to Lounge and then following later requests reached 8/8 in every schedule. These 160 control runs use rules and movement. They test whether a choice matters, leaving the human question of whether it feels good to make it. The larger ten-profile sweep includes intentional losing strategies.

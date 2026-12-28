@@ -2,6 +2,24 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## When Chai answers · 29 December 2026 IST
+
+The first eight seconds were a place to test a question. Could a player tell from sound alone when a student had actually taken a photo? Once the shutter had a clear job, the next step was to listen to the rest of the game for moments where a sound promised the wrong thing or a real action went unheard.
+
+One ordinary meow exposed the problem. Hummer called, Chai moved her mouth and the player heard the invitation. Chai's voice was missing. The old code asked for a reply at the instant the score changed, using the same audio source that was still playing Hummer. It dropped the answer. In Free roam there was no invitation to trigger one in the first place.
+
+In `facfd17`, Hummer, the answering cat and the camera each have a reserved voice within the existing seven. The answering cat's animation starts the call. Position, line of sight and distance matter. A separate sound marks the invitation only in Adventure. In the recorded approach, Chai answered 0.80 seconds after Hummer there and about 1.04 seconds later in Free roam. These are measured examples. The motion determines the timing.
+
+[Pet the Cat](https://astra-games.ycombinator.com/prompts/653) gave us a second way into the encounter. A quiet visitor on the lawn can let Chai make the first move. Running through or calling first gives a different exchange. Waiting earns no invitation or coins. The same principle puts a soft brush on actual licks, quieter taps on successive bounces, a purr at the end of the group nap sequence and the shutter on the capture. Saving a photograph does not take another one. A miss can leave base coins in the wallet without sounding like a new reward.
+
+### What changed our minds
+
+The two blind comparisons disagreed. In the silent browser session the unfinished prompt to sit made the older version worth another go. The reviewer missed the new opening between screenshots. With matched recordings and sound, a fresh reviewer picked the new version and described the sideways look, deadpan turn and shutter. It could not resolve the ear movement at four sampled frames per second. The recording changed movement, prompts and sound together. We kept the first automatic sit and protected the player's choice on the second shot.
+
+The Astra 100 study suggested testing one decision from the same starting state. The [paired runs](design/PHOTO-RECALL.md#what-the-automated-opponents-tested) showed why doing nothing near Chai and doing nothing at the second crossing deserve different outcomes. Chai can start a conversation. The second photographer is waiting for the player to choose. A wrong Sit was recoverable in all 32 schedules. Repeating it never bought another picture.
+
+An unbriefed follow-up discovered Lounge and replayed after opening Scorecard. It also reported seeing the same four students twice. In a controlled retry at the same score, skipping the first crossing changed yellow and blue to pink and red in the final picture. The other two students remained. Someone can see a pair react without earning their photograph. Before changing the cast or the rules, watch what people believe counted during a late Stretch and which picture they want to keep. The [playtest notes](design/PHOTO-RECALL.md) separate these observations from the open human study.
+
 ## What a cat parent should remember · 29 December 2026 IST
 
 The owner wanted a player to recognise a familiar act of selective attention. A student raises a phone. Hummer gives away that he heard it with one ear, follows it with his eyes and finally looks straight at the lens. Asking for a pose before the player had seen that exchange made the opening a reading test. The first successful approach now buys him time to sit by himself. A player who leaves early still forfeits the photograph.
@@ -10,7 +28,7 @@ Swinging the chase camera round to show the face would take away the player's vi
 
 The early mix sometimes rewarded an approach before there was a picture. In `e75243c`, the fabric of a raised phone carries the invitation, a quieter background leaves space for the look, and the shutter belongs to the earned picture. Two classmates in one frame produce one shutter. The quieter contact is allowed to go unanswered. The time limit and a completed collection have different endings.
 
-Our first comparison asked whether a small sound change was audible between two development mixes. The next comparison uses the actual website package as its control. That changes animation, staging, prompts and sound together. A preference for one version cannot isolate a cause. Preserve what the observer remembers before asking about specific senses. See the [build diary](CHANGELOG.md) and [session protocol](design/PHOTO-RECALL.md).
+The first listening deck compares successful and missed photos in two development mixes. Keep it separate from the later comparison with the website. Preserve what the observer remembers before asking about specific senses. See the [build diary](CHANGELOG.md) and [session protocol](design/PHOTO-RECALL.md).
 
 ## The first two photographs · 27 December
 
@@ -51,7 +69,19 @@ Ash brought two creative starting points, [Cubbon Park by Pracosm](https://praco
 
 Use `git log --follow -- src/cat.js` for the rig and `git show --stat <commit>` for related changes. Most early work landed together. A later measurement in a document may describe a different stage than an older screenshot.
 
-## What owns what
+## Who owns the Unity player
+
+Start with the [resource index](RESOURCE_INDEX.md). The active code below is relative to `Unity/Assets/Hummer/`. The campus and character export still depend on shared authoring files.
+
+| Player question | Where to begin | What to check |
+| --- | --- | --- |
+| Did the jump buy a picture? | `Class/ClassRules.cs`, `Runtime/PlayerInput.cs`, `Runtime/CampusGame.cs` | A request can be interrupted. Check the score at exposure and inspect retry. |
+| Whose eyes are we looking through? | `Runtime/ClassSnapshot.cs`, `Runtime/FollowView.cs`, `Character/HummerRig.cs` | The small print can turn towards Hummer without steering the chase camera. |
+| Who got into the group shot? | `Class/ClassPhoto.cs`, `Runtime/Memories.cs` | Compare the students who earned credit at equal scores and after Play again. |
+| Whose sound is it? | `Adventure/CampusFriends.cs`, `Adventure/PitchBall.cs`, `Runtime/CampusSound.cs` | Compare animation and Web Audio timestamps. Recheck mute, distance and interruption. |
+| Did somebody choose another game? | `Runtime/PlayStats.cs`, `Runtime/CampusGame.cs` | A second start in one loaded session does not establish why a person played again. |
+
+## What owned the earlier Three.js player
 
 | Question | Source of truth | Frequent mistake |
 | --- | --- | --- |

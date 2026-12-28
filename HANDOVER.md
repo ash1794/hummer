@@ -2,17 +2,54 @@
 
 ## Current goal · Unity Web
 
-The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The source is public. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
+The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. The following previews remain local. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
 ### Resume here · 29 December 2026 IST
 
-Work on branch `play/first-eight` in the Unity project. Keep Spark, Three.js, the trailer and publishing paused. Do not replace either comparison build. Run `git status -sb` before editing. Use `HUMMER_CHECK=1 "checks/second-photo/Play Hummer.command"` from the game root to verify the frozen development site, or omit the environment variable to play. Local evidence lives under ignored `checks/` and will be absent from a fresh clone. Use the source tags and the [Unity build instructions](Unity/Web/README.md) on another machine.
+**Work locally on the original Unity game.** Run `git status -sb` from the game root. The current branch is `play/first-eight`. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before changing anything. Keep Spark frozen. No deployment, portal update or remote push was made for 1.1.0. Preserve the comparison builds and unrelated working files.
 
-The current comparison pairs the public Unity build and the frozen 1.1.0 candidate below. A fresh public response matched the local copy of the loading page, loader, framework, WASM and data. See `checks/ears/public.json` for hashes. Two random local ports serve the copies. Keep their assignment out of the review until the first impressions are recorded. The earlier listening page compares two **internal** builds and answers a different question.
+| Which build | Player source | Exact build ID | Local site under `checks/` |
+| --- | --- | --- | --- |
+| 1.0.0 · last verified website | `ac8b2f4` | `a482242f9b501a645aa60c69` | `second-look/site19` |
+| 1.1.0 · blind comparison, frozen | `e75243c` | `118ea4ed13557ae984ae3de5` | `second-photo/site-i` |
+| **1.1.0 · play this one** | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
 
-Neon was asked to tap Space once in each lane and recall the first eight seconds without being told what to look for. Check the Antigravity thread “Independent Blind Playtest of Unity Games” before starting another session. Save spontaneous recall before asking what was audible. A visual browser trace cannot answer a listening question. Record replay choice separately. Human playtests in [PHOTO-RECALL](design/PHOTO-RECALL.md) are still outstanding.
+The local source tags are `web/<ID>` and `preview/1.1.0-<ID>`. The current package SHA-256 is `d24b3a164d6a648a276f26366c9179de625cf2eba7748b14e738f9655eb414f0`. The public page, loader, framework, WASM and data matched the saved website copy when checked. The hashes are in `checks/ears/public.json`. Recheck the origin before a release.
 
-### Local Unity 1.1.0 playtest · 29 December 2026 IST
+**On this Mac**, run `"checks/ears/Play Hummer.command"` to open the latest local game on a fresh loopback port. Keep its window open. Prefix it with `HUMMER_CHECK=1` for a startup check without opening Chrome. The older launcher in `checks/second-photo/` plays the frozen comparison. The media, launchers and results in `checks/` are ignored. A fresh clone also needs the **local** branch or a supplied source tag. Start with [Run Unity locally](README.md#run-unity-locally) to regenerate ignored assets, then [package into a new directory](Unity/Web/README.md). Record the resulting build ID.
+
+**Next decision.** Watch five first-time players through the bell using the [recall protocol](design/PHOTO-RECALL.md). Let each decide whether to replay. Check whether they see the earned Lounge portrait and know when a late Stretch counted. Only compare an ending that brings back the earned picture if people value it but miss it during play. Check a physical phone, including speaker audibility, a muted run, portrait controls and frame pacing. Neither hardware results nor human retention are in hand.
+
+### What is finished
+
+- Two independent blind comparisons are complete. The browser pass preferred the website but missed the new opening and heard neither tab. The matched recordings favoured the preview and elicited the deadpan look and shutter without a hint. The third session played the follow-up twice, scored 4/8 twice and chose Scorecard before replaying. [Read the observations and limits](design/PHOTO-RECALL.md#what-the-blind-reviews-established). All three sessions were with Neon. Keep the human rows empty until people play.
+- In Free roam, walk up to Chai and stand still. She can greet Hummer after a short wait. Try a fresh approach and meow first. In Adventure she can answer and join. A reply is audible separately from an invitation. Interrupt a wash, kick the ball with Nimbu, miss a ledge and take a photo. Listen for the real action and for silence when a reward was not earned. See the [build diary](CHANGELOG.md) and [reasoning behind these choices](ARCHAEOLOGY.md).
+- Neon suspected a reused end photo. A same-tab portrait replay with two different 4/8 groups produced different students and two shutters each. Compare `checks/ears/replay/0-end.png` with `1-end.png`. Treat late-pose uncertainty and the expectation of a score breakdown as open observations.
+
+### Proof and recovery
+
+Run only the affected checks from the game root. The [verification guide](Unity/Web/README.md#verification) lists dependencies. On this Mac run `export PLAYWRIGHT_BROWSERS_PATH="$PWD/checks/cross-engine/browsers"` for WebKit.
+
+| Check | Last result | Evidence under `checks/` |
+| --- | --- | --- |
+| `node Unity/cli.mjs check` | 451 Adventure assertions and 256 student combinations passed | `engine/unity-check-1798486914394-66919.log` |
+| `sh Unity/Assets/Hummer/Movement/Tests~/rounds.sh 10000` | 32 × 5 paired choices and 10,000 rounds, zero failed checks. Some strategies deliberately lose. | `engine/rounds/second-choice.tsv`, `second-photo/sweep-final-j.log` |
+| Native review, 1280×800 and 430×932 | Both completed Adventure and 8/8 in class with zero reported errors. One guide reply and four ball contacts each. | `second-photo/review-j.j93Vst/run.log`, `second-photo/review-j-compact.n0DuDc/run.log` |
+| `npm run test:unity -- --site checks/second-photo/site-j` | 13 passed, including Chrome, emulated portrait touch, WebKit, stats and delivery | `engine/review-aq2ZdO/result.json`, `second-photo/pack-j.log` |
+| `npm run test:staged` on the staged game changes | 75 passed and 19/19 broken examples caught | `studio/staged-1633404-aPN2hY/index.html` |
+
+Local evidence in `checks/ears/` includes the three sessions in `first-impressions.txt`, `clips-impressions.txt` and `player-impressions.txt`. Compare `control/desktop-manual/desktop-manual.mp4` and `frozen/desktop-manual/desktop-manual.mp4` at matched volume. The old audio traces under `baseline/` fail the two-voice check. The new ones under `tested-j/` pass. `Chai-replies.wav` is an excerpt from the Free roam capture. Keep all raw evidence local.
+
+**Recover on another checkout.** A source-only checkpoint is in `checks/ears/Hummer-1.1.0-d24b3a.bundle` on the development Mac. It contains this handover, the local branch and both preview tags. It depends on the history through `ee24d72`. It has no player export, personal media, playtest logs or uncommitted work. On a clean checkout that includes that base, set `BUNDLE` to the absolute path of the saved file. Use a new recovery branch to avoid disturbing other work.
+
+```sh
+git bundle verify "$BUNDLE"
+git fetch --no-tags "$BUNDLE" refs/heads/play/first-eight:refs/heads/recovered/first-eight 'refs/tags/preview/*:refs/tags/preview/*'
+git switch recovered/first-eight
+git log -3 --oneline
+```
+
+### Earlier 1.1.0 comparison build · 29 December 2026 IST
 
 The [build diary](CHANGELOG.md) keeps public website history separate from development. Source `e75243c` on `play/first-eight` produced local candidate `118ea4ed13557ae984ae3de5`. Its full package SHA-256 is `118ea4ed13557ae984ae3de5d60a52f93ca27435bed73f5e113d8d868a40cffc`. The latest verified public response is still `a482242f9b501a645aa60c69` on version `1.0.0`. No site, portal or public source was updated for this preview. Spark stays frozen. Keep the owner’s references and raw footage local.
 
@@ -44,7 +81,7 @@ The [website](https://hummer.ash1794.me/unity/) previously served `3393e089d5bf8
 
 The public URL, all eleven uncompressed responses, social crawler requests and the previous loader were checked after deployment. Chrome desktop and simulated Chrome and WebKit phones each opened the live game, played audio and exported a photo. No physical handset was used. The deterministic round checks include intentional losses and test the rules separately from rendering.
 
-#### Next playtest
+#### Earlier playtest checklist
 
 The first playtest question is whether a newcomer follows Chai to a second friend without opening the map or needing instructions from us. The other is whether the picture in Late to Class matches the trick they thought they did.
 
@@ -112,7 +149,7 @@ The browser build comes from a frozen commit. Generated Unity and Blender assets
 
 ## Earlier browser checks
 
-- The solo candidate is `3d53a19`. The local static directory is `checks/freeze-3d53a19/`, with a sibling SHA-256 manifest. A second build from clean production settings matched byte for byte. The verified private ZIP is `checks/distribution/hummer-on-campus-3d53a19.zip`. Its adjacent checksum file uses the ZIP filename relative to that folder. The ZIP has 32 files and opens at `index.html` on a web server. The localhost shortcut on 5274 uses its assets plus a shortcut in the HTML. It kept the existing origin. It was tested with a fresh start, Meet Hummer and an isolated 3/5 save near AC 04. An already-open tab needs a reload.
+- The earlier solo candidate was `3d53a19`. The local static directory is `checks/freeze-3d53a19/`, with a sibling SHA-256 manifest. A second build from clean production settings matched byte for byte. The verified private ZIP is `checks/distribution/hummer-on-campus-3d53a19.zip`. Its adjacent checksum file uses the ZIP filename relative to that folder. The ZIP has 32 files and opens at `index.html` on a web server. The localhost shortcut on 5274 uses its assets plus a shortcut in the HTML. It kept the existing origin. It was tested with a fresh start, Meet Hummer and an isolated 3/5 save near AC 04. An already-open tab needs a reload.
 - Use `dist/` from a fresh matching production build for distribution after approval. Keep the local shortcut on 5274 and the development directory private. Default Play is solo. The shared mode requires an explicit build choice and stays outside this package. `d6012ab` only fixed a test which assumed a particular random room.
 - The opening shows Hummer’s face, then reveals the first moves near Chai. All moves remain accessible. Visit Toofan by the Dhaba and Nimbu by Sunken Field. A new player must reach Footnote on the outdoor library shelf. Miso waits near RH 2. At sunset, keep the six cats in view, take a group photograph, read the score or keep roaming. No timer limits the walk.
 - For a shorter art check use the spare stool at the tea table, one of the open books inside the library and the slope at Sunken Field. The personal details and the shape of Hummer’s plume matter more here than another landmark. The round amphitheatre, north academic cluster and activity levels are still approximations. The [campus audit](design/CAMPUS-AUDIT.md) records sources and discrepancies.
@@ -127,13 +164,13 @@ The browser build comes from a frozen commit. Generated Unity and Blender assets
 
 ## Open checks
 
-1. **Real handset.** The owner is travelling and deferred device testing. Keep local sessions on loopback. Chrome touch emulation completed a full run at 320 × 568. An actual mid-range phone still needs a first visit, real thumb reach, a ledge catch, tab background and resume, the finale, local save, native share cancellation and a repeat run when warm. Track sustained frame times, stalls, memory, heat and legibility in portrait and landscape. Record the exact device and build.
-2. **Public origin.** On 26 December at 16:31 UTC both the root of the intended host and its postcard returned HTTP 525. No server changes or public deployment were made. When authorized, confirm the VPS and origin certificate, restore working HTTPS, then verify the approved build, its postcard, the title, and a signed-out game from another connection. Keep TLS verification on. Neither a local pass nor the existence of a DNS record establishes reachability.
+1. **Real handset.** A physical test of this cut is still outstanding. Keep local sessions on loopback. Chrome touch emulation completed a full run at 320 × 568. An actual mid-range phone still needs a first visit, real thumb reach, a ledge catch, tab background and resume, the finale, local save, native share cancellation and a repeat run when warm. Track sustained frame times, stalls, memory, heat and legibility in portrait and landscape. Record the exact device and build.
+2. **Public origin.** The earlier HTTP 525 report was superseded by the verified Unity release. Recheck the actual public URL and package identity before a future switch. A passing localhost build says nothing about the deployed version.
 3. **Recognition and permission.** No student or alum playtest has been conducted. The independent reviews found a promising personal scene and some generic stretches. Preserve that distinction. Before any post, submission or change of repository visibility, get Ash’s explicit decision and check the material that would become public. No contest eligibility is established here.
 
-## Reproduce the checks
+## Reproduce the frozen Three.js checks
 
-The local logs for the candidate are in `checks/gate-3d53a19/`. Read [the decision record](design/REVIEW.md) before treating any earlier pass as current. Keep any failed image, trace and assertion along with the exact commit and input before changing the code. Run from the game root, with each server in a separate terminal. Use a different loopback port if one is occupied and pass that address to the scripts which accept it.
+The local logs for the 26 December browser candidate are in `checks/gate-3d53a19/`. Read [the decision record](design/REVIEW.md) before treating any earlier pass as current. Keep any failed image, trace and assertion along with the exact commit and input before changing the code. Run from the game root, with each server in a separate terminal. Use a different loopback port if one is occupied and pass that address to the scripts which accept it.
 
 ```sh
 set -e
@@ -175,6 +212,6 @@ For a separate private regression of shared walks use `node tests/rooms-relay.mj
 
 ## Protect the work
 
-- Push only reviewed paths to the intended private remote after checking its owner and visibility. Keep ignored captures, originals, model work files, personal notes, authorization helpers, cookies, callbacks, environment files and raw chats off Git and out of the build. Review prior history as well as the working tree before considering a public code release.
+- The source remote is public. Verify the intended branch, visibility and approval before any push. Keep ignored captures, originals, model work files, personal notes, authorization helpers, cookies, callbacks, environment files and raw chats off Git and out of the build. Review all outgoing commits as well as the working tree.
 - The local workshop in `checks/workshop/` is a scratch copy. It is easy to overwrite newer gameplay there. Promote individual reviewed source files and any matching generated assets together. Re-run checks from the game root. Preserve a private copy of any fitted numeric motion curves and their scripts in tracked source when complete.
 - Before pausing again, record the most recent good commit, the preview it serves, a failing case if any and the next executable test here. Avoid session IDs and local account paths. Only the user can clear the publication gate.
