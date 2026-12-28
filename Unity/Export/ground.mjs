@@ -1,31 +1,21 @@
 // node Unity/Export/ground.mjs http://127.0.0.1:5173 Unity/Assets/Hummer [replay.bytes]
 // Build the same collision surfaces as the game. The optional replay belongs
 // outside Assets and is consumed by Movement/Editor/CampusMotorReplay.cs.
-import {courtWorld} from './courtyards.mjs'
+import {routeGround,verifyCourtSolids} from './courtyards.mjs'
 import {chromium} from 'playwright'
-import {existsSync} from 'node:fs'
-import {mkdir,rename,writeFile} from 'node:fs/promises'
-import {dirname,resolve} from 'node:path'
+import {resolve} from 'node:path'
+import {browserOptions,loopback} from './tools.mjs'
+import {writer} from './ground-writer.mjs'
 
 const [server,assets,replay]=process.argv.slice(2)
 if(!server||!assets)throw Error('Expected a loopback Vite URL and Unity/Assets/Hummer')
-const url=new URL(server)
-if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.protocol!=='http:'||url.username||url.password)
-  throw Error('Use a loopback HTTP Vite server')
-const browser=await chromium.launch({
-  ...(existsSync('/Applications/Google Chrome.app')?{channel:'chrome'}:{}),
-  args:['--disable-background-networking']
-})
+const url=loopback(server)
+const browser=await chromium.launch(browserOptions())
 let snapshot
 try{
   const page=await browser.newPage()
   const entry=url.origin+'/__campus_ground'
-  await page.route('**/*',route=>{
-    const address=route.request().url()
-    if(address===url.origin+'/src/world.js')return courtWorld(route)
-    if(address===entry)return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Campus ground</title>'})
-    return new URL(address).origin===url.origin?route.continue():route.abort()
-  })
+  await page.route('**/*',route=>routeGround(route,url.origin))
   await page.goto(entry)
   snapshot=await page.evaluate(async wantReplay=>{
     const [{createWorld},{doorways},{motor,TROT,SPRINT},layout,scale,{bench,onSite}]=await Promise.all([
@@ -189,32 +179,7 @@ try{
   },!!replay)
 }finally{await browser.close()}
 
-// Explicit little-endian doubles preserve threshold decisions at deck and
-// ledge seams. Only Unity-facing input and replay values are single precision.
-function writer(magic){
-  const chunks=[Buffer.from(magic,'ascii')]
-  const field=(size,write)=>value=>{
-    if(!Number.isFinite(value))throw Error('Invalid campus data')
-    const b=Buffer.allocUnsafe(size);b[write](value,0);chunks.push(b)
-  }
-  const int=field(4,'writeInt32LE'),byte=field(1,'writeUInt8')
-  function string(s){const b=Buffer.from(s);byte(b.length);chunks.push(b)}
-  function array(n,d=8){
-    const b=Buffer.allocUnsafe(n.length*d)
-    n.forEach((v,i)=>{
-      if(!Number.isFinite(v))throw Error('Non-finite campus coordinate')
-      if(d===8)b.writeDoubleLE(v,i*d)
-      else b.writeFloatLE(v,i*d)
-    })
-    chunks.push(b)
-  }
-  async function save(path){
-    await mkdir(dirname(path),{recursive:true})
-    const tmp=path+'.tmp'
-    await writeFile(tmp,Buffer.concat(chunks));await rename(tmp,path)
-  }
-  return {int,byte,string,array,save}
-}
+verifyCourtSolids(snapshot.worlds[0].boxes)
 const out=writer('HCG1')
 out.int(snapshot.constants.length)
 out.array(snapshot.constants)

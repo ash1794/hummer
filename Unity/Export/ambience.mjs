@@ -1,7 +1,8 @@
 // Prepare the existing recordings offline. Gameplay never reads full PCM
 // arrays, builds duplicate clips or has to retain the original recordings.
 import {chromium} from 'playwright'
-import {existsSync,readFileSync,writeFileSync} from 'node:fs'
+import {readFileSync,writeFileSync} from 'node:fs'
+import {browserOptions,project} from './tools.mjs'
 import {join} from 'node:path'
 
 const beds=[
@@ -57,10 +58,7 @@ async function prepare({key,overlap,gain=1,duration,encoded}){
 }
 
 export async function exportLoops(root){
-  const browser=await chromium.launch({
-    ...(existsSync('/Applications/Google Chrome.app')?{channel:'chrome'}:{}),
-    args:['--disable-background-networking']
-  })
+  const browser=await chromium.launch(browserOptions())
   try{
     const page=await browser.newPage()
     await page.route('**/*',r=>r.abort())
@@ -68,7 +66,7 @@ export async function exportLoops(root){
     await page.exposeFunction('pcmChunk',data=>{chunks.push(Buffer.from(data,'base64'))})
     for(const bed of beds){
       chunks.length=0
-      const encoded=readFileSync('public/'+bed.key+'.mp3','base64')
+      const encoded=readFileSync(join(project,'public',bed.key+'.mp3'),'base64')
       const {hz,channels,length}=await page.evaluate(prepare,{...bed,encoded})
       const pcm=Buffer.concat(chunks)
       const frame=channels*2

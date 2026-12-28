@@ -1,5 +1,5 @@
 // node Unity/Export/hero.mjs http://127.0.0.1:5283/ Unity/Assets/Hummer
-import {existsSync} from 'node:fs'
+import {browserOptions,loopback} from './tools.mjs'
 import {mkdir,rename,rm,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -9,10 +9,8 @@ import {captureHero} from './hero-source.mjs'
 
 const [, ,url,destination]=process.argv
 if(!url||!destination)throw Error('Pass a loopback Vite URL and the Unity/Assets/Hummer directory')
-const {origin,hostname,protocol}=new URL(url)
-if(!['localhost','127.0.0.1','[::1]'].includes(hostname)||protocol!=='http:')throw Error('Use a loopback Vite dev server')
-const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
-  args:['--disable-background-networking']})
+const {origin}=loopback(url)
+const browser=await chromium.launch(browserOptions())
 const output=resolve(destination,'Generated/Resources')
 const file=join(output,'HummerHero.bytes'),coatFile=join(output,'HummerCoat.bytes')
 const hairFile=join(output,'HummerHairs.bytes')

@@ -1,19 +1,18 @@
 // Run against the local Vite development server. Read the original art and
 // private route tables in memory without modifying any shipped JS module.
 import assert from 'node:assert/strict'
-import {existsSync} from 'node:fs'
+import {browserOptions,loopback} from './tools.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {courtWorld,flutter} from './courtyards.mjs'
+import {encodeGrid} from './grid.mjs'
 import {chromium} from 'playwright'
 
 const [origin,destination]=process.argv.slice(2)
 if(!origin||!destination)throw Error('Usage: node Unity/Export/adventure.mjs <loopback Vite URL> <Unity/Assets/Hummer>')
-const url=new URL(origin)
-if(!['http:','https:'].includes(url.protocol)||!['127.0.0.1','localhost','[::1]'].includes(url.hostname))
-  throw Error('Pass a loopback Vite URL')
+const url=loopback(origin,true)
 const output=resolve(destination,'Generated','Resources')
-const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined})
+const browser=await chromium.launch(browserOptions())
 try{
   const page=await browser.newPage()
   await page.route('**/*',async route=>{
@@ -126,7 +125,7 @@ try{
     const {walk,w,h,size}=route
     const cells=new Uint8Array(Math.ceil(w*h/8))
     for(let i=0;i<walk.length;i++)if(walk[i])cells[i>>3]|=1<<(i&7)
-    const grid={w,h,size,cells:btoa(String.fromCharCode(...cells))}
+    const grid={w,h,size,cells}
     const paths=streets.map(([x,z,u,v,width])=>({x:-x,z,u:-u,v,width}))
     const moves=Object.entries(actions).map(([id,a])=>({id,label:a.label,key:a.key,
       scoreAt:a.scoreAt??-1,inviteAt:a.inviteAt??-1,rest:!!a.rest,duration:Number.isFinite(a.duration)?a.duration:1e6}))
@@ -137,6 +136,7 @@ try{
       landmarks:landmarks.map(([x,z,name])=>({x:-x,z,name}))
     }}
   },flutter)
+  map.grid.cells=encodeGrid(map.grid)
   assert.deepEqual(map.friends.map(f=>f.name),['Chai','Toofan','Nimbu','Footnote','Miso'])
   assert.deepEqual([map.wings.length,map.perches.length,map.rooms.length,map.moves.length],[30,6,6,9])
   assert.equal(map.routes.length,6)

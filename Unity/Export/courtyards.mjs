@@ -1,4 +1,5 @@
 import {catnap} from './catnap.mjs'
+import {PLAN} from '../../src/scale.js'
 
 // Layout in Unity units. These are the same plinths in the render, navigation
 // grid and swept collision export. Keep the through lanes open in both modes.
@@ -172,5 +173,25 @@ export async function courtWorld(route){
     if(body.split(before).length!==2)throw Error('Campus courtyard hook missing: '+before)
     body=body.replace(before,after)
   }
-  await route.fulfill({response,body})
+  return route.fulfill({response,body})
+}
+
+export function routeGround(route,origin){
+  const request=new URL(route.request().url())
+  if(request.origin!==origin)return route.abort()
+  if(request.pathname==='/src/world.js')return courtWorld(route)
+  if(request.pathname==='/__campus_ground')return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Campus ground</title>'})
+  return route.continue()
+}
+
+// Check the serialized collision records themselves. A route firing is no
+// guarantee that the garden and cricket props made it into the world.
+export function verifyCourtSolids(boxes){
+  const expected=[...courts,[46*PLAN+6.15,5.85,1.57,.69],[46*PLAN-5.6,-12.4,1.57,.69]]
+  for(const [ux,z,w,d,h] of expected){
+    const hits=boxes.filter(({bounds:[x,y,left,right,front,back,height]})=>
+      x===-ux&&y===z&&Math.abs(right-left-w)<1e-8&&Math.abs(back-front-d)<1e-8&&
+      (h===undefined||height===h))
+    if(hits.length!==1)throw Error('Expected one courtyard or cricket collider at '+ux+'/'+z)
+  }
 }

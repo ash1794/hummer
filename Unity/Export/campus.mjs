@@ -10,6 +10,7 @@ import {pipeline} from 'node:stream/promises'
 import {createGzip} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
 
+import {browserOptions,loopback} from './tools.mjs'
 import {courtyardHooks} from './courtyards.mjs'
 
 const hooks={
@@ -55,9 +56,7 @@ const hooks={
 // These changes are scoped to Playwright responses, never to the game files.
 // Keep Vite out of the capture once all modules are loaded.
 export async function openCampus(browser,url){
-  const origin=new URL(url)
-  if(origin.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(origin.hostname))
-    throw Error('Expected a loopback Vite URL')
+  const origin=loopback(url)
   const page=await browser.newPage({viewport:{width:1280,height:720},serviceWorkers:'block'})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -352,11 +351,12 @@ export async function pack(slug){
 
 export async function exportCampus(url,directory){
   if(!url||!directory)throw Error('Usage: node Unity/Export/campus.mjs <loopback Vite URL> <Unity/Assets/Hummer>')
+  const origin=loopback(url)
   const out=resolve(directory,'Generated/Resources')
   await mkdir(out,{recursive:true})
-  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=metal','--disable-background-networking']})
+  const browser=await chromium.launch(browserOptions({desktop:true}))
   try{
-    const {page,slugs}=await openCampus(browser,url)
+    const {page,slugs}=await openCampus(browser,origin)
     for(const slug of ['',...slugs]){
       if(slug&&!/^[a-z]+$/.test(slug))throw Error('Unexpected room id')
       const stats=await page.evaluate(pack,slug)

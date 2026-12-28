@@ -1,11 +1,16 @@
 """Convert the installed web typefaces into deterministic, static player fonts."""
 from pathlib import Path
 import sys
+
+if len(sys.argv) != 2 or not sys.argv[1]:
+    raise SystemExit("Usage: python Unity/Export/font.py <output directory>")
+
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 out = Path(sys.argv[1])
-root = Path("node_modules/@fontsource-variable")
+out.mkdir(parents=True, exist_ok=True)
+root = Path(__file__).resolve().parents[2] / "node_modules/@fontsource-variable"
 for alias, family, weight, style in [
     ("Reading", "atkinson-hyperlegible-next", 560, "normal"),
     ("Display", "atkinson-hyperlegible-next", 790, "normal"),

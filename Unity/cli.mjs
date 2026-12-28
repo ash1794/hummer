@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // node Unity/cli.mjs check|mac|web|win
 // UNITY_EDITOR may point to Unity.app or its executable. UNITY_TIMEOUT_MS defaults to 40 minutes.
-import {spawn} from 'node:child_process'
-import {accessSync, closeSync, constants, createReadStream, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync} from 'node:fs'
-import {homedir} from 'node:os'
+import {ProjectLocked,editorPaths,runJob,withProjectLock} from './Export/job.mjs'
+import {accessSync, closeSync, constants, createReadStream, openSync, readFileSync, statSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
 import {createInterface} from 'node:readline'
 import {fileURLToPath} from 'node:url'
@@ -11,7 +10,6 @@ import {fileURLToPath} from 'node:url'
 const project = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(project, '..')
 const logs = join(root, 'checks', 'engine')
-const lock = join(logs, 'unity.lock')
 const targets = {check: 'osxuniversal', mac: 'osxuniversal', web: 'webgl', win: 'win64'}
 const command = process.argv[2]
 const deadline = Number(process.env.UNITY_TIMEOUT_MS ?? 40 * 60 * 1000)
@@ -22,7 +20,7 @@ function findEditor() {
     const settings = readFileSync(join(project, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8')
     const version = /^m_EditorVersion:\s*([0-9]+\.\d+\.\d+[a-z]\d+)\s*$/m.exec(settings)?.[1]
     if (!version) return
-    candidates = [homedir(), '/'].map(base => join(base, 'Applications/Unity/Hub/Editor', version, 'Unity.app'))
+    candidates = editorPaths(version)
   }
   for (const path of candidates) {
     const file = /\.app\/?$/.test(path) ? join(path, 'Contents/MacOS/Unity') : resolve(path)
@@ -61,36 +59,14 @@ async function inspect(file) {
   return {marker, fatal, error}
 }
 
-async function build(editor, file) {
+async function build(editor, file, signal) {
   const method = command[0].toUpperCase() + command.slice(1)
   const args = ['-batchmode', '-quit', '-nographics', '-buildTarget', targets[command],
     '-projectPath', project, '-executeMethod', 'Hummer.Game.Editor.HummerBuild.' + method, '-logFile', file]
-  const group = process.platform !== 'win32'
-  const child = spawn(editor, args, {cwd: root, stdio: 'ignore', detached: group})
-  let stopped, force
-  function signal(sig) {
-    if (!child.pid) return
-    try { process.kill(group ? -child.pid : child.pid, sig) } catch { /* Already exited. */ }
-  }
-  function stop(reason) {
-    if (stopped) return
-    stopped = reason
-    signal('SIGTERM')
-    force = setTimeout(() => signal('SIGKILL'), 5000)
-  }
-  const interrupt = () => stop('interrupted')
-  const timer = setTimeout(() => stop('timed out'), deadline)
-  process.on('SIGINT', interrupt)
-  process.on('SIGTERM', interrupt)
-  child.on('error', () => { stopped = 'editor launch failed' })
-  const code = await new Promise(done => child.once('close', done))
-  clearTimeout(timer)
-  clearTimeout(force)
-  process.off('SIGINT', interrupt)
-  process.off('SIGTERM', interrupt)
-  if (stopped && group) signal('SIGKILL')
-  if (stopped) return stopped
+  const {code, stopped} = await runJob(editor, args, {cwd: root, stdio: 'ignore', signal, timeout: deadline})
+  if (stopped) return stopped === 'launch failed' ? 'editor launch failed' : stopped
   const {marker, fatal, error} = await inspect(file)
+  if (signal.aborted) return 'interrupted'
   if (fatal) return fatal
   if (code !== 0 || !marker) return error || (code !== 0 ? 'editor failed' : 'missing success marker')
 }
@@ -107,25 +83,14 @@ async function main() {
     return fail('UNITY_TIMEOUT_MS must be a positive integer up to 2147483647.')
   const editor = findEditor()
   if (!editor) return fail('Matching Unity editor unavailable. Set UNITY_EDITOR to Unity.app or its executable.')
-  mkdirSync(logs, {recursive: true, mode: 0o700})
-  let fd
-  try { fd = openSync(lock, 'wx', 0o600) }
-  catch (err) {
-    if (err.code === 'EEXIST') return fail('Project locked. Check checks/engine/unity.lock before retrying.')
-    throw err
-  }
-  try {
-    writeFileSync(fd, String(process.pid))
+  await withProjectLock(logs, async signal => {
     const file = join(logs, 'unity-' + command + '-' + Date.now() + '-' + process.pid + '.log')
     closeSync(openSync(file, 'wx', 0o600))
-    const error = await build(editor, file)
+    const error = await build(editor, file, signal)
     const path = relative(root, file)
     if (error) return fail('Unity ' + command + ' failed (' + error + '). See ' + path)
     console.log('HUMMER_OK ' + command + ' · ' + path)
-  } finally {
-    closeSync(fd)
-    unlinkSync(lock)
-  }
+  })
 }
 
-main().catch(() => fail('Unity command failed. Check project settings and local log permissions.'))
+main().catch(e => fail(e instanceof ProjectLocked ? e.message : 'Unity command failed. Check project settings and local log permissions.'))
