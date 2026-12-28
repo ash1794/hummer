@@ -1,3 +1,8 @@
+float2 DappleUV(float2 st)
+{
+    return float2(st.y,st.x*.63+st.y*.25)*.61;
+}
+
 // Same finish IDs and texture coordinates as src/architecture.js.
 // Read local depth through the recessed jaali, windows and reading bays.
 void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
@@ -7,28 +12,44 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
 
     float2 ray=vSight.xy/max(.4,vSight.z);
     float layer=vDetail.z;
+    // One draw contains several finishes. Take screen derivatives together,
+    // before branching on the finish or wrapping any atlas coordinates.
+    float2 surface=st, offset=clamp(ray,-3.,3.)*.039;
+    float3 look=0;
+    if(layer>=2.5 && layer<3.5){
+      look=SafeNormalize(vSight);
+      surface=float2(.45-.19*Bearing(look.xz)+dot(vSite.xz,float2(.006,.004)),
+                     clamp(.473-look.y*.61+vSite.y*.003,.025,.975));
+      offset=float2(vRoom.x,vSite.y)-ray*2.32;
+    }
+    float2 dx=ddx(surface), dy=ddy(surface);
+    float2 ox=ddx(offset), oy=ddy(offset);
     if(layer<.5){
       if(vRoom.y>.5) {
-        diffuseColor.rgb*=SAMPLE_TEXTURE2D(_Rooms,sampler_TrilinearRepeat,float2(st.x*.105,.755+.24*frac(st.y*.47))).rgb;
+        float2 uv=float2(st.x*.105,.755+.24*frac(st.y*.47));
+        float2 scale=float2(.105,.24*.47);
+        diffuseColor.rgb*=SAMPLE_TEXTURE2D_GRAD(_Rooms,sampler_TrilinearRepeat,uv,dx*scale,dy*scale).rgb;
       } else {
         // Smooth pale cast stone has fine pitting and mineral runs,
         // especially at ground level and on the sheltered returns.
-        float grit=SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st*.37).a;
-        float run=SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st/10.91).a;
+        float grit=SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st*.37,dx*.37,dy*.37).a;
+        float run=SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st/10.91,dx/10.91,dy/10.91).a;
         diffuseColor.rgb*=.898+.107*grit+.119*run;
       }
     } else if(layer<1.5){
-      float4 fired=SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st/9.37);
-      float streak=SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st*float2(.054,.069)+.42).a;
+      float4 fired=SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st/9.37,dx/9.37,dy/9.37);
+      float2 scale=float2(.054,.069);
+      float streak=SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st*scale+.42,dx*scale,dy*scale).a;
       float dry=smoothstep(.16,1.14,vSite.y+.57*streak);
       float patina=smoothstep(.47,.96,streak)*(.34+.66*fired.a);
       float3 brick=fired.rgb*(.93+.163*fired.a)*(.79+.21*dry);
       diffuseColor.rgb*=lerp(brick,brick*.82+float3(.117,.098,.071),patina);
     } else if(layer<2.5){
-      float2 uv=st*(vRoom.y>6.5 ? .98 : .592);
-      float2 shift=clamp(ray,-3.,3.)*.039;
-      float mask=SAMPLE_TEXTURE2D(_Fretwork,sampler_TrilinearRepeat,uv).r;
-      float side=max(SAMPLE_TEXTURE2D(_Fretwork,sampler_TrilinearRepeat,uv-shift*.5).r,SAMPLE_TEXTURE2D(_Fretwork,sampler_TrilinearRepeat,uv-shift).r);
+      float scale=vRoom.y>6.5 ? .98 : .592;
+      float2 uv=st*scale, ux=dx*scale, uy=dy*scale;
+      float mask=SAMPLE_TEXTURE2D_GRAD(_Fretwork,sampler_TrilinearRepeat,uv,ux,uy).r;
+      float side=max(SAMPLE_TEXTURE2D_GRAD(_Fretwork,sampler_TrilinearRepeat,uv-offset*.5,ux-ox*.5,uy-oy*.5).r,
+                     SAMPLE_TEXTURE2D_GRAD(_Fretwork,sampler_TrilinearRepeat,uv-offset,ux-ox,uy-oy).r);
       float2 back=st-ray*.77;
       float2 cell=frac(back*float2(.57,.175));
       float2 border=smoothstep(float2(.011,.057),float2(.053,.105),.5-abs(cell-.5));
@@ -46,14 +67,11 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
         light+=.62*smoothstep(17.4,18.3,back.y)*(1.-smoothstep(6.4,9.73,abs(back.x)));
       }
       float3 inner=lerp(float3(.045,.037,.051),float3(.16,.12,.091),frame);
-      float patina=.902+.046*sin(dot(floor(uv),float2(8.71,25.9)))+.17*SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st*.049).a;
+      float patina=.902+.046*sin(dot(floor(uv),float2(8.71,25.9)))+.17*SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st*.049,dx*.049,dy*.049).a;
       diffuseColor.rgb*=lerp(lerp(inner,float3(.39,.31,.24),side),float3(1.09,1.04,.91)*patina,mask);
       totalEmissiveRadiance+=float3(.56,.311,.13)*(1.-mask)*(1.-side)*frame*light*(.12+slab);
     } else if (layer<3.5){
-      float3 look=normalize(vSight);
-      float2 samplePt=float2(.45-.19*atan2(look.x,look.z)+dot(vSite.xz,float2(.006,.004)),
-                         clamp(.473-look.y*.61+vSite.y*.003,.025,.975));
-      float3 reflection=SAMPLE_TEXTURE2D(_Scenery,sampler_TrilinearRepeat,samplePt).rgb;
+      float3 reflection=SAMPLE_TEXTURE2D_GRAD(_Scenery,sampler_TrilinearRepeat,surface,dx,dy).rgb;
       float edge=pow(1.-clamp(look.z,0.,1.),3.);
       float2 inside=(st-.5)*.77+.5-ray*.18;
       float sh=clamp((1.-st.y)*3.8,.22,1.);
@@ -75,14 +93,14 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
       }else if(vRoom.y>1.5){
         float base=vRoom.y>2.5&&vRoom.y<3.5 ? .98 : 0.;
         float row=vRoom.y>5.5?3.:vRoom.y;
-        float2 back=float2(vRoom.x,vSite.y-base)-ray*2.32;
-        float t=back.y/3.92;
-        float run=back.x/15.64+.45;
+        float t=(offset.y-base)/3.92;
+        float run=offset.x/15.64+.45;
         float bay=floor(run);
         float id=frac(sin(bay*8.314+3.54)*537.344);
         float u=lerp(frac(run),1.-frac(run),step(.49,id));
         float2 uv=float2(u,(4.-row+clamp(t,.025,.975))*.25);
-        float3 scene=SAMPLE_TEXTURE2D(_Rooms,sampler_TrilinearRepeat,uv).rgb;
+        float2 scale=float2((id>=.49 ? -1. : 1.)/15.64,step(.025,t)*step(t,.975)*.25/3.92);
+        float3 scene=SAMPLE_TEXTURE2D_GRAD(_Rooms,sampler_TrilinearRepeat,uv,ox*scale,oy*scale).rgb;
         scene*=lerp(float3(.535,.612,.676),float3(1.07,1.,.896),id);
         float3 floorTint=lerp(float3(.29,.14,.071),float3(.088,.05,.04),clamp(-t*2.,0.,1.));
         room=lerp(floorTint,scene,smoothstep(.01,.09,t));
@@ -90,7 +108,7 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
         sh=.94;
         reflection*=.56;
       }
-      float stripe=1.-smoothstep(.014,.074,abs(samplePt.y+samplePt.x*.82-.96));
+      float stripe=1.-smoothstep(.014,.074,abs(surface.y+surface.x*.82-.96));
       totalEmissiveRadiance+=lerp(room,reflection,.28+.52*edge)*(.48+.36*sh);
       totalEmissiveRadiance+=float3(.052,.046,.032)*stripe;
       diffuseColor.rgb*=.14;
@@ -100,7 +118,7 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
       float2 tile=st*float2(1.36,1.04);
       float2 au=abs(frac(tile)-.5);
       float joint=smoothstep(.486,.499,max(au.x,au.y));
-      float grain=SAMPLE_TEXTURE2D(_Bond,sampler_TrilinearRepeat,st*.157).g;
+      float grain=SAMPLE_TEXTURE2D_GRAD(_Bond,sampler_TrilinearRepeat,st*.157,dx*.157,dy*.157).g;
       float side=1.-smoothstep(7.36,9.94,abs(st.x));
       float band=lerp(1.,.89,step(.41,abs(frac(tile.y*.25)-.5)));
       float stone=.87+.084*sin(dot(floor(tile),float2(23.89,1.78)));
@@ -119,7 +137,7 @@ void Elevation(float3 vSite, float3 vDetail, float2 vRoom, float3 vSight,
       // Warm light filtered through the side panels falls onto
       // the honed floor near each end of the covered walk.
       float rimLight=smoothstep(4.51,9.98,abs(st.x))*smoothstep(12.3,18.16,abs(st.y));
-      float dappling=1.-SAMPLE_TEXTURE2D(_Fretwork,sampler_TrilinearRepeat,float2(st.y,st.x*.63+st.y*.25)*.61).r;
+      float dappling=1.-SAMPLE_TEXTURE2D_GRAD(_Fretwork,sampler_TrilinearRepeat,DappleUV(st),DappleUV(dx),DappleUV(dy)).r;
       totalEmissiveRadiance+=float3(.162,.092,.046)*rimLight*(.43+dappling);
     }
     if(layer<4.5) diffuseColor.rgb*=.61+.39*smoothstep(0.,1.15,vSite.y);
@@ -248,5 +266,5 @@ void Pavement(float3 positionWS, float2 vMapUv, inout float3 diffuseColor,
     float3 slope=(sx*ddx(relief)+sy*ddy(relief))*sign(det)/max(.0000001,abs(det));
     float2 tilt=(across*variation.y+axis.xy*variation.z)*(.022*resolved);
     float2 nudge=(grain.rb+dust.gr)*.055+stone*(tilt+bevelN*bevel*close*(.29+.12*variation.z));
-    normalWS=normalize(normalWS+float3(-nudge.x,0.,nudge.y)-slope);
+    normalWS=SafeNormalize(normalWS+float3(-nudge.x,0.,nudge.y)-slope);
 }

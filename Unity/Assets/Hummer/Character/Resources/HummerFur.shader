@@ -45,10 +45,7 @@ Shader "Hummer/Character"
             #pragma target 3.5
             #pragma vertex CoatVertex
             #pragma fragment ShadeCoat
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ _EXPOSURE
+            #include_with_pragmas "../../Runtime/Sunlight.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../HummerPigment.hlsl"
@@ -192,27 +189,12 @@ Shader "Hummer/Character"
             #pragma target 3.5
             #pragma vertex VelocityVert
             #pragma fragment VelocityFrag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
-            struct MotionSample
-            {
-                float4 positionCS : SV_POSITION;
-                float4 nowCS : TEXCOORD0;
-                float4 oldCS : TEXCOORD1;
-            };
+            #include "../../Runtime/Motion.hlsl"
             MotionSample VelocityVert(FurVertex v)
             {
-                MotionSample o;
                 float3 p=SkinDetail(v,v.positionOS,false);
                 float3 prior=unity_MotionVectorsParams.x==1 ? v.oldPosition : v.positionOS;
-                float3 oldP=SkinDetail(v,prior,true);
-                o.positionCS=TransformObjectToHClip(p);
-                o.nowCS=mul(_NonJitteredViewProjMatrix,mul(UNITY_MATRIX_M,float4(p,1.)));
-                o.oldCS=mul(_PrevViewProjMatrix,mul(UNITY_PREV_MATRIX_M,float4(oldP,1.)));
-                return o;
-            }
-            float4 VelocityFrag(MotionSample i) : SV_Target
-            {
-                return float4(CalcNdcMotionVectorFromCsPositions(i.nowCS,i.oldCS),0.,0.);
+                return ObjectMotion(p,SkinDetail(v,prior,true));
             }
             ENDHLSL
         }

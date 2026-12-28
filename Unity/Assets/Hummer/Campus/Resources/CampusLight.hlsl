@@ -1,13 +1,22 @@
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
+#if !defined(HUMMER_VEGETATION)
+// atan2(0,0) is undefined on GLES. Use a fixed bearing at the pole.
+float Bearing(float2 direction)
+{
+    if(dot(direction,direction)<1e-8)direction=float2(0,1);
+    return atan2(direction.x,direction.y);
+}
+
+#include "CampusStone.hlsl"
 
 float2 LibraryUV(float3 site, float3 ray, float radius)
 {
-    float2 d=normalize(ray.xz);
+    float horizontal=length(ray.xz);
+    float2 d=horizontal>1e-4 ? ray.xz/horizontal : float2(0,1);
     float along=site.z*d.y;
     float travel=sqrt(max(.001,radius*radius-site.z*site.z+along*along))-along;
     float2 hit=float2(0,site.z)+travel*d;
-    float altitude=site.y-2.92+travel*ray.y/max(.01,length(ray.xz));
-    return float2(.5+atan2(hit.y,hit.x)/PI,clamp(.5+altitude/radius,.002,.998));
+    float altitude=site.y-2.92+travel*ray.y/max(.01,horizontal);
+    return float2(.5+Bearing(hit.yx)/PI,clamp(.5+altitude/radius,.002,.998));
 }
 
 float3 ReadingBays(float3 site, float3 ray)
@@ -50,6 +59,7 @@ float3 Pool(float2 p,float3 ray,float3 light)
     float glint=pow(saturate(dot(mirror,normalize(float3(-.60,.47,.78)))),256);
     return lerp(water,reflection,.12+.62*glancing)+float3(1,.82,.57)*glint*.56;
 }
+#endif
 
 float4 CampusFragment(Surface s, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
 {
@@ -59,31 +69,24 @@ float4 CampusFragment(Surface s, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : 
     if (_Multiply>0)return float4(lerp(1.0,paint.rgb,paint.a),1);
 
     int kind=(int)_Style.x;
-    float3 reflectX=float3(-1,1,1);
-    float3 site=s.world*reflectX;
     float3 eye=GetCameraPositionWS()-s.world;
-    float3 ray=SafeNormalize(-eye)*reflectX;
     float3 n=SafeNormalize(s.normal);
     float3 glow=_Glow.rgb;
     float roughness=_Style.z;
+    #if defined(HUMMER_VEGETATION)
     bool foliage=kind==3 && abs(s.detail.x)>.01;
-    if (!foliage && kind!=4) n*=IS_FRONT_VFACE(front,1.0,-1.0);
-    if (kind==1)
-    {
-        float3 lateral=float3(-n.z,0,n.x);
-        float3 sight=float3(dot(eye,lateral),eye.y,dot(eye,n));
-        Elevation(site,float3(s.uv,s.detail.x),s.detail.zy,sight,paint.rgb,glow);
-    }
-    else if (kind==2) Pavement(s.world,s.uv,paint.rgb,n,roughness);
-    else if (kind==3)
+    if (kind==3)
     {
         paint.rgb/=max(.59,paint.a);
+        // The tree style is uniform per draw, the leaf mask varies.
+        float2 grain=s.aux.xy;
+        grain.x+=.029*sin(grain.y*5.3)+.012*sin(grain.y*12);
+        float2 dx=ddx(grain)*float2(.25,.2),dy=ddy(grain)*float2(.25,.2);
         if(!foliage)
         {
-            float2 grain=s.aux.xy;
-            grain.x+=.029*sin(grain.y*5.3)+.012*sin(grain.y*12);
+            n*=IS_FRONT_VFACE(front,1.0,-1.0);
             float2 uv=(float2(s.aux.z,0)+.034+.932*frac(grain))*float2(.25,.2);
-            float3 fiber=SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,uv,ddx(grain)*float2(.25,.2),ddy(grain)*float2(.25,.2)).rgb;
+            float3 fiber=SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,uv,dx,dy).rgb;
             float ridge=(1-smoothstep(6,16,length(eye)))*(dot(fiber,float3(.5,.35,.15))-.14);
             paint.rgb*=clamp(1+2.59*ridge,.48,1.77);
         }
@@ -96,6 +99,18 @@ float4 CampusFragment(Surface s, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : 
         }
     }
     else if (kind==4) glow+=paint.rgb*(float3(.047,.089,.145)+float3(.21,.12,.01)*s.detail.y);
+    #else
+    float3 reflectX=float3(-1,1,1);
+    float3 site=s.world*reflectX;
+    float3 ray=SafeNormalize(-eye)*reflectX;
+    n*=IS_FRONT_VFACE(front,1.0,-1.0);
+    if (kind==1)
+    {
+        float3 lateral=float3(-n.z,0,n.x);
+        float3 sight=float3(dot(eye,lateral),eye.y,dot(eye,n));
+        Elevation(site,float3(s.uv,s.detail.x),s.detail.zy,sight,paint.rgb,glow);
+    }
+    else if (kind==2) Pavement(s.world,s.uv,paint.rgb,n,roughness);
     else if (kind==9)
     {
         float2 tile=float2(s.uv.x,1-s.uv.y)*float2(26,28);
@@ -108,22 +123,31 @@ float4 CampusFragment(Surface s, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : 
         float seam=(1-smoothstep(.003,.006+width*.76,edge))*close;
         float lip=(1-smoothstep(.005,.015+width,edge))*close;
         paint.rgb*=1+.18*fleck.x+.097*fleck.y+.11*lip-.58*seam;
-        n=normalize(n+float3(-fleck.x*.078,0,fleck.y*.057));
+        n=SafeNormalize(n+float3(-fleck.x*.078,0,fleck.y*.057));
     }
+    #endif
 
     float3 rgb=paint.rgb;
+    #if !defined(HUMMER_VEGETATION)
     if (kind==6) rgb=ReadingBays(site,ray);
-    else if (_Style.y<.5)
+    #endif
+    if (_Style.y<.5 && kind!=6)
     {
         float4 coord=TransformWorldToShadowCoord(s.world,false);
         Light sun=GetMainLight(coord,true,false);
         float3 direct=sun.color*sun.shadowAttenuation*sun.distanceAttenuation;
         float3 light=EvaluateAmbientProbeSRGB(n)+direct*saturate(dot(n,sun.direction));
         light+=float3(.033,.048,.073)*saturate(dot(n,normalize(float3(-3,4,-4))));
+        #if defined(HUMMER_VEGETATION)
         if(foliage)light+=float3(.17,.195,.215)+float3(.44,.33,.12)*sun.color*smoothstep(.61,.99,dot(SafeNormalize(eye),sun.direction));
+        #endif
         float highlight=pow(saturate(dot(n,SafeNormalize(SafeNormalize(eye)+sun.direction))),lerp(114,10,roughness));
-        rgb=kind==5 ? Pool(s.aux.xy,ray,light) : paint.rgb*light+glow+direct*highlight*.065*(1-roughness);
+        rgb=paint.rgb*light+glow+direct*highlight*.065*(1-roughness);
+        #if !defined(HUMMER_VEGETATION)
+        if(kind==5)rgb=Pool(s.aux.xy,ray,light);
+        #endif
     }
     float3 lit=BlendDistanceFog(rgb,s.clipPos)*GetPreExposureMultiplier();
+    if(any(isnan(lit)) || any(isinf(lit)))lit=unity_FogColor.rgb;
     return float4(max(lit,0),paint.a);
 }

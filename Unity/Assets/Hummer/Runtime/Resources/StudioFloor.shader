@@ -9,8 +9,7 @@ Shader "Hummer/StudioFloor"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #include_with_pragmas "../Sunlight.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
@@ -28,6 +27,21 @@ Shader "Hummer/StudioFloor"
                 float3 color=paper*lerp(1.-.145*(1.-sun.shadowAttenuation),1.,smoothstep(.6,2.6,d));
                 return half4(GetPreExposureMultiplier()*color,1.);
             }
+            ENDHLSL
+        }
+        // URP reconstructs camera motion over the stationary floor from depth.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex FloorVert
+            #pragma fragment FloorDepth
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            float4 FloorVert(float3 p : POSITION) : SV_POSITION { return TransformObjectToHClip(p); }
+            float FloorDepth(float4 positionCS : SV_POSITION) : SV_Target { return positionCS.z; }
             ENDHLSL
         }
     }

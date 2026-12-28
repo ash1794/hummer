@@ -145,10 +145,10 @@ Shader "Hummer/Campus"
             return o;
         }
 
-        half4 Coverage(Surface s) : SV_Target
+        float Coverage(Surface s) : SV_Target
         {
             if(_Clip>0)clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,s.uv).a*s.tint.a-_Clip);
-            return 0;
+            return s.clipPos.z;
         }
         ENDHLSL
 
@@ -163,12 +163,10 @@ Shader "Hummer/Campus"
             #pragma vertex CampusVertex
             #pragma fragment CampusFragment
             #pragma multi_compile_instancing
-            #pragma instancing_options maxcount:96
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            // Both materials are built at runtime, so retain both paths.
+            #pragma multi_compile_local_fragment _ HUMMER_VEGETATION
+            #include_with_pragmas "../../Runtime/Sunlight.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
-            #include "CampusStone.hlsl"
             #include "CampusLight.hlsl"
             ENDHLSL
         }
@@ -183,7 +181,6 @@ Shader "Hummer/Campus"
             #pragma vertex CampusShadow
             #pragma fragment Coverage
             #pragma multi_compile_instancing
-            #pragma instancing_options maxcount:96
             ENDHLSL
         }
         Pass
@@ -197,7 +194,21 @@ Shader "Hummer/Campus"
             #pragma vertex CampusVertex
             #pragma fragment Coverage
             #pragma multi_compile_instancing
-            #pragma instancing_options maxcount:96
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex BallMotion
+            #pragma fragment VelocityFrag
+            #include "../../Runtime/Motion.hlsl"
+            // CampusWorld and its batches use camera motion. Only the
+            // rigid, opaque practice ball requests per-object motion.
+            MotionSample BallMotion(float3 p : POSITION) { return ObjectMotion(p,p); }
             ENDHLSL
         }
     }

@@ -171,11 +171,11 @@ namespace Hummer.Game
             {
                 int j=Mathf.Min(end-1,i);
                 var tangent=(joints[j+1].P-joints[Mathf.Max(first,j-1)].P).normalized;
+                // A folded pair can cancel exactly. Keep its baked frame
+                // until it has a direction again. A reversal still has one.
+                if(tangent.sqrMagnitude<.5f)continue;
                 var q=joints[i].Q;
-                var axis=q*Vector3.forward;
-                var turn=Vector3.Cross(axis,tangent);
-                var swing=new Quaternion(turn.x,turn.y,turn.z,1f+Vector3.Dot(axis,tangent));
-                joints[i].Q=swing.normalized*q;
+                joints[i].Q=Quaternion.FromToRotation(q*Vector3.forward,tangent)*q;
             }
         }
 

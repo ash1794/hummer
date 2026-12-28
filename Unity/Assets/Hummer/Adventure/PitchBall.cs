@@ -11,7 +11,9 @@ namespace Hummer.Game
         const float Radius=.074f;
         const float Roll=1.07f;
         readonly Transform root;
-        readonly GameObject shade;
+        readonly Renderer shade;
+        readonly MaterialPropertyBlock contact;
+        static readonly int Airborne=Shader.PropertyToID("_Airborne");
         readonly Material leather;
         readonly Mesh mesh;
         Vector3 origin,direction;
@@ -30,14 +32,24 @@ namespace Hummer.Game
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             leather=new Material(Resources.Load<Shader>("HummerCampus")) {name="Red leather"};
             leather.SetVector("_Style",new Vector4(0,0,.4f,0));
-            root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=leather;
+            var renderer=root.gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=leather;
+            renderer.motionVectorGenerationMode=MotionVectorGenerationMode.Object;
             root.gameObject.SetActive(false);
             if(!stamp)return;
-            shade=Object.Instantiate(stamp,field,false);
+            shade=Object.Instantiate(stamp,field,false).GetComponent<Renderer>();
             shade.name="Ball shadow";
             shade.transform.localRotation=Quaternion.Euler(90,0,0);
-            shade.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
-            shade.SetActive(false);
+            shade.shadowCastingMode=ShadowCastingMode.Off;
+            shade.gameObject.SetActive(false);
+            // The shared material follows Hummer. Grounding clamps a paw
+            // below the surface to full contact, so lift all four clear.
+            contact=new MaterialPropertyBlock();
+            var lifted=new Vector4(0,100,0,0);
+            contact.SetVectorArray("_PawContact",new[]{lifted,lifted,lifted,lifted});
+            contact.SetFloat("_Resting",0);
+            contact.SetFloat(Airborne,0);
+            shade.SetPropertyBlock(contact);
         }
 
         // Two leather halves, raised cord and staggered stitches. The seam
@@ -80,7 +92,7 @@ namespace Hummer.Game
                 if(active)
                 {
                     root.gameObject.SetActive(false);
-                    if(shade)shade.SetActive(false);
+                    if(shade)shade.gameObject.SetActive(false);
                 }
                 return;
             }
@@ -96,7 +108,7 @@ namespace Hummer.Game
                 direction=Vector3.zero;
                 elapsed=0;
                 struck=settled=false;
-                if(shade)shade.SetActive(true);
+                if(shade)shade.gameObject.SetActive(true);
             }
             if(!struck && bound.sqrMagnitude>.01f)
             {
@@ -121,6 +133,8 @@ namespace Hummer.Game
                 Vector3.Cross(Vector3.up,direction)):Quaternion.identity;
             root.SetPositionAndRotation(Position,roll*Quaternion.Euler(15,0,34));
             if(!shade)return;
+            contact.SetFloat(Airborne,up);
+            shade.SetPropertyBlock(contact);
             shade.transform.position=at+Vector3.up*.009f;
             float width=.31f+up*.5f;
             shade.transform.localScale=new Vector3(width,.83f*width,1);

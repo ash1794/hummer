@@ -1,5 +1,9 @@
 Shader "Hummer/Class Fabric"
 {
+    Properties
+    {
+        [HideInInspector] _LaneCutaway ("Cutaway", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
@@ -7,10 +11,11 @@ Shader "Hummer/Class Fabric"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-        // The same screen-door coverage in depth and colour leaves no
-        // invisible body covering the cat. Physical shadows stay in place.
-        float _LaneCutaway;
+        CBUFFER_START(UnityPerMaterial)
+            float _LaneCutaway;
+        CBUFFER_END
+        // Colour, depth and motion must agree on the holes through
+        // which the cat is visible. Physical shadows stay in place.
         void ProtectCat(float2 pixel)
         {
             if (_LaneCutaway <= 0) return;
@@ -46,20 +51,17 @@ Shader "Hummer/Class Fabric"
             Name "Forward"
             Tags { "LightMode" = "UniversalForwardOnly" }
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex StudentVert
             #pragma fragment StudentFrag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include_with_pragmas "../../Runtime/Sunlight.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             half4 StudentFrag(StudentFragment f, FRONT_FACE_TYPE front : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 ProtectCat(f.positionCS.xy);
                 half3 n = SafeNormalize(f.normalWS) * IS_FRONT_VFACE(front, 1, -1);
-                #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
-                    float4 sc = ComputeScreenPos(TransformWorldToHClip(f.positionWS));
-                #else
-                    float4 sc = TransformWorldToShadowCoord(f.positionWS);
-                #endif
-                Light main = GetMainLight(sc);
+                Light main = GetMainLight(TransformWorldToShadowCoord(f.positionWS,false),true,false);
                 half3 shade = SampleSH(n);
                 half light = saturate(dot(n, main.direction)) * main.shadowAttenuation * main.distanceAttenuation;
                 // Open shade on the walk. Mirror the browser's (3,4,-4) sky
@@ -68,7 +70,8 @@ Shader "Hummer/Class Fabric"
                 half sky = saturate(dot(n, half3(-.469h, .625h, -.625h)));
                 half bounce = (.40h + .60h * sky) * (1.0h - smoothstep(0.0h, .65h, light));
                 shade += half3(.10h, .21h, .45h) * main.color * bounce;
-                return half4(f.colour * (shade + light * main.color), 1);
+                half3 lit = f.colour * (shade + light * main.color);
+                return half4(BlendDistanceFog(lit, f.positionCS) * GetPreExposureMultiplier(), 1);
             }
             ENDHLSL
         }
@@ -83,6 +86,7 @@ Shader "Hummer/Class Fabric"
             #pragma vertex CastShadow
             #pragma fragment ShadowOnly
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
             float3 _LightPosition;
             float4 CastShadow(StudentVertex v) : SV_POSITION
@@ -104,14 +108,35 @@ Shader "Hummer/Class Fabric"
             Name "DepthOnly"
             Tags { "LightMode"="DepthOnly" }
             ZWrite On
-            ColorMask 0
+            ColorMask R
             HLSLPROGRAM
             #pragma vertex StudentVert
             #pragma fragment DepthOnly
-            half4 DepthOnly(StudentFragment f) : SV_Target
+            float DepthOnly(StudentFragment f) : SV_Target
             {
                 ProtectCat(f.positionCS.xy);
-                return 0;
+                return f.positionCS.z;
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex StudentMotionVert
+            #pragma fragment StudentMotionFrag
+            #include "../../Runtime/Motion.hlsl"
+            MotionSample StudentMotionVert(float3 p : POSITION, float3 prior : TEXCOORD4)
+            {
+                return ObjectMotion(p, unity_MotionVectorsParams.x == 1 ? prior : p);
+            }
+            float4 StudentMotionFrag(MotionSample i) : SV_Target
+            {
+                ProtectCat(i.positionCS.xy);
+                return VelocityFrag(i);
             }
             ENDHLSL
         }

@@ -218,6 +218,7 @@ namespace Hummer.Game.Editor
                 throw new InvalidOperationException("Challenge link or ordering failed");
             ClassChecks.Run();
             AdventureParity.Run();
+            RenderingChecks.Run();
             var actor = new GameObject("Rig validation");
             try
             {
@@ -394,21 +395,33 @@ namespace Hummer.Game.Editor
         public void OnProcessShader(Shader shader,UnityEditor.Rendering.ShaderSnippetData pass,
             System.Collections.Generic.IList<UnityEditor.Rendering.ShaderCompilerData> data)
         {
-            if(!(shader.name=="Hummer/Campus"&&pass.passName=="Campus")&&
-               !(shader.name=="Hummer/Character"&&pass.passName=="Coat"))return;
+            bool campus=shader.name=="Hummer/Campus"&&pass.passName=="Campus";
+            if(!campus && !(shader.name=="Hummer/Character"&&pass.passName=="Coat") &&
+                !(shader.name=="Hummer/Class Fabric"&&pass.passName=="Forward"))return;
             var fog=new LocalKeyword(shader,"FOG_EXP2");
             var single=new LocalKeyword(shader,"_MAIN_LIGHT_SHADOWS");
             var cascades=new LocalKeyword(shader,"_MAIN_LIGHT_SHADOWS_CASCADE");
-            int coverage=0;
+            var soft=new LocalKeyword(shader,"_SHADOWS_SOFT");
+            var plants=campus?new LocalKeyword(shader,"HUMMER_VEGETATION"):default;
+            int coverage=0,vegetation=0;
+            // GLES compiles both stages together. Metal and D3D keep
+            // fragment-only keywords out of their vertex permutations.
+            bool fragment=pass.shaderType==UnityEditor.Rendering.ShaderType.Fragment ||
+                EditorUserBuildSettings.activeBuildTarget==BuildTarget.WebGL;
             foreach(var variant in data)
             {
                 var set=variant.shaderKeywordSet;
+                if(fragment&&!set.IsEnabled(soft))continue;
                 bool haze=set.IsEnabled(fog);
-                if(set.IsEnabled(single))coverage|=haze?2:1;
-                if(set.IsEnabled(cascades))coverage|=haze?8:4;
+                int mask=0;
+                if(set.IsEnabled(single))mask|=haze?2:1;
+                if(set.IsEnabled(cascades))mask|=haze?8:4;
+                if(campus&&fragment&&set.IsEnabled(plants))vegetation|=mask;
+                else coverage|=mask;
             }
-            Debug.Log($"HUMMER_VARIANTS {shader.name} {pass.shaderType} count={data.Count} fogShadowMask={coverage}");
-            if(coverage!=15)throw new BuildFailedException("Missing clear or FOG_EXP2 sun shadow variant in "+shader.name);
+            Debug.Log($"HUMMER_VARIANTS {shader.name} {pass.shaderType} count={data.Count} fogShadowMask={coverage} vegetationMask={vegetation}");
+            if(coverage!=15 || (campus&&fragment&&vegetation!=15))
+                throw new BuildFailedException("Missing clear or FOG_EXP2 soft sun shadow variant in "+shader.name);
         }
     }
 

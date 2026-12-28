@@ -43,6 +43,7 @@ namespace Hummer.Game
             readonly bool casts;
             RenderParams draw;
             Matrix4x4 root;
+            bool identity;
             int used;
 
             internal Batch(Mesh mesh, Material mat, Site[] sites, ShadowCastingMode shadows, bool receive)
@@ -69,6 +70,7 @@ namespace Hummer.Game
             internal void Begin(Matrix4x4 transform, Camera camera, int layer)
             {
                 root = transform;
+                identity = transform.Equals(Matrix4x4.identity);
                 draw.camera = camera;
                 draw.layer = layer;
             }
@@ -93,7 +95,7 @@ namespace Hummer.Game
 
             internal void Add(in Matrix4x4 frame, Vector4 color)
             {
-                transforms[used] = root * frame;
+                transforms[used] = identity ? frame : root * frame;
                 colors[used++] = color;
                 if (used == Capacity) Flush();
             }

@@ -213,6 +213,7 @@ namespace Hummer.Game
             float clip = r.Float(), roughness = r.Float(), range = r.Float();
             bool transparent = (flags & 2) != 0, multiply = (flags & 16) != 0, additive = (flags & 32) != 0;
             m.SetVector("_Style", new Vector4(kind, flags & 1, roughness, range));
+            if (kind == 3 || kind == 4) m.EnableKeyword("HUMMER_VEGETATION");
             m.SetFloat("_Clip", clip);
             m.SetFloat("_Multiply", multiply ? 1 : 0);
             m.SetFloat("_Cull", (flags & 8) != 0 ? 0 : (flags & 4) != 0 ? 1 : 2);
