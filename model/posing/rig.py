@@ -159,6 +159,12 @@ class Rig:
         hip = [sign*.84, knee[1]+(-.10 if sign>0 else .61), 6.4]
         h = self.height(body,'Hindleg.'+side)
         influence = smooth((7.45-h)/3.42)
+        # Keep the medial bridge closer to the torso. Taper the added
+        # trunk weight toward the lateral thigh and stifle so flexion
+        # does not overstretch the short edges along the abdomen.
+        idx = self.transition
+        spread = smooth((self.v[idx,2]-3.2)/1.1)*smooth((1.35-abs(self.v[idx,0]))/.65)
+        influence[idx] *= 1-.27*spread
         names = [n+'.'+side for n in ('Hip','Stifle','Hock','Rear paw')]
         self.chain('rear_'+side.lower(), names, [hip,knee,hock,paw], -h,
                    influence, -np.array([7.46,5.4,3.34,1.43,.22]))
