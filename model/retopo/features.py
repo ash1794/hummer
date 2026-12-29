@@ -117,6 +117,21 @@ def eye(side, lid, body, control, scale):
     return c.join()
 
 
+def nasal_frame(vertices, scale):
+    """Measure the paired wings in the unscaled orbital frame.
+    The original profile spans .41465 at the turnover. Preserve the
+    unmodified guide within one thousandth of a scene unit.
+    """
+    reference_span = 0.41465
+    x = vertices[:, 0]
+    span = float(np.ptp(x)) / scale
+    if abs(span - reference_span) < 0.001:
+        return 1.0, 0.0
+    sides = vertices[[x.argmin(), x.argmax()]]
+    centre_height = (sides[:, 2].astype(float).mean() - ORIGIN[2]) / scale
+    return span / reference_span, centre_height - (-0.57163)
+
+
 def nose(s, body, control, scale):
     """Project the exposed alar cartilage, then turn under against the muzzle.
     The master extends the back into the skull. Make a closed independent
@@ -204,6 +219,11 @@ def nose(s, body, control, scale):
             / np.maximum(1, np.bincount(ids, minlength=len(pts)))[:, None]
         )
         pts[grid.size :] += 0.45 * (avg - pts)[grid.size :]
+    # Carry both nostril loops with the alar corners. Measuring after
+    # projection would shift their relative positions on a wider muzzle.
+    width_scale, height_shift = nasal_frame(s.v, scale)
+    pts[:, 0] *= width_scale
+    pts[:, 2] += height_shift
     start = pts * scale + ORIGIN
 
     def cast(src):

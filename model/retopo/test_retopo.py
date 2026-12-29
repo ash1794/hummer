@@ -6,7 +6,8 @@ from pathlib import Path
 
 import numpy as np
 from distances import PIXELS_PER_UNIT
-from frame import register
+from features import nasal_frame
+from frame import ORIGIN, register
 from make import HERE, ROOT, make, study_helpers
 from net import Cage, catmull, connections, orient, vnorm
 from surface import Surface, compile_library, triangles
@@ -91,6 +92,16 @@ class GeometryTests(unittest.TestCase):
                 world[0], [0.0, -2.115, 9.499] + (source[0] - [0.0, -2.115, 9.499]) * scale, rtol=1.0e-6
             )
             np.testing.assert_array_equal(world[2:, 2], source[2:, 2])
+
+    def test_wider_nasal_wings(self):
+        # Ignore changes in skull scale. Only the alar guide should widen.
+        template = np.array([[-0.207325, -1.48, -0.57163], [0.207325, -1.48, -0.57163], [0, -1.46, -0.77]])
+        for scale in (1.075, 1.127):
+            self.assertEqual(nasal_frame(ORIGIN + template * scale, scale), (1.0, 0.0))
+            wider = template.copy()
+            wider[:, 0] *= 1.095
+            wider[:, 2] -= 0.005
+            np.testing.assert_allclose(nasal_frame(ORIGIN + wider * scale, scale), (1.095, -0.005))
 
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):

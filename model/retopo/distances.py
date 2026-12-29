@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from features import nasal_frame
 from frame import ORIGIN
 from surface import Surface, compile_library
 
@@ -120,6 +121,9 @@ def muzzle(master, body, high, low, scale):
     points[:, 1] += front[valid]
     report["common_front_depth_error"] = stats(abs(front[valid] - fitted[valid]), points)
     x, _, z = ((points - ORIGIN) / scale).T
+    width_scale, height_shift = nasal_frame(high.v, scale)
+    x, z = x / width_scale, z - height_shift
+    report["wing_frame"] = dict(width_scale=width_scale, height_shift=height_shift)
     for side, name in [(1, "L"), (-1, "R")]:
         # Measure the recess against the upper bridge separately on each side.
         stripe = (side * x > 0.111) & (side * x < 0.132)
