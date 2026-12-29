@@ -28,7 +28,12 @@ namespace Hummer.Game
                 mesh.vertices = motion.Points;
                 mesh.normals = motion.Normals;
                 mesh.colors = motion.Colors;
-                mesh.SetTriangles(motion.Triangles, 0, false);
+                // The actor reflection is in the vertex shader. Reverse the
+                // render copy only, preserving the source clearance topology.
+                var indices = (int[])motion.Triangles.Clone();
+                for(int i=0;i<indices.Length;i+=3)
+                    (indices[i+1],indices[i+2])=(indices[i+2],indices[i+1]);
+                mesh.SetTriangles(indices, 0, false);
                 // Same actor-space culling volume as the fitted body. The
                 // shader receives rest-space geometry at a different scale.
                 mesh.bounds = new Bounds(new Vector3(0, .35f, 0), new Vector3(2.2f, 2.2f, 2.5f));
