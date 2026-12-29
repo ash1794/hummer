@@ -65,12 +65,23 @@ void refine(Grid &mesh) {
         double forehead = ss(-.162, .323, z) * ss(.90, .427, z);
         p[1] -= .061 * forehead * ss(.68, .06, x) * toward;
         double nose = ss(2.69, 3.57, y) * ss(.612, .251, x) * ss(-.084, -.54, z) * ss(-1.11, -.719, z);
-        p[1] += .061 * nose;
-        p[1] += .039 * G(x / .194, (z + .037) / .19) * toward;
+        p[1] += .033 * nose;
+        double leather = ss(3.38, 3.738, y) * ss(.331, .156, x) * ss(-.284, -.529, z) * ss(-.842, -.676, z);
+        p[1] -= .054 * leather;
+        // Carry the lower jaw forward to meet the line through the
+        // upper lip. Ease into both cheeks at the back of the pads.
+        double jawTip = ss(2.55, 3.591, y) * ss(.635, .304, x) * ss(-.61, -.984, z) * ss(-1.48, -1.19, z);
+        p[1] -= .096 * jawTip;
+        p[0] *= 1. + .051 * jawTip;
+        p[1] += .055 * ss(3.231, 3.65, y) * g((z + .72) / .145) * ss(.554, .205, x);
+        p[1] -= .060 * G((x - .535) / .385, (z + .412) / .256) * ss(2.64, 3.16, y);
+        p[0] *= 1. + .011 * G((x - .608) / .447, (z + .533) / .244) * ss(2.52, 3.197, y);
+        p[1] -= .028 * G((x - .008) / .31, (z + .27) / .231) * toward;
+        p[1] += .018 * G(x / .194, (z + .037) / .19) * toward;
         // Give the jaw a round ventral roll and preserve the lower lip break.
         double chin = ss(2.75, 3.405, y) * ss(.509, .119, x) * ss(-.83, -1.04, z) * ss(-1.38, -1.173, z);
-        p[1] -= .106 * chin;
-        z -= .034 * chin;
+        p[1] -= .081 * chin;
+        z -= .052 * chin;
         // A little breadth in the mandibular hinge. The pinna rolls
         // independently above its base while the orbital anchors stay put.
         p[0] *= 1. + .026 * G((z + .44) / .378, (y - 2.36) / .467) * ss(.36, .894, x);

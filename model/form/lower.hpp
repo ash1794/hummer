@@ -52,71 +52,25 @@ void refinePaw(Grid::Tri &p) {
     p[1] -= (reach + tip * roll) * ss(.011, .103, z) * ss(.556, .338, z);
 }
 
-// Secondary anatomy in standing coordinates. The keel and back settle
-// together between the two girdles, leaving the waist narrow.
-void refineGirdles(Grid::Tri &p) {
-    const double x = fabs(p[0]), y = p[1], z = p[2];
-    if (z < 2.51 || y > 10.53 || y < -2.19 || z > 8.67)
-        return;
-
-    // Descending costal margin and a slight abdominal sling behind it.
-    double rib = ss(.29, 2.34, y) * ss(7.14, 4.85, y);
-    double back = ss(6.16, 7.95, z) * ss(8.67, 8.44, z);
-    double belly = ss(3.51, 4.22, z) * ss(6.11, 4.94, z) * ss(1.33, .32, x);
-    p[2] -= rib * (.111 * back + (.069 + .129 * g((y - 5.521) / .838)) * belly);
-
-    if (y > 4.15) {
-        // Taper both thigh masses below the greater trochanter. Carry
-        // the gluteal plane back over the lightly rounded hamstrings.
-        double thigh = ss(4.17, 6.36, y) * ss(9.65, 8.23, y) * ss(.64, 1.409, x);
-        double hip = ss(2.85, 4.49, z) * ss(8.26, 6.761, z);
-        double fold = G((y - 6.742 - .311 * (z - 5.17)) / .439, (z - 5.34) / .804);
-        p[0] *= 1. - thigh * hip * (.071 + .029 * fold);
-        p[1] += .165 * G((y - 7.908) / 1.674, (z - 5.58) / 1.326) * ss(4.19, 5.93, y) * ss(9.82, 8.701, y) *
-                ss(2.91, 4.31, z) * ss(8.26, 7.21, z);
-        // Continuous sacral arc into the first caudal vertebra.
-        double sacrum = ss(6.314, 7.315, z) * ss(8.36, 7.95, z) * ss(1.043, .277, x);
-        p[2] += sacrum * (.113 * g((y - 9.064) / .171) - .028 * g((y - 9.293) / .137));
-        // Let the back of the pelvis precede the turn into the tail.
-        p[1] += .216 * G((y - 9.063) / 1.268, (z - 7.119) / 1.242) * ss(6.529, 8.112, y) *
-                ss(10.424, 9.213, y) * ss(4.66, 6.434, z) * ss(8.641, 8.105, z);
-        return;
-    }
-
-    // Continue the humerus back from the point of the shoulder to the
-    // olecranon. The posterior arm has a broad triceps belly tapering
-    // to a short bony turn just below the axillary fold.
-    double side = ss(.581, 1.098, x);
-    double arm = ss(2.56, 3.76, z) * ss(6.97, 5.307, z);
-    double peri = y - (p[0] < 0. ? .223 : .008);
-    double humerus = peri - .326 + .735 * (z - 5.06);
-    double extensor = G((humerus - .439) / .426, (z - 4.981) / .859);
-    double deltoid = G((humerus + .134) / .428, (z - 5.574) / .623);
-    double furrow = G((humerus - .112) / .163, (z - 5.221) / .599);
-    double turn = G((peri - 1.203) / .308, (z - 4.001) / .293);
-    p[0] *= 1. + arm * side * (.092 * extensor + .079 * deltoid - .039 * furrow + .087 * turn);
-    p[1] += arm * ss(.184, .607, x) * .100 * G((peri - 1.321) / .326, (z - 4.004) / .289);
-    p[2] -= arm * ss(.168, .624, x) * .171 * G((peri - .863) / .739, (z - 4.221) / .658);
-
-    // Scapular spine runs back and up from the humeral head. Let it
-    // sit proud of the lateral chest with a hollow behind the blade.
-    double blade = peri + .071 - .646 * (z - 5.794);
-    double taper = side * ss(4.973, 5.746, z) * ss(8.245, 7.649, z);
-    p[0] *= 1. + taper * (.061 * G(blade / .39, (z - 6.584) / 1.137) -
-                          .029 * G((blade - .641) / .366, (z - 6.758) / .867));
-
-    // Feed the throat into the forward edge of the shoulder. Keep the
-    // mandibular seat and crest of the head rigid.
-    double ruff = ss(-2.183, -1.504, y) * ss(1.83, .573, y) * ss(8.188, 7.611, z);
-    double rise = g((z - 6.974) / 1.147);
-    p[1] -= ruff * ss(.478, -.972, y) * (.331 * g((z - 6.601) / 1.641) + .029 * g((z - 5.143) / .500));
-    p[0] *= 1. + ruff * .092 * rise;
-}
-
 // Final post-scale coordinates. Positive forward is the nose direction.
 void lowerBodyRefine(Grid &mesh) {
     for (auto &p : mesh.p) {
         const double x = fabs(p[0]), f = -p[1], z = p[2];
+        // Raise the back of the blade into the base of the neck. End
+        // behind the cervical root, leaving the skull and face fixed.
+        if (f < -.073 && f > -2.416 && z > 7.014 && z < 8.833) {
+            double arc = ss(-2.41, -1.525, f) * ss(-.081, -.702, f) * ss(7.056, 7.881, z) * ss(8.812, 8.464, z);
+            p[2] += .081 * G((f + .832) / .749, x / .867) * arc;
+        }
+        // The paired bellies of the digastric meet the throat below
+        // the jaw. Carry this soft floor under the ramus, ending before
+        // the lower lip and well inside the contour of the cheek.
+        if (f > .140 && f < 2.963 && z > 5.476 && z < 8.592 && x < 1.267) {
+            double medial = ss(1.256, .198, x) * ss(.157, 1.292, f) * ss(2.954, 2.299, f);
+            double hyoid = medial * ss(5.491, 7.394, z) * ss(8.581, 8.229, z);
+            p[2] -= .209 * hyoid * g((f - 2.329) / .791);
+            p[1] -= .166 * hyoid * g((z - 7.731) / 1.392) * ss(2.761, 1.786, f);
+        }
         if (z >= 8.20 || f < -10.6)
             continue;
         if (z < 1.13)
@@ -124,28 +78,31 @@ void lowerBodyRefine(Grid &mesh) {
         if (z < 3.08)
             continue;
 
-        // Carry the lower ribs into a yielding belly. Keep the waist narrow
-        // across X and do not move either hind limb or the tail.
-        double trunk = ss(-6.72, -5.22, f) * ss(-1.080, -3.095, f);
-        trunk *= ss(3.23, 4.12, z) * ss(6.31, 4.58, z) * ss(1.159, .296, x);
-        p[2] -= trunk * (.046 + .321 * g((f + 5.339) / 1.182));
-        if (f < -2.4)
+        if (f < -4.15) {
+            // Carry the rump into the caudal root without a rim behind
+            // the hamstrings. Only the first section of the tail moves.
+            double root = ss(6.161, 7.128, z) * ss(8.42, 7.75, z) * ss(1.132, .323, x);
+            p[2] += root * (.107 * g((f + 9.049) / .312) - .033 * g((f + 9.409) / .339));
+            continue;
+        }
+        if (f < -2.52)
             continue;
 
-        // Bring the sternum back between the elbows. Tilt the front of
-        // the neck forward below the jaw, continuing the shoulder slope.
-        double edge = ss(8.122, 7.044, z);
-        double chest = .365 * g((z - 5.727) / 1.071) * ss(-1.429, .361, f);
-        double throat = .195 * g((z - 7.412) / .747) * ss(-.573, 1.143, f);
-        p[1] += (chest - throat) * edge * ss(3.17, 3.912, z);
+        // One smooth rise from the paired pectorals into the throat.
+        // The neck becomes broad above the shoulder and tucks in again
+        // before the jaw. Leave the orbit and the chin at their own scale.
+        double crest = ss(8.144, 7.303, z);
+        double breast = .189 * g((z - 5.421) / .967) * ss(-1.482, .680, f);
+        double neck = .281 * g((z - 7.317) / 1.118) * ss(-.306, .987, f);
+        double seat = ss(2.186, 1.595, f);
+        p[1] += (breast - neck) * crest * seat * ss(3.17, 3.912, z);
 
-        // Lift the paired blade tops and carry their width into the ruff.
-        double blade = G((f + .939 - .437 * (z - 7.102)) / 1.177, (z - 7.110) / .871);
-        double neck = G((f - .640) / 1.062, (z - 7.529) / .924);
-        double limit = edge * ss(-2.38, -1.856, f);
-        p[0] *= 1. + (.049 * blade + .161 * neck) * limit;
-        p[2] += .209 * blade * ss(.165, .893, x) * limit;
+        // Place the cervical mass ahead of the shoulder. Ease the side
+        // into the scapula without a separate lateral cap.
+        double ruff = ss(-.281, .901, f) * seat * ss(8.174, 7.523, z);
+        p[0] *= 1. + .287 * ruff * g((z - 7.528) / 1.101);
+        double blade = G((f + .853) / 1.137, (z - 7.421) / .961);
+        p[2] +=
+            .121 * blade * ss(.146, .831, x) * ss(-2.502, -1.741, f) * ss(.946, .031, f) * ss(8.2, 7.624, z);
     }
-    for (auto &p : mesh.p)
-        refineGirdles(p);
 }

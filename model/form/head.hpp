@@ -27,18 +27,18 @@ double auricle(double x, double y, double z, double side) {
     double tip = ss(.892, 1.467, z);
     a = mix(a, 1.365 + .625 * (z - 1.653), tip) - side * .036 * ss(.49, 1.68, z);
     b = mix(b, .091 + .154 * (z - 1.653), tip);
-    b -= .056 * ss(1.481, 1.653, z);
+    b -= .014 * ss(1.444, 1.663, z);
     double lipend = 1.653 - z;
     w = mix(w, sqrt(max(.00002, lipend * (.223 + .412 * lipend))), tip);
-    d = mix(d, sqrt(max(.00001, lipend * (.106 + .125 * lipend))), tip);
+    d = mix(d, sqrt(max(.00001, lipend * (.063 + .115 * lipend))), tip);
     b += side * .077 * ss(.20, 1.6, z);
     double r = .424 + side * .042 + .086 * ss(.4, 1.4, z), c = sqrt(1. - r * r);
     double u = (x - a) * c - (y - b) * r, v = (x - a) * r + (y - b) * c;
     if (z > 1.640) {
         // Move the tangent, rather than capping the last ring with a bead.
         double h = 1.653 - z;
-        double d2 = sq(u) / .223 + sq(v) / .106;
-        double rim = (d2 - h) / sqrt(1 + sq(2 * u / .223) + sq(2 * v / .106));
+        double d2 = sq(u) / .223 + sq(v) / .063;
+        double rim = (d2 - h) / sqrt(1 + sq(2 * u / .223) + sq(2 * v / .063));
         if (z >= 1.651)
             return rim;
         double t = ss(1.640, 1.651, z);
@@ -50,12 +50,12 @@ double auricle(double x, double y, double z, double side) {
     double roll = .017 * g((q + .75) / .108) * g((z - 1.04) / .58) * ss(1.53, 1.36, z);
     double out = z < -.074 ? oval(u, v, z + .074, w, d, .207) : oval(u, v, w, d);
     double uz = ss(.039, .928, z), taper = ss(.67, 1.64, z);
-    double wh = mix(.693, .956, uz) - .062 * taper * taper;
+    double wh = mix(.693, .956, uz) - .018 * taper * taper;
     double bowl = oval(u + w * (.048 - .067 * uz), v - d * (.826 - .055 * uz), w * wh,
                        d * (.896 + .583 * uz - .021 * taper * taper));
     bowl = cut(bowl, .280 - .111 * q - z, .091);
     bowl = cut(bowl, z - 1.667, .112);
-    double ear = cut(out, -bowl, .019 + .039 * (1. - taper));
+    double ear = cut(out, -bowl, .024 + .034 * (1. - taper));
     // Tragus, antihelix, marginal fold. Keep cartilage supple and thin.
     if (z > .21 && z < 1.56) {
         double rim = ss(.37, .60, z) * ss(1.55, 1.2, z) * ss(-.85, -.37, v / d);
@@ -260,23 +260,23 @@ double face(double X, double y, double z) {
     }
     if (z > -.543 && z < .661 && y > .27 && x < 1.101) {
         double dx = x - .497, dz = z - .003 * side;
-        double u = dx / .236;
+        double u = dx / .241;
         // The upper eye margin stays quiet while the lower lid cups the globe.
         double mid = .042 * u - .010 - .006 * u * u + .005 * u * u * u + .003 * side - .002 * u * side;
         double above = ss(-.038, .058, dz - mid);
-        double v = (dz - mid) / (.145 - .032 * above + .002 * side - .008 * u);
+        double v = (dz - mid) / (.152 - .029 * above + .002 * side - .005 * u);
         double r = (sqrt(u * u + v * v *
                                      (.999 + (.598 - .489 * above) * u * u + .321 * u * u * u * u + .06 * u +
                                       .192 * above * u)) -
                     1.) *
                    .171;
-        double R = .395;
+        double R = .392;
         double d2 = sq(x - globeX) + sq(z - globeZ);
         double root = sqrt(max(.034, R * R - d2));
         double rise = root + min(0., R * R - d2 - .034) / (2. * root);
         double up = ss(-.05, .046, dz - .168 * dx);
         double skin = globeY + rise;
-        double edge = .006 + .005 * up + .005 * g((r - .018) / .025);
+        double edge = .004 + .004 * up + .004 * g((r - .019) / .024);
         double reach = ss(.184, .018, r) * ss(.368, .652, y) * (1. - ss(1.133, 1.695, fabs(u)));
         double w = (y - skin - edge) * .89;
         // Carry the medial lid over the ascending maxilla with a smooth
@@ -296,8 +296,8 @@ double face(double X, double y, double z) {
         s += .011 * g((z + .234 - .38 * (x - .476)) / .051) * G((x - .55) / .183, (y - .92) / .241);
         s -= .010 * G((x - .561) / .294, (z - .235 - .124 * (x - .481)) / .152) * ss(.628, .854, y);
         s += .005 * G((x - .286) / .089, (z + .136 - .51 * (x - .261)) / .052) * ss(.751, .929, y);
-        double aperture = cut(r - .091 * ss(.006, .263, skin - y), .627 - y, .031);
-        s = cut(s, -aperture, .020);
+        double aperture = cut(r - .034 * ss(.009, .245, skin - y), .627 - y, .031);
+        s = cut(s, -aperture, .017);
     }
     // Fall of the brow, fold beneath the lid, zygomatic arch.
     if (z > -.545 && z < .612 && y > .322 && x < 1.21) {
