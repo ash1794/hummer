@@ -1,6 +1,7 @@
 """Optional fitted whisker mesh for the portrait feature stream, using NumPy.
 
 Run python3 model/portrait/runtime_whiskers.py CAGE_DIR OUTPUT.npz.
+Add --render for close portraits. The default is the game mesh.
 The mesh is fitted in sculpt space. Use the same transform as the body,
 mapping positions and normals to Unity (-x, z, -y) and reversing triangle
 winding once. Skip any legacy reshaping. Bind all vertices to Head.
@@ -59,6 +60,9 @@ _PAD_NORMAL_10 = {
 _EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
 
+_RENDER_STEPS = 6
+
+
 def _unit(v):
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
@@ -99,7 +103,7 @@ def _lift_tangent(handles, normal):
         handles[1] += (.29 * offset) * normal
 
 
-def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
+def _tube(seat, handles, radius, strand, fan, *, ear_profile=None, render=False):
     ear = ear_profile is not None
     skin, normal, source = seat
     a, b, tip = handles
@@ -125,6 +129,11 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
         embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
+    if render and not ear:
+        # Keep the original collar at the skin. Subdivide the exposed
+        # cubic directly so that roots, silhouettes and tips remain aligned.
+        spans = 1 + (spans-1)*_RENDER_STEPS
+        along = np.r_[along[0], np.linspace(along[1], 1., spans)]
     if ear:
         along = along**power
     t = (start + (1-start)*along)[:, None]
@@ -161,9 +170,11 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
                 fan=np.full(count, fan, 'i4'), flex=flex.repeat(sides))
 
 
-def build(cage_dir, headscale=None, seed=941):
+def build(cage_dir, headscale=None, seed=941, *, render=False):
     """Return {'Whiskers': arrays} matching the offline portrait feature stream.
 
+    Set render=True for close shots. Sample the same cubic six times more
+    densely past each face and brow collar. The short ear hairs are unchanged.
     'source' is the strongest vertex of the body triangle under each root.
     'rest' uses the browser's unreflected head frame for growth.xyz. Surface
     .94 selects the whisker lighting and floor bend. Disable plume lift by
@@ -214,7 +225,7 @@ def build(cage_dir, headscale=None, seed=941):
                         handles[:2, 1] += .011 if index == 1 else -.011
             if profile == 9:
                 _lift_tangent(handles, seat[1])
-            tube = _tube(seat, handles, radius, len(tubes), fan)
+            tube = _tube(seat, handles, radius, len(tubes), fan, render=render)
             if profile >= 9 and fan >= 0:
                 # A pad crease can run through the buried ring. Sink just
                 # that ring by one extra radius along the local normal.
@@ -242,6 +253,8 @@ def build(cage_dir, headscale=None, seed=941):
     data['surface'] = np.full(len(rest), .94, 'f4')
     data['face_surface'] = np.full(len(data['f']), .94, 'f4')
     data['preview'] = data['c'].copy()
+    if render:
+        data['substeps'] = np.int32(_RENDER_STEPS)
     return {'Whiskers': data}
 
 
@@ -277,10 +290,16 @@ def wash_pressure(paw_center, side, fps=None):
     return result
 
 
-def _wash_rotation(count, pressure, side, lift):
+def _wash_rotation(count, pressure, side, lift, substeps):
     # Carry the whisker forward and up as the paw rises from behind it.
     # The first two rings stay seated. Gradually rotate the free segments.
-    t = np.clip(np.linspace(0, 1, count-1) / .45, 0, 1)
+    t = np.linspace(0, 1, count-1)
+    # Each original step used its end angle over the whole segment.
+    # Centre the substep angles on that sample so a denser wash bends
+    # by the same amount instead of relaxing toward a passing wrist.
+    if substeps > 1:
+        t[1:] += .5*(substeps-1)/(count-2)
+    t = np.clip(t / .45, 0, 1)
     free = np.r_[0., t*t*(3 - 2*t)]
     bend = pressure * free
     x, y, z = -.04*bend, -side*.55*bend, -side*.58*bend
@@ -321,7 +340,8 @@ def wash_pose(part, left=0., right=0., *, lift=(0., 0.)):
             # Short hairs close to the lip barely reach the approaching paw.
             reach = np.linalg.norm(centers[-1] - centers[0])
             response = np.clip((reach - .30) / .28, .35, 1.)
-            rotation = _wash_rotation(len(centers), pressure*response, side, angle)
+            rotation = _wash_rotation(len(centers), pressure*response, side, angle,
+                                      int(part.get('substeps', 1)))
             # Rotate each segment before accumulating it, preserving its length.
             delta = np.diff(centers, axis=0, prepend=centers[:1])
             steps = np.einsum('ijk,ik->ij', rotation, delta)
@@ -384,6 +404,32 @@ def motion_pose(part, body, head, binding, *, floor=False):
     return (floor_pose(posed, head) if floor else posed), pressure
 
 
+def _pack_sections(points, path):
+    """Round each four-corner section while keeping its centre on the path."""
+    packed = points.astype('f4')
+    # A single float rounding step matters on short, closely spaced
+    # segments. Preserve the original values if their lengths are stable.
+    def lengths(centers):
+        return np.linalg.norm(np.diff(centers, axis=0), axis=1)
+
+    if np.allclose(lengths(path), lengths(packed.mean(1, dtype=float)), rtol=5.e-6, atol=0.):
+        return packed
+    # Four nearest floats can err by at most two units in the last
+    # place in total. Correct the largest residual first, only if doing
+    # so reduces the centroid error.
+    for _ in range(2):
+        residual = points - packed
+        error = residual.sum(1)
+        corner = (residual * np.sign(error[:, None])).argmax(1)
+        index = np.arange(len(points))[:, None], corner, np.arange(3)
+        current = packed[index]
+        toward = np.copysign(np.float32(np.inf), error.astype('f4'))
+        other = np.nextafter(current, toward)
+        improve = abs(error - (other - current)) < abs(error)
+        packed[index] = np.where(improve, other, current)
+    return packed
+
+
 def floor_pose(part, head):
     """Deflect low whiskers before applying a rigid sculpt-space Head transform.
 
@@ -434,6 +480,8 @@ def floor_pose(part, head):
             return x + cross + np.cross(axis, cross) / denominator
 
         result = path[:, None] + rotate(rings - centers[:, None])
+        if int(part.get('substeps', 1)) > 1:
+            result = _pack_sections(result, path)
         xyz[idx[8:]] = result[2:].reshape(-1, 3)
         n = normals[idx].reshape(-1, 4, 3)
         normals[idx[8:]] = rotate(n)[2:].reshape(-1, 3)
@@ -447,7 +495,8 @@ if __name__ == '__main__':
     parser.add_argument('cage_dir', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--seed', type=int, default=941)
+    parser.add_argument("--render", action="store_true")
     args = parser.parse_args()
-    result = build(args.cage_dir, seed=args.seed)['Whiskers']
+    result = build(args.cage_dir, seed=args.seed, render=args.render)['Whiskers']
     np.savez_compressed(args.output, **result)
     print(f"{len(result['v'])} vertices, {len(result['f'])} triangles")

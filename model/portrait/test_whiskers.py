@@ -4,6 +4,7 @@
     python3 -B model/portrait/test_whiskers.py --cage CAGE --out NEW_DIR \
         --study MOVEMENT --recorded REPLAY
 
+Add --render for the close-portrait mesh.
 Use --sample for incomplete recordings. Never join separate clips or gaps.
 Use --floor to test physical deflection and the numerical level-floor
 response on the same poses. The audit does not invoke the game.
@@ -318,7 +319,7 @@ def run(args):
     from study import digest
 
     parts, skin, faces = read_cage(args.cage)
-    part = whiskers.build(args.cage)["Whiskers"]
+    part = whiskers.build(args.cage, render=args.render)["Whiskers"]
     body = parts["body"]
     at_rest, _ = whiskers.motion_pose(part, body["v"], np.eye(4), whiskers.motion_binding(body))
     if any(not np.array_equal(at_rest[k], part[k]) for k in ("v", "n")):
@@ -329,7 +330,7 @@ def run(args):
         scope="Fitted whiskers at seed 941. Four neutral blend intervals. "
               "Motion uses linear world-space interpolation between fitted poses "
               "within each run. No coat or engine playback.",
-        levelFloorBend=args.floor,
+        levelFloorBend=args.floor, render=args.render,
         strands=len(np.unique(part["strand"])), triangles=len(part["f"]),
         cage={k: digest(args.cage/(k+".npz")) for k in parts},
         headscale=digest(args.cage/"headscale"),
@@ -367,5 +368,6 @@ if __name__ == "__main__":
     parser.add_argument("--recorded", type=Path)
     parser.add_argument("--sample", action="store_true")
     parser.add_argument("--floor", action="store_true")
+    parser.add_argument("--render", action="store_true")
     parser.add_argument("--workers", type=int, choices=range(1, 33), default=2)
     run(parser.parse_args())
