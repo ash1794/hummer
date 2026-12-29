@@ -5,6 +5,7 @@ from hashlib import sha256
 import numpy as np
 from audit import check_seams, cross2, dot, stats, unit
 from raster import dilate, png, samples
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 
 
@@ -153,6 +154,99 @@ def match_edges(low, rgb, coverage):
     }
 
 
+def footprint(low, pairs, size):
+    """All texels touched by a bilinear read anywhere on either side of a seam."""
+    ids = pairs.ravel()
+    uv = low["uv"].astype("f8") * size - 0.5
+    start = uv.reshape(-1, 2)[ids]
+    end = np.roll(uv, -1, axis=1).reshape(-1, 2)[ids]
+    # A pixel contributes when the edge intersects the square of radius one
+    # around its center. Test the two box axes, then the edge normal.
+    lo = np.floor(np.minimum(start, end)).astype(int)
+    extent = np.ceil(np.maximum(start, end)).astype(int) - lo + 1
+    count = extent.prod(1)
+    row = np.repeat(np.arange(len(start)), count)
+    y, x = np.divmod(np.arange(len(row)) - np.repeat(np.cumsum(count) - count, count), extent[row, 0])
+    xy = lo[row] + np.column_stack((x, y))
+    delta = (end - start)[row]
+    include = np.abs(cross2(delta, xy - start[row])) <= np.abs(delta).sum(1)
+    if xy.min() < 0 or xy.max() >= size:
+        raise ValueError("Seam footprint crosses atlas border")
+    return (xy[:, 0] + size * xy[:, 1])[include]
+
+
+def mip_seams(low, pairs, rgb, levels):
+    """Probe box-filtered linear RGB followed by bilinear sampling and renormalization."""
+    result = {}
+    for _ in range(levels):
+        rgb = (
+            (rgb[::2, ::2].astype("f4") + rgb[1::2, ::2])
+            + (rgb[::2, 1::2].astype("f4") + rgb[1::2, 1::2])
+        ) * 0.25
+        pixels, w, basis = edge_filter(low, pairs, len(rgb), (np.arange(64) + 0.5) / 64)
+        world = decode(w @ rgb.reshape(-1, 3)[pixels], basis)
+        result[str(len(rgb))] = angles(*np.split(world, 2))
+    return result
+
+
+def fit_padding(low, rgb, coverage, border):
+    """Reduce mip seams using only pixels outside every full-resolution footprint."""
+    if border < 3:
+        return {}
+    size = len(rgb)
+    pairs = check_seams(low["f"], low["uv"], low["seam"], low["island"])
+    # The last tested level keeps at least 1.5 pixels of linear padding.
+    levels = int(np.floor(np.log2(border / 1.5)))
+    before = mip_seams(low, pairs, rgb, levels)
+    movable = (~coverage & (distance_transform_edt(~coverage) <= border)).ravel()
+    movable[footprint(low, pairs, size)] = False
+    raw = rgb.reshape(-1, 3)
+    adjusted = {}
+    for level in range(1, levels + 1):
+        q = 2**level
+        n = size // q
+        # Each adjustable original texel contributes 1/q² to the mip texel.
+        pixels, w, base = edge_filter(low, pairs, n, np.linspace(0, 1, max(5, 32 // q + 1)))
+        row, col = np.divmod(pixels, n)
+        block = (row * size + col)[:, None] * q + (np.arange(q)[:, None] * size + np.arange(q)).ravel()
+        free = movable[block]
+        if not free.any():
+            continue
+        source = raw[block].astype("f8") / 32767.5 - 1
+        mean = source.mean(1)
+        fraction = free.mean(1, keepdims=True)
+        original = np.einsum("ijk,ij->ik", source, free) / np.maximum(free.sum(1, keepdims=True), 1)
+        amplitude = np.linalg.norm(original, axis=1, keepdims=True)
+        rest = 0.01
+        mass = w.T @ (w @ fraction) + rest
+        pos = original.copy()
+        for _ in range(30):
+            filtered = w @ (mean + fraction * (pos - original))
+            world = unit(np.einsum("ij,ijk->ik", filtered, base))
+            left, right = np.split(world, 2)
+            target = np.tile(unit(left + right), (2, 1))
+            residual = np.einsum("ik,ijk->ij", target - world, base)
+            pos += (w.T @ residual + rest * (original - pos)) / mass
+            # Limit extrapolation into padding for glancing-angle reads.
+            direction = unit(pos) * amplitude - original
+            pos = original + direction * np.minimum(
+                1, 0.16 / np.maximum(np.linalg.norm(direction, axis=1, keepdims=True), 1e-10)
+            )
+        corrected = unit(source + (pos - original)[:, None, :])
+        raw[block[free]] = np.rint((corrected[free] * 0.5 + 0.5) * 65535)
+        adjusted[str(n)] = int(free.sum())
+        movable[block] = False
+    after = mip_seams(low, pairs, rgb, levels)
+    return {
+        key: {
+            "before_deg": before[key],
+            "after_deg": after[key],
+            "padding_texels": adjusted.get(key, 0),
+        }
+        for key in before
+    }
+
+
 LIMITS = {"body": 0.055, "pinna": 0.025, "eyelid": 0.048, "socket": 0.095, "paw": 0.085}
 
 
@@ -241,6 +335,7 @@ def bake(master, low, out, size, border):
     total["dilated"] = dilate(normal_map, coverage, border)
     total["dilation_px"] = border
     total["seams"] = match_edges(low, normal_map, coverage)
+    total["mip_seams"] = fit_padding(low, normal_map, coverage, border)
     total["texels_sha256"] = sha256(normal_map.astype("<u2", copy=False)).hexdigest()
     png(out / "normal.png", normal_map)
     png(out / "projection.png", proof)

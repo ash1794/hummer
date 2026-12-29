@@ -8,9 +8,18 @@ from pathlib import Path
 import numpy as np
 from audit import check_frame, check_seams, overlaps, unit, validate
 from bake import check_retopology
-from project import bake, decode, encode, frame, match_edges, project
+from project import (
+    bake,
+    decode,
+    encode,
+    fit_padding,
+    footprint,
+    frame,
+    match_edges,
+    project,
+)
 from raster import dilate, png, samples
-from seams import triangles
+from seams import align_charts, triangles
 
 
 class Atlas(unittest.TestCase):
@@ -32,6 +41,18 @@ class Atlas(unittest.TestCase):
         self.assertEqual(overlaps(self.uv), [])
         self.uv[1, 0, 0] = 1.0e-8
         self.assertEqual(overlaps(self.uv), [[0, 1]])
+
+    def test_thin_chart(self):
+        thin = np.array([[14.6, 14.6], [16.4, 14.6], [14.6, 15.2]], "f4")
+        uv = np.stack((thin, thin * 5, thin * 5 + 20)) / 4096
+        saved = uv.copy()
+        self.assertEqual(list(samples(uv[:1], 4096)), [])
+        align_charts(uv, np.array([0, 0, 1]))
+        self.assertTrue(list(samples(uv[:1], 4096)))
+        delta = (uv - saved) * 4096
+        self.assertLessEqual(abs(delta).max(), 0.5)
+        np.testing.assert_allclose(delta[:2], np.tile(delta[0, 0], (2, 3, 1)))
+        np.testing.assert_array_equal(delta[2], 0.0)
 
     def test_crack(self):
         # Two reversed triangles form a closed shell for the edge test.
@@ -170,6 +191,18 @@ class Projection(unittest.TestCase):
         self.assertGreater(proof["before_deg"]["p95"], 10)
         self.assertLess(proof["after_deg"]["p95"], 1)
         np.testing.assert_array_equal(rgb[0, 0], [32768, 32768, 65535])
+
+        covered = np.zeros((32, 32), bool)
+        for _, x, y, _ in samples(low["uv"], 32):
+            covered[y, x] = True
+        pairs = check_seams(low["f"], low["uv"], low["seam"], low["island"])
+        protected = covered.copy()
+        protected.ravel()[footprint(low, pairs, 32)] = True
+        saved = rgb.copy()
+        mip = fit_padding(low, rgb, covered, 3)["16"]
+        self.assertLess(mip["after_deg"]["p95"], mip["before_deg"]["p95"])
+        self.assertGreater(mip["padding_texels"], 0)
+        np.testing.assert_array_equal(rgb[protected], saved[protected])
 
     def test_foreign_hits(self):
         class OtherSide:

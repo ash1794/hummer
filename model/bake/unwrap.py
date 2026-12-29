@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from seams import Pattern, edge, triangles
+from seams import Pattern, align_charts, edge, triangles
 
 
 def mesh(name, v, f, uv=None):
@@ -91,6 +91,8 @@ def unwrap(body, out, margin):
     )
     bpy.ops.object.mode_set(mode="OBJECT")
     uv = get_values(me.uv_layers.active.data, "uv", 2).reshape(-1, 3, 2)
+    align_charts(uv, islands)
+    me.uv_layers.active.data.foreach_set("uv", uv.ravel())
     n, tangent = read_frame(me)
     np.savez(
         out / "body-uv.npz",

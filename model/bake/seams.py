@@ -86,11 +86,19 @@ class Pattern:
         head = np.isin(self.q, list(self.members["Skull"] | self.members["Face"])).any(1)
         z[(z == "Spine and neck") & head] = "Head"
         z[np.isin(z, ["Forehead and bridge", "Eyelid.L", "Eyelid.R", "Muzzle and mouth"])] = "Head"
+        # Steep webs can wrap back across the next toe when cut at mean height.
+        # Continue the sole over the last forward-facing quad at a tall step.
+        points = self.v[self.q]
+        heights = np.sort(points[:, :, 2], axis=1)
+        face = np.cross(points[:, 2] - points[:, 0], points[:, 3] - points[:, 1])
+        forward = face[:, 1] < -0.55 * np.linalg.norm(face, axis=1)
+        web = forward & (heights[:, 1] < 0.158) & (heights[:, 2] - heights[:, 1] > 0.040)
         for side in ("L", "R"):
             for end in ("Front", "Rear"):
-                sole = (z == f"{end} paw.{side}") & (
-                    self.v[self.q, 2].mean(1) < (0.164 if end == "Front" else 0.16)
-                )
+                low = points[:, :, 2].mean(1) < (0.164 if end == "Front" else 0.16)
+                if end == "Front":
+                    low |= web
+                sole = (z == f"{end} paw.{side}") & low
                 z[sole] = f"{end} sole.{side}"
         for e, (i, j) in self.adj.items():
             a, b = z[i], z[j]
@@ -157,3 +165,49 @@ class Pattern:
 
 def triangles(q):
     return q[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3).astype("i4")
+
+
+def align_charts(uv, islands, size=4096):
+    """Align thin triangles to 4K texel centers with a rigid subpixel shift of the island."""
+    pixels = uv.astype("f8") * size
+    edge = np.roll(pixels, -1, axis=1) - pixels
+    ax, ay = edge[:, 0].T
+    bx, by = edge[:, 1].T
+    radius = (ax * by - ay * bx) / np.maximum(1e-16, np.linalg.norm(edge, axis=2).sum(1))
+    # An incircle wider than the square grid's covering radius always contains a center.
+    thin = radius < 0.71
+    steps = sorted(
+        ((x, y) for x in range(-8, 9) for y in range(-8, 9)), key=lambda t: t[0] ** 2 + t[1] ** 2
+    )
+    for k in np.unique(islands[thin]):
+        selected = islands == k
+        coords = pixels[selected & thin]
+        lo = np.floor(coords.min(1)).astype(int)
+        extent = np.floor(coords.max(1)).astype(int) - lo + 1
+        count = extent.prod(1)
+        ids = np.repeat(np.arange(len(coords)), count)
+        dy, dx = np.divmod(
+            np.arange(len(ids)) - np.repeat(np.cumsum(count) - count, count), extent[ids, 0]
+        )
+        points = np.column_stack((dx, dy)) + lo[ids] + 0.5
+        bounds = pixels[selected].reshape(-1, 2)
+        lo, hi = bounds.min(0), bounds.max(0)
+        border = int(size * 0.003)
+        best = len(coords) + 1
+        delta = np.zeros(2)
+        for step in steps:
+            shift = np.asarray(step) / 16
+            if (lo + shift < border).any() or (hi + shift > size - border).any():
+                continue
+            # Reproduce float32 storage when scoring candidate offsets.
+            corners = (coords + shift).astype("f4").astype("f8")[ids]
+            a, b = (corners - points[:, None, :]).transpose(2, 0, 1)
+            hits = (a * np.roll(b, -1, axis=1) - b * np.roll(a, -1, axis=1) > 0).all(1)
+            missed = len(coords) - np.count_nonzero(np.bincount(ids[hits]))
+            if missed < best:
+                best = missed
+                delta = shift
+            if not missed:
+                break
+        if delta.any():
+            uv[selected] += delta / size
