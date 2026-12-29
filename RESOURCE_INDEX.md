@@ -71,6 +71,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
 | Free roam leaf hunt, scents, nap, wake at a patch | `design/LEAF-ROUNDS.md` · `Unity/Assets/Hummer/Adventure/CampusAdventure.Leaves.cs` | `tests/unity-leaves.mjs` |
+| Gold cue suggests a jump the motor cannot land | `Unity/Assets/Hummer/Adventure/LeafChase.cs` | `Unity/Assets/Hummer/Adventure/Tests~/verify-leaf.sh` |
 | Pin, meow, crosswind, swirl and recovery | `Unity/Assets/Hummer/Adventure/LeafChase.cs` · `Unity/Assets/Hummer/Adventure/LeafRound.cs` | `Unity/Assets/Hummer/Adventure/LeafChecks.cs` |
 | Free roam, first visits, perches, butterflies | `src/adventure.js#collect` · `src/combos.js#discover` | `tests/save-boundaries.mjs` |
 | Photo mode, review, retake, JPEG download | `src/main.js#capture` · `src/game.js#capture` | `tests/player-ui.mjs` |
@@ -105,6 +106,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Unity offline credits and target notices | `Unity/Export/notices.mjs` · `Unity/Assets/Hummer/Runtime/Interface.cs#LoadNotices` | `tests/unity-cli.mjs` |
 | CTO review, severity, regression prevention, shift left | `design/ENGINEERING-REVIEW.md` · `Unity/Web/README.md#verification` | `production/unity-checks.mjs` |
 | Reintroduce a broken pounce, class photo or pose | `Unity/Assets/Hummer/Adventure/Editor/AdventureParity.cs` · `Unity/Assets/Hummer/Class/ClassRound.Editor.cs` | `production/unity-mutations.mjs` |
+| Sphinx or nap leaves a hole behind the hock | `Unity/Assets/Hummer/Fitted/balance/FittedRest.cs` · `model/unity/balance/README.md` | `model/unity/balance/Tests~/rest.py` |
+| Nine touch moves, thumb reach, rotated pause and card | `Unity/Assets/Hummer/Runtime/Hud.cs` · `Unity/Assets/Hummer/Runtime/CampusGame.cs` | `tests/unity-actions.mjs` |
 | Mobile steering steals pose, broken photo or muted replay | `tests/studio/unity-touch.mjs` · `tests/studio/unity-visuals.mjs` | `tests/unity-play.mjs` |
 | Unity Web player license bundle | `Unity/Web/README.md#notices` · `Unity/Web/package.mjs` | `Unity/Web/package.test.mjs` |
 | Social thumbnail, LinkedIn and X | `Unity/Web/README.md#link-previews` · `Unity/Web/index.html` | `Unity/Web/package.test.mjs` · LinkedIn Post Inspector |

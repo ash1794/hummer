@@ -2,7 +2,7 @@
 
 [How we built Hummer · changelog](CHANGELOG.md)
 
-[Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.2.0. Progress stays in the current browser and is separate from the earlier Three.js save.
+[Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.4.0. Progress stays in the current browser and is separate from the earlier Three.js save.
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
@@ -12,9 +12,11 @@ Eight students are on their way to class. Hummer has 45 seconds to get them all 
 
 **Free roam** lets you explore without a timer. Stop beside Chai and wait for her to say hello, or meow first and listen for her answer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
 
-**In development for 1.3 · [Scent trails](design/LEAF-ROUNDS.md)**. In Free roam, press **F** or tap **Pounce** to pin the leaf. Press **X** or tap the patch name to face it. Three pins mark one place. Nap after three places or go for all six. The **Trails** button or **N** opens route choices, coin prices, practice without rewards and **Just roam**.
+**[Scent trails](design/LEAF-ROUNDS.md)** starts in Free roam. Watch for the gold cue, then press **F** or tap **Pounce** to pin the leaf. Press **X** or tap the patch name to face it. Three pins mark one place. Nap after three places or go for all six. The **Trails** button or **N** opens route choices, coin prices, practice without rewards and **Just roam**.
 
-**Camera and movement** · Use WASD or the arrow keys. Hold a diagonal to turn into it. Hold left or right a little longer to turn from a sidestep. A tap moves Hummer without swinging the camera. Drag to look around, or press X to face the tracked goal. The timed photo lane keeps its own framing. Tap Space for a short hop or hold and release for a longer leap.
+**Camera and movement** · Use WASD or the arrow keys. Hold a diagonal to turn into it. Hold left or right a little longer to turn from a sidestep. A tap moves Hummer without swinging the camera. Drag to look around, or press X to face the tracked goal. At a doorway, use B or Enter to go inside. The timed photo lane keeps its own framing. Tap Space for a short hop or hold and release for a longer leap.
+
+**Touch controls** · Steer with your left thumb and drag on the world with your right to look around. The nine moves sit along the bottom in both orientations. Jump keeps its own button. Tap the target to turn toward the next waypoint.
 
 An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The player supports keyboard and touch. The current phone checks use emulation.
 
@@ -64,7 +66,7 @@ The default game is single player. It does not require a sign-in, a relay or an 
 
 ## Character pipeline
 
-Unity 1.2.0 gives the playable Hummer a [fitted body, face, coat and whiskers](Unity/Assets/Hummer/Fitted/). The seven runtime assets are checked into the repository. Their checksums are in [preflight](production/preflight.mjs). The original rig still supplies the pose. The companion cats and the earlier browser edition keep their original appearance.
+Unity 1.2.0 introduced a [fitted body, face, coat and whiskers](Unity/Assets/Hummer/Fitted/). The seven runtime assets are checked into the repository. Their checksums are in [preflight](production/preflight.mjs). The original rig still supplies the pose. In 1.4 a [rest correction](model/unity/balance/README.md) keeps the hind paws tucked during low rests and transitions. The companion cats and the earlier browser edition keep their original appearance.
 
 For a fresh bake of the base rig, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the rig and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
 

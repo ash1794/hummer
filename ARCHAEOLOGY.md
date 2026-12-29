@@ -2,6 +2,14 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Releasing the first rounds · 30 December 2026
+
+The rear-view defect was easiest to see from the ordinary follow camera. In Sphinx the hind leg opened into a bright loop around a hole. Side footage showed the rear paw pointing forward under a low hock. In the rear view the coat closed over the folded thigh. The clips establish the outside shape. The fitted rest solver estimates what happens inside. Apply its correction after weight transfer and use the same result for skin and coat. An upright sit and a moving cat are controls. Compare the silhouette through the transition as well as at rest. The [replay and refit](model/unity/balance/README.md) keep those checks repeatable.
+
+A blind desktop comparison caught three problems that a story completion alone missed. A direction could point at an impassable corner, the turn button could open a door, and a greeting could pay before Toofan accepted it. Test where the player ends up after a turn and interrupt the greeting between the early and accepted times. A separate blind phone comparison made it clear that a fitting rectangle alone says little about hitting a button. Rotate, try the bottom edge and check the exported picture. All nine moves now have visible touch targets.
+
+Gold is a promise about the landing. In a sweep of 5,976 starting positions and bearings, 36 of the old suggestions missed. Some diagonal shots were inside the nominal cone but outside the motor’s turn limit. The cue now projects the same bounded launch used to play. In the repeated sweep all 4,032 suggested jumps landed. The moving-target checks also landed all 85 suggested jumps across three sampled patches. These tests cover specified trajectories. Player timing and changes of direction still matter.
+
 ## Giving Free roam a reason to return · 29 December 2026
 
 A player could already pounce, nap, visit rooms and collect coins. The question was what those actions changed about the next walk. [Scent trails](design/LEAF-ROUNDS.md) ties a moving leaf to the existing motor, a familiar place to the next route, and a deliberate nap to the end of a round. Only a landed pounce with a low leaf in reach counts. A first-time player can still walk anywhere and leave the hunt.

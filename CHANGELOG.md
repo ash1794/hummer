@@ -4,15 +4,29 @@
 
 Eight students have 45 seconds to get to class. Hummer has other plans.
 
-## 1.3.0 · In development
+## 1.4.0 · 30 December 2026 · Scent trails
+
+### A cat under your thumb
+
+All nine cat actions are on screen during touch play. Turn your phone sideways and the rows join into one. Jump stays put when the game asks for a different pose. Watch from behind when Hummer settles into a sphinx or a nap. His hind paws tuck under him and his coat follows the fold.
+
+Use **X** to face the next turn near a door. Use **B** or **Enter** to go inside. The journal names the landmarks on the big map. Choose a tracked place, perch or butterfly again to stop following it. A first greeting and its reward now happen together.
 
 ### Hummer’s rounds
+
+This is the first public release of the loop we tested internally as 1.3.
 
 In Free roam, watch a leaf land and press **F** or tap **Pounce**. Pin it three times to leave Hummer’s scent. Follow the prints or pick a different hunt in **Trails**. After three patches, a nap finishes your round. You can keep going for all six.
 
 Each new place gives Hummer a reason to return. The first teaches him to read the wind. The second lets a meow change the leaf’s course once in each patch. Walk for free or spend 15 Meowcoins to wake nearby or 25 to travel farther than 70 metres to a familiar place. Bandanas stay unlocked when you spend.
 
-Try the same opening on 1.2 and this build. Choose Free roam, let go of the controls and pounce from the starting spot. In this build the leaf stays under Hummer’s paws for a moment, the first pin is saved and a new gust changes the next jump. **Trails → Practise nearby** takes the coins and progress out of that test.
+Try a pounce from the starting spot. The gold cue accounts for how far Hummer can turn before takeoff. The leaf stays under his paws for a moment, the game saves the pin and a new gust changes the next jump. **Trails → Practise nearby** takes the coins and progress out of that test.
+
+Website build `2ae381ea1d245f7f051818e4` · game source [9d1958a](https://github.com/ash1794/hummer/commit/9d1958aa36b6ff67eb8b0c3bf4b81de5413a517e) · [Design and tests](design/LEAF-ROUNDS.md)
+
+## 1.3.0 · Private playtest
+
+We tested the first version of Hummer’s rounds locally. It went into 1.4 alongside the touch and animation work. The website stayed on 1.2 while we played both versions.
 
 ## 1.2.0 · 29 December 2026 · Hummer in motion
 

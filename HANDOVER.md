@@ -4,11 +4,17 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### In development · Unity 1.3.0 · Scent trails
+### Released · Unity 1.4.0 · 30 December 2026
 
-The [rounds design and acceptance checks](design/LEAF-ROUNDS.md) cover the core website player on `play/leaf-rounds`. The feature lives in Free roam. It shares the walk save and coin balance. Adventure and Late to class retain their goals. Keep the website on 1.2.0 pending review of the candidate. No Spark or portal change is included.
+[Scent trails](design/LEAF-ROUNDS.md) reached the website with the touch layout and hind leg corrections. Version 1.3 was a private test. Free roam shares a journal and wallet with Adventure. **Trails → Just roam** turns off the hunt. Late to class retains its own 45-second score. Leave Spark, the earlier game and separately hosted copies frozen.
 
-The two release questions are whether a fresh player willingly chases without rewards for five minutes, and whether that player can find a second route, understand the fare and finish a nap on a physical phone. Check a 1.2 save with earnings and a bandana. Coins pay for travel, lifetime earnings keep clothes unlocked. A pre-1.3 player can read the older fields, but saving with that version can discard new hunt fields.
+Both blind comparisons preferred the new loop to 1.2. The desktop review covered an earlier build and flagged wayfinding, the door command and the timing of Toofan’s greeting. The phone review used single-pointer input in simulated portrait and landscape. It flagged labels, target overlap and room for fingers. The release includes changes after both reviews. The comparisons are observations from two runs. They do not establish retention or physical device performance.
+
+**Check the player.** Follow [Unity verification](Unity/Web/README.md#verification) and the [route tests](design/LEAF-ROUNDS.md). Start with a 1.2 save and a clean profile. Keep short taps, simultaneous steering and jumping, both rotations and scorecard downloads in scope. For low rests, use [the balance replay](model/unity/balance/README.md) and examine the whole settle and rise from both behind and beside Hummer. Check upright Sit separately. The fitted surface follows the folded leg during Sphinx and Nap. Hidden joint positions are estimates.
+
+**Local evidence.** Under ignored `checks/rounds/`, keep `site-l`, `pack-l.json`, `editor-l.log`, `site-l.log`, `native-l.log`, `full-six-4.log`, `phone-7.log` and `upgrade-4.log`. The six-patch walk finished a second outing after a paid return. The touch walk marked three, napped and woke at a chosen patch. The same-origin upgrade retained an invitation, coins and position. The private pose comparison, reviewer transcripts and device evidence stay off GitHub.
+
+**Open questions.** A future untutored player should find a second route, explain the wake price and decide for themselves how long to keep playing without points. A physical phone still needs a complete session on this release. The earlier USB check reached startup and idle only.
 
 ### Released · Unity 1.2 model · 29 December 2026
 
@@ -50,22 +56,25 @@ PYTHONPATH=model/unity "$P" -B -c 'import assemble,sys,pathlib; p=pathlib.Path(s
 
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 
-**Unity Web 1.2.0 is live.** The player in [5cecc89](https://github.com/ash1794/hummer/commit/5cecc89) uses the fitted Hummer. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start from the published `main` in a clean checkout. Keep the comparison builds intact and use a fresh package directory for the next candidate.
+### Website recovery
+
+**Unity Web 1.4.0 is live.** [The player source](https://github.com/ash1794/hummer/commit/9d1958aa36b6ff67eb8b0c3bf4b81de5413a517e) includes the new rounds and the fitted Hummer. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start from the published `main` in a clean checkout. Keep the comparison builds intact and use a fresh package directory for the next candidate.
 
 | Which build | Player source | Exact build ID | Local site under `checks/` |
 | --- | --- | --- | --- |
 | 1.0.0 · retained rollback | `ac8b2f4` | `a482242f9b501a645aa60c69` | `second-look/site19` |
 | 1.1.0 · blind comparison, frozen | `e75243c` | `118ea4ed13557ae984ae3de5` | `second-photo/site-i` |
-| 1.1.0 · immediate rollback | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
-| **1.2.0 · live website** | `5cecc89` | `30c502676ab665b089ee6d3e` | `release-120/site-A` |
+| 1.1.0 · retained rollback | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
+| 1.2.0 · immediate rollback | `5cecc89` | `30c502676ab665b089ee6d3e` | `release-120/site-A` |
+| **1.4.0 · live website** | `9d1958a` | `2ae381ea1d245f7f051818e4` | `rounds/site-l` |
 
-The tag `web/30c502676ab665b089ee6d3e` points to the player source. The package SHA-256 is `30c502676ab665b089ee6d3e3f75caa5b62374be8233210d3995c76a51ffc7d8`. To roll back, check both manifests and the active ID, switch the entire website pointer to 1.1.0, keep the immutable files for both builds, then verify the old site against `second-photo/site-j`.
+The tag `web/2ae381ea1d245f7f051818e4` points to the player source. The package SHA-256 is `2ae381ea1d245f7f051818e40339338564b2758fc30749f1fa5dca1cbd919589`. For rollback, check the active ID and both file manifests. Restore the entire pointer to 1.2.0, keep both sets of immutable files, then verify the site against `release-120/site-A`. That source is tagged `web/30c502676ab665b089ee6d3e`, package SHA-256 `30c502676ab665b089ee6d3e3f75caa5b62374be8233210d3995c76a51ffc7d8`. Preserve a copy of the newer save when testing older code. The 1.2 player predates scent progress.
 
 Under `checks/release-120/`, see `editor12b.log` for the editor and 10,000 rounds, `save-proof/` for the 1.1 → 1.2 → 1.1 score check, and `verify-live.log` for three redirects and 20 responses. The live Chrome desktop, touch and WebKit runs in `source/checks/engine/live12-*/` all saved photos without reported errors. WebKit used the existing Playwright browser cache. Physical phone frame pacing remains unverified. A 12 Mbps Chrome simulation took 43.3 seconds cold and 1.0 second on return with all four Unity files cached.
 
 ### Parked idea · Hummer knows the campus by smell
 
-The 1.3 candidate explores familiarity through scent marks and revisits. The wider idea of gradually revealing the map as Hummer gains confidence remains open for discussion.
+Version 1.4 explores familiarity through scent marks and revisits. The wider idea of gradually revealing the map as Hummer gains confidence remains open for discussion.
 
 A scent catches Hummer’s attention. He follows it into unfamiliar ground, investigates and leaves a scent mark of his own. On a return visit he recognises the place. As he learns his way around, he moves with more confidence. The reward for exploring is watching a hesitant cat come to feel at home.
 

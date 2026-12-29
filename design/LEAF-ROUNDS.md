@@ -1,6 +1,6 @@
 # Hummer’s rounds
 
-Unity Web 1.3.0, in development for the website. This is part of Free roam. Adventure still ends at sunset, and Late to class keeps its 45-second clock and separate score.
+Unity Web 1.4.0 on the website. The 1.3 playtest stayed local. This is part of Free roam. Adventure still ends at sunset, and Late to class keeps its 45-second clock and separate score.
 
 ## 1. Core loop
 
@@ -71,7 +71,7 @@ Later hunts have shorter rests, stronger bends, lifts and more deceptive reversa
 
 ## 8. Feedback
 
-See the curled blade, contact shadow and in-range ring. The Pounce control lights up when distance, bearing and projected height line up. An explicit pose takes priority. A player walking past an in-range leaf keeps full control. A rustle pans toward the leaf. Tap the edge cue or use **X** to turn deliberately. Manual movement cancels the short turning step. The camera stays under player control. At contact the leaf settles under the front paws, a short crinkle and paw sound play, and only a scored pin changes the HUD. Short, long, wide and high misses give different guidance. Weather cues use shape, movement, words and sound together. A muted player can finish.
+See the curled blade, contact shadow and in-range ring. The Pounce control uses the motor’s forward reach, turn limit and the leaf’s predicted position at landing. If a gust or a wide angle puts the leaf out of reach, the player can wait or take a step. An explicit pose takes priority. A player walking past an in-range leaf keeps full control. A rustle pans toward the leaf. Tap the edge cue or use **X** to turn deliberately. Manual movement cancels the short turning step. The camera stays under player control. At contact the leaf settles under the front paws, a short crinkle and paw sound play, and only a scored pin changes the HUD. Short, long, wide and high misses give different guidance. Weather cues use shape, movement, words and sound together. A muted player can finish.
 
 ## 9. Return hooks
 
@@ -93,7 +93,7 @@ The build order is to test a scoreless motor and moving target, compose pin and 
 
 ## Acceptance
 
-1. Run the standalone chase with `sh Unity/Assets/Hummer/Adventure/Tests~/verify-leaf.sh` after Unity sync. Compare ground samples, guarded redirects and repeated or interrupted landings. The motor also plays the same 100 later hunts with five different input policies. See how often a step or call helps, how readily the target can be intercepted, how long waiting takes and whether mashing Pounce can finish the hunt.
+1. Run the standalone chase with `sh Unity/Assets/Hummer/Adventure/Tests~/verify-leaf.sh` after Unity sync. Compare the 5,976 fixed aim cases, moving interceptions, ground samples, guarded redirects and repeated or interrupted landings. A gold cue with a miss fails the sweep. Keep catches and angled attempts in the sample to prevent a silent cue from passing. The motor also plays the same 100 later hunts with five different input policies. See how often a step or call helps, how readily the target can be intercepted, how long waiting takes and whether mashing Pounce can finish the hunt.
 2. Run `npm run test:unity -- --editor --mutations`. The Editor checks all 1,920 ordered finishes, every directed walk and reverse wake between the six patches, a continuous six-mark route, old saves, interruption, the original walk to Chai and a reward-free catch. Mutations must fail for their named reasons.
 3. Package locally as described in [the Unity Web instructions](../Unity/Web/README.md). Use `npm run test:unity -- --site "$SITE"` for the browser checks.
 4. Run `node tests/unity-leaves.mjs "$SITE" full-walk desktop tour` for a three-patch control-only walk, nap and return. Repeat with `phone-walk touch tour` to use only the touch controls. For a longer visit use `node tests/unity-leaves.mjs "$SITE" six-patches desktop campus` to walk between all six without sprinting. The same test reopens the earned save, buys a different route and finishes a shorter second round. It checks the six-mark best, three-mark last result, wallet and choice to just roam after reload. Run `node tests/unity-leaves.mjs "$SITE" five-minutes desktop practice` for five real minutes with the wallet and marks frozen. Use `node tests/unity-leaves.mjs "$SITE" five-touch touch practice` to repeat the check with touch input only. The test reads a disposable local browser save. No production writes, external services or live players are involved.
