@@ -134,3 +134,18 @@ Replace the loopback URL with the served preview. The folder tests start their o
 A native review export writes a log and paired jump frames when run with `-reviewPath` and `-logFile`. With OpenCV and NumPy available, run `python3 tests/unity-shadow.py "$CAPTURE_DIR"` against that directory. The test uses the ground point recorded by the player and measures the difference from an identical frame with the shadow disabled.
 
 The two portable packages omit the site support control, external challenges and the custom fullscreen button. Use the Brotli variant only on a host that serves the required encodings and MIME types. [Review each destination](../../ops/UNITY-DISTRIBUTION.md) before a submission.
+
+### Optional USB frame timing
+
+For a phone you have permission to use, run the test host with the packaged site root. Leave the normal host alone for delivery checks. Only the in-memory test page gets the probe.
+
+```sh
+node tests/studio/device-timing.mjs "$SITE" 54236
+# In a separate terminal
+adb -d reverse --no-rebind tcp:54236 tcp:54236
+# On that device open http://127.0.0.1:54236/unity/
+# When finished, remove only this mapping and stop the host with Ctrl-C.
+adb -d reverse --remove tcp:54236
+```
+
+Keep the local logs out of source control. The probe counts touches, frame callbacks and delays on loopback. It omits device IDs and touch locations. Record loading, idle and hands-on play separately. Idle callback rate cannot establish sustained gameplay frame rate or display latency.

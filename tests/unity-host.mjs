@@ -48,7 +48,7 @@ export async function servePackage(dir) {
 
 // Only expose the files read by this release. Never mount the surrounding
 // workspace. A broken loader is opt-in for the cold-start retry test.
-export async function serveSite(site,{failOnce=false,port=0}={}){
+export async function serveSite(site,{failOnce=false,port=0,probe=null}={}){
   const builds=readdirSync(join(site,'unity/build')).filter(p=>/^[\da-f]{24}$/.test(p))
   assert.equal(builds.length,1)
   const id=builds[0], prefix='/unity/build/'+id+'/'
@@ -65,10 +65,22 @@ export async function serveSite(site,{failOnce=false,port=0}={}){
     const headers={'Content-Type':mime[extname(path)],'Content-Length':bytes.length,
       'Cache-Control':path.startsWith(prefix)?'public, max-age=31536000, immutable':'no-cache',
       'X-Content-Type-Options':'nosniff',...(hasBr?{'Content-Encoding':'br'}:{})}
-    responses.set(path,{headers,bytes})
+    if (probe && path==='/unity/index.html'){
+      // The optional USB timing observer only changes the in-memory HTML.
+      const page = Buffer.from(probe.inject(readFileSync(file,'utf8')))
+      delete headers['Content-Encoding']
+      headers['Content-Length']=page.length
+      headers['Cache-Control']='no-store'
+      responses.set(path,{headers,bytes:page})
+    } else responses.set(path,{headers,bytes})
   }
   const server=createServer((req,res)=>{
     const {pathname:path,search}=new URL(req.url,'http://localhost/')
+    if(probe){
+      const host='127.0.0.1:'+server.address().port
+      if(req.headers.host!==host){res.writeHead(403).end();return}
+      if(req.method==='POST')return probe.receive(req,res,host)
+    }
     seen.push(path)
     if(path==='/'||path==='/unity'){
       res.writeHead(302,{Location:'/unity/'+search,'Cache-Control':'no-store','Referrer-Policy':'strict-origin'})
