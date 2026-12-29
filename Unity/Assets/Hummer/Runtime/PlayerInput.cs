@@ -152,6 +152,7 @@ namespace Hummer.Game
         }
         void ManualAim()
         {
+            leafTurnTime=0;
             if(walk==null||photo)return;
             manualUntil=time+1.2f;
             // Hand steering back to the mouse without changing course on
@@ -173,6 +174,7 @@ namespace Hummer.Game
         void ClearInput()
         {
             StopSteering();
+            leafTurnTime=0;
             dragging=jumpRequested=held=expanded=false;
             lastRunAt=runThrough=-1;
             landingPose="";
@@ -212,6 +214,29 @@ namespace Hummer.Game
             var target=round?.HasTarget==true?round.Target:walk!=null && (walk.Guiding||walk.LeafClose)?walk.GuideTurn:p;
             pitch=0;
             inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
+            if(walk?.LeafClose==true && !walk.LeafPinned && motor.Grounded &&
+               !frozen && !photo && stick.sqrMagnitude<.0025f)
+            {
+                // One deliberate head turn takes a short step with the same
+                // footwork as walking. It never tracks a moving target for you.
+                leafTurnTime=.57f;
+                CancelPose();
+            }
+        }
+
+        float leafTurnTime;
+        void TurnToLeaf(ref Vector2 movement)
+        {
+            if(leafTurnTime<=0)return;
+            if(walk?.LeafClose!=true || !motor.Grounded || motor.Phase=="gather" ||
+                stick.sqrMagnitude>.0025f || photo || pose!="" ||
+                Mathf.Abs(Mathf.DeltaAngle(LookYaw,inputAngle))<3.6f)
+            {
+                leafTurnTime=0;
+                return;
+            }
+            leafTurnTime-=Tick;
+            movement=LeafChase.Head(inputAngle*Mathf.Deg2Rad)*.27f;
         }
 
         // Resolve the context once. A bandana change and a door transition

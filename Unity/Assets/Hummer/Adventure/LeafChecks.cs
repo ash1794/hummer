@@ -16,6 +16,8 @@ namespace Hummer.Game
             {
                 var motor=new CampusMotor(body.transform);
                 SaveChecks(motor);
+                InterruptionChecks(motor,body.transform);
+                WalkToChai(motor,body.transform);
                 RoundTrip(motor,body.transform);
             }
             finally { UnityEngine.Object.DestroyImmediate(body); }
@@ -57,8 +59,9 @@ namespace Hummer.Game
                 {
                     var copy=JsonUtility.FromJson<LeafRound>(JsonUtility.ToJson(r));
                     int n=r.Marks;
+                    copy.turned=7;
                     VerifyLeaf(copy.Finish()&&!copy.Finish()&&copy.known==r.known&&copy.Marks==0&&
-                        copy.best==n&&copy.last==n&&copy.outings==1,"atomic nap");
+                        copy.best==n&&copy.last==n&&copy.outings==1&&copy.turned==0,"atomic nap");
                     routes++;
                 }
                 for(int id=0;id<LeafRound.Count;id++)
@@ -76,6 +79,94 @@ namespace Hummer.Game
             }
             Visit(new LeafRound());
             VerifyLeaf(routes==1920,"missing finish orders "+routes);
+        }
+
+        static void InterruptionChecks(CampusMotor motor,Transform body)
+        {
+            const float tick=1f/60;
+            using var g=Isolated("",motor);
+            g.FreeRoam=true;
+            g.OfferRounds();
+            void Advance(string act="",float age=0)
+            {
+                motor.Step(tick,Vector2.zero,false);
+                g.Yaw=body.eulerAngles.y*Mathf.Deg2Rad;
+                g.Step(tick,body.position,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,
+                    motor.Caught,act,age,motor.Missed,motor.Splash,false);
+            }
+            motor.Reset(g.Spawn,g.SpawnYaw);
+            Advance();
+            // Reopening the journal, changing mode and retargeting cannot
+            // transfer a pending landing to a different objective.
+            VerifyLeaf(motor.Pounce(g.LeafAim(body.position,g.Yaw)),"interrupted launch");
+            g.JumpPressed();
+            g.ActionPressed("pounce");
+            Advance("pounce");
+            g.FreeRoam=false;
+            g.FreeRoam=true;
+            for(int i=1;i<61;i++)Advance("pounce",i*tick);
+            VerifyLeaf(g.PatchPins==0 && g.Coins==0 && !g.leaf.InFlight,"switched landing paid");
+            VerifyLeaf(g.Track("room",0) && !g.OnRounds && g.HasTarget,"room trail lost");
+            VerifyLeaf(g.FollowPatch(0) && g.OnRounds && !g.HasTarget,"dual guides");
+
+            g.Rounds.known=3;
+            motor.Reset(LeafRound.Sites[0],0);
+            Advance();
+            for(int i=0;i<36;i++)Advance();
+            VerifyLeaf(g.CanFlush && g.WindVisible,"first moving gust");
+            g.ActionPressed("meow");
+            Advance("meow");
+            VerifyLeaf(g.LeafEvent==Contact.Flush && !g.Rounds.CanTurn(0) &&
+                g.Rounds.CanTurn(1),"redirect must be per patch");
+            using(var reloaded=Isolated(g.Snapshot,motor))
+                VerifyLeaf(!reloaded.Rounds.CanTurn(0) && reloaded.Rounds.CanTurn(1),
+                    "reload restored a spent turn");
+
+            // At one patch of income, a second close spot is reachable by
+            // resting. A longer trip still needs a walk or more earnings.
+            g.state.purse.Credit(15,out _);
+            g.Rounds.known=63;
+            VerifyLeaf(g.Fare(5)==15 && g.Fare(3)==25 && g.CanWake(5) &&
+                !g.WakeAt(3) && !g.WakeAt(-1) && !g.WakeAt(6) && g.Coins==15,
+                "fare boundary or invalid spend");
+            VerifyLeaf(g.WakeAt(5) && g.Coins==0 && !g.WakeAt(5) &&
+                g.FollowPatch(3),"walking must stay free");
+            VerifyLeaf(LeafRound.Fare(LeafRound.Sites[0]+Vector3.right*117,0)==15 &&
+                LeafRound.Fare(LeafRound.Sites[0]+Vector3.right*118,0)==25,"rounded distance");
+
+            // Corrupt saves cannot bypass completion or confer a second
+            // turn by entering and leaving practice at the same spot.
+            g.Rounds.turned=1;
+            g.FollowPatch(0);
+            g.FollowPatch(0,true);
+            g.PutAwayLeaves();
+            VerifyLeaf(!g.Rounds.CanTurn(0)&&g.Patch==0,"practice refilled a turn");
+        }
+
+        // This is also the original Web Audio smoke path. A distraction
+        // on the lawn must not prevent the player from walking through it.
+        static void WalkToChai(CampusMotor motor,Transform body)
+        {
+            const float dt=1f/60;
+            using var g=Isolated("",motor);
+            g.FreeRoam=true;
+            motor.Reset(g.Spawn,g.SpawnYaw);
+            g.OfferRounds();
+            Vector2 forward=Head(g.SpawnYaw);
+            for(int frame=0; frame<96+15; frame++)
+            {
+                var walk=frame<96 ? forward*(1-.77f*g.Approach(forward)) : Vector2.zero;
+                motor.Step(dt,walk,false);
+                g.Yaw=body.eulerAngles.y*Mathf.Deg2Rad;
+                g.Step(dt,body.position,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,
+                    motor.Caught,"",0,motor.Missed,motor.Splash,false);
+            }
+            g.FreeRoam=false;
+            g.ActionPressed("meow");
+            for(int frame=0;frame<60;frame++)
+                g.Step(dt,body.position,0,false,false,false,false,"meow",frame*dt,false,false,false);
+            VerifyLeaf(g.Friends==1 && g.Marks==0 && g.Rounds.pins[0]==0,
+                "leaf interrupted the walk to Chai");
         }
 
         static void RoundTrip(CampusMotor motor,Transform body)
@@ -159,13 +250,13 @@ namespace Hummer.Game
                     }
                     var d=Flat(game.LeafPoint-body.position);
                     bool faces=Vector2.Dot(Head(game.Yaw),d.normalized)>.98f;
+                    if(game.CanFlush&&!faces && game.leaf.Progress>.32f){Advance(default,"meow",true);continue;}
                     if(game.leaf.Pinned||game.leaf.Drifting){Advance();continue;}
                     if(game.LinedUp&&faces&&d.magnitude<=4.45f)
                     {
                         Leap();
                         continue;
                     }
-                    if(game.CanFlush&&!faces){Advance(default,"meow",true);continue;}
                     Advance(d.magnitude<2.4f?Vector2.zero:d.normalized*(faces?1:.58f));
                 }
                 VerifyLeaf(game.Marks==n,"stuck reaching "+site+" at "+body.position+
@@ -197,11 +288,12 @@ namespace Hummer.Game
                 next.BestOuting==6 && next.Marks==0 && !next.OnRounds,"new outing restore");
             int wallet=next.Coins;
             int destination=AdventureData.Distance(body.position,LeafRound.Sites[0])>12?0:1;
-            VerifyLeaf(next.WakeAt(destination)&&!next.WakeAt(destination)&&next.Coins==wallet-15&&
+            int fare=next.Fare(destination);
+            VerifyLeaf(next.WakeAt(destination)&&!next.WakeAt(destination)&&next.Coins==wallet-fare&&
                 next.Patch==destination && next.LifetimeCoins>=wallet,"double-debit or bad arrival");
             using var arrival=Isolated(next.Snapshot,motor);
             VerifyLeaf(AdventureData.Distance(arrival.Spawn,LeafRound.Sites[destination])<5 &&
-                arrival.Coins==wallet-15 && arrival.Patch==destination,"reload after travel");
+                arrival.Coins==wallet-fare && arrival.Patch==destination,"reload after travel");
             next.FreeRoam=false;
             VerifyLeaf(!next.OnRounds && !next.WakeAt(3) && next.HasTarget,"story recovery");
         }

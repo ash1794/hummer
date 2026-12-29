@@ -580,7 +580,7 @@ namespace Hummer.Game
             bool hunting=OnRounds;
             bool leafJump=hunting && action=="pounce" && (LeafClose ||
                 (LeafRound.Valid(Patch) && Distance(position,LeafRound.Sites[Patch])<11.6f));
-            bool leafCall=LeafClose && (Practising || Rounds.CallWind) && action=="meow";
+            bool leafCall=CanFlush && action=="meow";
             bool leafNap=NapReady && action=="nap";
             LeafEvent=LeafChase.Contact.None;
             if (start && !carried && !Ending && !Practising && !leafJump && !leafCall && !leafNap)
@@ -610,7 +610,7 @@ namespace Hummer.Game
                     calm=!moving && !airborne && speed<.08f ? calm+dt : 0;
                     if(hunting)
                         StepLeaves(dt,p,airborne,landed,missed || splash || caught || ignoreJump,
-                            leafJump && start && !wasAir,leafCall && start,leafNap && start,action,age,commitVisuals);
+                            leafJump && start && jumpQueued && !wasAir,leafCall && start,leafNap && start,action,age,commitVisuals);
                     if (free) ClearPrompt();
                     else if(!ResolvePounce(p,airborne,landed,missed || splash || caught))
                         Interact(p,action,age,airborne || splash,caught && !landed);

@@ -16,9 +16,9 @@ namespace Hummer.Game
         {
             Vector3 site=LeafRound.Sites[patch];
             var leaf=new LeafChase();
-            leaf.Reset(site,level,patch+51);
+            leaf.Reset(site,level,patch+51,LeafRound.Winds[patch]);
             cat.Reset(site-Vector3.forward*4.1f,0);
-            int attempts=0,pins=0,skips=0,call=0;
+            int attempts=0,pins=0,skips=0,call=0,lastCall=-1,longGusts=0;
             float wait=0;
             for(int i=0; i<ticks; i++)
             {
@@ -26,9 +26,9 @@ namespace Hummer.Game
                 var delta=leaf.At-player;
                 var aim=leaf.Aim(player,cat.Heading);
                 bool toward=Vector2.Dot(Head(cat.Heading),delta.normalized)>.982f;
-                bool flush=level>1 && leaf.CanCall && delta.magnitude<6.4f && delta.magnitude>3.6f &&
+                bool flush=level>1 && pins/LeafRound.Pins!=lastCall && leaf.CanCall && delta.magnitude<6.4f && delta.magnitude>3.6f &&
                     !cat.Jumping && !toward && i%54==0;
-                if(flush)call++;
+                if(flush){call++;lastCall=pins/LeafRound.Pins;}
                 if(cat.Grounded && !leaf.Pinned)wait+=Dt;
                 bool blind=rush&&wait>.18f;
                 bool launch=cat.Grounded && !leaf.Pinned && wait>.12f &&
@@ -49,11 +49,16 @@ namespace Hummer.Game
                     Assert(cat.Landed && cat.Grounded,"pin without landing");
                     pins++;
                 }
-                if(e==Contact.Rustle)skips++;
+                if(e==Contact.Rustle)
+                {
+                    skips++;
+                    if((leaf.Next-Flat(cat.Position)).magnitude>5.45f)longGusts++;
+                }
                 Assert((leaf.At-Flat(site)).magnitude<=Radius+.56f && leaf.Height>=0,"escaped patch");
                 Assert((leaf.At-prior).magnitude<.55f,"discontinuous flutter");
             }
-            Console.WriteLine($"{LeafRound.Names[patch]} level {level} {(rush?"rushing":"patient")} {ticks/60}s: {pins}/{attempts} pinned, {skips} gusts, {call} calls");
+            Console.WriteLine($"{LeafRound.Names[patch]} level {level} {(rush?"rushing":"patient")} {ticks/60}s: {pins}/{attempts} pinned, {skips} gusts, {longGusts} long, {call} calls");
+            if(!rush&&level>=2)Assert(longGusts>=5,"only turn and pounce, never chase");
             Assert(!rush ? pins>ticks/1200 : attempts>5, "stuck in "+LeafRound.Names[patch]);
         }
 
@@ -85,12 +90,86 @@ namespace Hummer.Game
             Assert(leaf.Step(Dt,Flat(site),0,false,false,false,true,true,true)!=Contact.Pin,"interrupted flight");
             Assert(leaf.Step(Dt,Flat(site),0,false,false,false,true,false,true)!=Contact.Pin,"cancelled contact reused");
         }
+        // Same crossing gust, three responses. A stationary leap made
+        // after the leaf settles must fall short. There must be a physical
+        // window to meet it while it moves. Play() also tests walking to it.
+        static void Interceptions(CampusMotor cat,int patch)
+        {
+            var site=LeafRound.Sites[patch];
+            var start=site-Vector3.forward*4.1f;
+            int windows=0,held=0;
+            for(int angle=-6;angle<=6;angle++)
+            for(int delay=1;delay<=180;delay+=3)
+            {
+                float yaw=angle*.15f;
+                cat.Reset(start,yaw);
+                var leaf=new LeafChase();
+                leaf.Reset(site,2,2,LeafRound.Winds[patch]);
+                for(int tick=0;tick<185&&!leaf.Drifting;tick++)
+                    leaf.Step(Dt,Flat(start),yaw,false,false,false,false,false,true);
+                Assert(leaf.Crossing(Flat(start)),"missing crossing fixture");
+                for(int tick=0;tick<delay;tick++)
+                    leaf.Step(Dt,Flat(start),yaw,false,false,false,false,false,true);
+                bool settled=!leaf.Drifting;
+                var aim=leaf.Aim(Flat(start),yaw);
+                if(settled)Assert(aim.sqrMagnitude==0,"encouraged an unreachable leap");
+                if(!settled && aim.sqrMagnitude==0)continue;
+                Assert(cat.Pounce(aim),"intercept failed to launch");
+                for(int i=0;i<60;i++)
+                {
+                    bool moving=leaf.Drifting;
+                    cat.Step(Dt,Vector2.zero,false);
+                    var e=leaf.Step(Dt,Flat(cat.Position),cat.Heading,i==0,false,
+                        cat.Jumping,cat.Landed,false,Math.Abs(cat.Position.y-site.y)<.11);
+                    if(!cat.Landed)continue;
+                    if(settled){held++;Assert(e!=Contact.Pin,"caught a distant leaf from a standstill");}
+                    if(moving && e==Contact.Pin)windows++;
+                    break;
+                }
+            }
+            Console.WriteLine($"{LeafRound.Names[patch]}: {windows} moving intercepts, {held} distant leaps rejected");
+            Assert(windows>0 && held>0,"no meaningful interception decision");
+        }
+
+        static void Redirects()
+        {
+            var leaf=new LeafChase();
+            int checkedPoints=0;
+            for(int id=0;id<LeafRound.Count;id++)
+            {
+                Vector3 site=LeafRound.Sites[id];
+                var center=Flat(site);
+                for(int r=0;r<=18;r++)for(int a=0;a<8;a++)for(int i=0;i<16;i++)
+                {
+                    float d=r*.5f;
+                    var at=center+Head(a*.78539816f)*d;
+                    float heading=i*.39269908f;
+                    leaf.Reset(site,3,13,LeafRound.Winds[id]);
+                    Assert(leaf.Step(Dt,center,0,false,true,false,false,false,true)==Contact.Rustle,"still leaf cost a call");
+                    for(int tick=0;tick<21;tick++)leaf.Step(Dt,at,heading,false,false,false,false,false,true);
+                    var prior=leaf.At;
+                    float height=leaf.Height;
+                    var e=leaf.Step(Dt,at,heading,false,true,false,false,false,true);
+                    if(d>8.9f){Assert(e!=Contact.Flush,"unreachable call");continue;}
+                    Assert(e==Contact.Flush&&leaf.At==prior&&!leaf.CanCall,"turn interruption or repeat");
+                    Assert((leaf.Next-center).magnitude<Radius+.001f,"turn escaped patch");
+                    Assert(Math.Abs((leaf.Next-at).magnitude-3.7f)<.002f,"turn landed underfoot");
+                    leaf.Step(Dt,at,heading,false,false,false,false,false,true);
+                    Assert(Math.Abs(leaf.Height-height)<.11f,"turn popped in flight");
+                    checkedPoints++;
+                }
+            }
+            Console.WriteLine($"Checked {checkedPoints} reachable redirects and an outer ring of rejected calls");
+        }
+
         public static void Main(string[] args)
         {
             var cat=new CampusMotor(new CampusGround(File.ReadAllBytes(args[0])));
+            Redirects();
             for(int i=0;i<LeafRound.Count;i++)
             {
                 Boundaries(cat,i);
+                if(i<3)Interceptions(cat,i);
                 Play(cat,i,Math.Min(i,4),60*300,false);
                 Play(cat,i,Math.Min(i,4),60*30,true);
             }

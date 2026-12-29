@@ -13,6 +13,17 @@ const cases=[
     'Adventure parity: walk down to the field'],
   ['pounce','Adventure/CampusAdventure','(motor==null || trail.Visible(p,field,.12f))',
     'true','Adventure parity: pounce landing ignored sight'],
+  ['no-practice-pay','Adventure/CampusAdventure.Leaves','if(Practising)return;','',
+    'Leaf rounds: practice caused progress'],
+  ['wake-debit','Adventure/AdventureSave','coins-=amount;','coins-=amount+1;',
+    'Leaf rounds: travel locked earned bandana'],
+  ['lost-marks','Adventure/LeafRound','Array.Clear(pins,0,Count);','',
+    'Leaf rounds: atomic nap'],
+  ['call-limit','Adventure/CampusAdventure.Leaves','Rounds.turned|=1<<id;','',
+    'Leaf rounds: redirect must be per patch'],
+  ['sticky-leaf','Adventure/CampusAdventure.Leaves',
+    'float brake=Ease(Mathf.InverseLerp(7.15f,5.5f,r))*Ease(Mathf.InverseLerp(4.4f,5.17f,r));',
+    'float brake=1f;', 'Leaf rounds: leaf interrupted the walk to Chai'],
   ['last-meow','Class/ClassRules','elapsed > 40.8','elapsed > 41.8','Class: expected meow'],
   ['flight','Class/ClassRules','lead.InFrame=ExposeApex=true','lead.InFrame=ExposeApex=false',
     'Class: wrong flying exposures clean'],
@@ -48,7 +59,7 @@ await withProjectLock(logs,async signal=>{
     console.log('Caught '+label+' · '+expected)
   }
   try{
-    for(const item of ['Assets','Packages','ProjectSettings','Notices','cli.mjs','Export/job.mjs']){
+    for(const item of ['Assets','Packages','ProjectSettings','Notices','GAME_VERSION','cli.mjs','Export/job.mjs']){
       cpSync(join(root,'Unity',item),join(engine,item),{recursive:true,filter:path=>{
         assert(!lstatSync(path).isSymbolicLink(),'Mutation tests require local project inputs')
         return true

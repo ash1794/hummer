@@ -1,6 +1,6 @@
 // One route from a player promise to the work and evidence that protect it.
 // Every executable test has a home. A cross-cutting test may serve several promises.
-export const vision='Recognise Hummer in his first few steps. Make a class late in 45 seconds, share the photo and earn a bandana by exploring Ashoka at your own pace.'
+export const vision='Recognise Hummer in his first few steps. Make a class late in 45 seconds, share the photo or learn Ashoka by stalking leaves and choosing where to nap.'
 const words=s=>s.trim()?s.trim().split(/\s+/):[]
 const area=(title,files,stop,review,unit,play='',ship='')=>({
   title,files:words(files),stop,review,unit:words(unit),play:words(play),ship:words(ship)
@@ -34,9 +34,9 @@ export const promises={
     'Wait on the lawn on a small phone. In Unity, jump once beside the first pair. Watch Hummer sit, turn one ear and look into the phone before the live print freezes. Listen for the sleeve before his ear turns. Walk away early and recover with Sit. Only a scored picture gets a shutter. The bell marks time running out and all eight earn a purr. Approach the next pair in portrait. See both students. Jump and wait, then repeat Sit. The request must survive. Choose Lounge and check that the live picture freezes with the cheek and curled paws in view. Check unaided recall after the bell. On the same approach compare stopping, repeating Sit, correcting it and following the prompt. Hold forward through a photo, queue the next pose on release and land a flying shot. Finish and share the group photo. Open a friend’s link.',
     'bell-cast class-camera class-score class-shot class-step','class-browser','class-share'),
   evening:area('Five friends at sunset and a campus that rewards exploring at your own pace',
-    'Unity/Assets/Hummer/Adventure/ Unity/Export/adventure Unity/Assets/Hummer/Runtime/AdventureReview Unity/Assets/Hummer/Runtime/CampusSound Unity/Assets/Hummer/Runtime/Memories tests/studio/unity-sound.mjs Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/CampusGame src/actions src/adventure src/combos src/wardrobe src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
-    'Stop repeated discovery payouts, passive income, unasked invitations in Free roam, lost saves, a skipped catch, challenge spillover or automatic sharing.',
-    'Start Free roam from the title. Visit two rooms, equip Brick and reload. Choose Adventure and keep your coins and visits. Stop beside Chai in Free roam. Listen for one greeting without an invitation. Call her in Adventure and hear her answer separately. Interrupt grooming between licks. Tag Chai, purr beside Toofan and hear the ball bounce with Nimbu. A miss keeps earned base coins silently. Each greeting must point to the next friend. Reach sunset, then check the best line, both crops and the invitation link.',
+    'Unity/Assets/Hummer/Adventure/ Unity/Export/adventure Unity/Assets/Hummer/Runtime/AdventureReview Unity/Assets/Hummer/Runtime/LeafTrails tests/studio/leaf-tour.mjs tests/studio/leaf-practice.mjs tests/studio/leaf-upgrade.mjs design/LEAF-ROUNDS.md Unity/Assets/Hummer/Runtime/CampusSound Unity/Assets/Hummer/Runtime/Memories tests/studio/unity-sound.mjs Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/CampusGame src/actions src/adventure src/combos src/wardrobe src/challenge src/friends src/game src/journal src/progress src/score src/share-cue src/main src/menus src/cover index.html',
+    'Stop repeated discovery payouts, practice awards, charged retries, lost territory, passive income, unasked invitations in Free roam, lost saves, a skipped catch, challenge spillover or automatic sharing.',
+    'Pin a leaf, turn to the next gust, choose a patch and nap after three marks. Repeat without rewards for five minutes. Visit two rooms, equip Brick and reload. Choose Adventure and keep your coins and visits. Stop beside Chai in Free roam. Listen for one greeting without an invitation. Call her in Adventure and hear her answer separately. Interrupt grooming between licks. Tag Chai, purr beside Toofan and hear the ball bounce with Nimbu. A miss keeps earned base coins silently. Each greeting must point to the next friend. Reach sunset, then check the best line, both crops and the invitation link.',
     'unity-stats adventure actions combos save-boundaries departure required-catch social-wash toofan','challenge progression roam-moves wardrobe-browser','player-bandanas player-butterflies scorecard storage-browser sunset player'),
   delivery:area('A private source workspace and a self-contained, playable build',
     'tests/unity/ tests/studio/ tests/unity-stats.sh tests/PlayStatsChecks.cs public/ src/coat-cache src/loading src/solo src/sharing src/visitors src/walk server/ Unity/ CHANGELOG.md index.html vite.config.js package ops/ production/ tools/ .gitignore',
@@ -50,6 +50,7 @@ export const promises={
 // Each entry names the gameplay promise it exercises, including its helper.
 export const unityPlayerChecks={
   'tests/unity-play.mjs':'class',
+  'tests/unity-leaves.mjs':'evening',
   'tests/unity-published.mjs':'delivery',
   'tests/unity-host.mjs':'delivery',
   'tests/unity-delivery.mjs':'delivery'

@@ -42,7 +42,8 @@ Shader "Hummer/Leaf"
                 {
                     float vein=abs(frac((p.y-.28*abs(p.x))*4.0+.5)-.5);
                     float ridge=1-smoothstep(.01,.04+fwidth(vein),vein);
-                    c.rgb+=ridge*(1-abs(p.x))*.36*float3(1,.72,.08);
+                    c.rgb=lerp(c.rgb,float3(.68,.19,.013),.62*sin(abs(p.x)*3.14159));
+                    c.rgb+=ridge*(1-abs(p.x))*.32*float3(1,.66,.04);
                 }
                 return c;
             }

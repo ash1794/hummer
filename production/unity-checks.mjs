@@ -66,7 +66,7 @@ if(values.mac){
       'HUMMER_CLASS_KEY phases=3','HUMMER_TEARDOWN Adventure','HUMMER_TEARDOWN Class',
       'HUMMER_TIER '+(compact?'compact=True hair=False':'compact=False hair=True')])
       assert(result.includes(expected),name+' missing '+expected)
-    for(const state of ['licenses','studio','adventure','touch-adventure','journal','touch-landing','class'])
+    for(const state of ['licenses','studio','adventure','touch-adventure','journal','leaf','trails','touch-landing','class'])
       assert(result.includes('HUMMER_UI '+state+' paints='),name+' missing UI check for '+state)
   }
 }
@@ -83,6 +83,8 @@ if(values.site){
     report.build=host.id
     await play('web',host.url,['desktop','touch','webkit'])
   }finally{host.close()}
+  for(const mode of ['desktop','touch','webkit'])
+    await run(job('leaves-'+mode,'tests/unity-leaves.mjs',[values.site,stamp+'-leaves-'+mode,mode],{},240))
   await run(job('stats','tests/unity-stats.mjs',[values.site,values.tracker||'--fixture'],{},240))
   await run(job('delivery','tests/unity-delivery.mjs',[values.site,stamp+'-delivery','12'],{},240))
 }

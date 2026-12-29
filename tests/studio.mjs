@@ -49,6 +49,8 @@ for(const [file,area] of [
   ['Unity/Export/courtyards.mjs','campus'],
   ['Unity/Assets/Hummer/Adventure/CampusFriends.Run.cs','evening'],
   ['tests/unity-play.mjs','class'],
+  ['tests/unity-leaves.mjs','evening'],
+  ['Unity/Assets/Hummer/Runtime/LeafTrails.cs','evening'],
   ['tests/unity-stats.mjs','evening'],
   ['tests/unity-campus-shader.mjs','campus'],
   ['Unity/Export/portable.py','delivery']

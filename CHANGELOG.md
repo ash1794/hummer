@@ -4,6 +4,16 @@
 
 Eight students have 45 seconds to get to class. Hummer has other plans.
 
+## 1.3.0 · In development
+
+### Hummer’s rounds
+
+In Free roam, watch a leaf land and press **F** or tap **Pounce**. Pin it three times to leave Hummer’s scent. Follow the prints or pick a different hunt in **Trails**. After three patches, a nap finishes your round. You can keep going for all six.
+
+Each new place gives Hummer a reason to return. The first teaches him to read the wind. The second lets a meow change the leaf’s course once in each patch. Walk for free or spend 15 Meowcoins to wake nearby or 25 to travel farther than 70 metres to a familiar place. Bandanas stay unlocked when you spend.
+
+Try the same opening on 1.2 and this build. Choose Free roam, let go of the controls and pounce from the starting spot. In this build the leaf stays under Hummer’s paws for a moment, the first pin is saved and a new gust changes the next jump. **Trails → Practise nearby** takes the coins and progress out of that test.
+
 ## 1.2.0 · 29 December 2026 · Hummer in motion
 
 ### A new coat for Hummer

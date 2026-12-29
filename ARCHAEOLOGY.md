@@ -2,6 +2,14 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Giving Free roam a reason to return · 29 December 2026
+
+A player could already pounce, nap, visit rooms and collect coins. The question was what those actions changed about the next walk. [Scent trails](design/LEAF-ROUNDS.md) ties a moving leaf to the existing motor, a familiar place to the next route, and a deliberate nap to the end of a round. Only a landed pounce with a low leaf in reach counts. A first-time player can still walk anywhere and leave the hunt.
+
+Two early tests changed the rules. A five-minute script could turn, wait for gold and pin 98 of 98 times without chasing anything. Later winds now sometimes carry the leaf beyond one leap. A call can bend a moving leaf once in each patch. The other choice is to cut it off or follow it. A single 15-coin fare also paid for the next full trip after every three pins. A long trip now costs 25, enough to make the intervening walk worth considering.
+
+An early approach assist made a 1.6-second walk too short to greet Chai. Braking now eases off before the ordinary walk past an in-range leaf. Another test caught the Pounce prompt hiding the active Groom key. Keep the original story, movement and pose checks alongside the new hunt replay.
+
 ## Fitting the new Hummer to the existing game · 29 December 2026
 
 For [1.2.0](CHANGELOG.md), the old rig still places the paws. We map its 116 joints to 87 handles that shape the new body after foot placement. Hummer can shift his weight during a wash without changing where the game thinks he stands. The bandana follows the neckline and presses down the coat. Companion cats keep their own appearances.

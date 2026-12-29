@@ -164,10 +164,13 @@ namespace Hummer.Game
             float floor=touch?PadFloor:h;
             string wanted=late?ClassPrompt:walk.SuggestedMove;
             string hint=late?round.Hint:walk.Hint;
+            // A suggested hunt never overrides a pose the player chose.
+            // Leave the touch shortcuts reachable so they can pounce again.
+            bool chosePose=!late && walk.OnRounds && !auto && pose!="" && pose!="pounce";
             if(!late && walk.OnRounds)
             {
                 wanted=walk.LeafClose?"pounce":walk.NapReady?"nap":"";
-                hint=walk.LeafHint(touch);
+                hint=chosePose?"":walk.LeafHint(touch);
             }
             bool leading=!late && hint=="" && wanted=="" && walk.RouteHint!="";
             string msg=late?round.Message:walk.Message;
@@ -266,6 +269,17 @@ namespace Hummer.Game
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
             float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
+            if(!late && walk.LeafClose && !expanded && !walk.LeafPinned && !motor.Jumping)
+            {
+                Vector3 screen=eye.WorldToScreenPoint(walk.LeafPoint);
+                float pos=screen.x/Scale;
+                if(screen.z<=0 || pos<32 || pos>w-32 || screen.y<0)
+                {
+                    bool left=screen.z>0 ? pos<w*.5f : pos>w*.5f;
+                    goalCue=R(left?x:right-92,h*.43f,92,42);
+                    Chip(goalCue,left?"<   Leaf":"Leaf   >",16,true);
+                }
+            }
             bool mark=late?round.HasTarget&&(round.Count==0||round.Elapsed-photoAt>=.62f||wanted!=""&&wanted!="jump"):walk.Guiding;
             if(mark)
             {
@@ -353,7 +367,7 @@ namespace Hummer.Game
                 {
                     float bx=right-98;
                     string primary=prompt?wanted:"meow";
-                    MoveButton(R(bx,floor-100,98,64),primary,KeyHint(primary,false),!leading,19);
+                    MoveButton(R(bx,floor-100,98,64),primary,KeyHint(primary,false),chosePose?pose==primary:walk.LeafClose?walk.LinedUp:!leading,19);
                     string secondary=primary=="jump"?"meow":"jump";
                     if(!expanded && walk.CanFlush)
                         MoveButton(R(bx-80,floor-153,74,50),"meow","Meow",false,15);
@@ -365,7 +379,7 @@ namespace Hummer.Game
                     for(int i=0;i<moves.Length;i++)
                     {
                         Move a=moves[i];
-                        ControlButton(R(right-280+94*(i%3),floor-318+50*(i/3),90,46),a.label,a.id==wanted,15,PadCommand.Choose,a.id);
+                        ControlButton(R(right-280+94*(i%3),floor-318+50*(i/3),90,46),a.label,a.id==(chosePose?pose:wanted),15,PadCommand.Choose,a.id);
                     }
                 }
                 else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,floor-211);
@@ -390,9 +404,11 @@ namespace Hummer.Game
                 {
                     var a=moves[i];
                     string label=names||unit<52?a.key:unit<88?a.stacked:a.keyboard;
-                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,a.id==wanted||(!leading&&!auto&&!prompt&&pose==a.id),14))Act(a.id);
+                    bool active=chosePose?pose==a.id:prompt?a.id==wanted && (!walk.LeafClose || walk.LinedUp):
+                        !leading&&!auto&&pose==a.id;
+                    if(Button(R(baseX+unit*i,h-66,unit-4,45),label,active,14))Act(a.id);
                 }
-                if(!motor.Jumping&&!motor.InRoom&&walk.DoorSlug=="")
+                if(!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!walk.LeafPinned&&!chosePose)
                     Notice(!string.IsNullOrEmpty(hint)?hint:"WASD   Move     Shift   Run     Space   Hop   /   Hold to leap",h-120);
             }
         }

@@ -12,6 +12,8 @@ Eight students are on their way to class. Hummer has 45 seconds to get them all 
 
 **Free roam** lets you explore without a timer. Stop beside Chai and wait for her to say hello, or meow first and listen for her answer. Find butterflies and earn coins for bandanas. Switch between Adventure and Free roam with the mode button or the O key. They share one journal and wallet.
 
+**In development for 1.3 · [Scent trails](design/LEAF-ROUNDS.md)**. In Free roam, press **F** or tap **Pounce** to pin the leaf. Press **X** or tap the patch name to face it. Three pins mark one place. Nap after three places or go for all six. The **Trails** button or **N** opens route choices, coin prices, practice without rewards and **Just roam**.
+
 **Camera and movement** · Use WASD or the arrow keys. Hold a diagonal to turn into it. Hold left or right a little longer to turn from a sidestep. A tap moves Hummer without swinging the camera. Drag to look around, or press X to face the tracked goal. The timed photo lane keeps its own framing. Tap Space for a short hop or hold and release for a longer leap.
 
 An independent, unofficial fan game by [ash1794](https://ash1794.me/). Ashoka University, Sonipat inspired the setting and has no role in production or endorsement. The player supports keyboard and touch. The current phone checks use emulation.

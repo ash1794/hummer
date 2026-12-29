@@ -8,9 +8,16 @@ namespace Hummer.Game
     [Serializable]
     internal sealed class LeafRound
     {
-        internal const int Count=6, Goal=3, Pins=3, Pay=5, Fare=15;
+        internal const int Count=6, Goal=3, Pins=3, Pay=5, Nearby=15, Far=25, LocalMetres=70;
         internal static readonly string[] Names={
             "Mess Lawns","Dhaba","Sunken Field","Library Lawns","RH 2","Atrium"
+        };
+        internal enum Air { Breeze, Crosswind, Eddy }
+        internal static readonly Air[] Winds={
+            Air.Breeze, Air.Crosswind, Air.Eddy, Air.Breeze, Air.Eddy, Air.Crosswind
+        };
+        internal static string WindLabel(int id) => Winds[id] switch {
+            Air.Crosswind=>"Crosswind", Air.Eddy=>"Swirl", _=>"Breeze"
         };
         internal static readonly Vector3[] Sites={
             new Vector3(22,0,163.6f), new Vector3(127,0,133), new Vector3(116,-2,14),
@@ -18,9 +25,13 @@ namespace Hummer.Game
         };
 
         // 0 = first outing, -1 = deliberately roaming, 1..6 = selected patch.
-        public int follow, known, last, best, outings;
+        public int follow, known, last, best, outings, turned;
         public int[] pins=new int[Count];
 
+        // Quote in the same rounded metres as the marker. Walking is
+        // always free. One marked patch funds a local wake, not a long leg.
+        internal static int Metres(Vector3 player,int id) => Mathf.RoundToInt(Vector3.Distance(player,Sites[id])*.6f);
+        internal static int Fare(Vector3 player,int id) => Metres(player,id)>LocalMetres?Far:Nearby;
         internal static bool Valid(int id) => id>=0 && id<Count;
         internal bool Marked(int id) => Valid(id) && pins[id]==Pins;
         internal bool Familiar(int id) => Valid(id) && (known & (1<<id))!=0;
@@ -35,11 +46,13 @@ namespace Hummer.Game
         internal int Focus => follow>0 ? follow-1 : -1;
         internal bool ReadWind => known!=0;
         internal bool CallWind => (known & (known-1))!=0;
+        internal bool CanTurn(int id) => Valid(id) && !Marked(id) && CallWind && (turned & (1<<id))==0;
         internal bool CanNap => Marks>=Goal;
 
         internal void Restore()
         {
             known &= (1<<Count)-1;
+            turned &= (1<<Count)-1;
             if (pins==null) pins=new int[Count];
             else if (pins.Length!=Count) Array.Resize(ref pins,Count);
             for(int i=0;i<Count;i++)
@@ -47,6 +60,7 @@ namespace Hummer.Game
                 if(pins[i]<0 || pins[i]>Pins) pins[i]=0;
                 if(Marked(i)) known|=1<<i;
             }
+            if(!CallWind)turned=0;
             if(follow < -1 || follow>Count || Marked(Focus)) follow=0;
             if(last<Goal || last>Count) last=0;
             if(best<Goal || best>Count) best=0;
@@ -95,6 +109,7 @@ namespace Hummer.Game
             last=n;
             outings=Math.Min(outings+1,999999);
             Array.Clear(pins,0,Count);
+            turned=0;
             follow=-1;
             return true;
         }

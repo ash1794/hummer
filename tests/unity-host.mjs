@@ -48,14 +48,15 @@ export async function servePackage(dir) {
 
 // Only expose the files read by this release. Never mount the surrounding
 // workspace. A broken loader is opt-in for the cold-start retry test.
-export async function serveSite(site,{failOnce=false}={}){
+export async function serveSite(site,{failOnce=false,port=0}={}){
   const builds=readdirSync(join(site,'unity/build')).filter(p=>/^[\da-f]{24}$/.test(p))
   assert.equal(builds.length,1)
   const id=builds[0], prefix='/unity/build/'+id+'/'
   const files=['Web.data','Web.framework.js','Web.wasm','Web.loader.js']
   const responses=new Map(),seen=[]
-  const mime={'.html':'text/html','.woff2':'font/woff2','.webp':'image/webp','.svg':'image/svg+xml','.js':'text/javascript','.wasm':'application/wasm','.data':'application/octet-stream'}
+  const mime={'.html':'text/html','.txt':'text/plain; charset=utf-8','.woff2':'font/woff2','.webp':'image/webp','.svg':'image/svg+xml','.js':'text/javascript','.wasm':'application/wasm','.data':'application/octet-stream'}
   for(const path of ['/unity/index.html','/hummer.webp','/hummer.svg',
+      ...['/unity/terms.txt','/unity/licenses.txt'].filter(f=>existsSync(join(site,f))),
       ...files.map(f=>prefix+f),...readdirSync(join(site,prefix,'fonts')).filter(f=>f.endsWith('.woff2')).map(f=>prefix+'fonts/'+f)]){
     const file=join(site,path), hasBr=existsSync(file+'.br')
     if(path.startsWith(prefix+'Web.'))assert(hasBr,'Missing Brotli stream for '+path)
@@ -83,7 +84,7 @@ export async function serveSite(site,{failOnce=false}={}){
     res.writeHead(200,asset.headers)
     res.end(asset.bytes)
   })
-  await new Promise((ok,err)=>server.once('error',err).listen(0,'127.0.0.1',ok))
+  await new Promise((ok,err)=>server.once('error',err).listen(port,'127.0.0.1',ok))
   const origin='http://127.0.0.1:'+server.address().port
   return {id,files,origin,prefix,seen,url:origin+'/unity/',
     close:()=>{server.closeAllConnections();server.close()}}

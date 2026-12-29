@@ -201,6 +201,7 @@ test('Unity character, shaders and export sources pass but baked copies and mach
   for(const file of ['Assets/Hummer/Character/Coat.cs','Assets/Hummer/Character/Coat.shader',
     'Assets/Hummer/Character/Lib.hlsl','Assets/Hummer/Movement/Tests~/verify.sh',
     'Assets/Hummer/Movement/Tests~/Rounds.cs','Assets/Hummer/Movement/Tests~/rounds.sh',
+    'Assets/Hummer/Adventure/Tests~/LeafHarness.cs','Assets/Hummer/Adventure/Tests~/verify-leaf.sh',
     'Packages/manifest.json','Export/hero.mjs','cli.mjs','ProjectSettings/ProjectVersion.txt'])
     write('Unity/'+file,'reviewed')
   git('add','--','Unity')

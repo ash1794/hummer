@@ -24,7 +24,9 @@ namespace Hummer.Game
         public bool TrailAhead => OnRounds && LeafRound.Valid(Patch) && !LeafClose;
         public bool NapReady => OnRounds && !Practising && Rounds.CanNap;
         public bool OutingEnded { get; private set; }
-        public bool CanFlush => LeafClose && (Practising || Rounds.CallWind) && leaf.CanCall;
+        internal bool TurnAvailable => LeafClose && (Practising || Rounds.CanTurn(Patch));
+        public bool CanFlush => TurnAvailable && leaf.CanCall && leaf.HasRoom(LeafChase.Flat(player));
+        internal bool LeafPinned => LeafClose && leaf.Pinned;
         public bool WindVisible => LeafClose && (Practising || Rounds.ReadWind) && calm>.32f && leaf.Drifting;
         public bool LinedUp => LeafClose && leaf.Aim(LeafChase.Flat(player),Yaw)!=Vector2.zero;
         internal LeafChase.Contact LeafEvent { get; private set; }
@@ -49,10 +51,15 @@ namespace Hummer.Game
             }
             if(leaf.InFlight||leaf.Pinned)return "";
             var d=leaf.At-LeafChase.Flat(player);
+            if(leaf.Crossing(LeafChase.Flat(player)))
+                return LinedUp?"Pounce now or chase it down.":CanFlush?
+                    (touch?"Follow the leaf or meow to turn it.":"Follow the leaf or press E to turn it."):"Catch it low or follow it on foot.";
+            if(CanFlush && !Practising)
+                return touch?"Watch the wind or meow once here.":"Watch the wind or press E to turn the leaf.";
             if(d.sqrMagnitude<2.4f*2.4f)return "Give it a little room.";
             if(Vector2.Dot(d.normalized,LeafChase.Head(Yaw))<.89f)
-                return touch?"Tap the trail name, then walk forward.":"X to look, then walk toward the leaf.";
-            if(leaf.Drifting && WindVisible)return "Watch where the gold ring settles.";
+                return touch?"Tap the patch name to face the leaf.":"X   Face the leaf.";
+            if(leaf.Drifting && WindVisible)return "The gold ring shows where it will land.";
             if(leaf.Drifting && CanFlush)return touch?"Meow to turn the leaf.":"E   Meow to turn the leaf.";
             if(leaf.Drifting)return "Wait for it to settle or cut across.";
             if(!LinedUp)return "Creep closer to the leaf.";
@@ -121,10 +128,11 @@ namespace Hummer.Game
             Save();
         }
 
+        internal int Fare(int id) => LeafRound.Fare(player,id);
         internal bool CanWake(int id) => free && inside==null && !Ending && !Practising &&
             Rounds.Familiar(id) && !Rounds.Marked(id) && motor!=null && motor.Grounded &&
             !motor.InRoom && !motor.Swimming && motor.Phase!="gather" &&
-            Distance(player,LeafRound.Sites[id])>12 && Coins>=LeafRound.Fare;
+            Distance(player,LeafRound.Sites[id])>12 && Coins>=Fare(id);
 
         // Validate the receiving ground before spending. A second tap is
         // already within the arrival radius and cannot debit the wallet.
@@ -137,7 +145,8 @@ namespace Hummer.Game
             if(Mathf.Abs(floor-centre.y)>.08f || !trail.Visible(arrival,centre,.1f))return false;
             arrival.y=floor;
             combo.Finish();
-            if(!state.purse.Spend(LeafRound.Fare))return false;
+            int fare=Fare(id);
+            if(!state.purse.Spend(fare))return false;
             Rounds.Choose(id);
             ResetLeaf();
             OutingEnded=false;
@@ -151,7 +160,7 @@ namespace Hummer.Game
             motor.Reset(arrival,Yaw);
             Checkpoint(arrival,false);
             Area=map.AreaAt(arrival);
-            Message="Woke at "+LeafRound.Names[id]+"  ·  −"+LeafRound.Fare+" coins";
+            Message="Woke at "+LeafRound.Names[id]+"  ·  −"+fare+" coins";
             messageTime=2.3f;
             Save();
             return true;
@@ -163,8 +172,12 @@ namespace Hummer.Game
             var d=leaf.At-LeafChase.Flat(player);
             float front=Vector2.Dot(travel.normalized,d.normalized);
             if(front<.76f)return 0;
-            // Still possible to walk past the leaf. Never lock the stick.
-            return .89f*Ease(Mathf.InverseLerp(6.2f,4.1f,d.magnitude))*Ease(Mathf.InverseLerp(.76f,.96f,front));
+            // Ease into range from a run. Release before the ordinary
+            // walk across the lawn, even if the leaf is straight ahead.
+            if(leaf.Drifting)return 0;
+            float r=d.magnitude;
+            float brake=Ease(Mathf.InverseLerp(7.15f,5.5f,r))*Ease(Mathf.InverseLerp(4.4f,5.17f,r));
+            return .89f*brake*Ease(Mathf.InverseLerp(.76f,.96f,front));
         }
 
         void PinLeaf(Vector3 p)
@@ -222,14 +235,21 @@ namespace Hummer.Game
                 leafSite=id;
                 leafMark.index=id;
                 leaf.Reset(site,Practising?2:Mathf.Min(4,Marks+Rounds.pins[id]/2),
-                    (Rounds.outings*13+id*7+Rounds.pins[id])*5);
+                    (Rounds.outings*13+id*7+Rounds.pins[id])*5,LeafRound.Winds[id]);
                 calm=0;
                 trail.Invalidate();
             }
             bool floor=landed && Mathf.Abs(p.y-site.y)<.12f && (motor==null || trail.Visible(p,LeafPoint,.05f));
-            LeafEvent=leaf.Step(dt,LeafChase.Flat(p),Yaw,launch,call && (Practising || Rounds.CallWind),
+            LeafEvent=leaf.Step(dt,LeafChase.Flat(p),Yaw,launch,call && TurnAvailable,
                 airborne,landed,interrupted,floor);
             if(LeafEvent==LeafChase.Contact.Pin)PinLeaf(p);
+            else if(LeafEvent==LeafChase.Contact.Flush && !Practising)
+            {
+                Rounds.turned|=1<<id;
+                Message="Wind turned. Watch it land.";
+                messageTime=1.5f;
+                Save();
+            }
             else if(LeafEvent>=LeafChase.Contact.Short)
             {
                 Message=LeafEvent switch {
@@ -240,9 +260,11 @@ namespace Hummer.Game
                 };
                 messageTime=1.36f;
             }
+            // A mark can happen on any fixed tick. Hide at once if the
+            // renderer will only commit a subsequent sample in this frame.
+            if(!LeafClose)leafView?.Hide();
             if(!visuals || leafView==null)return;
-            if(!LeafClose)leafView.Hide();
-            else leafView.Draw(leaf,site.y,time,WindVisible,LinedUp);
+            if(LeafClose)leafView.Draw(leaf,site.y,time,WindVisible,LinedUp);
         }
     }
 }

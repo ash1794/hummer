@@ -11,7 +11,9 @@ namespace Hummer.Game
         internal const float Radius=5.2f, Reach=1.02f, Paw=.24f, AirTime=.49f;
         const float Scatter=1.63f;
         Vector2 centre,from,side;
-        float time,span,rest,bend,cooldown,flight,pinned;
+        float time,span,rest,bend,cooldown,flight,pinned,fromHeight;
+        LeafRound.Air wind;
+        bool first;
         bool armed,tease;
         int gust,difficulty;
         internal Vector2 At { get; private set; }
@@ -20,19 +22,22 @@ namespace Hummer.Game
         internal bool Drifting => time<span;
         internal bool Warning => !Drifting && rest<.57f && pinned<=0;
         internal bool Pinned => pinned>0;
-        internal bool CanCall => cooldown<=0 && !armed && !Pinned;
+        internal bool CanCall => Drifting && cooldown<=0 && !armed && !Pinned;
         internal bool InFlight => armed;
+        internal bool Crossing(Vector2 player) => Drifting && (Next-player).sqrMagnitude>5.25f*5.25f;
         internal float Progress => Drifting ? time/span : 1;
         internal Vector2 Direction => new Vector2(side.y,-side.x);
 
         internal static Vector2 Flat(Vector3 p) => new Vector2(p.x,p.z);
         internal static Vector2 Head(float yaw) => new Vector2(Sin(yaw),Cos(yaw));
 
-        internal void Reset(Vector3 anchor,int level,int seed)
+        internal void Reset(Vector3 anchor,int level,int seed,LeafRound.Air air=LeafRound.Air.Breeze)
         {
             centre=from=At=Next=Flat(anchor);
             side=Vector2.right;
             gust=seed&1023;
+            wind=air;
+            first=level==0 && wind==LeafRound.Air.Breeze;
             difficulty=Clamp(level,0,4);
             time=span=cooldown=flight=pinned=Height=0;
             armed=tease=false;
@@ -41,6 +46,25 @@ namespace Hummer.Game
 
         static Vector2 Rotate(Vector2 v,float angle) =>
             new Vector2(v.x*Cos(angle)-v.y*Sin(angle),v.y*Cos(angle)+v.x*Sin(angle));
+
+        const float CallRange=3.7f;
+        internal bool HasRoom(Vector2 player) => (centre-player).sqrMagnitude <= (Radius+CallRange)*(Radius+CallRange);
+
+        // At the boundary, choose the nearer intersection of the reachable
+        // circle and the patch. Clamping to the edge can waste the only
+        // redirect by dropping the leaf directly underneath the cat.
+        Vector2 Redirect(Vector2 player,Vector2 ahead)
+        {
+            var aim=player+ahead*CallRange;
+            if((aim-centre).sqrMagnitude<=Radius*Radius)return aim;
+            var inward=centre-player;
+            float d=inward.magnitude;
+            inward/=d;
+            float projection=Clamp((d*d+CallRange*CallRange-Radius*Radius)/(2*d*CallRange),-1,1);
+            Vector2 across=new Vector2(-inward.y,inward.x);
+            if(Vector2.Dot(across,ahead)<0)across=-across;
+            return player+(inward*projection+across*Sqrt(Max(0,1-projection*projection)))*CallRange;
+        }
 
         void Lift(Vector2 player,Vector2 ahead,bool called,bool escaped)
         {
@@ -52,14 +76,30 @@ namespace Hummer.Game
             Vector2 radial=source-player;
             Vector2 direction=escaped && radial.sqrMagnitude>.01f?radial.normalized:ahead;
             float turn=.28f+.34f*(.5f+.5f*Sin(gust*1.79f))+.09f*difficulty;
+            // The first release stays in a portrait field of view. A breeze
+            // rewards getting ahead, a crosswind favours cutting across, and
+            // a swirl sends the leaf back through its own path.
+            if(first)turn=.34f;
+            else if(wind==LeafRound.Air.Crosswind)turn+=.31f;
+            first=false;
             var target=player+Rotate(direction,turn*sign)*(3.85f+.48f*Sin(gust*.87f));
             if(called)
             {
-                target=player+ahead*3.7f;
+                target=Redirect(player,ahead);
                 cooldown=3.4f;
             }
             else if((player-centre).sqrMagnitude>49)
                 target=centre+Rotate(ahead,sign*1.27f)*2.6f;
+            else if(!escaped && (difficulty>=2 || wind!=LeafRound.Air.Breeze) &&
+                (gust%3==0 || (wind==LeafRound.Air.Crosswind && gust%3==2)) &&
+                (player-centre).sqrMagnitude>1.54f)
+            {
+                // Carry the leaf across the patch. The player can meet it
+                // while low, step into range after it lands, or spend a call.
+                // A quiet opening and a failed approach still get short hops.
+                var across=Rotate((centre-player).normalized,sign*(wind==LeafRound.Air.Crosswind?.73f:.46f));
+                target=player+across*(6.32f+.44f*Sin(gust*1.53f));
+            }
             target=centre+Vector2.ClampMagnitude(target-centre,Radius);
             if(!called && ((target-source).sqrMagnitude<3.5f || (target-player).sqrMagnitude<6.25f))
             {
@@ -70,13 +110,15 @@ namespace Hummer.Game
                     target=player+Vector2.ClampMagnitude(centre-player,4.1f);
             }
             from=source;
+            fromHeight=Height;
             Next=target;
             var delta=Next-from;
             side=new Vector2(-delta.y,delta.x).normalized;
             time=0;
             span=Clamp(delta.magnitude*.205f+.58f,.85f,2.45f);
             bend=sign*(called?.38f:.55f+.21f*difficulty);
-            tease=!called&&difficulty>=2&&(gust%3==1||difficulty>=4);
+            if(!called && wind==LeafRound.Air.Crosswind)bend*=1.29f;
+            tease=!called&&(wind==LeafRound.Air.Eddy || (difficulty>=2&&(gust%3==1||difficulty>=4)));
             if(tease)span+=.52f;
             rest=called?2.6f:2.45f+.38f*Cos(gust*1.34f)-.19f*difficulty;
         }
@@ -93,12 +135,17 @@ namespace Hummer.Game
             return centre+Vector2.ClampMagnitude(p-centre,Radius+.55f);
         }
 
+        float Altitude(float u) => u>=1?0:Max(0,fromHeight*(1-u)*(1-u)+
+            Sin(PI*u)*(.22f+.09f*difficulty+.12f*Cos(u*PI*4)));
+
         // A limited assist shortens a well-aimed leap. The motor still owns
         // every inch of travel, including short landings and obstruction.
         internal Vector2 Aim(Vector2 player,float yaw)
         {
             if(Pinned || armed)return Vector2.zero;
-            var delta=(Drifting?Position((time+AirTime)/span):At)-player;
+            float t=Drifting?(time+AirTime)/span:1;
+            if(Altitude(t)>.39f)return Vector2.zero;
+            var delta=(Drifting?Position(t):At)-player;
             if(delta.sqrMagnitude<2.4f*2.4f || delta.sqrMagnitude>5.25f*5.25f)return Vector2.zero;
             var dir=Head(yaw);
             if(Vector2.Dot(delta.normalized,dir)<.9063f)return Vector2.zero;
@@ -120,11 +167,12 @@ namespace Hummer.Game
             if(Pinned)
             {
                 pinned-=dt;
+                At=Vector2.Lerp(from,Next,SmoothStep(0,1,(.46f-pinned)/.14f));
                 if(pinned>0)return Contact.None;
                 Lift(player,ahead,false,false);
                 return Contact.Rustle;
             }
-            if(call && CanCall && !airborne && !interrupted)
+            if(call && CanCall && !airborne && !interrupted && HasRoom(player))
             {
                 Lift(player,ahead,true,false);
                 return Contact.Flush;
@@ -135,13 +183,12 @@ namespace Hummer.Game
                 time=Min(span,time+dt);
                 float u=time/span;
                 At=Position(u);
-                Height=Sin(PI*u)*(.22f+.09f*difficulty+.12f*Cos(u*PI*4));
-                if(!Drifting)Height=0;
+                Height=Altitude(u);
             }
             else
             {
                 rest-=dt;
-                // A patient crouch holds the last part of a rest. A sprint
+                // A committed pounce holds the last part of a rest. A sprint
                 // through the leaf stirs it up without scoring a pin.
                 bool tooClose=!armed && !airborne && (At-player).sqrMagnitude<Scatter*Scatter;
                 if(tooClose || (rest<=0 && !armed))
@@ -159,6 +206,9 @@ namespace Hummer.Game
             if(delta.sqrMagnitude<=Reach*Reach)
             {
                 time=span;
+                // Keep the leaf under the front paws until it lifts again.
+                from=At;
+                Next=centre+Vector2.ClampMagnitude(player+ahead*.39f-centre,Radius+.55f);
                 Height=0;
                 pinned=.46f;
                 return Contact.Pin;

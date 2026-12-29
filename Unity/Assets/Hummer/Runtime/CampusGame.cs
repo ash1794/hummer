@@ -560,6 +560,7 @@ namespace Hummer.Game
                         sprint=runAmount>.35f;
                     }
                 }
+                if(leafTurnTime>0)TurnToLeaf(ref movement);
                 if(round!=null)KeepTakeoff(oldPhase,ref movement,ref sprint,ref runAmount);
                 motor.Step(Tick,movement,sprint,runAmount);
                 if(oldPhase!=motor.Phase&&(motor.Phase=="rise"||motor.Phase=="pull"))sound.Cue(motor.Phase=="rise"?"takeoff":"climb");

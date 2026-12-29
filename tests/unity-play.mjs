@@ -73,6 +73,7 @@ try {
           const at=this.context.currentTime
           if(!scheduled.has(this.buffer)||at-scheduled.get(this.buffer)>.03){
             if([235,245,290].includes(ms))window.photoCues.push({ms,at})
+            if(ms===245)window.dispatchEvent(new Event('test-photo-shutter'))
             window.fieldCues.push({ms,at})
             scheduled.set(this.buffer,at)
           }
@@ -252,8 +253,18 @@ try {
     await assert.rejects(verifyTouchPortrait(lane),/Missing opening portrait/)
     if(ios){
       await tap(w-56,h-50)
-      const image=await shot('thumbs-print',2570)
-      thumbs={paper:await verifyTouchPortrait(image)}
+      // The live print appears before the shutter. At a fixed 2570 ms
+      // a busy WebKit run captured "Wait for it" and 0/8. Synchronize on
+      // the real audio edge, then check the image and exact cue sequence.
+      const started=performance.now()
+      await canvas.evaluate(()=>new Promise((resolve,reject)=>{
+        if(window.photoCues.some(c=>c.ms===245)){resolve();return}
+        const timer=setTimeout(()=>reject(Error('No opening shutter within 3.5 s')),3500)
+        window.addEventListener('test-photo-shutter',()=>{clearTimeout(timer);resolve()},{once:true})
+      }))
+      const shutterMs=Math.round(performance.now()-started)
+      const image=await shot('thumbs-print',365)
+      thumbs={paper:await verifyTouchPortrait(image),shutterMs}
     }else thumbs=await steerAndPose(page,canvas,shot,w,h)
   }
   await checkMode('class')

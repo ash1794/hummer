@@ -4,6 +4,12 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
+### In development · Unity 1.3.0 · Scent trails
+
+The [rounds design and acceptance checks](design/LEAF-ROUNDS.md) cover the core website player on `play/leaf-rounds`. The feature lives in Free roam. It shares the walk save and coin balance. Adventure and Late to class retain their goals. Keep the website on 1.2.0 pending review of the candidate. No Spark or portal change is included.
+
+The two release questions are whether a fresh player willingly chases without rewards for five minutes, and whether that player can find a second route, understand the fare and finish a nap on a physical phone. Check a 1.2 save with earnings and a bandana. Coins pay for travel, lifetime earnings keep clothes unlocked. A pre-1.3 player can read the older fields, but saving with that version can discard new hunt fields.
+
 ### Released · Unity 1.2 model · 29 December 2026
 
 The owner approved release of the latest complete Hummer while deferring more art changes. Expression 17 shipped with the fitted bandana and compact groom. The published source and reusable character workflow are on origin/main. Private inputs, renders and review captures stay outside Git. The website release tag identifies the player build before the workflow was synced. See the release and recovery table below.
@@ -59,7 +65,7 @@ Under `checks/release-120/`, see `editor12b.log` for the editor and 10,000 round
 
 ### Parked idea · Hummer knows the campus by smell
 
-**Future design discussion only.** Ashwin wants to explore what it feels like for a cat to make an unfamiliar place his own. Leave this out of 1.1.0. No implementation or release is scheduled.
+The 1.3 candidate explores familiarity through scent marks and revisits. The wider idea of gradually revealing the map as Hummer gains confidence remains open for discussion.
 
 A scent catches Hummer’s attention. He follows it into unfamiliar ground, investigates and leaves a scent mark of his own. On a return visit he recognises the place. As he learns his way around, he moves with more confidence. The reward for exploring is watching a hesitant cat come to feel at home.
 

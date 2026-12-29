@@ -1,0 +1,33 @@
+// Boot the actual previous player, then replace its HTML on the same
+// loopback origin. No test writes PlayerPrefs or creates simulated progress.
+import assert from 'node:assert/strict'
+export async function migrate({key,ready,wait,shot,snapshot,until,record,replace}){
+  await ready()
+  await key('g');await wait(950);await key('g');await wait(640)
+  await key('w',1600);await wait(230)
+  await key('o');await wait(450);await key('e');await wait(2220)
+  await key('Tab');await wait(550)
+  const old=await until(g=>g.friends.includes(0)&&g.purse.coins>0,'missing old walk')
+  assert(!old.leaves&&!('earned' in old.purse),'need a pre-1.3 player')
+  record('previous',old)
+  await shot('previous')
+  await replace()
+  await ready()
+  await key('Tab');await wait(475)
+  const migrated=await until(g=>g.leaves?.pins.length===6,'no upgraded save')
+  assert(migrated.leaves.pins.every(n=>n===0))
+  assert.equal(migrated.purse.earned,old.purse.coins)
+  for(const prop of ['friends','found','visits','climbs','finished'])
+    assert.deepEqual(migrated[prop],old[prop],prop+' lost')
+  for(const prop of ['coins','worn','best','bestLine','discoveries'])
+    assert.deepEqual(migrated.purse[prop],old.purse[prop],prop+' changed')
+  assert(Math.hypot(migrated.player.x-old.player.x,migrated.player.z-old.player.z)<.2)
+  record('upgraded',migrated)
+  await shot('upgraded')
+  await ready()
+  const again=await snapshot()
+  assert.deepEqual(again.purse,migrated.purse)
+  assert.deepEqual(again.leaves,migrated.leaves)
+  assert.deepEqual(again.friends,migrated.friends)
+  record('reopened',again)
+}

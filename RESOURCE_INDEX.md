@@ -70,6 +70,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Touch poses, saved control labels, round timeout | `src/class-ui.js#classHud` · `src/class.css` | `tests/class-browser.mjs` |
 | Class post, story, native sharing, cancellation | `src/class-panel.js#results` · `src/class-photo.js#classPhoto` | `tests/class-share.mjs` |
 | Invitations, friends, story, sunset ending | `src/adventure.js#createAdventure` · `src/layout.js#cats` | `tests/player.mjs` |
+| Free roam leaf hunt, scents, nap, wake at a patch | `design/LEAF-ROUNDS.md` · `Unity/Assets/Hummer/Adventure/CampusAdventure.Leaves.cs` | `tests/unity-leaves.mjs` |
+| Pin, meow, crosswind, swirl and recovery | `Unity/Assets/Hummer/Adventure/LeafChase.cs` · `Unity/Assets/Hummer/Adventure/LeafRound.cs` | `Unity/Assets/Hummer/Adventure/LeafChecks.cs` |
 | Free roam, first visits, perches, butterflies | `src/adventure.js#collect` · `src/combos.js#discover` | `tests/save-boundaries.mjs` |
 | Photo mode, review, retake, JPEG download | `src/main.js#capture` · `src/game.js#capture` | `tests/player-ui.mjs` |
 | Free roam, journal, resume Adventure, return from a photo | `src/game.js#roam` · `src/main.js#begin` | `tests/roam-moves.mjs` |
