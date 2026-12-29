@@ -32,6 +32,24 @@ namespace Hummer.Game
         readonly HummerTail tail = new HummerTail();
         readonly HummerCarriage carriage = new HummerCarriage();
         internal bool Playable { get; set; }
+        internal FittedPlayback Replacement { get; private set; }
+
+        internal void UseFittedCharacter()
+        {
+            if (Replacement!=null) return;
+            var replacement=new FittedPlayback(transform,nodes,lidFrames,data.Parents);
+            try
+            {
+                replacement.Update(0,"",0,1,current.Gaze);
+                replacement.Coat(fullness);
+                FineCoat(false);
+                renderers[0].enabled=false;
+                renderers[1].enabled=false;
+                renderers[2].enabled=false;
+                Replacement=replacement;
+            }
+            catch { replacement.Dispose(); throw; }
+        }
         readonly HummerFooting footing = new HummerFooting();
         readonly Transform[] pads=new Transform[4];
         readonly Vector4[] padPositions=new Vector4[4];
@@ -194,7 +212,7 @@ namespace Hummer.Game
         // Only the local cat uses the extra groom, while posing or in
         // photo mode. The coat at normal play distance stays unchanged.
         #if HUMMER_REVIEW
-        internal bool HasGuardHairs=>hair!=null;
+        internal bool HasGuardHairs=>Replacement!=null ? Replacement.FullCoat : hair!=null;
         #endif
         public void FineCoat(bool visible)
         {
@@ -210,6 +228,7 @@ namespace Hummer.Game
                 guardHairs=null;
                 return;
             }
+            if(Replacement!=null)return;
             if(!CampusGame.CompactRenderer && !hair && SystemInfo.supports32bitsIndexBuffer)
             {
                 var skin=renderers[0];
@@ -228,11 +247,12 @@ namespace Hummer.Game
             }
         }
 
-        internal bool WearingScarf => renderers[2].enabled;
+        internal bool WearingScarf => Replacement!=null ? Replacement.WearingScarf : renderers[2].enabled;
 
         // Input follows the browser wardrobe's sRGB hex swatches.
         public void Scarf(bool visible,Color color)
         {
+            if(Replacement!=null){Replacement.Scarf(visible,color);return;}
             renderers[2].enabled = visible;
             if (!visible) return;
             Color32 rgb = color;
@@ -248,6 +268,7 @@ namespace Hummer.Game
         {
             float value = Mathf.Clamp01(normalized);
             if (value == fullness) return;
+            if(Replacement!=null){fullness=value; Replacement.Coat(value); return;}
             var compact = studioMeshes ??= data.StudioMeshes();
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -558,6 +579,16 @@ namespace Hummer.Game
                 else nodes[i].SetLocalPositionAndRotation(joint.P,joint.Q);
                 nodes[i].localScale = joint.S;
             }
+            if(Replacement!=null)
+            {
+                Replacement.Update(sinceCommit,name,previousAge,fading ? Ramp(0f,blendTime,transition) : 1f,current.Gaze);
+                sinceCommit=0;
+#if HUMMER_REVIEW
+                FrameWrites.hero++;
+#endif
+                initialized=true;
+                return;
+            }
             blocks[0].SetVector(PriorFloor,initialized ? previousFloor : current.Whiskers);
             blocks[0].SetVector(Floor,current.Whiskers);
             previousFloor=current.Whiskers;
@@ -588,6 +619,8 @@ namespace Hummer.Game
             RuntimeAssets.Remove(guardHairs);
             guardHairs=null;
             ReleaseStudio();
+            Replacement?.Dispose();
+            Replacement=null;
             data.Release();
             data=null;
         }

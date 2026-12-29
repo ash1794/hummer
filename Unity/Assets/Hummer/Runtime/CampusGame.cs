@@ -134,6 +134,7 @@ namespace Hummer.Game
                 player.SetParent(transform,false);
                 hummer=HummerRig.Spawn(player);
                 hummer.Playable=true;
+                hummer.UseFittedCharacter();
             }
             player.gameObject.SetActive(true);
             hummer.Interest=Vector3.zero;

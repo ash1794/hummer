@@ -11,10 +11,11 @@ namespace Hummer.Game.Editor
         static string Missing(Func<Type,string,bool> loaded)
         {
             foreach(string key in new[]{"Campus","CampusAdventure","CampusGround","HummerStudents","HummerHero","HummerCoat","HummerHairs",
+                "FittedSurface","FittedTargets","FittedElastic","FittedFans","FittedLocks",
                 "Room-library","Room-lecture","Room-student","Room-auditorium","Room-dining","Room-commons",
                 "CatActions","ThirdPartyNotices","PlayerNotices","Cover","Portrait","Journal"})
                 if(!loaded(typeof(TextAsset),key))return "Missing data "+key;
-            foreach(string key in new[]{"HummerWing"})
+            foreach(string key in new[]{"HummerWing","FittedAlbedo","FittedNormal"})
                 if(!loaded(typeof(Texture2D),key))return "Missing image "+key;
             foreach(string key in new[]{"Reading","Heading","Display","Slant"})
                 if(!loaded(typeof(Font),key))return "Missing type "+key;
@@ -22,6 +23,7 @@ namespace Hummer.Game.Editor
                 "mew0","mew1","mew2","mew3","mew4","mew5","mew6","mew7","mew8","mew9"})
                 if(!loaded(typeof(AudioClip),key))return "Missing sound "+key;
             foreach(string key in new[]{"Daylight","StudioFloor","Print","Grounding","HummerFur","HummerCampus",
+                "FittedSkin","FittedCoat","FittedWhiskers",
                 "CampusPawprints","CampusSunwing","ClassFabric","ClassGround"})
                 if(!loaded(typeof(Shader),key))return "Missing runtime shader "+key;
             return null;
