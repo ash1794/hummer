@@ -210,6 +210,7 @@ namespace Hummer.Game
             place=next;
             if(next==Place.Home)
             {
+                storyHint=null;
                 sound.GameScene("home");
                 working=false;
                 yield break;

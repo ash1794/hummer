@@ -189,6 +189,7 @@ namespace Hummer.Game
             Transition(touch ? "" : "fall");
         }
         public bool Pounce() => Pounce(Vector2.zero);
+        internal const float PounceTurn=.24f, PouncePaw=.24f, PounceLimit=8.95f;
         internal bool Pounce(Vector2 aim)
         {
             if (Swimming || !touch || phase == "gather") return false;
@@ -200,8 +201,8 @@ namespace Hummer.Game
                 // Steer at most fourteen degrees, once at push-off. No
                 // correction in flight or snapping the root at contact.
                 double angle=Wrap(Atan2(-aim.x,aim.y)-yaw);
-                yaw+=Clamp(angle,-.24,.24);
-                speed=Clamp((aim.magnitude-.24)/ (2*Sqrt(.96/gravity)),3.2,8.95);
+                yaw+=Clamp(angle,-PounceTurn,PounceTurn);
+                speed=Clamp((aim.magnitude-PouncePaw)/(2*Sqrt(.96/gravity)),3.2,PounceLimit);
             }
             vx = Sin(yaw) * speed; vz = Cos(yaw) * speed; vy = Sqrt(gravity * .96);
             touch = false; launch = y; coyote = buffer = flight = 0;

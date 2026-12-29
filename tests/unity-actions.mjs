@@ -33,7 +33,7 @@ try{
   }
   const pixel=(x,y)=>[Math.round(x*viewport.width/w),Math.round(y*viewport.height/h)]
   const tap=(x,y)=>page.touchscreen.tap(...pixel(x,y))
-  async function lit(name,pos,png){
+  async function lit(pos,png){
     const [cx,cy]=pixel(...pos)
     const {data}=await sharp(png).extract({left:cx-17,top:cy-11,width:34,height:22}).removeAlpha().raw().toBuffer({resolveWithObject:true})
     let count=0
@@ -57,10 +57,34 @@ try{
       await tap(...action[id])
       await wait(186)
       const frame=await shot(size+'-'+id)
-      assert(await lit(id,action[id],frame),size+' had no visible response to '+id)
+      assert(await lit(action[id],frame),size+' had no visible response to '+id)
       if(id==='pounce')await wait(675)
     }
     console.log(size,order.length,'touch actions')
+  }
+  // Rotate with Pause open. A scorecard should still save the 4:5 image,
+  // with none of the column of controls baked into the download.
+  await tap(w-55,38);await wait(330)
+  viewport={width:844,height:390}
+  await page.setViewportSize(viewport)
+  await wait(850);await screen()
+  const pause=await shot('landscape-pause')
+  const card=[w/2+80,h/2+191]
+  assert(await lit(card,pause),'Missing second column in landscape pause')
+  await tap(...card);await wait(760);await shot('landscape-card')
+  const [file]=await Promise.all([page.waitForEvent('download',{timeout:9000}),tap(w/2+196,h/2)])
+  const path=join(out,'my-card.png')
+  await file.saveAs(path)
+  const saved=await sharp(path).metadata()
+  assert(saved.format==='png' && saved.width>=240 && Math.abs(saved.width/saved.height-.8)<.006,
+    'Scorecard crop lost its portrait ratio on rotation')
+  await tap(w/2+196,h/2-68);await wait(360)
+  await tap(w/2-230,h/2-81);await wait(410)
+  const friends=[w/2-102,110],places=[w/2+422,110]
+  assert(await lit(friends,await shot('journal-friends')),'Pause no longer opens the field journal')
+  for(const [label,point] of [['places',places],['friends',friends]]){
+    await tap(point[0],129);await wait(290)
+    assert(await lit(point,await shot('edge-'+label)),'Failed bottom-edge tap on '+label)
   }
   assert.deepEqual(errors,[])
   console.log('All nine direct actions, small screens and rotation passed',host.id)

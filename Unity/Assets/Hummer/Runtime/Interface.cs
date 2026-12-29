@@ -401,8 +401,10 @@ namespace Hummer.Game
             return Pressed(r);
         }
 
+        string storyHint;
         void HomePage()
         {
+            storyHint??=AdventureSave.StoryHint(AdventureSlot.Current.Read());
             float w=Width,h=Height;
             bool tall=w<=h*1.1f;
             HomeCover(tall);
@@ -440,11 +442,11 @@ namespace Hummer.Game
                 y+=heading;
             }
             float nextRow=y+row+gap;
-            if(ModeButton(R(x,ClassFirst?nextRow:y,width,row),ClassFirst?"A":"Enter","Adventure","Story",challenge.IsChain?invitation:"Meow to Chai. Invite 5 cats to nap."))Enter(Place.Adventure,explore:false);
+            if(ModeButton(R(x,ClassFirst?nextRow:y,width,row),ClassFirst?"A":"Enter","Adventure","Story",challenge.IsChain?invitation:storyHint))Enter(Place.Adventure,explore:false);
             if(ModeButton(R(x,ClassFirst?y:nextRow,width,row),ClassFirst?"Enter":"T","Late to class","45s",ClassFirst?invitation:"Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
             y=nextRow;
             y+=row+gap;
-            if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Stalk a leaf. Mark three patches. Nap."))Enter(Place.Adventure,explore:true);
+            if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Mark 3 patches or just roam via Trails."))Enter(Place.Adventure,explore:true);
             y+=row+gap;
             float half=(width-gap)*.5f;
             if(ModeButton(R(x,y,half,secondary),"H","Meet Hummer",""))Enter(Place.Studio);

@@ -90,6 +90,48 @@ namespace Hummer.Game
             Assert(leaf.Step(Dt,Flat(site),0,false,false,false,true,true,true)!=Contact.Pin,"interrupted flight");
             Assert(leaf.Step(Dt,Flat(site),0,false,false,false,true,false,true)!=Contact.Pin,"cancelled contact reused");
         }
+        // A gold cue should describe a real landing, even at an oblique
+        // close approach. Execute the same motor once for every lit sample.
+        static void ReachablePounces(CampusMotor cat)
+        {
+            int missed=0,lit=0,near=0,angled=0,total=0,unexpected=0;
+            float maxMiss=0;
+            foreach(int patch in new[]{0,1,2,3,4,5})
+            foreach(float distance in new[]{1.65f,1.9f,2.25f,2.4f,2.8f,3.5f,4.1f,4.5f,4.8f,5f,5.2f,5.25f})
+            for(int degrees=-41;degrees<=41;degrees++)
+            {
+                var site=LeafRound.Sites[patch];
+                var start=site-Vector3.forward*distance;
+                var leaf=new LeafChase();
+                leaf.Reset(site,1,25,LeafRound.Winds[patch]);
+                cat.Reset(start,degrees*Mathf.Deg2Rad);
+                var aim=leaf.Aim(Flat(start),cat.Heading);
+                total++;
+                if(aim==Vector2.zero)continue;
+                if(distance<2.4f)near++;
+                if(Math.Abs(degrees)>25)angled++;
+                if(Math.Abs(degrees)>32)unexpected++;
+                lit++;
+                Assert(cat.Pounce(aim),"ground launch for indicated pounce");
+                bool caught=false;
+                for(int tick=0;tick<60;tick++)
+                {
+                    cat.Step(Dt,Vector2.zero,false);
+                    var e=leaf.Step(Dt,Flat(cat.Position),cat.Heading,tick==0,false,cat.Jumping,
+                        cat.Landed,false,Math.Abs(cat.Position.y-site.y)<.11);
+                    if(!cat.Landed)continue;
+                    caught=e==Contact.Pin;
+                    maxMiss=Mathf.Max(maxMiss,(leaf.At-Flat(cat.Position)-Head(cat.Heading)*Paw).magnitude);
+                    if(!caught && missed<2)Console.WriteLine($"Miss {patch} {degrees} {distance:F2} {e} after {tick+1} ticks");
+                    break;
+                }
+                if(!caught)missed++;
+            }
+            Assert(lit>total/2 && near>900 && angled>=300,"useful approaches lost their cue");
+            Assert(missed==0 && unexpected==0,"unreachable landing or excessive correction");
+            Console.WriteLine($"Aim trials {total}, lit {lit}, near {near}, angled {angled}, misses {missed}, far side {unexpected}, worst error {maxMiss:F3}");
+        }
+
         // Same crossing gust, three responses. A stationary leap made
         // after the leaf settles must fall short. There must be a physical
         // window to meet it while it moves. Play() also tests walking to it.
@@ -97,7 +139,7 @@ namespace Hummer.Game
         {
             var site=LeafRound.Sites[patch];
             var start=site-Vector3.forward*4.1f;
-            int windows=0,held=0;
+            int windows=0,held=0,shown=0,caught=0;
             for(int angle=-6;angle<=6;angle++)
             for(int delay=1;delay<=180;delay+=3)
             {
@@ -114,6 +156,7 @@ namespace Hummer.Game
                 var aim=leaf.Aim(Flat(start),yaw);
                 if(settled)Assert(aim.sqrMagnitude==0,"encouraged an unreachable leap");
                 if(!settled && aim.sqrMagnitude==0)continue;
+                if(!settled)shown++;
                 Assert(cat.Pounce(aim),"intercept failed to launch");
                 for(int i=0;i<60;i++)
                 {
@@ -124,11 +167,13 @@ namespace Hummer.Game
                     if(!cat.Landed)continue;
                     if(settled){held++;Assert(e!=Contact.Pin,"caught a distant leaf from a standstill");}
                     if(moving && e==Contact.Pin)windows++;
+                    if(!settled && e==Contact.Pin)caught++;
                     break;
                 }
             }
-            Console.WriteLine($"{LeafRound.Names[patch]}: {windows} moving intercepts, {held} distant leaps rejected");
+            Console.WriteLine($"{LeafRound.Names[patch]}: {windows} moving intercepts, {held} distant leaps rejected, {caught}/{shown} lit leaps caught");
             Assert(windows>0 && held>0,"no meaningful interception decision");
+            Assert(caught==shown && shown>0,"gold cue missed a moving leaf");
         }
 
         static void Redirects()
@@ -248,6 +293,7 @@ namespace Hummer.Game
         public static void Main(string[] args)
         {
             var cat=new CampusMotor(new CampusGround(File.ReadAllBytes(args[0])));
+            ReachablePounces(cat);
             Redirects();
             Choices(cat);
             for(int i=0;i<LeafRound.Count;i++)

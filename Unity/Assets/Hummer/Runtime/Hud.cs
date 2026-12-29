@@ -306,16 +306,24 @@ namespace Hummer.Game
                     float dw=Mathf.Min(w-x-Right,touch?222:290);
                     string title=exit?(touch?"Return to campus":"[B]    Return to campus"):
                         entryCue.Get((walk.DoorName,touch),static k=>(k.touch?"Enter ":"[B]    Enter ")+k.title);
-                    ControlButton(R((x+right-dw)*.5f,touch?y+112:floor-147,dw,43),title,true,16,PadCommand.Door);
+                    float doorY=touch?y+(walk.Score.Length>0 && right-x<865?164:112):floor-147;
+                    ControlButton(R((x+right-dw)*.5f,doorY,dw,43),title,true,16,PadCommand.Door);
                 }
             }
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
             float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
+            // A landscape phone has space between the objective and
+            // Pause. Centre the prompt there rather than over the cat.
+            float noteLeft=x+260,noteRight=right-225;
+            bool topHint=touch && !late && noteRight-noteLeft>=300;
+            if(topHint)messageY=y;
             bool huntTip=touch && !late && walk.OnRounds && !motor.Jumping &&
                 !motor.InRoom && walk.DoorSlug=="" && !string.IsNullOrEmpty(hint);
-            if(touch && !late && (motor.InRoom || walk.DoorSlug!=""))messageY=Mathf.Max(messageY,y+164);
-            Rect tip=huntTip?HuntHint(x,right,messageY,hint.Length):default;
+            if(touch && !topHint && !late && (motor.InRoom || walk.DoorSlug!=""))
+                messageY=Mathf.Max(messageY,y+(walk.Score.Length>0?214:164));
+            Rect HintBox(string text)=>HuntHint(topHint?noteLeft:x,topHint?noteRight:right,messageY,text.Length);
+            Rect tip=huntTip?HintBox(hint):default;
             if(!late && walk.LeafClose && !walk.LeafPinned && !motor.Jumping)
             {
                 Vector3 screen=eye.WorldToScreenPoint(walk.LeafPoint);
@@ -360,7 +368,7 @@ namespace Hummer.Game
                         if(left+mw>right-85)minY=Mathf.Max(minY,y+98);
                         if(walk.Score.Length>0)minY=Mathf.Max(minY,y+164);
                     }
-                    if(touch&&!late&&walk.DoorSlug!="")minY=Mathf.Max(minY,y+165);
+                    if(touch&&!late&&walk.DoorSlug!="")minY=Mathf.Max(minY,y+(walk.Score.Length>0 && right-x<865?218:165));
                     if(huntTip || !string.IsNullOrEmpty(msg) || (touch && !late && !string.IsNullOrEmpty(hint)))minY=Mathf.Max(minY,messageY+50);
                     // Keep the touch target above the thumbs and the door prompt.
                     float reserve=touch?late?198:162:180;
@@ -369,13 +377,15 @@ namespace Hummer.Game
                     bool residents=!late && !walk.OnRounds && (walk.TargetType=="cat" || walk.TargetType=="stage");
                     float lift=(late||residents) && centre.z>0 && !offLeft && !offRight ? 44 : 0;
                     float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,floor-reserve));
-                    var bounds=R(left,baseY,mw,34);
+                    // Give the moving waypoint room for a thumb as well as
+                    // the visible label. Keep the whole hit target clear.
+                    var bounds=R(left,baseY,mw,touch?42:34);
                     // Prioritize Hummer's silhouette over a central guide while
                     // he leaps. Edge arrows remain usable throughout the jump.
                     bool crossing=motor.Jumping&&bounds.x<w*.65f&&bounds.xMax>w*.35f;
-                    if(!crossing&&baseY+34<floor-93)
+                    if(!crossing&&bounds.yMax<floor-93)
                     {
-                        if(!photo)goalCue=bounds;
+                        if(!photo)goalCue=touch?Rect.MinMaxRect(bounds.xMin-6,bounds.yMin-4,bounds.xMax+6,bounds.yMax+6):bounds;
                         string title=late?(preview?KeyHint(round.Upcoming,false):""):walk.GuideName;
                         Chip(bounds,MarkerText(title,m,offLeft?-1:offRight?1:0),14);
                     }
@@ -388,6 +398,7 @@ namespace Hummer.Game
                     float wide=Mathf.Min(noteWidth,38+msg.Length*9);
                     Chip(R(Mathf.Clamp((w-wide)*.5f,middle,middle+noteWidth-wide),y,wide,42),msg,16);
                 }
+                else if(topHint)Chip(HintBox(msg),msg,16);
                 else Notice(msg,messageY);
             }
             bool prompt=!string.IsNullOrEmpty(wanted);
@@ -419,7 +430,7 @@ namespace Hummer.Game
                     if(string.IsNullOrEmpty(msg))Chip(tip,hint,16);
                 }
                 else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&
-                        !string.IsNullOrEmpty(hint)&&string.IsNullOrEmpty(msg))Notice(hint,messageY);
+                        !string.IsNullOrEmpty(hint)&&string.IsNullOrEmpty(msg))Chip(HintBox(hint),hint,16);
             }
             else if(late)
             {
@@ -488,7 +499,9 @@ namespace Hummer.Game
                 return;
             }
             bool records=panel==Panel.Pause&&walk!=null;
-            float width=Mathf.Min(w-2*Left,457),height=Mathf.Min(records?640:564,h-2*Top);
+            bool spread=touch && records && h<615 && w-Left-Right>=720;
+            float width=Mathf.Min(w-2*Mathf.Max(Left,Right),spread?820:457);
+            float height=Mathf.Min(records?640:564,h-2*Mathf.Max(Top,Bottom));
             float x=(w-width)/2,y=(h-height)/2;
             Fill(R(x,y,width,height),Milk,22);
             float inset=records&&width<370?12:24;
@@ -499,9 +512,10 @@ namespace Hummer.Game
             float header=compact?57:82;
             Head(R(x,y+(compact?3:15),width,warning?header*.56f:header*.75f),title,compact?29:37,Ink);
             if(warning)Label(R(x,y+header-20,width,18),"Saving is unavailable on this device.",13,Rust,reading,TextAnchor.MiddleLeft);
-            float step=(height-header-(compact?10:21))/(records?9.5f:8);
+            float step=(height-header-(compact?10:21))/(spread?6:records?9.5f:8);
             y+=header;
-            Rect Row(int i,int n=1)=>R(x,y+step*i,width,n*step-7);
+            float actions=spread?width*.433f:width;
+            Rect Row(int i,int n=1)=>R(x,y+step*i,actions,n*step-7);
             if(panel==Panel.Rules)
             {
                 void Guide(int index,string mode,string first,string next,string tip)
@@ -579,21 +593,30 @@ namespace Hummer.Game
                 if(Button(Row(5),"Home",false,16,true))Enter(Place.Home);
                 if(walk!=null)
                 {
-                    var stats=Row(6);
+                    if(spread)
+                    {
+                        Fill(R(x+actions+12,y+2,1,height-header-26),new Color(.67f,.43f,.24f,.32f));
+                        x+=actions+26;
+                        width-=actions+26;
+                    }
+                    var stats=Row(spread?0:6);
                     void Stat(int column,int value,string name)
                     {
-                        float cell=width/4,at=x+cell*column;
-                        Label(R(at,stats.y,cell,stats.height*.56f),StatText(column,value),Mathf.Min(19,stats.height*.42f),Rust,display);
-                        Label(R(at,stats.y+stats.height*.56f,cell,stats.height*.44f),name,Mathf.Min(13,stats.height*.33f),Ink,display);
+                        int columns=spread?2:4;
+                        float cell=width/columns,at=x+cell*(column%columns);
+                        float top=stats.y+column/columns*step;
+                        Label(R(at,top,cell,stats.height*.56f),StatText(column,value),Mathf.Min(spread?24:19,stats.height*.42f),Rust,display);
+                        Label(R(at,top+stats.height*.56f,cell,stats.height*.44f),name,Mathf.Min(spread?16:13,stats.height*.33f),Ink,display);
                     }
                     Stat(0,walk.Coins,"Meowcoins");
                     Stat(1,walk.Best,"Best chain");
                     Stat(2,walk.Longest,"Most moves");
                     Stat(3,walk.Combos,walk.Combos==1?"Combo":"Combos");
-                    Label(R(x,Row(7).y,width,step*.44f),pauseOutfit.Get(walk.BandanaName,
+                    float outfit=spread?Row(2).y+step*.5f:Row(7).y;
+                    Label(R(x,outfit,width,step*.44f),pauseOutfit.Get(walk.BandanaName,
                         static name=>"Bandanas   ·   "+(name==""?"Off":name)),14,Rust,display);
-                    Bandanas(R(x,Row(7).y+step*.5f,width,step-7));
-                    float last=Row(8).y+step*.5f;
+                    Bandanas(R(x,outfit+step*.5f,width,step-7));
+                    float last=spread?Row(5).y:Row(8).y+step*.5f;
                     if(Button(R(x,last,width*.55f,step-7),"My card",true))SaveCard();
                     Label(R(x+width*.55f,last,width*.45f,step-7),GameCredit,13,Ink,display);
                 }
@@ -675,7 +698,10 @@ namespace Hummer.Game
             }
             for(int i=0;i<JournalTabs.Length;i++)
             {
-                if(Button(R(x+i*span/4,y+70,span/4-4,40),JournalTabs[i],i==category,15,true)){category=i;page=0;}
+                Rect tab=R(x+i*span/4,y+68,span/4-4,touch?46:40);
+                DrawButton(tab,JournalTabs[i],i==category,15,true);
+                if(touch)tab=Rect.MinMaxRect(tab.xMin-2,tab.yMin-4,tab.xMax+2,tab.yMax+1);
+                if(Pressed(tab)){category=i;page=0;}
             }
             string type=Categories[category];
             int total=walk.EntryCount(type),per=height<580?4:6;

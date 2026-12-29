@@ -236,7 +236,8 @@ namespace Hummer.Game
                     // drops, give the eyes room above the bottom toolbar.
                     // This moves only the portrait pivot, never the zoom.
                     var face=hummer.FaceCentre;
-                    point.y=Mathf.Min(point.y-.027f,face.y-.034f);
+                    float headroom=Mathf.SmoothStep(0,.118f,Mathf.InverseLerp(.38f,.84f,height));
+                    point.y=Mathf.Min(point.y-.027f,face.y-.034f)-headroom;
                     point.x=Mathf.Clamp(point.x,face.x-.04f,face.x+.04f);
                     point.z=Mathf.Clamp(point.z,face.z-.04f,face.z+.04f);
                 }

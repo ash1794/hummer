@@ -8,7 +8,7 @@ namespace Hummer.Game
     internal sealed class LeafChase
     {
         internal enum Contact { None, Rustle, Flush, Pin, Short, Past, Wide, High }
-        internal const float Radius=5.2f, Reach=1.02f, Paw=.24f, AirTime=.49f;
+        internal const float Radius=5.2f, Reach=1.02f, Paw=CampusMotor.PouncePaw, AirTime=30f/60f;
         internal const float Scatter=1.63f;
         Vector2 centre,from,side;
         float time,span,rest,bend,cooldown,flight,pinned,fromHeight;
@@ -155,8 +155,18 @@ namespace Hummer.Game
             if(Altitude(t)>.39f)return Vector2.zero;
             var delta=(Drifting?Position(t):At)-player;
             if(delta.sqrMagnitude<Scatter*Scatter || delta.sqrMagnitude>5.25f*5.25f)return Vector2.zero;
-            var dir=Head(yaw);
-            if(Vector2.Dot(delta.normalized,dir)<.9063f)return Vector2.zero;
+            // The old fixed cone lit impossible diagonal leaps at its far
+            // corners and rejected short ones the same paws could reach.
+            // Predict the remaining miss after the motor's one steering
+            // correction. Leave a margin for the discrete landing tick.
+            float distance=delta.magnitude;
+            float dot=Vector2.Dot(delta,Head(yaw))/distance;
+            if(dot<.848048f)return Vector2.zero; // Never target beyond 32 degrees.
+            float residual=Max(0,Acos(Clamp(dot,-1,1))-CampusMotor.PounceTurn);
+            float travel=Min(distance,Paw+CampusMotor.PounceLimit*(AirTime-.012f));
+            float miss2=distance*distance+travel*travel-2*distance*travel*Cos(residual);
+            const float tolerance=Reach-.08f;
+            if(miss2>tolerance*tolerance)return Vector2.zero;
             return delta;
         }
 

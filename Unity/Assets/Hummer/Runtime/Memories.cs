@@ -258,8 +258,14 @@ namespace Hummer.Game
             postcard=true;
             cardCapture=StartCoroutine(WaitForCard());
         }
+        bool CardSide=>touch && Height<615 && Width-Left-Right>=720;
         Rect CardRect()
         {
+            if(CardSide)
+            {
+                float tall=Height-2*Mathf.Max(Top,Bottom);
+                return R((Width-.8f*tall-180)*.5f,(Height-tall)*.5f,.8f*tall,tall);
+            }
             float size=Mathf.Min(Width-Left*2,Mathf.Min((Height-Top*2-69)*.8f,565));
             return R((Width-size)*.5f,(Height-size*1.25f-66)*.5f,size,size*1.25f);
         }
@@ -305,13 +311,13 @@ namespace Hummer.Game
                     void Record(int i,int value,string label)
                     {
                         Label(at(19+i*91,82,89,24),StatText(i,value),18*u,Rust,display);
-                        Label(at(19+i*91,106,89,17),label,13*u,Ink,reading);
+                        Label(at(19+i*91,106,89,17),label,(CardSide?16:13)*u,Ink,reading);
                     }
                     Record(0,walk.Coins,"Meowcoins");
                     Record(1,walk.Best,"Best chain");
                     Record(2,walk.Longest,"Most moves");
                     Record(3,walk.Combos,walk.Combos==1?"Combo":"Combos");
-                    Label(at(22,124,356,26),finds,15*u,Ink,reading);
+                    Label(at(16,124,368,26),finds,(CardSide?19:16)*u,Ink,reading);
                 }
                 if(line.Length>0)
                 {
@@ -322,6 +328,15 @@ namespace Hummer.Game
             }
             Label(at(21,443,233,36),portal?"Hummer on Campus":"hummer.ash1794.me",17*u,Rust,reading,TextAnchor.MiddleLeft);
             Label(at(242,443,139,36),GameCredit,13*u,Ink,display,TextAnchor.MiddleRight,true);
+            if(CardSide)
+            {
+                Rect SideAction(int n)=>R(r.xMax+19,r.center.y-96+68*n,161,57);
+                if(Button(SideAction(0),"Back")){Back();return;}
+                if(!card)Label(SideAction(1),"Preparing image…",15,Milk,reading);
+                if(card&&Button(SideAction(1),"Save"))Write(card,false);
+                if(card&&Button(SideAction(2),"Share",true))Write(card,true);
+                return;
+            }
             if(Button(R(r.x,r.yMax+12,r.width*.3f,44),"Back")){Back();return;}
             if(!card)Label(R(r.x+r.width*.31f,r.yMax+12,r.width*.69f,44),"Preparing image…",15,Milk,reading);
             if(card&&Button(R(r.x+r.width*.31f,r.yMax+12,r.width*.32f,44),"Save"))Write(card,false);

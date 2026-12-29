@@ -96,6 +96,26 @@ namespace Hummer.Game
                 if (id>=0 && id<count && !result.Contains(id)) result.Add(id);
             return result;
         }
+        // The title uses a clean snapshot. Do not restore a motor, mutate
+        // an invitation or load the campus for a brand-new player.
+        internal static string StoryHint(AdventureSave save)
+        {
+            const string start="Meow to Chai. Invite 5 cats to nap.";
+            if(save?.friends==null || save.friends.Count==0)return start;
+            var cast=AdventureData.Load().friends;
+            var met=Clean(save.friends,cast.Length);
+            if(met.Count==0)return start;
+            if(met.Count==cast.Length)
+                return save.finished?"Sunset nap complete. Revisit campus.":"Meet the cats at the amphitheatre.";
+            int i=save.target?.type=="cat"?save.target.index:-1;
+            if(i<0 || i>=cast.Length || met.Contains(i))
+            {
+                i=0;
+                while(met.Contains(i))i++;
+            }
+            return met.Count+" of "+cast.Length+" invited. Find "+cast[i].name+".";
+        }
+
         public static AdventureSave Read(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return null;

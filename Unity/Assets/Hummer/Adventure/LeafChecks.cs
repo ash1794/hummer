@@ -15,6 +15,7 @@ namespace Hummer.Game
             try
             {
                 var motor=new CampusMotor(body.transform);
+                StoryCardChecks();
                 HintChecks();
                 SaveChecks(motor);
                 InterruptionChecks(motor,body.transform);
@@ -28,6 +29,20 @@ namespace Hummer.Game
         static void VerifyLeaf(bool value,string note)
         {
             if(!value)throw new InvalidOperationException("Leaf rounds: "+note);
+        }
+
+        static void StoryCardChecks()
+        {
+            var resume=new AdventureSave{friends=new System.Collections.Generic.List<int>{0,1,1,400}};
+            VerifyLeaf(AdventureSave.StoryHint(null).Contains("Chai"),"first invitation on home");
+            VerifyLeaf(AdventureSave.StoryHint(resume).Contains("2 of 5 invited. Find Nimbu"),"resume a partial story");
+            resume.target=new AdventureSave.Mark("cat",4);
+            VerifyLeaf(AdventureSave.StoryHint(resume).Contains(AdventureData.Load().friends[4].name),"respect chosen friend on home");
+            VerifyLeaf(resume.friends.Count==4 && resume.target.index==4,"reading title must not edit save");
+            resume.friends.AddRange(new[]{2,3,4});
+            VerifyLeaf(AdventureSave.StoryHint(resume).Contains("amphitheatre"),"resume before final nap");
+            resume.finished=true;
+            VerifyLeaf(AdventureSave.StoryHint(resume).Contains("complete"),"remember final nap");
         }
 
         static void HintChecks()
