@@ -11,7 +11,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | Check that weight shifts before a paw leaves the floor | `model/posing/README.md#one-paw-balance` · `model/posing/balance.py` | `model/posing/test_balance.py` |
 | Verify the same fitted cat passed both rigs and both whisker sweeps | `model/posing/README.md#combined-contact-review` · `model/validation/contact_review.py` | `model/validation/test_contact_review.py` |
 | Render and check a locked-camera paw lift, including every saved frame | `model/portrait/README.md#locked-motion-study` · `model/validation/sequence.py` | `model/validation/test_sequence.py` |
-| Grey sculpt, retopology, baking, skinning and blind art review | `.agents/skills/character-sculpt/SKILL.md` · `.agents/skills/character-sculpt/references/checks.md` | `.agents/skills/character-sculpt/references/hummer.md` |
+| Grey sculpt, retopology, baking, skinning and blind art review | `.agents/skills/character-sculpt/SKILL.md` · `.agents/skills/character-sculpt/references/acceptance.md` | `.agents/skills/character-sculpt/references/hummer.md` |
 | Rebuild a coated, posed portrait from the fitted mesh | `model/portrait/README.md` · `model/portrait/fitted.py` | `model/portrait/test_assembly.py` |
 | Offline body UVs, tangent normals, seam jumps or projection misses | `model/bake/README.md` · `model/bake/bake.py` | `model/bake/test_bake.py` |
 | Adult face, side profile, chin, ears, silhouette | `model/intended-character.json#metrics` · `model/identity.mjs#sampleIdentity` | `tests/identity.mjs` |

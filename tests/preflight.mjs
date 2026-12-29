@@ -77,6 +77,23 @@ test('Existing source, approved bytes, licenses, tools and duplicate Git objects
   assert.equal(JSON.parse(output).mode,'staged')
 })
 
+test('Character tools accept source and replay tests while rejecting private and generated inputs',t=>{
+  const {git,write,check}=fixture(t)
+  for(const path of ['.agents/skills/character-sculpt/references/acceptance.md',
+    'model/unity/solver/Tests~/CompareSolve.cs','model/portrait/regressions/test_grazing.py',
+    'model/unity/coat/Resources/FittedCoat.shader'])write(path,'source')
+  git('add','--','.')
+  for(const staged of [false,true])assert(check(staged).ok)
+  write('model/portrait/reference/inputs.py','private')
+  write('model/unity/coat/Resources/FittedCoat.bin','binary')
+  write('model/unity/solver/Draft~/Compare.cs','unreviewed')
+  write('model/unity/solver/Tests~/test_solve.py',['/Us','ers/',canary,'/clip'].join(''))
+  write('.agents/skills/character-sculpt/scripts/check.py',Buffer.from([0,1,2]))
+  git('add','--','.')
+  for(const staged of [false,true])
+    assert.deepEqual(reasons(check(staged)).sort(),['binary','location','path','path','unexpected'])
+})
+
 test('The saved index and the current working file are checked independently',t=>{
   const {git,write,check,cli}=fixture(t)
   const sample=['gh','p_',canary.repeat(2)].join('')

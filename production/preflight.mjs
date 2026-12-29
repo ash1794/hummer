@@ -36,10 +36,17 @@ const normalMap='Unity/Assets/Hummer/Fitted/Resources/FittedNormal.png'
 const maxAtlas=40186102
 const byteLimit=path=>path===normalMap?maxAtlas:limit
 
-// Unity skips folders ending with a tilde during imports. Allow this only for the replay tests.
+// Unity skips folders ending with a tilde during imports. Only replay tests need it.
 const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh|Rounds\.cs|rounds\.sh)$/
+const fittedTest=/^model\/unity\/(?:articulation|balance|solver|targets|whiskers)\/Tests~\/[\w-]+\.(?:cs|cpp|py)$/
 const pathRules=[
-  motorTest,
+  motorTest,fittedTest,
+  // Authoring code is text. Keep generated models, source media and trial outputs out.
+  /^\.agents\/skills\/character-sculpt\/(?:SKILL\.md|agents\/openai\.yaml|references\/(?:acceptance|delivery|hummer)\.md|scripts\/[\w-]+\.py)$/,
+  /^model\/(?:bake|form|portrait|posing|retopo|validation)\/[\w.-]+\.(?:md|py|cpp|hpp|cs)$/,
+  /^model\/(?:form\/baseline|portrait\/regressions|retopo\/tests)\/[\w-]+\.(?:py|cs)$/,
+  /^model\/unity\/(?:(?:articulation|balance|coat|nap|solver|targets|whiskers)\/)?[\w.-]+\.(?:md|py|cs|cpp|hlsl)$/,
+  /^model\/unity\/(?:(?:coat|whiskers)\/)?Resources\/Fitted(?:Skin|Coat|Whiskers)\.shader$/,
   /^Unity\/Notices\/(?:web|win|mac)\.txt$/,
   /^tests\/PlayStatsChecks\.cs$/,
   /^Unity\/Web\/(?:index\.html|package(?:\.test)?\.mjs|README\.md|terms\.txt)$/,
@@ -254,7 +261,7 @@ export function preflight({cwd=process.cwd(),staged=false}={}){
     const {path,stage,mode}=file
     if(stage&&stage!=='0')add(file,'conflict')
     else if(mode&&mode!=='100644'&&mode!=='100755')add(file,'link')
-    else if((!/^[\w./-]+$/.test(path)&&!motorTest.test(path))||path.split('/').some(p=>!p||p==='.'||p==='..')||
+    else if((!/^[\w./-]+$/.test(path)&&!motorTest.test(path)&&!fittedTest.test(path))||path.split('/').some(p=>!p||p==='.'||p==='..')||
       path!=='.env.example'&&privatePath.test(path)||personalMedia.test(path)||credential.test(path))add(file,'path')
     else if(!file.id&&path.startsWith('Unity/'))add(file,'unexpected')
   }

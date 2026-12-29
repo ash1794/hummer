@@ -171,4 +171,3 @@ if __name__ == "__main__":
     p.add_argument("--sample", action="store_true", help="Allow partial trials and gaps for diagnostics")
     a = p.parse_args()
     run(a.folder,a.out,a.workers,a.sample)
-

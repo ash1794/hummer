@@ -6,7 +6,7 @@ The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](
 
 ### Released · Unity 1.2 model · 29 December 2026
 
-The owner approved release of the latest complete Hummer while deferring more art changes. Expression 17 shipped with the fitted bandana and compact groom. The published source is on origin/main. Local main also includes private authoring history. Keep it local and branch from origin/main for future public releases. See the release and recovery table below.
+The owner approved release of the latest complete Hummer while deferring more art changes. Expression 17 shipped with the fitted bandana and compact groom. The published source and reusable character workflow are on origin/main. Private inputs, renders and review captures stay outside Git. The website release tag identifies the player build before the workflow was synced. See the release and recovery table below.
 
 | Recovery anchor | Scope |
 | --- | --- |
