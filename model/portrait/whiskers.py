@@ -10,13 +10,13 @@ HEAD = (0, -2.115, 9.499)
 # at the mouth, with the odd immature shaft between full-length whiskers.
 _PAD = (
     (.201, -.677, (.06, -.07, -.01), (.13, -.09, -.04), (.15, -.08, -.13), .0021),
-    (.272, -.644, (.19, -.10, -.01), (.52, -.10, -.04), (.55,  .02, -.35), .0031),
+    (.272, -.644, (.18, -.145, -.02), (.52, -.10, -.04), (.55,  .02, -.35), .0031),
     (.343, -.606, (.39, -.05,  .11), (.89,  .08,  .18), (1.18, .34, -.46), .0038),
     (.413, -.565, (.62,  .07,  .13), (1.39, .39,  .19), (1.80, .82, -.47), .0045),
     (.481, -.522, (.57,  .16,  .05), (1.50, .62,  .06), (1.89, 1.13, -.56), .0041),
 
     (.219, -.741, (.09, -.08, -.02), (.19, -.12, -.11), (.23, -.14, -.30), .0024),
-    (.290, -.709, (.20, -.08, -.01), (.65, -.04, -.10), (.74,  .09, -.51), .0034),
+    (.290, -.709, (.18, -.128, -.01), (.65, -.04, -.10), (.74,  .09, -.51), .0034),
     (.361, -.671, (.32, -.06,  .01), (.85,  .05, -.08), (1.02, .25, -.54), .0035),
     (.430, -.628, (.46,  .02,  .02), (1.10, .23, -.02), (1.46, .67, -.56), .0040),
     (.497, -.584, (.58,  .11,  .06), (1.36, .55,  .00), (1.64, 1.01, -.60), .0042),
@@ -36,26 +36,42 @@ _BROW = (
 )
 
 
-def face_guides(side, rand):
+def face_guides(side, rand, *, profile=9):
     """Yield follicle, three handles and radius for a pad, then its brow."""
-    for x, z, first, second, tip, radius in _PAD + _BROW:
+    if profile not in (6, 7, 8, 9):
+        raise ValueError("Unknown whisker profile")
+    for index, (x, z, first, second, tip, radius) in enumerate(_PAD + _BROW):
+        if profile < 9:
+            if index == 1:
+                first = (.19, -.10, -.01)
+            elif index == 6:
+                first = (.20, -.08, -.01)
         # Vary the sweep coherently along each shaft to keep highlights smooth.
         span = side * rand(.91, 1.06)
         depth = rand(.85, 1.15)
         fall = rand(-.075, .065)
         handles = [(span*dx, depth*dy, dz + fall*dx) for dx, dy, dz in (first, second, tip)]
+        # Separate the middle arcs of the two short left whiskers on the
+        # narrower pad. Keep their follicles and endpoints in place.
+        if profile == 9 and side > 0 and index in (1, 6):
+            offset = -.007 if index == 1 else .007
+            handles[:2] = [(a, b+offset, c) for a, b, c in handles[:2]]
         yield (side*x, z), handles, radius * rand(.92, 1.08)
 
 
-def ear_guides(side, rand):
+def ear_guides(side, rand, *, profile=9):
     """Yield the offset from a pinna apex and handles in units of hair height."""
+    if profile not in (6, 7, 8, 9):
+        raise ValueError("Unknown whisker profile")
+    heights = (.011, .028) if profile == 9 else (.022, .053)
+    radii = (.00030, .00057) if profile == 9 else (.00040, .00076)
     for _ in range(13):
         offset = (rand(-.032, .032), rand(-.016, .016))
-        height = rand(.022, .053)
+        height = rand(*heights)
         lean = side * rand(.07, .94)
         sweep = rand(-.35, .33)
         handles = [(.15*lean, .24*sweep, .37), (.60*lean, .64*sweep, .72), (lean, sweep, 1)]
-        yield offset, handles, height, rand(.00040, .00076)
+        yield offset, handles, height, rand(*radii)
 
 
 def _material():
@@ -89,7 +105,7 @@ def _material():
     return material
 
 
-def apply(body, headscale=1.127, seed=941):
+def apply(body, headscale=1.127, seed=941, *, profile=9):
     """Return one native hair object anchored to the unposed, world-space body."""
     import bpy
     from mathutils import Vector
@@ -100,6 +116,13 @@ def apply(body, headscale=1.127, seed=941):
 
     def strand(origin, direction, a, b, c, radius, steps):
         hit, skin, normal, _ = body.ray_cast(head + headscale * origin, direction)
+        # Preserve the downstream shaft while lifting the first control in
+        # the local tangent frame. Re-evaluate on each new whisker pad.
+        if profile == 9 and hit and normal.dot(a.normalized()) < .31:
+            d = normal.dot(a)
+            offset = max(0., .39 * (a-normal*d).length - d)
+            a = a + offset * normal
+            b = b + (.29 * offset) * normal
         if not hit or normal.dot(a.normalized()) < .18:
             raise ValueError(f"Missing or grazing whisker root at {origin}")
         # Extend the first tangent just under the surface so the base remains
@@ -114,7 +137,7 @@ def apply(body, headscale=1.127, seed=941):
             radii.append(headscale * radius * (.025 + .975*(1 - max(0, t)**1.48)))
 
     for side in (-1, 1):
-        for (x, z), handles, radius in face_guides(side, rand):
+        for (x, z), handles, radius in face_guides(side, rand, profile=profile):
             strand(Vector((x, -3, z)), (0, 1, 0), *map(Vector, handles), radius, 24)
 
         # Cast from above onto the outside of each asymmetric ear. A frontal
@@ -124,7 +147,7 @@ def apply(body, headscale=1.127, seed=941):
         if not hit:
             raise ValueError("Missing ear")
         apex = (apex - head) / headscale
-        for (dx, dy), handles, height, radius in ear_guides(side, rand):
+        for (dx, dy), handles, height, radius in ear_guides(side, rand, profile=profile):
             origin = Vector((apex.x + dx, apex.y + dy, 2))
             strand(origin, (0, 0, -1), *(height * Vector(h) for h in handles), radius, 6)
 

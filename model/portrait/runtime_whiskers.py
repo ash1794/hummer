@@ -36,6 +36,11 @@ _PAD_DEPTH_08 = (-1.60726, -1.60123, -1.58891, -1.54271, -1.46198,
                  -1.59625, -1.60148, -1.59898, -1.56388, -1.50289,
                  -1.56799, -1.58416, -1.58608, -1.55584, -1.50570)
 
+_PAD_DEPTH_09 = (-1.54969, -1.55519, -1.55033, -1.51397, -1.44570,
+                 -1.55296, -1.56071, -1.56531, -1.54125, -1.49089,
+                 -1.52865, -1.54456, -1.55486, -1.53764, -1.49751)
+_PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08, 9: _PAD_DEPTH_09}
+
 
 def _unit(v):
     return v / np.linalg.norm(v, axis=-1, keepdims=True)
@@ -148,14 +153,16 @@ def build(cage_dir, headscale=None, seed=941):
     rand = Random(seed).uniform
     tubes = []
     for side in (-1, 1):
-        guides = [(_seat(v, f, uv), np.asarray(h), radius)
-                  for uv, h, radius in whiskers.face_guides(side, rand)]
-        # Match the measured skin profile so a renamed cage remains usable.
-        # Scale alone cannot distinguish the first two muzzle fits.
-        observed = np.array([seat[0][1] for seat, _, _ in guides[:len(_PAD_DEPTH_06)]])
-        depth = min((_PAD_DEPTH_06, _PAD_DEPTH_07, _PAD_DEPTH_08),
-                    key=lambda p: np.linalg.norm(observed - p))
-        for index, (seat, handles, radius) in enumerate(guides):
+        # Scale alone cannot distinguish successive muzzle fits. Choose the
+        # closest depth profile at the same fifteen follicle positions.
+        pad = [_seat(v, f, (side*x, z)) for x, z, *_ in whiskers._PAD]
+        observed = np.array([seat[0][1] for seat in pad])
+        profile = min(_PROFILES, key=lambda k: np.linalg.norm(observed - _PROFILES[k]))
+        depth = _PROFILES[profile]
+        guides = whiskers.face_guides(side, rand, profile=profile)
+        for index, (uv, controls, radius) in enumerate(guides):
+            seat = pad[index] if index < len(pad) else _seat(v, f, uv)
+            handles = np.asarray(controls)
             fan = -1
             if index < len(depth):
                 fan = (0 if side < 0 else 3) + index//5
@@ -164,17 +171,31 @@ def build(cage_dir, headscale=None, seed=941):
                 # partway through a wipe on the 08 right cheek. Separate
                 # their middle arcs while preserving both roots and tips.
                 if index in (1, 6):
-                    if depth is _PAD_DEPTH_07 and side > 0:
+                    if profile == 7 and side > 0:
                         handles[:2, 1] += -.007 if index == 1 else .007
-                    if depth is _PAD_DEPTH_08 and side < 0:
+                    if profile == 8 and side < 0:
                         handles[:2, 1] += .011 if index == 1 else -.011
-            tubes.append(_tube(seat, handles, radius, len(tubes), fan, False))
+            if profile == 9:
+                # Match the native first-tangent adjustment after re-seating.
+                normal = seat[1]
+                first = handles[0]
+                dot = first @ normal
+                if dot < .31 * np.linalg.norm(first):
+                    offset = max(0., .39 * np.linalg.norm(first-normal*dot) - dot)
+                    handles[0] += offset * normal
+                    handles[1] += (.29 * offset) * normal
+            tube = _tube(seat, handles, radius, len(tubes), fan, False)
+            if profile == 9 and fan >= 0:
+                # A pad crease can run through the buried ring. Sink just
+                # that ring by one extra radius along the local normal.
+                tube['v'][:4] -= seat[1] * radius
+            tubes.append(tube)
 
         apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
-        for offset, handles, height, radius in whiskers.ear_guides(side, rand):
+        for offset, handles, height, radius in whiskers.ear_guides(side, rand, profile=profile):
             seat = _seat(v, f, apex + offset, ear=True)
             tubes.append(_tube(seat, np.asarray(handles)*height, radius, len(tubes), -1, True,
-                               deep_seat=depth is _PAD_DEPTH_08))
+                               deep_seat=profile >= 8))
 
     offset = 0
     for tube in tubes:
