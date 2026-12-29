@@ -50,6 +50,7 @@ Shader "Hummer/Fitted Coat"
                 float3 normalWS : TEXCOORD1;
                 float4 dye : TEXCOORD2;
                 float2 uv : TEXCOORD3;
+                float height : TEXCOORD4;
             };
 
             // Retain the first spatial moment of every joint's share of
@@ -70,7 +71,12 @@ Shader "Hummer/Fitted Coat"
                 float3x4 skin = float3x4(CoatRow(v,k),CoatRow(v,k+1),CoatRow(v,k+2));
                 float3 rest = v.position - (.77*_Pressed)*v.freeEnd;
                 float3 p = mul(skin,float4(rest,1.));
-                float3 n = mul(skin,float4(v.normalWidth.xyz*2.-1.,0.));
+                // The sculpt-to-actor reflection changes the sign of
+                // the cofactor. Follow the body's sheared normal field.
+                float3 raw = v.normalWidth.xyz*2.-1.;
+                float3 n = SafeNormalize(-float3(dot(cross(skin[1].xyz,skin[2].xyz),raw),
+                                                  dot(cross(skin[2].xyz,skin[0].xyz),raw),
+                                                  dot(cross(skin[0].xyz,skin[1].xyz),raw)));
                 float3 axis = mul(skin,float4(v.axisKnot.xyz*2.-1.,0.));
                 float3 view = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(p)));
                 float3 across = cross(axis,view);
@@ -80,7 +86,13 @@ Shader "Hummer/Fitted Coat"
                 int knot = int(v.axisKnot.w*255.+.5);
                 float side = (knot==1 || knot==3) ? -1. : (knot==2 || knot==4) ? 1. : 0.;
                 float t = knot==0 ? 0. : knot<3 ? .37 : knot<5 ? .81 : 1.;
-                p += across*(side*v.normalWidth.w*.080*(1.-.47*_Pressed)*(knot<3 ? 1. : .62));
+                // The long, pale pinna lock spans the entire inner
+                // fold. Keep it considerably finer than a chest lock.
+                float3 root = v.position-v.freeEnd;
+                float head = smoothstep(7.62,8.46,root.z)*(1.-smoothstep(-1.,.2,root.y));
+                float ear = head*smoothstep(9.87,10.24,root.z)*smoothstep(.34,.74,abs(root.x));
+                float width = lerp(.68,.36,head)*(1.-.57*ear);
+                p += across*(side*v.normalWidth.w*.080*width*(1.-.47*_Pressed)*(knot<3 ? 1. : .46));
                 // Compress the tips in actor space, including the outside
                 // of each ribbon and both edges at a toe or relaxed plume.
                 p.y = max(p.y,.00007);
@@ -91,7 +103,11 @@ Shader "Hummer/Fitted Coat"
                 o.uv = float2(.5+.5*side,t);
                 o.dye = v.dye;
                 o.dye.a *= 1.-.33*_Pressed;
-                o.dye.a *= .4+.6*smoothstep(-.62,.17,dot(SafeNormalize(n),view));
+                o.height = p.y;
+                float facing = dot(n,view);
+                o.dye.a *= .36+.64*smoothstep(-.62,.17,facing);
+                o.dye.a *= 1.-(.17+.42*head)*smoothstep(.22,.78,facing);
+                o.dye.a *= 1.-.22*ear;
                 return o;
             }
 
@@ -99,10 +115,15 @@ Shader "Hummer/Fitted Coat"
             {
                 float fibres = SAMPLE_TEXTURE2D(_Fibres,sampler_Fibres,i.uv).r;
                 float t = i.uv.y;
-                float alpha = fibres*i.dye.a*(1.-smoothstep(.77,1.,t)*.74);
+                // Mips average out the fibre gaps at play distance.
+                // Preserve a soft transverse falloff beyond the last mip.
+                float edge = abs(i.uv.x*2.-1.);
+                float alpha = fibres*i.dye.a*(1.-smoothstep(.38,1.,edge));
+                alpha *= 1.-smoothstep(.52,1.,t)*.96;
                 float3 dye = i.dye.rgb*(.81 + .19*smoothstep(0.,.51,t));
                 dye *= 1. + .19*(fibres-.5);
                 float3 result = FittedLight(i.positionWS,SafeNormalize(i.normalWS),dye,1.);
+                result *= .58+.42*smoothstep(0.,.065,i.height);
                 return float4(ClampExposed(GetPreExposureMultiplier()*BlendDistanceFog(result,i.positionCS)),alpha);
             }
             ENDHLSL
