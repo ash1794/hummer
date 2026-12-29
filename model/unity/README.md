@@ -1,6 +1,6 @@
 # Fitted Hummer in Unity
 
-**Offline study.** This directory sits outside the shipping Unity project. The game still loads the tagged 1.1.0 character. The comparison installer uses the released actor and a replacement rendering path only in an isolated trial. A full import, a tested player and release approval are separate milestones.
+**Authoring project.** Unity Web 1.2.0 ships the fitted Hummer from packet17. The shipping source is in `Unity/Assets/Hummer/Fitted`. These offline tools retain the 1.1.0 rig for controlled comparisons. Keep private evidence and review fixtures outside the release.
 
 ## What moves
 

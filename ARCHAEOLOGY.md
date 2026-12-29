@@ -2,7 +2,13 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
-## Why 1.2 stopped at a model packet · 29 December 2026
+## Fitting the new Hummer to the existing game · 29 December 2026
+
+For [1.2.0](CHANGELOG.md), the old rig still places the paws. We map its 116 joints to 87 handles that shape the new body after foot placement. Hummer can shift his weight during a wash without changing where the game thinks he stands. The bandana follows the neckline and presses down the coat. Companion cats keep their own appearances.
+
+One test mistook a change in fur colour for a missing Lounge photo. It counted pale pixels inside the picture. We now locate the print by its top edge and caption strip, then check separately that the image changes before the shutter and holds afterwards. The first download grew from 48 MB to 63 MB for the four Brotli-compressed Unity files.
+
+## Earlier 1.2 model checkpoint before the website release · 29 December 2026
 
 A later blind comparison preferred the new cat on all three portrait
 criteria. It still found the lid angle, bare mouth crease and nose proportions
@@ -10,14 +16,14 @@ unconvincing. The owner chose to defer further polishing. We kept expression
 17 as an inspectable baseline and stopped the following experiment. This
 preserves a useful improvement without treating a preference as approval.
 
-The last Unity editor images predate the combined asset. The new package
+At that checkpoint the last Unity editor images predated the combined asset. The new package
 contains 37,934 surface vertices, 71,464 triangles, the full source-swept
 coat, undercoat, whiskers, and the two motion tables. Their hashes travel
 together. Earlier trials could silently substitute a texture or solver after
 export and sampled only every 88th pose for the coat. The [packet builder](model/unity/assemble.py)
 rejects a partial sweep or mismatched calibration, and its [regression
 tests](model/unity/test_assemble.py) deliberately swap files and remove
-evidence. The site still serves the previous edition. No package count,
+evidence. The site then served 1.1.0. No package count,
 offline timing or solver success establishes real player performance.
 
 For future runs, [the workflow](.agents/skills/character-sculpt/references/delivery.md)

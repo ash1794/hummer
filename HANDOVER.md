@@ -4,13 +4,9 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### Paused · Unity 1.2 model · 29 December 2026
+### Released · Unity 1.2 model · 29 December 2026
 
-**Keep 1.1.0 serving.** The owner deferred further polishing. No additional
-model passes, reviews, builds, pushes or deployment until work is resumed.
-The shipping `Unity/` source matched the 1.1.0 release tag at closeout.
-The new work is a local character resource packet and source checkpoint.
-There is no 1.2 player or release tag.
+The owner approved release of the latest complete Hummer while deferring more art changes. Expression 17 shipped with the fitted bandana and compact groom. The published source is on origin/main. Local main also includes private authoring history. Keep it local and branch from origin/main for future public releases. See the release and recovery table below.
 
 | Recovery anchor | Scope |
 | --- | --- |
@@ -36,7 +32,7 @@ it by default. An additional likeness pass would address the lid angle,
 mouth crease, philtrum and highlights. See [the original form and play
 review policy](.agents/skills/character-sculpt/references/hummer.md).
 
-**First step on resume.** Verify the manifest and saved files without opening Unity.
+**If revisiting the source packet.** Verify the manifest and saved files without opening Unity.
 
 ```sh
 P=checks/fit-env/bin/python
@@ -44,27 +40,22 @@ PACKET=checks/model-player/packet17
 PYTHONPATH=model/unity "$P" -B -c 'import assemble,sys,pathlib; p=pathlib.Path(sys.argv[1]); print(assemble.digest(p/"manifest.json"),len(assemble.verify(p)))' "$PACKET"
 ```
 
-**Before release.** Resolve the review hold with the owner. Then use a fresh
-isolated [Unity comparison](model/unity/README.md#resume-after-the-hold-is-lifted).
-Inspect the scarf and bib, full lick, supporting shoulder, blink, paw contact,
-shadow and both coat settings during movement. The connected lip patch had
-large interior stretch during extension. Verify the shaders, crossed poses
-and real gameplay before switching the active hero. Keep motion controls,
-costumes, companion cats, saves and camera intact. Run the current Unity Web
-suite, measure phone performance, obtain any outstanding review and verify
-the exact build and rollback. Keep distribution targets unchanged.
+**Release evidence.** See `checks/model-player/release17/studio04/` for the fitted Unity comparison and `checks/release-120/` for the staged and published Web player checks. The editor comparison stays isolated. The release uses the seven runtime files from packet17. Eyelids, mouth and nose polish remain deferred.
 
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 
-**Unity Web 1.1.0 is live.** The original Unity game is on `main`. The website release uses the exact gameplay from `facfd17` on `play/first-eight`. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start new work from the updated `main`. Check `git status -sb`, keep the comparison builds intact and use a fresh package directory for the next candidate.
+**Unity Web 1.2.0 is live.** The player in [5cecc89](https://github.com/ash1794/hummer/commit/5cecc89) uses the fitted Hummer. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start from the published `main` in a clean checkout. Keep the comparison builds intact and use a fresh package directory for the next candidate.
 
 | Which build | Player source | Exact build ID | Local site under `checks/` |
 | --- | --- | --- | --- |
 | 1.0.0 · retained rollback | `ac8b2f4` | `a482242f9b501a645aa60c69` | `second-look/site19` |
 | 1.1.0 · blind comparison, frozen | `e75243c` | `118ea4ed13557ae984ae3de5` | `second-photo/site-i` |
-| **1.1.0 · live website** | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
+| 1.1.0 · immediate rollback | `facfd17` | `d24b3a164d6a648a276f2636` | `second-photo/site-j` |
+| **1.2.0 · live website** | `5cecc89` | `30c502676ab665b089ee6d3e` | `release-120/site-A` |
 
-The release tag `web/d24b3a164d6a648a276f2636` points to the player source. The package SHA-256 is `d24b3a164d6a648a276f26366c9179de625cf2eba7748b14e738f9655eb414f0`. The earlier `preview/1.1.0-<ID>` tags also identify the two test cuts on the development Mac.
+The tag `web/30c502676ab665b089ee6d3e` points to the player source. The package SHA-256 is `30c502676ab665b089ee6d3e3f75caa5b62374be8233210d3995c76a51ffc7d8`. To roll back, check both manifests and the active ID, switch the entire website pointer to 1.1.0, keep the immutable files for both builds, then verify the old site against `second-photo/site-j`.
+
+Under `checks/release-120/`, see `editor12b.log` for the editor and 10,000 rounds, `save-proof/` for the 1.1 → 1.2 → 1.1 score check, and `verify-live.log` for three redirects and 20 responses. The live Chrome desktop, touch and WebKit runs in `source/checks/engine/live12-*/` all saved photos without reported errors. WebKit used the existing Playwright browser cache. Physical phone frame pacing remains unverified. A 12 Mbps Chrome simulation took 43.3 seconds cold and 1.0 second on return with all four Unity files cached.
 
 ### Parked idea · Hummer knows the campus by smell
 
@@ -74,7 +65,7 @@ A scent catches Hummer’s attention. He follows it into unfamiliar ground, inve
 
 Unexplored areas could look darker and become clearer as Hummer learns them. He might start with one familiar patch of campus. Both ideas are open. Before building, decide where familiarity should be visible (the world, the map, or both), what changes in Hummer’s behaviour, whether marking and familiarity mean different things, and whether any area starts unlocked. Keep access rules undecided. The first design question is what would make a player follow a smell and want to return.
 
-### Website release · 29 December 2026 IST
+### Earlier website release · 1.1.0 · 29 December 2026 IST
 
 The website switched from `a482242f9b501a645aa60c69` to `d24b3a164d6a648a276f2636`. Both packages passed all 25 server-side file checks. The previous release and its immutable files remain available for old tabs or rollback. If a live regression requires reverting, confirm the current ID, verify the previous manifest, restore the previous website pointer and run the public checks against `checks/second-look/site19`. Avoid mixing individual player files across releases.
 
