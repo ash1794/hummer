@@ -237,6 +237,21 @@ def nose(s, body, control, scale):
     if (skin > 0).any():
         raise ValueError("No muzzle under the nose")
     back = skin - 0.0042
+    # A low control quad can leave a ridge along either diagonal. Check
+    # across each seat cell, including its boundary, before closing it.
+    triangles = f[:, [0, 1, 2, 0, 2, 3, 0, 1, 3, 1, 2, 3]].reshape(-1, 3)
+    weights = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6.0
+    rays = np.einsum("ij,kjl->kil", weights, start[triangles]).reshape(-1, 3)
+    rays[rays[:, 0] == 0, 0] = 0.000013
+    skin_depth = np.minimum(
+        body.query(rays, (0, 1, 0), ray=True)[2], control.query(rays, (0, 1, 0), ray=True)[2]
+    )
+    rear_depth = back[triangles] @ weights.T
+    excess = (rear_depth - (start[0, 1] + skin_depth.reshape(rear_depth.shape))).max(axis=1)
+    if excess.max() > 0.0:
+        correction = np.zeros(len(back))
+        np.maximum.at(correction, triangles, (excess + 0.002)[:, None])
+        back -= correction
     depth = np.minimum(front, back - 0.004)
     depth[rim] = np.maximum(depth[rim], back[rim] - 0.011)
     # Turn the leather against the seat. Matching front and back grids keep
@@ -248,6 +263,24 @@ def nose(s, body, control, scale):
         avg = np.clip(avg - depth, -0.015, 0.015)
         depth[~fixed & used] += 0.22 * avg[~fixed & used]
         depth = np.minimum(depth, back - 0.004)
+    # In an especially deep wing fold the bridge widens by several columns
+    # within a single row. Relax only those local depth samples whose corner
+    # turns would otherwise invert. The projected grid and its seat stay fixed.
+    for iteration in range(8):
+        sample = start[f]
+        sample[:, :, 1] = depth[f]
+        e = np.roll(sample, -1, axis=1) - sample
+        normal = unit(np.cross(sample[:, 2] - sample[:, 0], sample[:, 3] - sample[:, 1]))
+        turn = unit(np.cross(e, np.roll(e, -1, axis=1)))
+        cosine = (turn * normal[:, None]).sum(-1).min(1)
+        if cosine.min() > (0.25 if iteration else 0.0):
+            break
+        move = np.unique(f[cosine <= 0.25])
+        move = move[~fixed[move]]
+        avg = np.bincount(ids, depth[neighbours], minlength=len(pts)) / np.maximum(
+            1, np.bincount(ids, minlength=len(pts))
+        )
+        depth[move] = np.minimum(0.64 * depth[move] + 0.36 * avg[move], back[move] - 0.004)
     start[:, 1] = depth
     c.p = list(start)
     start = start.copy()
