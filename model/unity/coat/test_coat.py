@@ -3,6 +3,7 @@ import argparse
 import io
 from pathlib import Path
 import struct
+import tempfile
 import unittest
 
 import numpy as np
@@ -58,6 +59,25 @@ class Binding(unittest.TestCase):
         self.assertTrue(np.all(bary[0,1:] > 0.))
         self.assertAlmostEqual(bary.sum(), 1.)
 
+    def test_shaft_cannot_appear_through_a_fold(self):
+        v = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]], "f4")
+        f = np.array([[0,2,1], [0,1,3], [0,3,2], [1,2,3]], "i4")
+        pose, faces = {"body":v}, {"body":f}
+        for i, name in enumerate(("Eye.L","Eye.R","Nose")):
+            pose[name], faces[name] = v + 3*(i+1), f
+        ids = np.zeros((4,4), "i4")
+        weights = np.tile([1.,0.,0.,0.], (4,1))
+        # The first ends in the fold. The second comes out the far side.
+        # The third crosses the first eye, even though it ends inside.
+        tips = np.array([[.35,.1,.1], [1.2,.1,.1], [3.3,3.1,3.1]])
+        starts = np.array([[-.2,.1,.1], [-.2,.1,.1], [2.5,3.1,3.1]])
+        locks = np.zeros(3, coat.RECORD)
+        points = np.linspace(starts,tips,4,axis=1)
+        matrices = np.tile(np.eye(4), (2,87,1,1))
+        with tempfile.TemporaryDirectory() as folder:
+            blocked = coat.sweep(folder, pose, faces, ids, weights, locks, points, matrices)
+        np.testing.assert_array_equal(blocked, [False,True,True])
+
     def test_range(self):
         with self.assertRaises(ValueError):
             coat._skin(np.zeros((1,3)), np.array([[0, 0, 0, 87]]), np.full((1,4), .25))
@@ -67,7 +87,7 @@ class Binding(unittest.TestCase):
         self.assertEqual(coat.fibres().shape, (128,64))
 
 
-def replay(cage, bake, skin):
+def replay(cage, bake, skin, refined=None):
     with np.load(bake / "body-uv.npz") as raw:
         uv = {key: raw[key] for key in ("v", "n", "f")}
     with np.load(skin) as raw:
@@ -75,9 +95,13 @@ def replay(cage, bake, skin):
         names, clip = raw["names"], raw["clip"]
         np.testing.assert_array_equal(uv["v"], raw["body.v"])
     assert len(names) == 87 and len(poses) == len(clip)
-    data, tri, bary = coat.build(cage, uv, ids, weights)
+    if refined is not None:
+        with np.load(refined) as npz:
+            refined = dict(npz)
+        uv.update(base_n=uv["n"], v=refined["body.v"], n=refined["body.n"])
+    data, tri, bary = coat.build(cage, uv, ids, weights, refined=refined)
     out = io.BytesIO()
-    count = coat.write(out, cage, uv, ids, weights)
+    count = coat.write(out, cage, uv, ids, weights, refined=refined)
     assert out.tell() == 12 + 8192 + count*72
     assert struct.unpack_from("<4sII", out.getbuffer()) == (b"COAT", 1, len(data))
     packed = np.frombuffer(out.getbuffer(), coat.RECORD, count=count, offset=12+8192)
@@ -106,6 +130,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cage", "bake", "skin"):
         parser.add_argument(name, nargs="?", type=Path)
+    parser.add_argument("--refined", type=Path)
     args = parser.parse_args()
     if args.cage:
         replay(**vars(args))

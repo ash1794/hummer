@@ -9,11 +9,17 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "portrait"))
+from assembly import follow, rotations, triangles
 from coat_clearance import Clearance
 from flow import smooth, unit
 from groom import scatter, strand
 from pigment import lid_space, pigment
 from runtime_features import blink_keys
+
+if __package__:
+    from .motion_clearance import sweep
+else:
+    from motion_clearance import sweep
 
 
 # Four knots from the studio shaft. Keep the first and last edges narrow.
@@ -155,38 +161,76 @@ def centrelines(data):
     return np.concatenate(((p - .0018*direction)[:, None], knots), axis=1)
 
 
-def build(cage, uv, ids, weights):
+def _surface(cage, uv, refined):
+    pose, faces = {}, {}
+    for name in ("body", "Eye.L", "Eye.R", "Nose"):
+        with np.load(cage / (name + ".npz")) as part:
+            faces[name] = triangles(part["f"])
+            position = part["v"]
+            if refined is not None:
+                if not np.array_equal(position, refined[name + ".base.v"]):
+                    raise ValueError(f"Different expression base for {name}")
+                position = refined[name + ".v"]
+                if position.shape != part["v"].shape or not np.isfinite(position).all():
+                    raise ValueError(f"Invalid expression surface for {name}")
+            pose[name] = position
+    if not np.array_equal(uv["v"], pose["body"]) or not np.array_equal(uv["f"], faces["body"]):
+        raise ValueError("Coat and skinned body use different surfaces")
+    return pose, faces
+
+
+def build(cage, uv, ids, weights, *, poses=None, refined=None):
+    """Use unconverted sculpt palettes. A sample subset tests only those poses."""
+    pose, surfaces = _surface(cage, uv, refined)
     v, n, faces = (uv[key] for key in ("v", "n", "f"))
     skin = _skin(v, ids, weights)
     scale = float((cage / "headscale").read_text())
-    tri, bary, p, norm, pts, radius, dye = _scatter(v, n, faces, skin, scale)
+    # Keep the original neutral comb and dye when the expression moves.
+    # Transport only affected follicles on the unchanged triangulation.
+    if refined is None:
+        base, base_n = v, n
+        _, keys = blink_keys(cage)
+        blink = keys["body"]
+    else:
+        base = refined["body.base.v"]
+        base_n = uv.get("base_n", refined["body.base.n"])
+        blink = refined["body.blink"]
+    tri, bary, p, norm, pts, radius, dye = _scatter(base, base_n, faces, skin, scale)
+    data = np.empty(len(p), RECORD)
+    _appearance(data, p, norm, scale, pts, radius, dye)
+    if refined is not None:
+        moved = np.any(base != v, axis=1)[tri].any(axis=1)
+        comb = rotations(base, faces, v)
+        pts[moved] = follow(pts[moved], p[moved], tri[moved], bary[moved], v, comb)
+        p[moved] = np.einsum("ni,nij->nj", bary[moved], v[tri[moved]])
+        norm[moved] = unit(np.einsum("ni,nij->nj", bary[moved], n[tri[moved]]))
     checks = HERE.parents[2] / "checks"
     checks.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="fitted-coat-", dir=checks) as folder:
-        pose = {"body": v}
-        for name in ("Eye.L", "Eye.R", "Nose"):
-            with np.load(cage / (name + ".npz")) as part:
-                pose[name] = part["v"]
         guard = Clearance.fitted(cage, pose, folder)
         keep = guard.fit(pts, radius, v[tri], p)
-        data = np.empty(len(p), RECORD)
         data["root"] = p
         data["normal"] = _byte(.5 + .5*norm)
         data["offset"] = _short(pts[:, 1:] - p[:, None], 16384.)
         bind(data, v, tri, bary, skin)
-        _appearance(data, p, norm, scale, pts, radius, dye)
         keep &= (data["width"] > 0) & ~guard.failures(centrelines(data), radius)
     if np.mean(keep) < .98:
         raise ValueError(f"Lost too many fitted roots ({sum(~keep)} of {len(p)})")
     # Leave the moving lid triangles to the pigmented surface. Their
     # local blink morph is independent of the head's rigid palette.
-    _, keys = blink_keys(cage)
-    moving = np.any(keys["body"][-1] != keys["body"][0], axis=1)
+    moving = np.any(blink[1:] != blink[0], axis=(0,2))
     keep &= ~np.any(moving[tri], axis=1)
     # Soft down first, then the longer guard layer. One ordered blend
     # draw, with the opaque skin already in the depth buffer.
     order = np.argsort(np.linalg.norm(pts[:, -1] - p, axis=1), kind="stable")
     order = order[keep[order]]
+    if poses is not None:
+        with tempfile.TemporaryDirectory(prefix="fitted-motion-", dir=checks) as folder:
+            locks = data[order]
+            blocked = sweep(folder, pose, surfaces, ids, weights, locks, centrelines(locks), poses)
+            order = order[~blocked]
+            if not len(order):
+                raise ValueError("The motion sweep rejected the entire coat")
     return data[order], tri[order], bary[order]
 
 
@@ -204,8 +248,8 @@ def fibres():
     return _byte(alpha*smooth(0., 8., np.minimum(u, 64.-u)))
 
 
-def write(stream, cage, uv, ids, weights):
-    data, _, _ = build(cage, uv, ids, weights)
+def write(stream, cage, uv, ids, weights, *, poses=None, refined=None):
+    data, _, _ = build(cage, uv, ids, weights, poses=poses, refined=refined)
     stream.write(struct.pack("<4sII", b"COAT", 1, len(data)))
     stream.write(fibres().tobytes())
     stream.write(data.tobytes())
