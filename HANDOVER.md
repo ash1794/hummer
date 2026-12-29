@@ -4,31 +4,55 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### Resume here · Hummer 1.2 candidate · 29 December 2026
+### Paused · Unity 1.2 model · 29 December 2026
 
-**Last released player is 1.1.0.** Keep it serving until the new fitted adult
-cat passes form and play review. Scope is the Unity hero alone. Keep the
-existing movement, camera, other cats, costumes, saves and distribution routes.
+**Keep 1.1.0 serving.** The owner deferred further polishing. No additional
+model passes, reviews, builds, pushes or deployment until work is resumed.
+The shipping `Unity/` source matched the 1.1.0 release tag at closeout.
+The new work is a local character resource packet and source checkpoint.
+There is no 1.2 player or release tag.
 
-**Recovery anchor** — `ad573fe` records the isolated Unity playback, surface,
-shader, proof harness and exporter. The previously saved 14e geometry is in
-`c46e51a`, its grooming replay in `b386a2a` and the weight study in `c9cb92d`.
-The 116-joint game actor now drives 87 fitted transforms in a *local trial*.
-The 65-joint Blender study does not replace the gameplay controller.
-`checks/model-player/local14/image05` is a pre-integration diagnostic with
-expression 16, an earlier elastic fit and a sampled coat. It is not a release.
-Its live comparison means the old local rig. The 14e and 16 portraits both
-needed revision. Preserve the alert eyes and refine the nose, resting mouth,
-wrist, chest fall and bandana fit.
+| Recovery anchor | Scope |
+| --- | --- |
+| `ad573fe` | Earlier isolated Unity comparison in `checks/model-player/local14/image05`. Expression 16, earlier solver and a sampled coat. The old local rig is labelled live in those images. |
+| `30acccc` | Combined source for expression 17, runtime controls, seated support shift, solver v5, coat, whiskers and resource assembly. |
+| `1743838` | [Delivery and recovery](.agents/skills/character-sculpt/references/delivery.md) and [rebuild instructions](model/unity/README.md). |
+| `checks/model-player/packet17` | Seven runtime resources and one separate editor fixture. SHA-256 of `manifest.json` is `5f0d3f5616d0ef5a5b80756431cf97fa4e158a1c3cb583bb2c7459f7967facdf`. Keep the local inputs and ignored evidence. |
 
-**Next action** — combine the latest expression, motion fit and undercoat in
-a new, digest-checked trial. Keep the old evidence and regression clips. Use
-the [character workflow](.agents/skills/character-sculpt/SKILL.md), including
-the [combined contacts](model/posing/README.md#combined-contact-review) and
-[both paw lifts](model/portrait/README.md#both-paws-and-the-chin).
-Require independent, anonymous Neon verdicts on the form and on the actual
-candidate in play, plus runtime, mobile and release checks. Keep owner
-references and raw reviews local. Editor captures alone cannot clear the game.
+**Verified offline.** The reference fit covered 9,087 ticks. The compiled
+target and solver covered 12,536 ticks including 3,449 additional samples.
+The separate withheld-clip run covered 2,837 ticks. Both runs reported zero
+discrete geometry failures. The v3 wake-up fault at tick 920 was absent in
+v5. The exported body and coat reproduced byte for byte. The full source
+coat sweep retained 57,983 locks. These results concern different parts of
+the pipeline. They do not certify the combined character in a player.
+
+**Deferred art.** Neon reviewed all twelve blinded images and preferred
+17 over 14e for eyes, mouth and nose. It requested revision of 17 and
+discarded 14e. No art sign-off. Keep `checks/hummer-clay/lab/review/hidden18`
+and `checks/hummer-clay/lab/face17` local. The folder named face18 is an
+interrupted experiment and is excluded from the checkpoint. Do not restart
+it by default. An additional likeness pass would address the lid angle,
+mouth crease, philtrum and highlights. See [the original form and play
+review policy](.agents/skills/character-sculpt/references/hummer.md).
+
+**First step on resume.** Verify the manifest and saved files without opening Unity.
+
+```sh
+P=checks/fit-env/bin/python
+PACKET=checks/model-player/packet17
+PYTHONPATH=model/unity "$P" -B -c 'import assemble,sys,pathlib; p=pathlib.Path(sys.argv[1]); print(assemble.digest(p/"manifest.json"),len(assemble.verify(p)))' "$PACKET"
+```
+
+**Before release.** Resolve the review hold with the owner. Then use a fresh
+isolated [Unity comparison](model/unity/README.md#resume-after-the-hold-is-lifted).
+Inspect the scarf and bib, full lick, supporting shoulder, blink, paw contact,
+shadow and both coat settings during movement. The connected lip patch had
+large interior stretch during extension. Verify the shaders, crossed poses
+and real gameplay before switching the active hero. Keep motion controls,
+costumes, companion cats, saves and camera intact. Run the current Unity Web
+suite, measure phone performance, obtain any outstanding review and verify
+the exact build and rollback. Keep distribution targets unchanged.
 
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 

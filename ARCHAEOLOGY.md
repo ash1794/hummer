@@ -2,6 +2,30 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Why 1.2 stopped at a model packet · 29 December 2026
+
+A later blind comparison preferred the new cat on all three portrait
+criteria. It still found the lid angle, bare mouth crease and nose proportions
+unconvincing. The owner chose to defer further polishing. We kept expression
+17 as an inspectable baseline and stopped the following experiment. This
+preserves a useful improvement without treating a preference as approval.
+
+The last Unity editor images predate the combined asset. The new package
+contains 37,934 surface vertices, 71,464 triangles, the full source-swept
+coat, undercoat, whiskers, and the two motion tables. Their hashes travel
+together. Earlier trials could silently substitute a texture or solver after
+export and sampled only every 88th pose for the coat. The [packet builder](model/unity/assemble.py)
+rejects a partial sweep or mismatched calibration, and its [regression
+tests](model/unity/test_assemble.py) deliberately swap files and remove
+evidence. The site still serves the previous edition. No package count,
+offline timing or solver success establishes real player performance.
+
+For future runs, [the workflow](.agents/skills/character-sculpt/references/delivery.md)
+asks the integrator to protect time for a playable checkpoint. It treats
+account burn as window-specific, explicitly records the next action, and
+separates a terminal reviewer response from an artistic verdict. A new
+iteration needs a decision it can actually change.
+
 ## From a sculpt to the Unity player · 29 December 2026
 
 The Blender rig and game actor have different joint counts, axes and jobs.
