@@ -9,14 +9,14 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.spatial.transform import Rotation
 
+import pose_guides as guides
+from pose_guides import LIMBS, PAWS
 from rig import Rig, smooth
 from verify import Surface
 
 
 AXES = np.array([[-1,0,0], [0,0,-1], [0,1,0]], float)
 SCALE = 8.304/.38931
-LIMBS = ('rear_r','rear_l','fore_r','fore_l')
-PAWS = (26,40,54,68)
 
 
 def normal(v):
@@ -133,6 +133,12 @@ class Candidate:
         ids = rig.groups['head']
         self.add('neck',rig.origins[ids])
         s = (m.v-[0,.075,6.91]) @ [0,-.584,np.sqrt(1-.584**2)]
+        # Continue soft support behind the cranium and onto the throat.
+        tangent = (m.v-[0,.075,6.91]) @ [0,np.sqrt(1-.584**2),.584]
+        dorsal = smooth((tangent+.21)/.83)*smooth((m.v[:,1]+1.222)/.50)
+        s *= 1-.212*dorsal*smooth((s-.72)/1.60)
+        throat = smooth((-.16-tangent)/.99)*smooth((-.34-m.v[:,1])/.63)
+        s += throat*.18*np.maximum(0.,2.47-s)
         self.chain([0]+self.groups['neck'],np.interp(s,[0,2.47],[0,len(ids)]),(s>0).astype(float))
         self.head = self.groups['neck'][-1]
         self.hard.append(self.head)
@@ -141,6 +147,16 @@ class Candidate:
         self.bind_tail()
         self.origins = np.asarray(self.origins)
         self.n = len(self.origins)
+        expected = dict(trunk=5,neck=9,rear_r=11,rear_l=11,fore_r=11,fore_l=11,tail=29)
+        start = 0
+        for group,count in expected.items():
+            if self.groups[group]!=list(range(start,start+count)):
+                raise ValueError(f'Unexpected handle layout for {group}')
+            start += count
+        legs = [self.origins[self.groups[g]] for g in LIMBS]
+        self.distances = [np.r_[0,np.linalg.norm(np.diff(line,axis=0),axis=1).cumsum()]
+                          for line in legs]
+        self.bind_frames = [guides.frame(line) for line in legs]
         self.pack()
         self.ref_limb = [self.src_curve(self.hsrc,k) for k in range(4)]
         self.tail_len = np.linalg.norm(np.diff(self.origins[self.groups['tail']],axis=0),axis=1)
@@ -254,9 +270,16 @@ class Candidate:
 
     def target(self, index):
         """Compute the 87 target transforms from a single sample."""
-        return self.map_pose(*self.tables.pose(index))
+        return self.guided_target(index)[0]
 
-    def map_pose(self, p, rot):
+    def guided_target(self, index):
+        p,rot = self.tables.pose(index)
+        mode = guides.measure(p,rot)
+        return self.map_pose(p,rot,mode),mode
+
+    def map_pose(self, p, rot, mode=None):
+        if mode is None:
+            mode = guides.measure(p,rot)
         c, a = self.origins, self.hsrc
         q = c.copy()
         r = np.broadcast_to(np.eye(3),(self.n,3,3)).copy()
@@ -301,8 +324,9 @@ class Candidate:
 
         for k in range(4):
             self.limb(k,p,rot,q,r,seated,prone,sideways,stepping)
+        guides.targets(self,p,q,r,mode)
         self.separate_feet(p,rot,q,r)
-        self.clear_chin(q,r,head,w)
+        self.clear_chin(q,r,r[self.head],w)
         self.tail(p,q,r,seated)
         return np.concatenate([r.transpose(0,2,1),q[:,None,:]],axis=1)
 

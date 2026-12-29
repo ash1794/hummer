@@ -109,9 +109,9 @@ def audit(s, x, target, index):
 
 def evaluate(solver, projector, index):
     s = solver.s
-    target = s.target(index)
-    x = solver.solve(target)
-    active = projector.correct(x)
+    target,mode = s.guided_target(index)
+    x = solver.solve(target,mode)
+    active = projector.correct(x,mode)
     report,palette = audit(s,x,target,index)
     d = s.tables.d
     report.update(index=index,clip=str(d['clip'][index]),tick=int(d['tick'][index]),active=active)
@@ -141,7 +141,7 @@ def save(s, source, tracks_path, path, reports, matrices):
         for key in ('frameLow','frameHigh'):
             values[key] = labels[values[key]-1]
     failed = [label for label,r in zip(labels,reports,strict=True) if r['errors']]
-    tools = ('recorded.py','retarget.py','pose_fit.py','strain.cpp','study.py','rig.py','verify.py','contact.cpp')
+    tools = ('recorded.py','retarget.py','pose_fit.py','pose_guides.py','strain.cpp','study.py','rig.py','verify.py','contact.cpp')
     summary = dict(
         scope='Offline matrix replay on sampled post-IK ticks. No runtime renderer, subframe or accessory coverage.',
         source={k:digest(source/(k+'.npz')) for k in PARTS}, tracks=digest(tracks_path),

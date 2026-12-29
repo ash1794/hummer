@@ -9,6 +9,7 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve, inv
 from scipy.sparse import csr_matrix, diags
 
+from pose_guides import Surfaces
 from retarget import rotation
 
 
@@ -64,13 +65,47 @@ class Reduced:
         rhs = np.diag(stiff.ravel())*self.free[:,None]-K*self.hard[None,:]
         self.fixed[self.free] = cho_solve(factor,rhs[self.free])
 
-    def solve(self, target):
+        self.surfaces = None
+        self.guides = []
+        if not hasattr(s,'distances'):
+            return
+        self.surfaces = Surfaces(self)
+        # Pre-factor changes to position stiffness in Posture.strengths order.
+        seat,prone,air,wash,landing = stiffness = np.zeros((5,s.n))
+        seat[14:36] = np.tile([3,10,16,16,22,18,17,13,17,16,0],2)
+        seat[2:5] = [5,15,36]
+        prone[36:58] = np.tile([2,8,11,11,9,10,12,9,7,5,0],2)
+        prone[:2] = [15,7]
+        prone[s.groups['neck']] = [1,2,5,6,7,7,6,4,0]
+        air[14:58] = 7
+        wash[s.groups['neck']] = [1,2,6,9,10,10,8,4,0]
+        landing[36:58] = np.tile([2,7,13,10,8,7,6,6,8,4,0],2)
+        for row in stiffness:
+            delta = np.zeros_like(stiff)
+            delta[:,3] = row
+            delta = np.diag(delta.ravel())*self.free[:,None]
+            factor = cho_factor((self.M+delta)[self.free,:][:,self.free],lower=True)
+            update = cho_solve(factor,self.B[self.free])
+            fixed = self.fixed.copy()
+            fixed[self.free] = cho_solve(factor,(rhs+delta)[self.free])
+            self.guides.append((update-self.update,fixed-self.fixed))
+
+    def solve(self, target, mode=None):
         x = target.reshape(-1,3)
         fixed = self.fixed@x
+        update = self.update
+        if mode is not None:
+            for value,(u,f) in zip(mode.strengths,self.guides,strict=True):
+                if value>0:
+                    fixed += value*(f@x)
+                    update = update+value*u
         for _ in range(15):
             R = rotation((self.B.T@x).reshape(-1,3,3))
             x = fixed.copy()
-            x[self.free] += self.update@R.reshape(-1,3)
+            x[self.free] += update@R.reshape(-1,3)
+            if mode is not None:
+                self.surfaces.apply(x,mode)
+                self.surfaces.stretch(x,mode)
         return x.reshape(-1,4,3)
 
 
@@ -78,6 +113,7 @@ class Project:
     """Project in the fit metric, leaving head and paw controls fixed."""
 
     def __init__(self, solver, library):
+        self.surfaces = solver.surfaces
         s = self.s = solver.s
         metric = solver.M.copy()
         metric[solver.hard,:] = 0
@@ -108,7 +144,7 @@ class Project:
         lib.strain_release.restype = None
         self.ref = lib.strain_new(len(s.v),len(f),gram.shape[1],*(p.ctypes.data for p in self.arrays))
 
-    def correct(self, x):
+    def correct(self, x, mode=None):
         s = self.s
         if (x.shape!=(s.n,4,3) or x.dtype!=np.float64 or not x.flags.c_contiguous
                 or not x.flags.writeable or not np.isfinite(x).all()):
@@ -122,7 +158,34 @@ class Project:
             self.lib.strain_volume(self.ref,x.ctypes.data,s.mesh.volume[0],
                                    4*s.groups['tail'][0],len(s.body['f']))
             relax(3)
-        return relax(20)
+        if mode is None or not mode.seat:
+            return relax(20)
+
+        self.surfaces.collar(x.reshape(-1,3),mode)
+        self.surfaces.press(x.reshape(-1,3),mode)
+        relax(4)
+        # Restore flank volume while leaving the neck, tail and rigid anchors alone.
+        before = x.copy()
+        self.lib.strain_volume(self.ref,x.ctypes.data,s.mesh.volume[0],
+                               4*s.groups['tail'][0],len(s.body['f']))
+        gain = np.zeros(s.n)
+        gain[:5] = [.34,1.,1.15,.91,.45]
+        gain[1:4] += [.45,.32,.20]
+        gain[1:4] += mode.twist*np.array([.94,1.,.46])
+        gain[14:36] = .52
+        gain[36:58] = .23
+        gain[:1] *= 1-mode.twist
+        x[:] = before+mode.seat*gain[:,None,None]*(x-before)
+        relax(14)
+        # Ease the staggered left hock inwards. The spring preload is internal.
+        # Relax against the real floor after each push and audit the replay.
+        x[29:35,3,0] -= .24*mode.seat*np.array([.43,.71,1,.82,.47,.16])
+        H,W = self.surfaces.soles
+        for _ in range(3):
+            z = x.reshape(-1,3)[:,2]
+            z += .78*mode.seat*W@(np.array([.12,.04,.07,.34,.065,-.04,.07,.39])-H@z)
+            relax(6)
+        return relax(24)
 
     def __del__(self):
         if getattr(self,'ref',None):

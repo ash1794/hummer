@@ -211,6 +211,12 @@ class Rig:
         for name, ids in self.groups.items():
             values = getattr(controls, name)
             if name == 'head' or name == 'tail':
+                if name == 'head':
+                    # Support a tucked chin as a flexed forearm comes up.
+                    # The last cervical joint remains rigid with the skull.
+                    flex = -min(controls.fore_l[1],controls.fore_r[1])
+                    settle = smooth((flex-70.)/24)*smooth((controls.head[0]-28.)/17)
+                    move[ids[0],2] = .045*settle
                 previous = np.eye(3)
                 for j, i in enumerate(ids):
                     t = (j+1)/len(ids)
