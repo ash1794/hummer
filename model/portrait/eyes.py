@@ -151,7 +151,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     c, s = np.cos(a), np.sin(a)
     # The front face of the stroma runs from an elliptical, slightly
     # scalloped pupil margin to the circular ciliary region.
-    aperture = ((np.abs(c) / .123) ** 1.85 + (np.abs(s) / .128) ** 1.85) ** (-1 / 1.85)
+    aperture = ((np.abs(c) / .116) ** 1.85 + (np.abs(s) / .121) ** 1.85) ** (-1 / 1.85)
     aperture += .00045 * _periodic(rng, a, 70)
     band = np.linspace(0., 1., 128)[:, None]
     radius = aperture + band * (.235 - aperture)
@@ -169,7 +169,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     pigment *= np.clip(1. + variation, .14, 2.)[..., None]
     pigment = _mix((.004, .007, .005), pigment, _smooth(.0, .064, band))
     pigment = _mix(pigment, (.006, .005, .005), limbus)
-    pigment *= (.275 + .45 * _smooth(.12, -.055, radius * s))[..., None]
+    pigment *= (.335 + .59 * _smooth(.12, -.055, radius * s))[..., None]
     # Tiny trabecular gaps and shorter branching fibres break up the
     # spokes, particularly where the collarette crosses the iris.
     gaps = _periodic(rng, a + .037 * np.sin(19. * band + 4. * a), 193)
@@ -198,14 +198,15 @@ def _iris(eye, scale, centre, axis, material, rng):
 def _nose(body, nose, scale):
     points = _points(nose, scale)
     x, y, z = points.T
-    x = np.abs(x)
+    x = np.abs(x) / 1.073
+    z = z + .005
     inset = y - y.min()
     # Turn over the pale bridge into a deeper rose septum. Follow the
     # alar recess in three dimensions, leaving the curled lower lip pink.
     pad = _smooth(-.483, -.615, z)
-    rgb = _mix((.742, .331, .291), (.563, .107, .122), pad)
+    rgb = _mix((.758, .238, .271), (.457, .066, .089), pad)
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
-    rgb = _mix(rgb, (.303, .052, .071), septum)
+    rgb = _mix(rgb, (.169, .026, .043), septum)
     arch = -.590 + .205 * (x - .122) - 1.34 * (x - .127) ** 2
     opening = np.exp(-((z - arch) / (.023 - .011 * _smooth(.137, .183, x))) ** 4)
     rim = _smooth(.066, .096, x) * _smooth(.198, .173, x)
@@ -232,10 +233,10 @@ def _nose(body, nose, scale):
     cells = nt.nodes.new('ShaderNodeTexVoronoi')
     cells.feature = 'DISTANCE_TO_EDGE'
     cells.location = (-1010, 40)
-    cells.inputs['Scale'].default_value = 89. / scale
+    cells.inputs['Scale'].default_value = 42. / scale
     noise = nt.nodes.new('ShaderNodeTexNoise')
     noise.location = (-1010, -330)
-    noise.inputs['Scale'].default_value = 197. / scale
+    noise.inputs['Scale'].default_value = 105. / scale
     noise.inputs['Detail'].default_value = 3.
     nt.links.new(p.outputs['Object'], cells.inputs['Vector'])
     nt.links.new(p.outputs['Object'], noise.inputs['Vector'])
@@ -247,8 +248,8 @@ def _nose(body, nose, scale):
     nt.links.new(noise.outputs['Fac'], rise.inputs[2])
     bump = nt.nodes.new('ShaderNodeBump')
     bump.location = (-480, 0)
-    bump.inputs['Strength'].default_value = .49
-    bump.inputs['Distance'].default_value = .00278 * scale
+    bump.inputs['Strength'].default_value = .76
+    bump.inputs['Distance'].default_value = .009 * scale
     nt.links.new(rise.outputs[0], bump.inputs['Height'])
     nt.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
     _assign(nose, mat)
@@ -261,13 +262,14 @@ def _contour(body, scale, side, a):
     edge by bisection and sample the outer skin just beyond the crest.
     The trace deliberately skips the back of the socket.
     """
-    origin = np.array((.497, -.014 + .006 * side))
+    origin = np.array((.497, -.024 + .006 * side))
     ca, sa = np.cos(a), np.sin(a)
-    rays = np.stack((.235 * ca, .153 * sa + .060 * ca), axis=-1)
+    rays = np.stack((.235 * ca, .130 * sa + .050 * ca), axis=-1)
 
     def depth(x, z):
         source = Vector(_HEAD + scale * np.array((side * x, -1.54, z)))
-        hit, pos, _, _ = body.ray_cast(source, (0, 1, 0), distance=.802 * scale)
+        # Stop before reaching the back of the narrow medial socket.
+        hit, pos, _, _ = body.ray_cast(source, (0, 1, 0), distance=.704 * scale)
         return (_HEAD[1] - pos.y) / scale if hit else 0.
 
     def filter_loop(v):
@@ -286,7 +288,11 @@ def _contour(body, scale, side, a):
     edge = filter_loop(filter_loop(np.array(ratios)))
     rim = origin + (edge[:, None] + .010 / .171) * rays
     front = filter_loop(np.array([depth(*p) for p in rim]))
-    if front.min() <= .74:
+    # Checking the range alone misses a rear-wall hit at the inner canthus.
+    # Measure the axial offset against the globe at the actual contact radius.
+    vx, vz = (origin + edge[:, None] * rays).T
+    globe = .687 + np.sqrt(np.maximum(0., _RADIUS**2 - (vx-.402)**2 - (vz-.004)**2))
+    if front.min() <= .82 or np.max(np.abs(front-globe)) > .070:
         raise ValueError('Lid contour does not match the neutral head and scale')
     return origin, rays, edge, front
 

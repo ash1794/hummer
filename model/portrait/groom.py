@@ -68,7 +68,8 @@ def strand(p, n, scale, rng, per_area):
     c = -2.1*x+1.4*y+4.94*z
     combed = np.sin(a+.77*np.sin(c)) + .66*np.sin(b+np.sin(a))
     ripple = np.sin(2.52*a+np.sin(2.1*c)+b) * np.cos(1.6*b+1.2*np.sin(c))
-    wave = .074*combed+.072*ripple
+    fine = smooth(7.98,9.06,z)*smooth(-.14,-1.2,y)
+    wave = (.081+.026*fine)*combed+.088*ripple
     # Tangent-plane nearest lock attractor. World-space bundle fields are
     # continuous through UV seams and a change of vertex ordering.
     q = p / (.050+.105*open_coat[:, None])
@@ -103,12 +104,12 @@ def strand(p, n, scale, rng, per_area):
               *smooth(1.54,1.14,abs(x))*(1.-inner))
     rgb *= (1. - .18*temple*eumelanin)[:,None]
     rgb = mix(rgb,np.asarray([.80,.71,.58],dtype='f4'),
-              (smooth(1.3,1.72,R[8])*eumelanin*temple)[:, None])
-    tick = np.clip(1. + (.115+.458*eumelanin)*R[7]-.045*down+.079*guard, .27, 1.82)
+              (smooth(1.20,1.68,R[8])*eumelanin*temple)[:, None])
+    tick = np.clip(1. + (.188+.592*eumelanin+.105*fine)*R[7]-.045*down+.079*guard, .27, 1.82)
     rgb = np.clip(rgb*tick[:, None], .004, .98)
     # Tone down specular bloom on the dark tips. Maintain individual
     # longitudinal stripes even under a large backlight.
-    rgb = np.power(rgb, 1.185 - .16*smooth(.23,.65,rgb[:,1])[:,None])
+    rgb = np.power(rgb, 1.226 - .20*smooth(.23,.65,rgb[:,1])[:,None])
     rgb *= (1.-.16*plume)[:,None]
     positions = np.empty((len(x), 6, 3), np.float32)
     for i, t in enumerate([0., .17, .37, .59, .81, 1.]):
@@ -117,7 +118,7 @@ def strand(p, n, scale, rng, per_area):
         # Initial lift keeps the root clear, then the hair bends under its
         # own weight. Nearby fibres softly converge at 70% of their length.
         out = steep*(t+.15*arc) + .035*t*(1.-t)*R[0]
-        sideways = t*sweep + .325*attraction*t*(1.+.66*arc)
+        sideways = t*sweep + (.352+.16*fine)*attraction*t*(1.+.66*arc)
         sideways += curl*arc + fringe*np.sin(2*np.pi*t)
         pos = p+size[:, None]*(planar[:, None]*guide+out[:, None]*n+sideways[:, None]*u)
         pos -= (.0018*(1.-t)**5) * n

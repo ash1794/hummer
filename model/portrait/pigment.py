@@ -6,7 +6,6 @@ In Blender +X is the cat's left, -Y points towards the nose, and Z is height.
 
 import numpy as np
 
-
 # A fixed periodic lattice gives continuous ticking between neighbouring roots.
 # Use separate strides so a displacement on one axis does not repeat on another.
 _LATTICE = np.random.RandomState(729).uniform(-1, 1, 65536).astype(np.float32)
@@ -58,10 +57,10 @@ def _lids(c, x, y, z, side):
     # meets the dark waterline even at the two differently angled canthi.
     u = (x - .497) / .236
     dz = z - .003 * side
-    mid = .061*u - .014 - .029*u*u + .013*u*u*u + .003*side - .002*u*side
+    mid = .047*u - .011 - .009*u*u + .014*u*u*u + .003*side - .002*u*side
     above = _step(-.038, .058, dz - mid)
-    v = (dz - mid) / (.153 - .009*above + .003*side + .003*u)
-    shape = .999 + (.514 - .369*above)*u*u + .180*u**4 + .101*u
+    v = (dz - mid) / (.150 - .039*above + .003*side - .001*u)
+    shape = .999 + (.354 - .892*above)*u*u + .224*u**4 + .043*u + .179*above*u
     r = .171 * (np.sqrt(u*u + v*v*shape) - 1)
     front = _step(.43, .66, y)
     tear = _stroke(x - .259 + .19*(z + .153), .035) * _stroke(z + .16, .062)
@@ -76,7 +75,7 @@ def _lids(c, x, y, z, side):
 
 def _muzzle(c, x, y, z):
     # Lip step and the lower end of the philtrum under the leather.
-    lip = -.848 - .055*_step(.012, .210, x) + .078*_step(.193, .455, x)
+    lip = -.868 - .027*_step(.012, .210, x) + .077*_step(.193, .455, x)
     arc = _stroke(z - lip, .011) * _step(.407, .115, x)
     cleft = _stroke(x, .013) * _step(-.868, -.813, z) * _step(-.655, -.727, z)
     rim = _stroke(z + .466 + 2.76*x*x, .071) * _stroke(x, .237)
@@ -164,7 +163,7 @@ def _head(c, points, normals, scale):
     fine = _noise(69*crest, 13*y, 15*z)
     streak = _noise(159*crest, 22*y, 26*z)
     grain = .54*fine + .46*streak
-    edge = .042*swirl + .064*grain
+    edge = .035*swirl + .071*grain
     # The two sides of the white blaze meet in a narrow, offset peak.
     levels = [.10, .225, .35, .48, .56, .67, .746, .85, .95, 1.06]
     left = _line(z, levels, [.58, .358, .31, .249, .192, .088, .015, -.032, -.011, -.01])
@@ -172,7 +171,7 @@ def _head(c, points, normals, scale):
     # Use the distance to both borders through the crown. The narrowest
     # part of the blaze lies entirely on one side of the skull midline.
     border = np.maximum(a - left, -a - right)
-    softness = .063 + .088*_step(.52, .29, z)
+    softness = .043 + .087*_step(.52, .29, z)
     blaze = _step(-softness, softness, border + edge)
     front = _step(-.09, .41, y)
     # Fall of the cap around the cheekbones, then up behind the ears.
@@ -188,40 +187,66 @@ def _head(c, points, normals, scale):
     outer_l = _line(z, stations, [.36, .293, .241, .190, .168, .196, .241, .283])
     outer_r = _line(z, stations, [.44, .382, .303, .242, .221, .213, .201, .279])
     outer = _mix(outer_r, outer_l, across)
-    inner = outer - .093 - .033*across
-    t = x + .48*edge + .021*np.sin(14*y + 3*z + skew)
-    fork = _stroke(t - outer, .034 + .012*grain)
-    fork *= _step(.201, .491, z - .096*(1 - skew))
-    fork = np.maximum(fork, _stroke(t - inner, .043)*_step(.495, .683, z))
-    fork *= _step(-.24, .3, y)
-    crown = _step(.8, .21, y) * _step(.83, .30, x) * _step(-.27, .48, z)
-    rails = np.cos(37*crest + .64*swirl + .49*grain + .17*np.sin(16*y + 6*x))
-    bars = np.maximum(fork, crown*(.44 + .37*rails + .17*grain))
-    # Ochre flanks and a dark, cool centre. Keep the superciliary arcs pale.
-    warm = _step(.156, .68, x + .07*swirl) * _step(-.88, .26, y)
-    color = _dye((.236, .194, .16), (.449, .285, .164), warm)
-    color *= np.clip(1 + .30*swirl + .57*grain, .52, 1.45)[:, None]
-    color = _dye(color, _INK, _step(.028, .874, bars))
+    # Shorter, closer-set points over the right eye. The longer left
+    # fork opens around the tip of the white blaze.
+    inner = outer - .071 - .059*across - .024*swirl
+    inner += .042*_step(.91, .53, z)*across
+    t = x + .72*edge + .023*np.sin(14*y + 3*z + skew)
+    # Let the dark hairs overlap the off-centre blaze in thin broken forks.
+    fork = _stroke(t - outer, .03 + .013*grain + .004*swirl)
+    fork *= _step(.229, .471, z - .079*(1 - skew) + .062*grain)
+    split = _step(.471, .667, z + .093*swirl + .069*skew)
+    fork = np.maximum(fork, _stroke(t - inner, .022 + .005*across)*split)
+    fork *= _step(-.24, .3, y) * _step(-.686, -.107, grain + .24*swirl)
+    crown = _step(.84, .23, y) * _step(.81, .33, x) * _step(-.27, .48, z)
+    rails = np.cos(37*crest + .88*swirl + .57*grain + .29*np.sin(16*y + 6*x))
+    bars = np.maximum(fork, crown*(.35 + .38*rails + .25*grain))
+    # Fawn temples, a silvery parting, and a pale tuft over each eye.
+    warm = _step(.119, .449, x + .06*swirl) * _step(-.88, .24, y)
+    color = _dye((.338, .314, .285), (.723, .479, .257), warm)
+    frost = _stroke(a + .029 + .042*swirl, .097)*_step(.38, .64, z)*front
+    color = _dye(color, (.634, .603, .548), frost)
+    color *= np.clip(1 + .26*swirl + .65*grain, .34, 1.34)[:, None]
     temple = _stroke(x - 1.15 + .43*z, .139)*_stroke(z - .24, .24)*_step(.96, .33, y)
-    color = _dye(color, (.098, .059, .039), .73*temple)
-    brow = _stroke(z - .169 - .13*(x - .5) + .026*swirl, .171) * _stroke(x - .578, .348)
-    color = _dye(color, (.718, .614, .492), brow*front)
+    color = _dye(color, (.108, .074, .041), .67*temple)
+    brow = _stroke(z - .177 - .18*(x - .5) + .031*swirl, .144) * _stroke(x - .566, .373)
+    color = _dye(color, (.736, .621, .482), brow*front)
+    tick = _step(.318, .643, .61*fine + .54*streak + .18*swirl)
+    dark = np.maximum(_step(.13, .821, bars), .91*tick)
+    # A few light shafts run between the broken ink marks.
+    shafts = _step(.252, .597, .61*fine - .51*streak + .17*swirl)
+    color = _dye(color, (.019, .017, .017), dark)
+    color = _dye(color, (.806, .705, .524), .77*shafts)
+    cap = np.maximum(cap, _step(.053, .611, fork)*_step(.258, .507, z))
     c = _dye(c, color, cap)
-    # The lateral canthus sends one dark arc towards the ear, with a shorter
-    # fork turning into the white cheek. A second russet line lies below.
-    cheek = _noise(16*a, 9*y, 85*z - 16*y)
-    marks = z + .017*cheek + .018*swirl
+    # Two cheek stripes diverge from a shorter fork under the outer canthus.
+    # A narrow cream gap follows the jaw and opens up towards the ears.
+    cheek = _noise(16*a, 9*y, 83*z - 21*y)
+    hair = _noise(21*a, 15*y, 163*z - 48*y)
+    marks = z + .019*cheek + .014*swirl + .01*hair
     path = _line(angle, [.60, .68, .795, .925, 1.12, 1.38, 1.57, 1.92],
-                 [.047, .049, .019, -.064, -.176, -.228, -.206, -.112])
-    upper = _stroke(marks - path, .026 + .057*_step(.68, 1.18, angle))
-    upper *= _step(.596, .69, angle) * _step(1.91, 1.205, angle)
-    hook = _stroke(z + .039*cheek + .218 - .49*(angle - .696), .073)
-    hook *= _step(.458, .89, angle) * _step(1.044, .87, angle)
-    lower = _stroke(marks - path + .193 + .02*cheek, .066) * _step(.704, .978, angle) * _step(1.7, 1.12, angle)
-    cream = _stroke(x - .74, .226)*_stroke(z + .137 - .187*(x - .65), .16)
-    c = _dye(c, (.705, .615, .491), cream*front)
-    c = _dye(c, (.112, .059, .041), .92*lower)
-    c = _dye(c, (.047, .026, .019), _step(.021, .978, np.maximum(upper, hook*.789)))
+                 [.047, .049, .022, -.042, -.146, -.192, -.168, -.087])
+    path += .024*skew*np.sin(6*angle - 4.1)
+    upper = _stroke(marks - path, .021 + .033*_step(.68, 1.18, angle))
+    upper *= _step(.596, .69, angle) * _step(1.76, 1.19, angle)
+    hook = _stroke(marks + .205 - .49*(angle - .68), .042)
+    hook *= _step(.468, .687, angle) * _step(1.083, .851, angle)
+    lower = _stroke(marks - path + .222 + .026*cheek + .019*skew, .066)
+    lower *= _step(.784, 1.034, angle) * _step(1.69, 1.138, angle)
+    cream = _stroke(x - .74, .239)*_stroke(z + .138 - .187*(x - .65), .157)
+    part = _stroke(marks - path + .121, .062) * _step(1.72, 1.29, angle) * _step(.51, .74, angle)
+    c = _dye(c, (.754, .596, .392), np.maximum(cream*front, .86*part))
+    tuft = .61*cheek + .39*hair
+    pepper = _step(.081, .441, tuft + .21*swirl)
+    plume = _stroke(z + .179 - .29*(angle - .714), .119)
+    plume *= _step(.463, .591, angle) * _step(1.37, .883, angle)
+    c = _dye(c, (.174, .084, .037), _step(.021, .82, lower))
+    stripe = np.maximum(upper, hook*(.59 + .21*across + .32*tuft))
+    c = _dye(c, (.041, .026, .021), _step(.039, .773, stripe))
+    c = _dye(c, (.021, .017, .015), pepper*plume)
+    # Separate pale shafts pick out the edges of the lower stripe.
+    silver = _step(.101, .572, .48*cheek - .63*hair - .11*swirl)
+    c = _dye(c, (.788, .699, .539), .71*silver*np.maximum(plume, lower))
     lid = (x < 1.02) & (y > .42) & (abs(z) < .4)
     c[lid] = _lids(c[lid], x[lid], y[lid], z[lid], side[lid])
     mouth = (x < .65) & (y > 1.02) & (z < -.28)
@@ -232,69 +257,84 @@ def _head(c, points, normals, scale):
 
 
 def _saddle(c, x, y, z):
-    # Irregular, two-lobed patch on the right. Only the shoulder lobe crosses
-    # the midline fully, leaving a thin dark streak above the left flank.
+    # The broad double lobe is on the anatomical right. On the left the
+    # same patch comes to one narrow point behind the white shoulder.
     cloud = _noise(3.1*x, 2.8*y, 2.9*z)
     fleck = _noise(18*x, 14*y + 8*z, 9*z)
     rough = _noise(51*x, 39*y + 27*z, 24*z)
-    fringe = .095*cloud + .069*fleck + .038*rough
-    along = y + fringe + .082*np.sin(3*x + 4*z)
+    fringe = .083*cloud + .066*fleck + .04*rough
+    along = y + fringe + .069*np.sin(3*x + 4*z)
     right = _line(along,
                   [.72, .94, 1.08, 1.25, 1.51, 1.77, 2.06, 2.30, 2.48, 2.66, 2.88,
                    3.09, 3.38, 3.86, 4.24, 4.64, 4.98, 5.33, 5.70, 5.94],
                   [8.6, 8.08, 7.50, 6.41, 5.86, 5.63, 5.71, 5.97, 6.36, 6.72, 6.84,
                    6.64, 6.51, 6.56, 6.69, 7.10, 7.53, 7.88, 8.24, 8.61])
     left = _line(along,
-                 [.73, 1.04, 1.22, 1.49, 1.84, 2.23, 2.52, 2.87, 3.13, 3.36,
-                  3.59, 3.81, 4.12, 4.44, 5.24, 5.64],
-                 [8.6, 8.0, 7.49, 6.6, 6.03, 5.77, 5.71, 5.84, 6.13, 6.59,
-                  7.07, 7.56, 7.97, 8.18, 8.30, 8.69])
-    edge = _mix(right, left, _step(-.19, .38, x))
-    dye = _step(-.086, .075, z - edge + fringe)
-    spur = _step(3.38, 4.28, y) * _step(5.93, 5.24, along) * _step(7.76, 8.13, z)
-    dye = np.maximum(dye, spur*_step(.22, .03, abs(x - .165 + fringe)))
-    # Short, broken bars spread from a dark dorsal track toward the shoulder.
-    slope = 1.03*(8.21 - z) + .77*abs(x)
-    phase = 7.9*y + .97*slope + .82*np.sin(2.4*y + 2*slope) + 1.7*cloud + .84*fleck
+                 [.73, 1.04, 1.22, 1.49, 1.71, 1.85, 2.04, 2.23, 2.38, 2.56,
+                  2.71, 2.91, 3.12, 3.46, 3.99, 4.55, 4.96, 5.33, 5.78],
+                 [8.6, 8.0, 7.55, 6.97, 6.41, 6.06, 5.76, 5.65, 5.84, 6.39,
+                  7.18, 7.91, 8.05, 8.01, 8.05, 8.11, 8.08, 8.33, 8.57])
+    edge = _mix(right, left, _step(-.24, .37, x))
+    # White notches pinch the saddle behind the shoulder blades. A
+    # sloping back edge leaves a dark point just left of the spine.
+    notch = _stroke(along - 2.89 + .09*x, .209)
+    edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))
+    edge += _step(4.49, 5.58, along)*(.178 - .23*x + .08*cloud)
+    dye = _step(-.111, .106, z - edge + fringe)
+    # A tapered spur of dark hair runs along the spine above the white flank.
+    spur = _step(3.38, 4.28, y) * _step(5.97, 5.33, along) * _step(7.92, 8.16, z)
+    dye = np.maximum(dye, spur*_step(.239, .064, abs(x - .248 + fringe)))
+    # Interrupted brown-grey streaks part at the spine. Sparse black tips
+    # and oat-coloured hairs break up the larger marks on the shoulder.
+    fall = 1.03*(8.21 - z) + .77*abs(x)
+    phase = 7.9*y + .97*fall + .82*np.sin(2.4*y + 2*fall) + 1.7*cloud + .84*fleck
     bars = _step(.02, .95, np.sin(phase))
-    spine = _stroke(x + .035*cloud, .245)
-    dark = .58*bars + .34*spine + .13*cloud
-    tone = _dye((.192, .153, .124), (.311, .191, .105), _step(-.62, .77, cloud + .15*fleck))
-    coat = _dye(tone, _INK, np.clip(dark, 0, .95))
-    coat *= np.clip(1 + .23*cloud + .53*fleck + .55*rough, .38, 1.65)[:, None]
+    spine = _stroke(x + .055*cloud, .193)
+    streak = _noise(23*x, 25*y + 18*z, 4*z)
+    dark = .31*bars + .33*spine + .28*cloud + .21*streak
+    tone = _dye((.186, .169, .149), (.292, .195, .118), _step(-.67, .67, cloud + fleck))
+    coat = _dye(tone, (.047, .038, .036), np.clip(dark, 0, .91))
+    tips = _step(.225, .665, .67*streak + .46*fleck + .49*rough)
+    coat = _dye(coat, _INK, tips)
+    straw = _step(.29, .79, .59*rough - .73*streak + .41*fleck)
+    coat = _dye(coat, (.541, .459, .358), straw)
+    coat *= np.clip(1 + .26*cloud + .63*fleck + .71*rough, .32, 1.74)[:, None]
     return _dye(c, coat, dye)
 
 
 def _legs(c, x, y, z):
-    # Marked forearm, warm along the outside and dark across the flexors.
-    # White toes climb up the front of the carpus.
+    # The left wrist mark covers the inside and rear, with dark roots
+    # turning to smoke and buff at the irregular white cuff.
     cloud = _noise(11*x, 8*y, 5*z)
     tick = _noise(51*x, 48*y, 25*z)
     rough = .068*cloud + .049*tick
-    rear = _step(-.07, .31, y - .131*z)
-    inside = _step(.74, .40, x)
-    top = 2.65 - .49*_step(.48, .776, x) + .47*rear + .09*cloud
-    toe = .574 + .189*_step(.41, .78, x) - .188*rear + .15*_stroke(x - .602, .062)
-    mark = _step(.092, -.095, z - top + rough) * _step(-.05, .074, z - toe + rough)
-    mark *= _step(.26, .412, x) * _step(1.65, 1.03, y)
+    rear = _step(-.11, .30, y - .131*z)
+    inside = _step(.77, .39, x)
+    top = 2.37 - .76*_step(.51, .794, x) + .62*rear + .115*cloud
+    toe = .574 + .28*_step(.41, .78, x) - .188*rear + .15*_stroke(x - .602, .062)
+    mark = _step(.196, -.175, z - top + rough) * _step(-.108, .132, z - toe + rough)
+    side = x - .153*(y - .131*z) + .057*cloud
+    mark *= _step(.908, .719, side) * _step(.26, .393, x) * _step(1.65, 1.03, y)
     stripe = _step(-.35, .77, np.sin(12.1*z + 5*x + 3.9*y + 1.25*cloud))
-    brown = _dye((.371, .242, .145), (.142, .119, .10), inside)
-    dark = np.clip(.27*stripe + .29*inside + .71*rear + .09*cloud, 0, .98)
-    coat = _dye(brown, _INK, dark)
-    coat *= np.clip(1 + .56*cloud + .48*tick, .48, 1.63)[:, None]
+    brown = _dye((.351, .248, .156), (.223, .205, .187), inside)
+    dark = np.clip(.33*stripe + .26*inside + .45*rear + .33*cloud, .03, .93)
+    coat = _dye(brown, (.035, .031, .031), dark)
+    coat = _dye(coat, (.538, .516, .478), _step(.187, .692, .89*tick - .26*cloud))
+    coat *= np.clip(1 + .49*cloud + .61*tick, .39, 1.75)[:, None]
     c = _dye(c, coat, mark)
     # The dark back of the left hock has a narrow white break. A smaller
     # isolated spot is on the inside of the other hind leg, above the foot.
     calf = _line(z, [.41, .86, 1.53, 2.57, 3.13, 3.76, 4.33, 4.81, 5.20, 5.57],
                  [9.93, 9.87, 9.81, 9.79, 9.42, 8.95, 8.58, 8.46, 8.34, 8.17])
-    edge = y - calf - .15*(x - .94) + rough
+    fan = _stroke(z - 3.34, .82)*_step(.64, 1.09, x)
+    edge = y - calf - .15*(x - .94) + .303*fan + rough
     gap = z + .41*(y - 9.931) + .34*(x - .87) + rough
     hock = _step(-.08, .085, edge) * _step(.24, .49, x)
     hock *= _step(.29, .58, gap)*(1 - _step(1.89, 2.13, gap)*_step(2.71, 2.48, gap))
     hock *= _step(5.77, 5.18, z)
     spot = _step(1.1, .77, ((y - 6.95 - .56*(z - 1.23))/.31)**2 + ((z - 1.23)/.495)**2 + 3.8*rough)
     spot *= _step(-.13, -.66, x)*_step(-.854, -.651, x)
-    dark = _dye((.124, .079, .049), _INK, np.clip(.59 + .25*cloud + .28*tick, 0, 1))
+    dark = _dye((.181, .141, .109), _INK, np.clip(.48 + .37*cloud + .42*tick, 0, 1))
     return _dye(c, dark, np.maximum(spot, hock))
 
 
@@ -353,16 +393,20 @@ def _tail(c, x, y, z):
     seat *= _step(5.31, 6.32, z + .19*cloud) * _step(1.16, .73, abs(x + fringe))
     mask = np.maximum(seat, _step(.71, .47, np.sqrt(best) - .065*cloud))
     dorsal = _step(-.19, .18, z - _line(along, _TAIL[:, 3], _TAIL[:, 2]) + .19*cloud)
-    base = _dye((.139, .089, .062), (.299, .176, .093), dorsal)
-    root = _stroke(x + .055*cloud, .28)*_step(3.03, .23, along)
-    base = _dye(base, (.053, .036, .027), .84*root)
-    base = _dye(base, (.096, .073, .058), _step(2.22, 5.54, along - cloud))
-    distance = along + fringe + .185*x + .157*dorsal
-    silver = np.maximum(_stroke(distance - 5.47, .407), _stroke(distance - 6.67, .389))
-    silver = np.maximum(silver, _stroke(distance - 7.81, .374))
-    band = _dye((.016, .014, .014), (.371, .338, .304), _step(.124, .977, silver))
-    ink = _dye(base, band, _step(3.92, 5.71, distance))
-    ink *= np.clip(1 + .41*cloud + .48*fine, .47, 1.59)[:, None]
+    base = _dye((.112, .092, .076), (.209, .144, .095), dorsal)
+    root = _stroke(x + .073*cloud, .28)*_step(3.03, .23, along)
+    base = _dye(base, (.055, .042, .035), .76*root)
+    base = _dye(base, (.097, .084, .078), _step(2.02, 5.54, along - cloud))
+    # Three uneven grey bands break into silver streaks below the ridge
+    # and give way to a nearly black brush tip.
+    distance = along + 1.33*fringe + .158*x + .134*dorsal
+    silver = np.maximum(_stroke(distance - 5.39, .378), _stroke(distance - 6.56, .364))
+    silver = np.maximum(silver, _stroke(distance - 7.79, .385))
+    silver *= np.clip(.91 - .18*dorsal + .38*cloud + .32*fine, .26, 1)
+    band = _dye((.025, .022, .022), (.261, .252, .235), silver)
+    ink = _dye(base, band, _step(3.94, 5.67, distance))
+    ink = _dye(ink, (.018, .015, .016), _step(8.03, 8.62, distance))
+    ink *= np.clip(1 + .47*cloud + .72*fine, .38, 1.75)[:, None]
     return _dye(c, ink, mask)
 
 
