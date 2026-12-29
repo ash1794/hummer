@@ -167,6 +167,8 @@ def bake(master, low, out, size, border):
     limits[eye] = LIMITS["eyelid"]
     limits[interior] = LIMITS["socket"]
     confidence = support(master, v, n, f, uv, limits)
+    if not np.any(confidence > 0.42):
+        raise ValueError("No reliable projection from the master")
     coverage = np.zeros((size, size), bool)
     normal_map = np.empty((size, size, 3), dtype="u2")
     normal_map[:] = [32768, 32768, 65535]
@@ -202,6 +204,8 @@ def bake(master, low, out, size, border):
         )
         angle = 2 * np.degrees(np.arcsin(error * 0.5))
         trace.append(np.column_stack((angle, distance[take], dot(basis[take, 2], source[take]))))
+    if not trace:
+        raise ValueError("No covered samples in the atlas")
     scan = np.vstack(trace)
 
     def summary(c):
@@ -217,8 +221,13 @@ def bake(master, low, out, size, border):
         }
 
     total = summary(counts)
+    empty = np.flatnonzero(counts[:, 0] == 0)
     total.update(
-        triangles_under_one_sample=int((counts[:, 0] == 0).sum()),
+        triangles_under_one_sample=len(empty),
+        unsampled_examples=[
+            {"face": int(i), "zone": str(zone[i]), "center": v[f[i]].mean(0).tolist()}
+            for i in empty[:16]
+        ],
         quantization_before_seam_fit_deg=stats(scan[:, 0]),
         samples_checked=len(scan),
         distance=stats(scan[:, 1]),
@@ -226,6 +235,9 @@ def bake(master, low, out, size, border):
         cage_limits=LIMITS,
         zones={z: summary(counts[zone == z]) for z in np.unique(zone).tolist()},
     )
+    for z, result in total["zones"].items():
+        if result["covered"] <= result["neutral_fallback"] + result["suppressed_hits"]:
+            raise ValueError(f"No reliable projection in zone {z}")
     total["dilated"] = dilate(normal_map, coverage, border)
     total["dilation_px"] = border
     total["seams"] = match_edges(low, normal_map, coverage)

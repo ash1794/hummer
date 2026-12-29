@@ -16,6 +16,8 @@ The default size is 4096. Smaller trials can use `--size 2048` or `--size 1024`.
 
 The master is `v, n, f` from the sculpt. The cage uses quads with named face zones `z` and the original `g.*` vertex groups. Blender coordinates have +Z up and the muzzle toward −Y. Place `Nose.npz`, `Eye.L.npz` and `Eye.R.npz` alongside the cage for the render pass.
 
+When the cage folder contains `retopo.json`, the bake checks its recorded digests for `Hummer.npz`, `body.npz` and the fitted inserts before unwrapping. Keep their original file names. A standalone cage without this manifest gets geometry and projection checks only. The report records the files used and the bake checks them again after rendering.
+
 | In body-uv.npz | Shape | Meaning |
 | --- | --- | --- |
 | `v` | V × 3 | Exact cage positions and order |
@@ -32,8 +34,10 @@ Use `normal.png` as linear RGB16, OpenGL +Y, in the Blender **Non-Color** space 
 
 ## Read the evidence
 
-- `report.json` records source and artifact digests, triangle continuity, continuous overlap checks, spacing, singular-value stretch ratios, projection outcomes by region and the seam comparison. A triangle with no texel center can still be covered by filtered neighbors. Inspect its region before reducing resolution.
+- `report.json` records source and artifact digests, triangle continuity, continuous overlap checks, spacing, singular-value stretch ratios, projection outcomes by region and the seam comparison. A triangle with no texel center can still be covered by filtered neighbors. Inspect `projection.unsampled_examples` for up to 16 locations before reducing resolution.
+- The audit reconstructs smooth normals from triangle angles and +U tangents from projected angles at each vertex and UV. This catches reversed directions even when all vectors are orthogonal and unit length. It allows maximum vector differences of 0.0005 for normals and 0.0001 for tangents to account for floating point precision in Blender. The full Blender reload check runs separately with views enabled.
 - `projection.png` shows direct hits in blue and reduced-confidence hits in green. Gold marks a recovered distance miss and violet a recovered orientation mismatch. Red marks an unresolved sample left at the cage normal. The confidence filter also suppresses unreliable groups of hits where a ray could jump between the lip of a fold and its back wall.
+- A bake stops before writing maps if the sculpt provides no usable samples for the whole mesh or for any named zone. Partial misses still require inspection. The report counts unresolved samples separately from hits suppressed by the confidence filter.
 - The normal map is fitted along both sides of each seam after dilation. Thirty-three samples per edge guide a regularized adjustment of the bilinear footprints. Sixty-four other samples per edge measure object-space angular differences before and after fitting. The quantization error in the report is measured before seam fitting.
 - With views requested, Blender saves `body-uv.blend`, reopens it and checks the packed image pixel digest and recomputed tangent frame. Look at bare and baked renders with the same camera and light, then compare the dense body with the same fitted inserts. The two side lights expose glancing highlights. Check the eyelid opening and ear edge directly because surface normals cannot move a silhouette.
 - Keep external review, actual motion, runtime verification and production replacement pending until independently cleared.

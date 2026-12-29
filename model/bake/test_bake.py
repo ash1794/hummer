@@ -6,8 +6,9 @@ import zlib
 from pathlib import Path
 
 import numpy as np
-from audit import check_seams, overlaps, unit, validate
-from project import decode, encode, frame, match_edges, project
+from audit import check_frame, check_seams, overlaps, unit, validate
+from bake import check_retopology
+from project import bake, decode, encode, frame, match_edges, project
 from raster import dilate, png, samples
 from seams import triangles
 
@@ -54,6 +55,37 @@ class Atlas(unittest.TestCase):
         low["uv"] = self.uv[:, ::-1]
         with self.assertRaisesRegex(ValueError, "flipped"):
             validate(low, source, 4096)
+        source["z"] = np.array(["Head"])
+        low["z"] = np.array(["Head", "Tail"])
+        with self.assertRaisesRegex(ValueError, "zones"):
+            validate(low, source, 4096)
+
+    def test_reversed_frame(self):
+        xyz = np.column_stack((self.unit_square, np.zeros(4)))[self.f]
+        normal = np.tile([0.0, 0.0, 1.0], (4, 1))
+        du = np.tile([1.0, 0.0, 0.0], (2, 1))
+        tangent = np.repeat(du[:, None], 3, axis=1)
+        args = xyz, self.f, self.uv
+        self.assertEqual(check_frame(*args, normal, tangent, du), (0, 0))
+        with self.assertRaisesRegex(ValueError, "Normals"):
+            check_frame(*args, -normal, tangent, du)
+        tangent[0, 0] *= -1
+        with self.assertRaisesRegex(ValueError, "Tangents"):
+            check_frame(*args, normal, tangent, du)
+
+    def test_mismatched_sources(self):
+        files = {"body.npz": "a", "Nose.npz": "b"}
+        proof = {"source": {"master/Hummer.npz": "c"}, "artifacts": files}
+        correct = {**files, "Hummer.npz": "c"}
+        check_retopology(correct, proof)
+        for key in correct:
+            damaged = correct.copy()
+            damaged[key] = "stale"
+            with self.assertRaisesRegex(ValueError, key):
+                check_retopology(damaged, proof)
+            del damaged[key]
+            with self.assertRaisesRegex(ValueError, key):
+                check_retopology(damaged, proof)
 
     def test_border(self):
         rgb = np.zeros((11, 11, 3), dtype="u2")
@@ -82,6 +114,31 @@ class Atlas(unittest.TestCase):
 
 
 class Projection(unittest.TestCase):
+    def test_absent_zone(self):
+        class Partial:
+            def query(self, p, n, w=None, ray=False):
+                distance = np.where(p[:, 0] < 0.5, 0.0, 12.0)
+                return p + distance[:, None], np.tile([0.0, 0.0, 1.0], (len(p), 1)), distance
+
+        one = np.array([[0.1, 0.1], [0.4, 0.1], [0.1, 0.4]])
+        uv = np.stack((one, one + 0.5))
+        low = {
+            "uv": uv,
+            "v": np.column_stack((uv.reshape(-1, 2), np.zeros(6))),
+            "f": np.arange(6).reshape(2, 3),
+            "n": np.tile([0.0, 0.0, 1.0], (6, 1)),
+            "tangent": np.tile([1.0, 0.0, 0.0, 1.0], (2, 3, 1)),
+            "z": np.array(["Head", "Tail"]),
+            "island": np.array([0, 1]),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "zone Tail"):
+                bake(Partial(), low, Path(folder), 32, 1)
+            low["v"] += 12
+            with self.assertRaisesRegex(ValueError, "from the master"):
+                bake(Partial(), low, Path(folder), 32, 1)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_asymmetric_slope(self):
         # +U points along world Y. +V therefore points along world -X.
         # A slope descending in +V must encode positive green.

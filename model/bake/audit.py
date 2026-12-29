@@ -115,12 +115,46 @@ def check_seams(f, uv, seam, island):
     return np.column_stack((left[marked], right[marked]))
 
 
+def check_frame(xyz, f, uv, n, tangent, du):
+    """Check directions as well as length and orthogonality without a Blender render."""
+    a = np.roll(xyz, -1, axis=1) - xyz
+    b = np.roll(xyz, 1, axis=1) - xyz
+    angle = np.arccos(np.clip(dot(unit(a), unit(b)), -1, 1))
+    smooth = np.zeros_like(n, dtype="f8")
+    np.add.at(smooth, f, unit(np.cross(a, b)) * angle[:, :, None])
+    normal_error = np.linalg.norm(unit(smooth) - n, axis=-1).max()
+    # Blender's float32 polygon normal calculation loses precision on small faces.
+    if normal_error > 5e-4:
+        raise ValueError("Normals disagree with smooth triangle winding")
+
+    # On a smooth mesh with positive UVs, MikkTSpace accumulates the projected
+    # +U direction using projected corner angles, separately on each side of a cut.
+    basis = n[f].astype("f8")
+
+    def project(x):
+        return unit(x - dot(x, basis)[:, :, None] * basis)
+
+    angle = np.arccos(np.clip(dot(project(a), project(b)), -1, 1))
+    loops = np.column_stack((f.ravel(), uv.reshape(-1, 2)))
+    _, index = np.unique(loops, axis=0, return_inverse=True)
+    sums = np.zeros((index.max() + 1, 3))
+    direction = project(du[:, None, :]) * angle[:, :, None]
+    np.add.at(sums, index.ravel(), direction.reshape(-1, 3))
+    expected = unit(sums)[index.reshape(f.shape)]
+    tangent_error = np.linalg.norm(expected - tangent, axis=-1).max()
+    if tangent_error > 1e-4:
+        raise ValueError("Tangents disagree with UV directions")
+    return float(normal_error), float(tangent_error)
+
+
 def validate(low, body, size):
     v, f, n, uv, t, idx, zone = (low[key] for key in ("v", "f", "n", "uv", "tangent", "island", "z"))
     if body is not None and (
         not np.array_equal(v, body["v"]) or not np.array_equal(f, triangles(body["f"]))
     ):
         raise ValueError("Geometry or triangle order changed")
+    if body is not None and "z" in body and not np.array_equal(zone, body["z"].repeat(2)):
+        raise ValueError("Source face zones changed")
     if not all(np.isfinite(a).all() for a in (uv, t, v, n)):
         raise ValueError("Nonfinite coordinate")
     if uv.min() < 0 or uv.max() > 1:
@@ -140,12 +174,13 @@ def validate(low, body, size):
     normal_error = abs(dot(n[f], tangent)).max()
     if normal_error > 1e-5 or not np.allclose(dot(n, n), 1, atol=1e-5):
         raise ValueError("Invalid normal frame")
-    xyz = v[f]
+    xyz = v[f].astype("f8")
     dx, dy = xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0]
     world = np.linalg.norm(np.cross(dx, dy), axis=1)
     if (world <= 0).any():
         raise ValueError("Collapsed 3D triangle")
     jacobian = np.stack((dx, dy), -1) @ np.linalg.inv(np.stack((a, b), -1))
+    n_error, t_error = check_frame(xyz, f, uv, n, tangent, jacobian[:, :, 0])
     s = np.linalg.svd(jacobian, compute_uv=False)
     stretch = s[:, 0] / s[:, 1]
     density = size * np.sqrt(area / world)
@@ -164,6 +199,8 @@ def validate(low, body, size):
         "separation_px": gap,
         "edge_padding_px": border,
         "max_abs_normal_dot_tangent": float(normal_error),
+        "max_normal_vector_error": n_error,
+        "max_tangent_vector_error": t_error,
         "negative_handedness": int((t[:, :, 3] < 0).sum()),
         "anisotropy": stats(stretch),
         "worst": {"face": where, "zone": str(zone[where]), "center": xyz[where].mean(0).tolist()},

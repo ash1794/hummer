@@ -22,6 +22,17 @@ def digest(path):
         return sha256(stream.read()).hexdigest()
 
 
+def check_retopology(inputs, manifest):
+    """Reject a mismatched sculpt or borrowed inserts when a cage manifest is present."""
+    expected = {"Hummer.npz": manifest["source"]["master/Hummer.npz"]}
+    for name in ("body.npz", "Eye.L.npz", "Eye.R.npz", "Nose.npz"):
+        if name in manifest["artifacts"] or name in inputs:
+            expected[name] = manifest["artifacts"].get(name)
+    for name, value in expected.items():
+        if inputs.get(name) != value:
+            raise ValueError(f"{name} does not match retopo.json")
+
+
 def blender(script, args, extra=()):
     cmd = [
         os.environ.get("BLENDER", "blender"),
@@ -54,6 +65,9 @@ def run(args):
     )
     if args.atlas:
         inputs.append(args.atlas)
+    manifest = args.body.parent / "retopo.json"
+    if manifest.exists():
+        inputs.append(manifest)
     sources = [*sorted(HERE.glob("*.py")), args.retopo / "surface.py", args.retopo / "spatial.cpp"]
     record = {
         "command": shlex.join([sys.executable, *sys.argv]),
@@ -63,6 +77,8 @@ def run(args):
         "convention": "Z up, nose toward -Y, Blender smooth triangles, MikkTSpace, RGB16 +Y, Non-Color",
         "decision": "Offline inspection only. No engine import, motion or artistic clearance.",
     }
+    if manifest.exists():
+        check_retopology(record["inputs"], json.loads(manifest.read_text()))
     if args.atlas:
         shutil.copyfile(args.atlas, out / "body-uv.npz")
     else:
@@ -77,8 +93,6 @@ def run(args):
         compile_library(out / ".bvh")
         with Surface(path=args.master) as master:
             record["projection"] = bake(master, low, out, args.size, radius)
-    if any(record["inputs"][p.name] != digest(p) for p in inputs):
-        raise ValueError("An input changed while baking")
     if args.views:
         blender(
             "inspect_bake.py",
@@ -98,6 +112,8 @@ def run(args):
                 args.modes,
             ],
         )
+    if any(record["inputs"][p.name] != digest(p) for p in inputs):
+        raise ValueError("An input changed while baking or rendering")
     record["files"] = {p.name: digest(p) for p in sorted(out.iterdir()) if p.is_file()}
     (out / "report.json").write_text(json.dumps(record, indent=2) + "\n")
     print(json.dumps({k: v for k, v in metrics.items() if k != "zones"}, indent=2))
