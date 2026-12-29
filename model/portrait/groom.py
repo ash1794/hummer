@@ -20,7 +20,7 @@ def surface(mesh):
     return v, n, f
 
 
-def scatter(v, n, f, count, rng, scale, bust=False):
+def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
     """Stratified triangle sampling followed by uniform barycentric sampling."""
     w = np.empty(len(f), np.float64)
     for i in range(0, len(f), 160000):
@@ -42,10 +42,12 @@ def scatter(v, n, f, count, rng, scale, bust=False):
     bary = xyz(1-r, r*(1-t), r*t)
     p = np.einsum('ij,ijk->ik', bary, v[tri])
     norm = unit(np.einsum('ij,ijk->ik', bary, n[tri]))
+    if bindings:
+        return p, norm, w[-1], tri, bary
     return p, norm, w[-1]
 
 
-def strand(p, n, scale, rng, per_area):
+def strand(p, n, scale, rng, per_area, *, selection=False):
     """Layer short crimped down, longer cover hairs and sparse guards.
 
     Sideways bends have both spatial coherence (the comb) and strand-level
@@ -126,6 +128,8 @@ def strand(p, n, scale, rng, per_area):
         pos[:, 2] = np.maximum(.0015, pos[:, 2])
         positions[:, i] = pos
     diameters = radius[:, None] * np.array([.90, 1., .92, .78, .55, .046], dtype='f4')
+    if selection:
+        return positions, diameters, rgb, visible
     return positions, diameters, rgb
 
 
@@ -187,23 +191,34 @@ def hair_material():
     return mat
 
 
-def apply(body, count, headscale=1.127, seed=941, bust=False):
+def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_atlas=False):
     """Create editable hair curves, using chunks to limit temporary memory."""
     import bpy
     mesh = body.data
     v, n, f = surface(mesh)
-    finish(mesh, pigment(v, n, headscale))
+    if not use_atlas:
+        finish(mesh, pigment(v, n, headscale))
     rng = np.random.default_rng(seed)
-    p, norm, area = scatter(v, n, f, count, rng, headscale, bust)
+    moving = pose is not None
+    p, norm, area, *binding = scatter(v, n, f, count, rng, headscale, bust, bindings=moving)
+    if moving:
+        from assembly import rotations, follow
+        tri, bary = binding
+        rotations_at_vertex = rotations(v, f, pose)
     del v, n, f
     print(f'COAT sampling {len(p)} roots across {area:.1f} weighted units', flush=True)
     mat = hair_material()
     objects = []
     for start in range(0, count, 200000):
         ids = slice(start, start+200000)
-        pos, radius, rgb = strand(p[ids], norm[ids], headscale, rng, count/area)
+        pos, radius, rgb, *kept = strand(p[ids], norm[ids], headscale, rng, count/area,
+                                         selection=moving)
         if not len(pos):
             continue
+        if moving:
+            chosen, = kept
+            pos = follow(pos, p[ids][chosen], tri[ids][chosen], bary[ids][chosen],
+                         pose, rotations_at_vertex)
         hair = bpy.data.hair_curves.new(f'Coat • layer {len(objects)+1:02d}')
         hair.add_curves([pos.shape[1]]*len(pos))
         hair.position_data.foreach_set('vector', pos.ravel())

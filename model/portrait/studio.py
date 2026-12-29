@@ -22,13 +22,21 @@ def arguments():
     ap.add_argument('--samples', type=int, default=16)
     ap.add_argument('--hairs', type=int, default=950000)
     ap.add_argument('--seed', type=int, default=941)
-    ap.add_argument('--headscale', type=float, default=1.127)
+    ap.add_argument('--headscale', type=float)
     ap.add_argument('--bust', action='store_true')
     ap.add_argument('--save', action='store_true')
     ap.add_argument('--device', choices=['auto','cpu'], default='auto')
     if '--' not in sys.argv:
         ap.error('Pass output folder after Blender --')
     args = ap.parse_args(sys.argv[sys.argv.index('--')+1:])
+    sidecar = Path(bpy.data.filepath).parent / 'headscale'
+    if sidecar.is_file():
+        scale = float(sidecar.read_text())
+        if args.headscale is not None and args.headscale != scale:
+            ap.error('Head scale disagrees with the master')
+        args.headscale = scale
+    if args.headscale is None or not math.isfinite(args.headscale):
+        ap.error('Provide the master headscale sidecar or pass --headscale')
     if min(args.samples, args.width, args.hairs, args.headscale) <= 0:
         ap.error('All sizes and counts must be positive')
     return args
@@ -142,11 +150,11 @@ def setup(sc, args):
 
 
 def configure(sc, args, view):
+    if not view.isidentifier() or view not in sc.objects or sc.objects[view].type != 'CAMERA':
+        raise ValueError(f'Expected a named studio camera, got {view!r}')
     if args.bust and view not in PORTRAIT:
         raise ValueError('A partial coat requires a portrait camera')
-    sc.camera = bpy.data.objects[view]
-    if sc.camera.type != 'CAMERA':
-        raise ValueError(view)
+    sc.camera = sc.objects[view]
     light(view)
     sc.render.resolution_x = args.width
     sc.render.resolution_y = round(args.width/sc.camera['Frame aspect'])
@@ -175,6 +183,10 @@ def main():
     print('COAT', total, 'built', round(time.monotonic()-t0, 2), flush=True)
     report = {'roots': total, 'face_only': args.bust, 'seed': args.seed,
               'samples': args.samples, 'views': {}}
+    render(sc, args, report)
+
+
+def render(sc, args, report, filename='Hummer-Portrait.blend'):
     for i, view in enumerate(args.views.split(',')):
         configure(sc, args, view)
         if args.save and i == 0:
@@ -183,7 +195,7 @@ def main():
             file = sc.render.filepath
             sc.render.filepath = '//portrait.png'
             bpy.context.preferences.filepaths.save_version = 0
-            bpy.ops.wm.save_as_mainfile(filepath=str((args.out/'Hummer-Portrait.blend').resolve()), compress=True)
+            bpy.ops.wm.save_as_mainfile(filepath=str((args.out/filename).resolve()), compress=True)
             sc.cycles.device = old
             sc.render.filepath = file
         print('VIEW', view, flush=True)
