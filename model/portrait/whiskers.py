@@ -38,7 +38,7 @@ _BROW = (
 
 def face_guides(side, rand, *, profile=12):
     """Yield follicle, three handles and radius for a pad, then its brow."""
-    if profile not in (6, 7, 8, 9, 10, 11, 12):
+    if profile not in (6, 7, 8, 9, 10, 11, 12, 13):
         raise ValueError("Unknown whisker profile")
     for index, (x, z, first, second, tip, radius) in enumerate(_PAD + _BROW):
         if profile < 9:
@@ -57,16 +57,21 @@ def face_guides(side, rand, *, profile=12):
             offset = -.007 if index == 1 else .007
             handles[:2] = [(a, b+offset, c) for a, b, c in handles[:2]]
         # Leave room between the neighbouring shafts when the deeper
-        # 12 cheek folds. Keep both first tangents and tips unchanged.
-        if profile == 12 and side > 0 and index in (6, 7):
+        # cheek folds. Keep both first tangents and tips unchanged.
+        if profile in (12, 13) and side > 0 and index in (6, 7):
             a, b, c = handles[1]
             handles[1] = (a, b + (-.014 if index == 6 else .022), c)
+        # The 13 muzzle moves the right upper tip across its neighbour
+        # during a wipe. Bow the lower shaft forward without moving its tip.
+        if profile == 13 and side < 0 and index == 6:
+            a, b, c = handles[1]
+            handles[1] = (a, b - .020, c)
         yield (side*x, z), handles, radius * rand(.92, 1.08)
 
 
 def ear_guides(side, rand, *, profile=12):
     """Yield the offset from a pinna apex and handles in units of hair height."""
-    if profile not in (6, 7, 8, 9, 10, 11, 12):
+    if profile not in (6, 7, 8, 9, 10, 11, 12, 13):
         raise ValueError("Unknown whisker profile")
     heights = (.011, .028) if profile >= 9 else (.022, .053)
     radii = (.00030, .00057) if profile >= 9 else (.00040, .00076)
@@ -110,12 +115,18 @@ def _material():
     return material
 
 
-def apply(body, headscale=1.127, seed=941, *, profile=12):
+def apply(body, headscale=1.127, seed=941, *, profile=None):
     """Return one native hair object anchored to the unposed, world-space body."""
     import bpy
     from mathutils import Vector
 
     head = Vector(HEAD)
+    if profile is None:
+        # Preserve the previous studio bind on the shallower pads. The
+        # first follicle is at Y −1.585 on 12 and −1.658 on 13.
+        x, z = _PAD[0][:2]
+        hit, point, _, _ = body.ray_cast(head + headscale * Vector((x, -3, z)), (0, 1, 0))
+        profile = 13 if hit and point.y < head.y - 1.622 * headscale else 12
     rand = Random(seed).uniform
     lengths, positions, radii = [], [], []
 

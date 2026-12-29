@@ -49,9 +49,12 @@ _PAD_DEPTH_11 = (-1.58254, -1.58033, -1.58276, -1.56157, -1.49928,
 _PAD_DEPTH_12 = (-1.58501, -1.60710, -1.62625, -1.59604, -1.51363,
                  -1.58985, -1.60923, -1.63575, -1.62597, -1.55901,
                  -1.57904, -1.59868, -1.62117, -1.61657, -1.56084)
+_PAD_DEPTH_13 = (-1.65793, -1.66923, -1.65420, -1.60157, -1.51754,
+                 -1.64736, -1.65960, -1.65875, -1.62994, -1.56446,
+                 -1.59525, -1.61673, -1.62824, -1.61706, -1.56887)
 _PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08,
              9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10, 11: _PAD_DEPTH_11,
-             12: _PAD_DEPTH_12}
+             12: _PAD_DEPTH_12, 13: _PAD_DEPTH_13}
 
 # Mirrored mean normals at grazing follicles on the dense pads.
 # The coarser triangles span a crease here. Their normals can turn a
@@ -80,7 +83,12 @@ _PAD_NORMAL_12 = {
     7: (-.17479, -.97856, -.10890),
     12: (-.00902, -.93319, -.35926),
 }
-_PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11, 12: _PAD_NORMAL_12}
+_PAD_NORMAL_13 = {
+    0: (-.36380, -.87374, .32283),
+    4: (.38814, -.59636, .70264),
+}
+_PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11,
+                12: _PAD_NORMAL_12, 13: _PAD_NORMAL_13}
 _EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
 
@@ -151,7 +159,7 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None, render=False)
         embed, power = 3.0, 1.40
     elif ear_profile == 9:
         embed, power = 4.0, .90
-    elif ear_profile in (10, 11, 12):
+    elif ear_profile in (10, 11, 12, 13):
         embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
@@ -235,8 +243,8 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
         profile = min(_PROFILES, key=lambda k: np.linalg.norm(weights * (observed - _PROFILES[k])))
         # The revised lip carries the two short shafts closer to the
         # passing wrist. Increase the response only for this pad.
-        if profile in (11, 12):
-            wrist_lift = .40
+        if profile in (11, 12, 13):
+            wrist_lift = .60 if profile == 13 else .40
         normals = _PAD_NORMALS.get(profile, {})
         depth = _PROFILES[profile]
         guides = whiskers.face_guides(side, rand, profile=profile)
@@ -267,7 +275,7 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
                 tube['v'][:4] -= seat[1] * radius
             tubes.append(tube)
 
-        if profile == 12:
+        if profile in (12, 13):
             apex = np.asarray(_EAR_APEX_12[side])
         elif profile in (10, 11):
             apex = np.asarray(_EAR_APEX_10[side])
