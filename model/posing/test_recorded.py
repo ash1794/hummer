@@ -15,6 +15,20 @@ from verify import measures
 
 
 class TransferTests(unittest.TestCase):
+    def test_quick_replay_keeps_both_sides_of_the_known_contacts(self):
+        fixtures = {
+            'sit_reverse': [179,180,181,182,246], 'jump': [66,67,68],
+            'charged_jump': [91,92,93,94], 'roll': [106,112,113,157,179,180],
+            'rest_cycle': [1865,1866,2487,2488,2489],
+            'gaits': [338,367,382], 'turns': [228]
+        }
+        for clip,ticks in fixtures.items():
+            with self.subTest(clip=clip):
+                count = max(ticks)+2
+                tracks = SimpleNamespace(p=np.zeros((count,69,3)),
+                    d={'clip':np.repeat(clip,count),'tick':np.arange(count)})
+                self.assertTrue(set(ticks).issubset(selected(tracks,10000)))
+
     @classmethod
     def setUpClass(cls):
         parent = Path('checks/recorded')

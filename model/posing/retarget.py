@@ -489,7 +489,10 @@ class Candidate:
         along = stations/(len(path)-1)
         heel = smooth((delta[:,1]+4.4)/2.6)*smooth((2.-delta[:,1])/1.35)
         tuck = heel*smooth((along-.24)/.43)*smooth((1.2-delta[-1,1])/2.8)
-        path[:,0] += .92*tuck*np.maximum(0.,2.94-np.abs(delta[:,0]))*np.tanh(delta[:,0]*3)
+        # When the tip rises above the root, carry the returning arc
+        # around the outside of the calf until the tip clears the hip.
+        width = 2.94 + .26*smooth((tail[-1,2]-tail[0,2])/1.50)
+        path[:,0] += .92*tuck*np.maximum(0.,width-np.abs(delta[:,0]))*np.tanh(delta[:,0]*3)
         path = uncoil(path,self.tail_len)
         q[ids] = path
         r[ids] = transport(path,r[4,:,0])@transport(c[ids],[1,0,0]).transpose(0,2,1)
