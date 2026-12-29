@@ -1,6 +1,6 @@
 """Exercise the exact rest and blink arrays written by export_expression.py.
 
-    python3 -B model/form/test_expression.py CAGE OUTPUT.npz
+    python3 -B model/form/test_expression.py CAGE OUTPUT.npz [--variant 17]
 """
 import argparse
 from pathlib import Path
@@ -12,8 +12,8 @@ from export_expression import produce
 import test_features as checks
 
 
-def readback(cage, path):
-    expected = produce(cage)
+def readback(cage, path, variant=16):
+    expected = produce(cage, variant)
     with np.load(path, allow_pickle=False) as data:
         if set(data.files) != set(expected):
             raise ValueError("Expression export is incomplete or contains additional entries")
@@ -57,11 +57,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cage", type=Path)
     parser.add_argument("export", type=Path)
+    parser.add_argument("--variant", type=int, choices=(16, 17), default=16)
     args = parser.parse_args()
-    data = readback(args.cage, args.export)
+    data = readback(args.cage, args.export, args.variant)
     checks.setUpModule()
     try:
         exercise(args.cage, data)
+        if args.variant == 17:
+            import verify_expression17
+
+            verify_expression17.landmarks(args.cage, data)
+            verify_expression17.whiskers(args.cage, data, checks.verify.Contacts)
     finally:
         unittest.doModuleCleanups()
 
