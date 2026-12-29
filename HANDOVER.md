@@ -4,7 +4,9 @@
 
 The owner resumed work on Spark for Google Playground. Use [the native editor workflow](Spark/SPARK-EDITOR.md) on the port branch. The current tested local receipt is `f0445bd75976c0d0`. Two builds matched byte for byte. A no-change rerun staged zero uploads. Spark detected touch controls. In the editor we observed a six-student finish, best score after restarting, wardrobe carryover, a successful first photo in portrait and the first Adventure invitation. The underlying simulations cover the eight-student finish and six rooms. Physical phone performance remains unverified.
 
-Keep the existing site and listings unchanged. Distinguish a draft in the Spark editor, a successful private Google transfer and a rated public Google release. Confirm the last two on the platform before reporting them.
+The first Google transfer was confirmed in Your Games as a private draft. Public availability and age rating require separate confirmation. Keep the existing site and other listings unchanged.
+
+Rebuild from a fresh clone of `port/spark-120` with [the recovery command](Spark/SPARK-EDITOR.md#clean-build-from-git). A new checkout regenerated all seven Unity resource groups and matched the script and all 24 imports byte for byte. The 114 movement replays cover 47,184 ticks. Keep private authoring material and local editor receipts out of Git.
 
 ## Current goal · Unity Web
 

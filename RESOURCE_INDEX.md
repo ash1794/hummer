@@ -4,7 +4,7 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 
 | What needs work | Read first | Check |
 | --- | --- | --- |
-| Build, test or update the Spark edition for Playground | [Native Spark workflow](Spark/SPARK-EDITOR.md) · `Spark/native/sync.mjs` | `node Spark/native/sync.mjs check` · `Spark/tests/Native.mjs`
+| Build, test or update the Spark edition for Playground | [Native Spark workflow](Spark/SPARK-EDITOR.md) · [Rebuild from Git](Spark/SPARK-EDITOR.md#clean-build-from-git) · `Spark/native/sync.mjs` | `node Spark/native/sync.mjs check` · `Spark/tests/Native.mjs`
 | Resume overnight work, budget parallel jobs, collect one blind verdict | [Delivery checklist](.agents/skills/character-sculpt/references/delivery.md) · `.agents/skills/character-sculpt/scripts/budget.py` | `.agents/skills/character-sculpt/scripts/test_delivery.py` |
 | Assemble or resume the offline Unity fitted model | [Fitted character](model/unity/README.md) · `model/unity/assemble.py` | `model/unity/test_assemble.py` |
 | Rebuild Hummer in grey, measure his face or recover the 1.1.0 pose | `model/form/README.md` · `model/form/study.py` | `model/form/baseline/capture.py` |

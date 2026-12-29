@@ -10,6 +10,8 @@ The native character bake runs the original 116-joint motion through the fitted 
 
 Packing the seven static environments together and limiting map resolution reduced source texture sampling from 32.99 to 6.94 megapixels. The stage test compares every vertex attribute and triangle index to the original. Spark’s phone estimate went from 918 MB to 800 MB and the publish estimate from 139 MB to 131 MB. Actual player traffic, download bytes and physical-device performance need separate measurement.
 
+An early clean build reused a local Unity resource directory. That tested the converter but left recovery on another machine unproven. A separate GitHub clone regenerated the resources and the C# replay data. The [recovery check](Spark/native/reproduce.sh) verifies the script and every imported asset by SHA-256. The hosted scene still needs the [editor bindings](Spark/SPARK-EDITOR.md#initial-scene-bindings).
+
 ## Fitting the new Hummer to the existing game · 29 December 2026
 
 For [1.2.0](CHANGELOG.md), the old rig still places the paws. We map its 116 joints to 87 handles that shape the new body after foot placement. Hummer can shift his weight during a wash without changing where the game thinks he stands. The bandana follows the neckline and presses down the coat. Companion cats keep their own appearances.

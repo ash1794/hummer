@@ -20,17 +20,26 @@ Run these commands from the game root. Each command prints the revision it prepa
 4. Check the actual editor at 16:9 and 9:16. Verify the home art, touch and keyboard round, automatic first phone shot, final group, score after restart, journal, Chai, a room, a bandana, and a groom to idle transition. Check the phone estimate and console. Emulation leaves a real phone run outstanding.
 5. Only when the tested revision matches, record it with `node Spark/native/sync.mjs accepted REVISION`. That command records an asset and script baseline **on this machine**. It never accepts terms or publishes. A subsequent unchanged build must report zero changed imports and an unchanged script. Keep the generated receipt with local recovery evidence.
 
-## Clean build
+## Clean build from Git
 
-Use the same Unity game resources as the current release. The Unity generated Resources and the seven fitted runtime files are required. Follow the [character assembly instructions](../model/unity/README.md) if the local packet is missing. The public source alone may lack private authoring inputs.
-
-Install the root dependencies and the local Spark package. Supply the Luau CLI tools under `checks/spark/bin`. The native bake uses the Unity 6000.7.1f1 Mono compiler, NumPy, SciPy and Pillow. Set `UNITY_APP` for another editor path or `SPARK_PYTHON` for another Python environment. The local Chrome check uses Playwright. The motor comparison can use the original Unity oracle indicated by `SPARK_REPLAY`.
+The reference build uses Apple Silicon, Node 26.8.1 with npm 11.19.0, uv and an installed Unity 6000.7.1f1 editor. The verification run used Google Chrome. Set `UNITY_APP` to the full path of Unity.app if it is outside the standard Hub directory. Start from a fresh clone with the editor closed. The recovery command reinstalls npm dependencies in that checkout.
 
 ~~~sh
-npm ci
-npm --prefix Spark ci --ignore-scripts
-node Spark/native/sync.mjs full
+git clone --single-branch --branch port/spark-120 https://github.com/ash1794/hummer.git hummer-spark
+cd hummer-spark
+bash Spark/native/reproduce.sh
 ~~~
+
+[The recovery script](native/reproduce.sh) checks the Luau 0.751 download, creates a Python 3.13.13 environment with pinned dependencies and regenerates all seven Unity resource groups. It uses the fitted runtime files tracked in `Unity/Assets/Hummer/Fitted/Resources`. The script generates fresh movement inputs, checks C# and Luau replays, builds the game, runs the simulation and visual checks, then compares all 25 files with the [1.2.0 checksums](native/1.2.0.sha256). Expect revision `f0445bd75976c0d0`. Asset processing on other platforms or with different dependencies may give different bytes. Investigate differences before replacing an approved artifact.
+
+A clean rebuild produces two things to take to the editor.
+
+* `checks/spark/drop/` contains the 24 assets. Select the files inside it.
+* `checks/spark/bake/HummerGame.luau` contains the complete Camera script.
+
+The Unity web game and native Spark package can reuse the checked-in runtime art without personal photos or raw video. Sculpting again from the original references is a separate [authoring workflow](../model/unity/README.md). The hosted editor scene, account settings, releases and age-rating declarations belong to their platforms. Recreate the scene bindings below after losing access to a project. The build commands do not sign in, change a public build or record an editor verification.
+
+For new development, run `node Unity/sync.mjs` with `HUMMER_PYTHON` set to the absolute path of `checks/spark/venv/bin/python` when the source exports change. Then use the fast path above. The checksum file describes this specific 1.2.0 import and stays with that version.
 
 The first import contains 24 reviewed files. Keep the human-readable receipts and script outside the asset drop. The [file support guide](https://docs.unity.com/en-us/unity-spark/create/assets/add-files/supported-file-formats) describes supported types. Regular Unity projects depend on C# and shaders that the [Spark runtime](https://docs.unity.com/en-us/unity-spark/intro/limitations) cannot run.
 
@@ -42,6 +51,10 @@ Place one instance of each of the sixteen GLBs at scene root with its imported f
 
 ## Release
 
-Choose Playground and use Cover.jpg in Edit covers. Check the cat’s eyes and ears in the square and tall crops. The default editor capture can show unrelated staging geometry. Use 3D casual and confirm touch controls. Scores stay on this player’s device. This version has no ad, payout, shared leaderboard or external analytics integration. Photo mode gives an unobstructed view for a device screenshot.
+Choose Playground and use Cover.jpg in Edit covers. The title is **Hummer on Campus**. The original description was
+
+> You’re Hummer. Eight students have 45 seconds to get to class. Get into every photo before the bell, or wander Ashoka and gather five cats for a sunset nap.
+
+Check the cat’s eyes and ears in the square and tall crops. The default editor capture can show unrelated staging geometry. Use 3D casual and confirm touch controls. Scores stay on this player’s device. This version has no ad, payout, shared leaderboard or external analytics integration. Photo mode gives an unobstructed view for a device screenshot.
 
 [Sending to Playground](https://docs.unity.com/en-us/unity-spark/publish/send-to-playground) shares Spark project data with Google for review. Keep account consent and the age-rating questionnaire with the owner. A successful transfer is still a private draft until the separate Playground publication has completed. For future changes use **Update Playground** for this project. Record the public link, evidence and build revision separately from the website release.
