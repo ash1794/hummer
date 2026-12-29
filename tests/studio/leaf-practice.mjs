@@ -1,4 +1,4 @@
-// Five real minutes using only the visible ready button, X, F, E and W.
+// Five real minutes using the visible pounce cue and keyboard or touch controls.
 // This checks sustained play without income. It cannot certify enjoyment.
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
@@ -9,7 +9,19 @@ export async function lit(page,mobile=false){
   const {channels}=await sharp(data).stats()
   return channels[0].mean>187 && channels[1].mean>141
 }
-export async function practise({page,aim,pounce,key,wait,shot,snapshot,sounds}){
+export async function touchStride(client,page,w,h,wait,ms,run=false){
+  const {width,height}=page.viewportSize()
+  const move=(type,dy)=>client.send('Input.dispatchTouchEvent',{type,
+      touchPoints:type==='touchEnd'?[]:[{x:Math.round(93*width/w),y:Math.round((h-88-dy)*height/h),
+        force:.7,radiusX:7,radiusY:7,id:1}]})
+  await move('touchStart',0)
+  await wait(50)
+  await move('touchMove',run?128:62)
+  await wait(ms)
+  await move('touchEnd')
+}
+export async function practise({page,aim,pounce,key,wait,shot,snapshot,sounds,mobile,tap,w,h}){
+  const client=mobile?await page.context().newCDPSession(page):null
   const start=performance.now()
   const prior=await snapshot()
   const base=(await sounds()).filter(c=>c.ms===290).length
@@ -27,10 +39,18 @@ export async function practise({page,aim,pounce,key,wait,shot,snapshot,sounds}){
       last=minute
     }
     await aim()
-    if(!await lit(page)){
+    if(!await lit(page,mobile)){
       turns++
-      if(turns%3===0){meows++;await key('e')}
-      else if(turns%2===0){steps++;await key('w',520)}
+      if(turns%3===0){
+        meows++
+        if(mobile)await tap(w-161,h-126)
+        else await key('e')
+      }
+      else if(turns%2===0){
+        steps++
+        if(mobile)await touchStride(client,page,w,h,wait,830)
+        else await key('w',520)
+      }
       await wait(520)
       continue
     }
@@ -44,6 +64,7 @@ export async function practise({page,aim,pounce,key,wait,shot,snapshot,sounds}){
     pins=n
     await wait(1250+(attempts%5)*110)
   }
+  await client?.detach()
   const final=await snapshot()
   assert.deepEqual(final.leaves,prior.leaves)
   assert.deepEqual(final.purse,prior.purse)

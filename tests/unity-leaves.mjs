@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {serveSite} from './unity-host.mjs'
 const [site,name,mode='desktop',tour,previous]=process.argv.slice(2)
 assert(tour===undefined||['tour','practice','upgrade','campus'].includes(tour))
-assert(!tour||mode==='desktop'||(tour==='tour'&&mode==='touch'))
+assert(!tour||mode==='desktop'||(['tour','practice'].includes(tour)&&mode==='touch'))
 if(tour==='upgrade')assert(previous,'Specify the old packaged site for this run')
 assert(site&&/^[a-z0-9-]+$/i.test(name)&&['desktop','touch','webkit'].includes(mode))
 const mobile=mode!=='desktop',ios=mode==='webkit'
@@ -149,9 +149,9 @@ try {
     await tap(w/2-half,h/2+hh*.431)
     await wait(1150)
     await shot('practice')
-    if(tour==='practice'&&!mobile){
+    if(tour==='practice'){
       const {practise}=await import('./studio/leaf-practice.mjs')
-      steps.push(await practise({page,aim,pounce,key,wait,shot,snapshot,sounds}))
+      steps.push(await practise({page,aim,pounce,key,wait,shot,snapshot,sounds,mobile,tap,w,h}))
     }else{
       await aim()
       await pounce()

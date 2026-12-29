@@ -2,7 +2,7 @@
 // Read the save while paused to decide the length of the next stride.
 // The six-patch walk never sprints. Reload it, then buy a shorter route.
 import assert from 'node:assert/strict'
-import {lit} from './leaf-practice.mjs'
+import {lit,touchStride} from './leaf-practice.mjs'
 const sites=[[22,163.6],[127,133],[116,14],[-9,-71],[-98,37],[20,240]]
 function gap(game,id){
   return Math.hypot(sites[id][0]+game.player.x,sites[id][1]-game.player.z)
@@ -22,14 +22,7 @@ export async function run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,unt
       if(run)await page.keyboard.up('Shift')
       return
     }
-    const move=(type,dy)=>client.send('Input.dispatchTouchEvent',{type,
-      touchPoints:type==='touchEnd'?[]:[{x:Math.round(93*390/w),y:Math.round((h-88-dy)*756/h),
-        force:.7,radiusX:7,radiusY:7,id:1}]})
-    await move('touchStart',0)
-    await wait(50)
-    await move('touchMove',run?128:62)
-    await wait(ms)
-    await move('touchEnd')
+    await touchStride(client,page,w,h,wait,ms,run)
   }
   async function position(){
     if(mobile)await tap(w-46,37)
