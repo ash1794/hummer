@@ -35,17 +35,26 @@ def inputs(master, registered, study):
     return source
 
 
-def positions(v):
+def chest_adjustment(registered):
+    """Read one shared shoulder boundary in the original registration."""
+    with np.load(registered / "body.npz") as mesh:
+        low = float(mesh["v"][mesh["g.Shoulders"], 2].min())
+    # The lower midline extends below the named shoulder boundary.
+    # Reserve the same additional clearance as its drop from the guide.
+    return 2.0 * max(0.0, 4.36 - low)
+
+
+def positions(v, chest_drop):
     """Check the original double precision transfer and the stored float32 result."""
     out = np.empty(v.shape, "f4")
     error = rounded = 0.0
     for start in range(0, len(v), CHUNK):
         section = slice(start, start + CHUNK)
         points = v[section]
-        moved = transfer(points)
+        moved = transfer(points, chest_drop=chest_drop)
         out[section] = moved
-        error = max(error, float(abs(transfer(moved, True) - points).max()))
-        rounded = max(rounded, float(abs(transfer(out[section], True) - points).max()))
+        error = max(error, float(abs(transfer(moved, True, chest_drop) - points).max()))
+        rounded = max(rounded, float(abs(transfer(out[section], True, chest_drop) - points).max()))
     if error > 1e-9 or rounded > 2e-5 or not np.array_equal(v[:, 2], out[:, 2]):
         raise ValueError("Inspect neutral inversion and pad height")
     return out, dict(inverse_max_abs=error, inverse_max_abs_float32=rounded)
@@ -100,11 +109,11 @@ def pads(v, u):
     return result
 
 
-def prepare(source, out, name, report):
+def prepare(source, out, name, report, chest_drop):
     with np.load(source / (name + ".npz")) as data:
         arrays = dict(data)
     v, f = arrays["v"], arrays["f"]
-    u, metrics = positions(v)
+    u, metrics = positions(v, chest_drop)
     metrics.update(geometry(v, u, f))
     metrics["pads"] = pads(v, u)
     arrays["v"] = u
@@ -167,7 +176,9 @@ def review(master, registered, out):
     dense = out / "master"
     out.mkdir(parents=True, exist_ok=False)
     dense.mkdir()
+    chest_drop = chest_adjustment(registered)
     report = dict(
+        chest_drop=chest_drop,
         scope="Neutral standing pose. Source head inserts remain seated in the dense sculpt. Fitted assemblies use independent closed inserts. Motion checks are separate.",
         command="python3 -B model/retopo/neutral.py MASTER REGISTERED OUTPUT",
         source=source,
@@ -181,9 +192,9 @@ def review(master, registered, out):
     ]:
         for name in files:
             copyfile(folder / name, dest / name)
-    delta = {name: prepare(registered, out, name, report["meshes"]) for name in PARTS[:2]}
+    delta = {name: prepare(registered, out, name, report["meshes"], chest_drop) for name in PARTS[:2]}
     np.savez(out / "corrective.npz", **delta)
-    prepare(master, dense, "Hummer", report["meshes"])
+    prepare(master, dense, "Hummer", report["meshes"], chest_drop)
     study.run([*blender, HERE / "pose_blender.py", "--", master, registered, out], out / "keys.log")
     study.run([*blender, HERE / "inspect_mesh.py", "--", out, "--reload-only"], out / "reload.log")
     fit = measure(dense, out)

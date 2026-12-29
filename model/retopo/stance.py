@@ -46,7 +46,7 @@ def lateral(y, z):
     return -0.050 * ease(3.25, 4.88, y) * ease(9.77, 8.99, y) * ease(3.88, 1.83, z)
 
 
-def slide(x, y, z, inverse=False):
+def slide(x, y, z, inverse=False, chest_drop=0.0):
     """Translate planted paws intact and redistribute the stagger up each limb.
 
     In the projection frame the fronts are offset by .215 and rears by 3.436.
@@ -56,7 +56,10 @@ def slide(x, y, z, inverse=False):
     # Supports of the shoulder and pelvic windows are disjoint.
     xf = ease(-0.15, 0.15, x) * 2.0 - 1.0
     outer = ease(0.35, 0.825, abs(x))
-    fore = 0.1075 * xf * ease(4.32 + 0.90 * outer, 3.47 + 0.43 * outer, z)
+    # A deeper sternum can meet the medial side of the elbow falloff.
+    # Move its inner boundary down while leaving the limb profiles intact.
+    chest = chest_drop * ease(0.25, 0.135, abs(x))
+    fore = 0.1075 * xf * ease(4.32 + 0.90 * outer - chest, 3.47 + 0.43 * outer, z)
     width = 0.39 + 0.79 * ease(3.17, 5.25, z) + 0.21 * ease(5.0, 6.50, z)
     side = ease(-width, width, x) * 2.0 - 1.0
     c, d = DRIFT(np.clip(z, 0.395, 7.40)).T
@@ -150,12 +153,15 @@ def straighten_base(y, z):
     return 0.101 * ease(5.25, 4.16, z) * ease(9.27, 9.76, y) * ease(11.26, 10.34, y)
 
 
-def transfer(v, inverse=False):
+def transfer(v, inverse=False, chest_drop=0.0):
     """Apply after projecting the cage. Use inverse=True before refitting.
 
+    Use the same chest_drop value recorded in the study for both directions.
     Both the Z coordinate and the untouched shoulder and skull are preserved.
     The tail map is calibrated through the tip of Hummer's standing master.
     """
+    if not 0.0 <= chest_drop <= 0.5:
+        raise ValueError("Chest offset outside the calibrated standing frame")
     out = np.array(v, dtype=float, copy=True)
     if out.ndim != 2 or out.shape[1] != 3 or not np.isfinite(out).all():
         raise ValueError("Expected finite three-dimensional vertices")
@@ -167,7 +173,7 @@ def transfer(v, inverse=False):
 
     def shift():
         at = z < 7.4
-        y[at] = slide(x[at], y[at], z[at], inverse)
+        y[at] = slide(x[at], y[at], z[at], inverse, chest_drop)
 
     if inverse:
         x -= straighten_base(y, z)

@@ -10,6 +10,7 @@ from features import nasal_frame
 from frame import ORIGIN, register
 from make import HERE, ROOT, make, study_helpers
 from net import Cage, catmull, connections, orient, vnorm
+from neutral import chest_adjustment
 from stance import TURN, transfer
 from surface import Surface, compile_library, triangles
 from webbing import adjacent, bend, soften_hinges
@@ -131,6 +132,27 @@ class GeometryTests(unittest.TestCase):
         self.assertGreater(determinant.min(), 0.12)
         with self.assertRaises(ValueError):
             transfer([[0, np.nan, 0]])
+
+    def test_deep_sternum(self):
+        vertices = np.array(
+            [
+                [0.009, 1.71, 4.307],
+                [-0.093, 1.716, 4.312],
+                [0.112, 1.70, 4.318],
+                [0.51, 0.16, 3.49],
+                [0.12, 0.62, 3.9],
+            ]
+        )
+        with tempfile.TemporaryDirectory(dir=self.folder) as path:
+            np.savez(Path(path) / "body.npz", v=vertices, **{"g.Shoulders": np.arange(3)})
+            drop = chest_adjustment(Path(path))
+        self.assertAlmostEqual(drop, 0.106)
+        moved = transfer(vertices, chest_drop=drop)
+        np.testing.assert_array_equal(vertices[:3], moved[:3])
+        np.testing.assert_array_equal(transfer(vertices)[3], moved[3])
+        np.testing.assert_allclose(transfer(moved, True, drop), vertices, atol=1.0e-12)
+        with self.assertRaises(ValueError):
+            transfer(vertices, chest_drop=1.0)
 
     def test_neutral_anchors(self):
         locked = np.array([[0.24, -3.32, 9.8], [1.15, 0.92, 7.165], [0.09, 9.44, 6.11]])
