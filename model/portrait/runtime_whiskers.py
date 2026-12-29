@@ -46,8 +46,12 @@ _PAD_DEPTH_10 = (-1.58990, -1.58251, -1.58253, -1.56320, -1.50484,
 _PAD_DEPTH_11 = (-1.58254, -1.58033, -1.58276, -1.56157, -1.49928,
                  -1.58762, -1.58021, -1.58417, -1.57266, -1.53076,
                  -1.58254, -1.58213, -1.58218, -1.56367, -1.52511)
+_PAD_DEPTH_12 = (-1.58501, -1.60710, -1.62625, -1.59604, -1.51363,
+                 -1.58985, -1.60923, -1.63575, -1.62597, -1.55901,
+                 -1.57904, -1.59868, -1.62117, -1.61657, -1.56084)
 _PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08,
-             9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10, 11: _PAD_DEPTH_11}
+             9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10, 11: _PAD_DEPTH_11,
+             12: _PAD_DEPTH_12}
 
 # Mirrored mean normals at grazing follicles on the dense pads.
 # The coarser triangles span a crease here. Their normals can turn a
@@ -67,9 +71,20 @@ _PAD_NORMAL_11 = {
     7: (-.04109, -.99904, -.01538),
     8: (.33813, -.93917, .05886),
 }
-_PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11}
+_PAD_NORMAL_12 = {
+    1: (-.40679, -.90883, .09211),
+    2: (-.19834, -.94482, .26066),
+    3: (.23001, -.71185, .66359),
+    4: (.42288, -.58082, .69557),
+    6: (-.27438, -.93747, -.21413),
+    7: (-.17479, -.97856, -.10890),
+    12: (-.00902, -.93319, -.35926),
+}
+_PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11, 12: _PAD_NORMAL_12}
 _EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
+
+_EAR_APEX_12 = {-1: (-1.389850, .011975), 1: (1.327690, -.130932)}
 
 _RENDER_STEPS = 6
 
@@ -136,7 +151,7 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None, render=False)
         embed, power = 3.0, 1.40
     elif ear_profile == 9:
         embed, power = 4.0, .90
-    elif ear_profile in (10, 11):
+    elif ear_profile in (10, 11, 12):
         embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
@@ -220,7 +235,7 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
         profile = min(_PROFILES, key=lambda k: np.linalg.norm(weights * (observed - _PROFILES[k])))
         # The revised lip carries the two short shafts closer to the
         # passing wrist. Increase the response only for this pad.
-        if profile == 11:
+        if profile in (11, 12):
             wrist_lift = .40
         normals = _PAD_NORMALS.get(profile, {})
         depth = _PROFILES[profile]
@@ -252,7 +267,9 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
                 tube['v'][:4] -= seat[1] * radius
             tubes.append(tube)
 
-        if profile in (10, 11):
+        if profile == 12:
+            apex = np.asarray(_EAR_APEX_12[side])
+        elif profile in (10, 11):
             apex = np.asarray(_EAR_APEX_10[side])
         else:
             apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
