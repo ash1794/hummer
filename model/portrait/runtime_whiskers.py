@@ -208,6 +208,7 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
     f = f[(v[f, 2].max(axis=1) > -1.) & (v[f, 1].min(axis=1) < .5)]
     rand = Random(seed).uniform
     tubes = []
+    wrist_lift = None
     for side in (-1, 1):
         # Scale alone cannot distinguish successive muzzle fits. Choose the
         # closest depth profile at the same fifteen follicle positions.
@@ -217,6 +218,10 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
         # during fitting. Weight them more to separate the 10 and 11 lips.
         weights = np.tile([4., 4., 1., 1., 1.], 3)
         profile = min(_PROFILES, key=lambda k: np.linalg.norm(weights * (observed - _PROFILES[k])))
+        # The revised lip carries the two short shafts closer to the
+        # passing wrist. Increase the response only for this pad.
+        if profile == 11:
+            wrist_lift = .40
         normals = _PAD_NORMALS.get(profile, {})
         depth = _PROFILES[profile]
         guides = whiskers.face_guides(side, rand, profile=profile)
@@ -268,6 +273,8 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
     data['surface'] = np.full(len(rest), .94, 'f4')
     data['face_surface'] = np.full(len(data['f']), .94, 'f4')
     data['preview'] = data['c'].copy()
+    if wrist_lift is not None:
+        data['wrist_lift'] = np.float32(wrist_lift)
     if render:
         data['substeps'] = np.int32(_RENDER_STEPS)
     return {'Whiskers': data}
@@ -402,6 +409,7 @@ def motion_pose(part, body, head, binding, *, floor=False):
         u = np.clip((far-distance) / (far-near), 0., 1.)
         return u*u*(3 - 2*u)
 
+    wrist_lift = float(part.get('wrist_lift', .285))
     spine = local('Spine and neck')
     pressure, lift = [], []
     for side, name in ((1, 'L'), (-1, 'R')):
@@ -414,7 +422,7 @@ def motion_pose(part, body, head, binding, *, floor=False):
         # chest approaches the whisker pad itself.
         outer = approach(spine, [side*2.31, -2.98, 8.16], .11, .39)
         wrist = approach(local('Foreleg.' + name), [side*.62, -4.09, 8.2], .105, .32)
-        lift.append(max(.86*chest, .285*wrist, .11*outer))
+        lift.append(max(.86*chest, wrist_lift*wrist, .11*outer))
     posed = wash_pose(part, *pressure, lift=lift)
     return (floor_pose(posed, head) if floor else posed), pressure
 
