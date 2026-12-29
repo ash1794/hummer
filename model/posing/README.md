@@ -33,3 +33,46 @@ Read `summary.json` for file hashes, markers, worst values and rejected controls
 Authoring axes are +X toward Hummer’s left, −Y forward and +Z up. For comparison to the player, map directions to (−x, z, −y) and convert distances by 0.38931/8.304. Apply the actor registration separately. The player rig already includes its 0.37 scale in the captured actor matrices.
 
 The result applies to the sampled study only. Subframes, deeper compression, seated motion, landing, the coat, blink, whiskers, accessories, scenery and Unity playback require their own tests. Rebind and repeat after any geometry change.
+
+## Recorded movement
+
+The second test uses the measured actor poses. It fits a separate 87-handle skin to each sample. It does not change the 65-joint local study or any Unity object.
+
+```sh
+python3 -B -m unittest discover -s model/posing
+VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 -B model/posing/recorded.py /path/to/retopology /path/to/tracks.npz take-01
+```
+
+The input is the offline recorder archive with 116 post-IK joints. It needs `clip`, `tick`, `fps`, `names` and actor-relative `pose[time,joint,4,4]` with column-vector transforms. Registration uses `registration` tick 89. The capture already contains rig scale, carriage and IK. The meshes must be in the registered stance, with consistent face zones and joint landmarks. Rebuild the weights and solver matrices for each revision.
+
+A full run evaluates every input tick. For a quick development sample add `--stride 60`. This includes clip endpoints, selected joint extrema and the known difficult turns, paw transfers, washes, leaps, landings and wake interruptions. The report records whether every tick was covered.
+
+### Motion fit
+
+1. Convert the measured axes to sculpt space and subtract the mean registered forepaw anchor. Use the proper rotation from each linear block so the source scale cannot shrink the replacement body.
+2. Bind five trunk stations, nine neck and skull handles, eleven sections on each limb and twenty-nine tail sections. Surface distance keeps the sleeve fields on their own side of the medial folds. The skull, inserts and all four soles have a single rigid influence.
+3. Compute one goal per handle from the current sample. The shoulders and hips determine compression and bank. Wrist and hock profiles preserve space for the folded limbs. Support directions separate the cheek from the raised paw. The tail follows the recorded tangent sequence at the new bind length. The mapping uses no animation names, tick switches or hidden retiming.
+4. Solve for the affine handle matrices in the reduced skinning basis. Alternate local rotation estimates and linear solves for 15 iterations. Hold the skull and four paw matrices exactly. Two pressure corrections act on the signed body volume, with three local strain iterations after each. Finish with up to 20 more strain iterations, exiting when no correction is made. These soft constraints guide the fit. The independent geometry check decides the result.
+5. Pack 32-bit matrices and replay four weighted transforms per vertex, including the rigid inserts. Compare with the double-precision sparse evaluation. Apply the study's intersection, corner, volume, floor and edge tests to the float32 result. For each source joint within 0.00002 sculpt units of its registered pad height, measure the actual sole against the recorded rigid paw motion with its lowest vertex on the bind plane. This measures extra slip introduced by retargeting. It does not remove sliding already in the source animation.
+
+`checks/recorded/take-01/frames.jsonl` records every input index, clip, tick, errors and measured extrema. The `active` count is the number of soft updates during the last solver iteration. The independent `errors` map records hard failures. Contact failures include counts by region, example triangle indices, a posed triangle center and both bind centers. `summary.json` records source hashes, worst samples, clip coverage, the first failure per clip and all failed ticks. The process fails on any rejected sample.
+
+### Playback contract
+
+The archive `skin.npz` stores the bind geometry in part order, body vertex indices and weights, `head` for all insert vertices, `origins`, and `skin[time,handle,4,4]` in float32. A homogeneous bind vertex is a column vector. Apply its four matrices and sum the four weighted results. Each face uses the audited triangle split 0–2. If the renderer duplicates vertices at material seams, each duplicate must inherit the original vertex's complete skin data.
+
+In column-vector form the stored `axes` and `origin` map actor coordinates to the study. The inverse map C has linear block `axes.T / unitsPerActorUnit` and translation `axes.T @ origin / unitsPerActorUnit`. If the bind vertices have already been converted to the actor frame, use `C @ skin @ inverse(C)`. Apply the actor-to-world transform once. The matrices can have shear, so decomposing each into a single translation, rotation and scale can change the result.
+
+For an exact offline replay in a later game test, send the first three rows of each matrix to a four-weight affine skin shader, indexed by captured clip and integer tick. For live control, capture the same ordered actor matrices after IK and evaluate `Candidate.map_pose` with the registered rotation basis. Precompute the sparse bind and reduced matrices once, run the fit and refresh the 87 matrices. The Python and C++ implementation is a reference for that port. The set of recorded clips is not a live controller. Neither frame cost in the player nor parity with a renderer has been verified here.
+
+The evidence covers only the submitted samples and the tested bind geometry. Continuous interpolation between ticks, changed controller inputs, eyelid motion, fur, whiskers, wearables, environment contacts and a player build each need distinct evidence. A changed pose or bind must be checked again. Keep the first failing run separately so a correction can be compared on the same triangle IDs and action ticks.
+
+## Neutral corrective
+
+To check a separate neutral option against the registered stance, provide both directories in that order. Both need `control.npz`, `body.npz` and all three inserts. The interval checker reuses `model/portrait/blink_sweep.cpp` and `test_features.py`. Pass `--portrait /path/to/model/portrait` if they live in another checkout.
+
+```sh
+python3 -B model/posing/neutral.py /path/to/neutral /path/to/registered transfer-01
+```
+
+The test requires matching quad topology, face labels, vertex counts and unchanged insert positions. It checks all linear blends by swept triangle bounds and adaptive separating axes with a 0.000004-unit guard. An unresolved pair fails. Bernstein bounds test corner orientation and folds. Edge extrema are measured against both endpoints. A separate 61-step float32 replay tests the actual positional corrective. The feet intentionally change horizontal position during this bind transfer. Apply the full corrective before using the registered motion palette. A simultaneous partial corrective and arbitrary animated pose is outside this test.
