@@ -5,6 +5,8 @@ description: Build or revise a specific organic game character in Blender from r
 
 # Character sculpt
 
+Before a sustained or parallel run, follow [delivery and recovery](references/delivery.md). Pick a stop condition for the art pass and preserve the last usable candidate separately from the next experiment. Use the budget and terminal review tools there when relevant.
+
 Start at the earliest unresolved stage. An excellent render does not clear a later stage. Keep the last working character available, the source sculpt editable and the candidate separate from the playable build. Read [the acceptance checklist](references/checks.md) for the current stage. Use [the Hummer example](references/hummer.md) only for this project or to study the implementation.
 
 1. **Register references.** Identify the individual, age, characteristic attitude, asymmetries, camera distances and delivery devices. Use authorized stills and clips. Capture the exact released character at rest and in motion, with version and import settings. Label measurements inferred from perspective. Keep raw images, private file names and captures out of source control.

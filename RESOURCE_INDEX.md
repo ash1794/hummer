@@ -4,6 +4,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 
 | What needs work | Read first | Check |
 | --- | --- | --- |
+| Resume overnight work, budget parallel jobs, collect one blind verdict | [Delivery checklist](.agents/skills/character-sculpt/references/delivery.md) · `.agents/skills/character-sculpt/scripts/budget.py` | `.agents/skills/character-sculpt/scripts/test_delivery.py` |
+| Assemble or resume the offline Unity fitted model | [Fitted character](model/unity/README.md) · `model/unity/assemble.py` | `model/unity/test_assemble.py` |
 | Rebuild Hummer in grey, measure his face or recover the 1.1.0 pose | `model/form/README.md` · `model/form/study.py` | `model/form/baseline/capture.py` |
 | Check replacement skin for cuts during a turn, roll or wash | `model/posing/README.md#contact-between-samples` · `model/posing/continuity.py` | `model/posing/test_continuity.py` |
 | Check that weight shifts before a paw leaves the floor | `model/posing/README.md#one-paw-balance` · `model/posing/balance.py` | `model/posing/test_balance.py` |
