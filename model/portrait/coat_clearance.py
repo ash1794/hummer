@@ -48,7 +48,16 @@ class Clearance:
             for name, solid in self.solids.items():
                 segments, uncertain = getattr(solid, mode)(pos)
                 if uncertain:
-                    raise ValueError(f"Indeterminate contact with {name}")
+                    # A grazing trial is never safe. The native query reports
+                    # ambiguity for the batch. Isolate the offending shaft
+                    # before trying another direction, preserving neighbours.
+                    if len(pos) == 1:
+                        return np.ones(1, dtype=bool)
+                    split = len(pos) // 2
+                    return np.concatenate((
+                        self.failures(pos[:split], radii[:split]),
+                        self.failures(pos[split:], radii[split:]),
+                    ))
                 ids = segments[:, 0].astype(np.intp)
                 if name == "body":
                     # One root entry at the beginning and one clean exit.

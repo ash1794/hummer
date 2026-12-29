@@ -82,9 +82,11 @@ done
 The fitted groom checks the centerline against the exact triangles of the
 body and each insert. Each root starts inside the skin, emerges once and
 stays outside. The repair bends failed strands away from the skin using
-their posed attachment normal. A trapped follicle is counted and removed
-from the still. The build fails if more than 2% cannot be placed or any
-contact is ambiguous. Every retained strand must clear the checks. There is
+their posed attachment normal. If a trial grazes a surface, split the batch
+until the uncertain shaft is isolated. Reject that direction and try the
+next one. A trapped follicle is counted and removed from the still. The
+build fails if more than 2% cannot be placed or any retained shaft has an
+ambiguous contact. Both independent audits must pass. There is
 no percentage allowance for intersections. Check the count in
 `render.json` and reopen the packed scene for both `strands.json` reports.
 The floor check includes radius. Skin tests cover centerlines, so inspect
