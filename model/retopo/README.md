@@ -26,6 +26,22 @@ In `Hummer-retopo.blend` the fitted `body` is visible. Hide it and reveal `contr
 
 Each mesh also has a NumPy archive. Coordinates and vertex normals are float32 arrays `v` and `n`. The int32 array `f` contains four indices per face. The per-face string array `z` maps to the Blender face attribute `Zone` and the mesh's `zones` lookup. The `g.*` arrays contain the vertex indices for each named feature. The mobility array `m` controls fitting only. Rig weights belong to the subsequent motion study.
 
+## Neutral bind
+
+Project in the registered stance first. Keep the resulting study intact. The neutral pass needs the matching original master including `Hummer.blend`, the completed registration and a fresh destination.
+
+```sh
+python3 -B model/retopo/neutral.py checks/hummer-clay/masters/standing checks/quad-study checks/neutral-study
+```
+
+The same field moves both fitted bodies and the dense sculpt. The four feet translate rigidly through Z = 0.395. Longitudinal shifts taper up the legs. The distal tail uses cross sections along its curved centreline. Its root, shoulders, skull, inserts and every Z coordinate remain in the registered frame. This calibration follows the original stagger, toe stations and tail of the standing study. Recheck the fit if those guides change.
+
+Open `Hummer-retopo.blend` for the fitted alternatives or `master/Hummer.blend` for the dense study. Each body has a **Registered** shape key. Leave it at 0 for the neutral stance and use 1 for the original registration. The dense file preserves the source sculpt's buried nose and globe seats. The fitted Blender file uses the separate, shortened inserts. Its vertex order, faces, zones and groups stay intact.
+
+For either low mesh, add the matching float64 entry in `corrective.npz` to `v` to recover the exact stored registration. Use `stance.transfer(v, inverse=True)` for arbitrary nearby points in the neutral frame. It reverses the tail and lateral shears and solves the remaining monotone displacement. Use the untouched original when refitting.
+
+The pose pass writes `neutral.json` only after checking the master and registration digests, double and float32 inverse errors, protected groups, rigid toes, quad turns, both Blender endpoints and the same fitted assembly and distance checks as the original study. Review both `stance.png` sheets. Run the motion team's separate continuous corrective and pose tests before using intermediate values.
+
 ## Read the evidence
 
 `mesh.json` covers the reopened Blender file. It checks the stored vertex and face order, group membership, zones, normals, components, orientation, volume, boundaries, quad corners, duplicates and nonadjacent crossings. It also tests inter-part triangle pairs on the fixed split for each assembly. The nonadjacent test skips triangles sharing vertices. Use the motion checker's full contact test for shared-vertex cuts, coplanar contacts and deformed poses.

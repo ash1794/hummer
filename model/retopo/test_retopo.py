@@ -10,6 +10,7 @@ from features import nasal_frame
 from frame import ORIGIN, register
 from make import HERE, ROOT, make, study_helpers
 from net import Cage, catmull, connections, orient, vnorm
+from stance import TURN, transfer
 from surface import Surface, compile_library, triangles
 
 
@@ -102,6 +103,35 @@ class GeometryTests(unittest.TestCase):
             wider[:, 0] *= 1.095
             wider[:, 2] -= 0.005
             np.testing.assert_allclose(nasal_frame(ORIGIN + wider * scale, scale), (1.095, -0.005))
+
+    def test_standing_round_trip(self):
+        rng = np.random.default_rng(440)
+        v = rng.uniform([-1.8, -4.2, 0], [1.8, 15.35, 11.5], (25000, 3))
+        # The final probe needs the bracketed inverse in the rear falloff.
+        v[0] = [0.4309395, 12.47399386, 0.4225667]
+        u = transfer(v)
+        np.testing.assert_allclose(transfer(u, True), v, rtol=0.0, atol=1.0e-9)
+        np.testing.assert_array_equal(v[:, 2], u[:, 2])
+        a = transfer(v + [1.0e-6, 0, 0]) - transfer(v - [1.0e-6, 0, 0])
+        b = transfer(v + [0, 1.0e-6, 0]) - transfer(v - [0, 1.0e-6, 0])
+        determinant = np.cross(a, b)[:, 2] / 4.0e-12
+        self.assertGreater(determinant.min(), 0.12)
+        with self.assertRaises(ValueError):
+            transfer([[0, np.nan, 0]])
+
+    def test_neutral_anchors(self):
+        locked = np.array([[0.24, -3.32, 9.8], [1.15, 0.92, 7.165], [0.09, 9.44, 6.11]])
+        np.testing.assert_array_equal(transfer(locked), locked)
+        for sign in (-1.0, 1.0):
+            centre = np.array([0.84 * sign + 0.05, 7.81 + 1.718 * sign, 0.18])
+            toes = centre + np.array([[-0.06, -0.82, 0.09], [0.04, -0.11, -0.08], [0.01, 0.43, 0.18]])
+            expected = toes - [0.05, 1.718 * sign, 0]
+            np.testing.assert_allclose(transfer(toes), expected, rtol=0.0, atol=1.0e-12)
+            front = np.array([[0.58 * sign, -0.10 - 0.1075 * sign, 0.05]])
+            np.testing.assert_allclose(transfer(front), [[0.58 * sign, -0.10, 0.05]], atol=1.0e-12)
+        stations = np.linspace(11.65, 15.26, 101)
+        tail = np.column_stack((TURN(stations), stations, np.full_like(stations, 2.3)))
+        np.testing.assert_allclose(transfer(tail)[:, 0], 0.0, atol=1.0e-10)
 
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
