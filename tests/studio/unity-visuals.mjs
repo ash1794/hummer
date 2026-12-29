@@ -27,7 +27,10 @@ export async function desktopFrame(image){
     roam:region(gold,.807,.025,.90,.075),
     grooming:region(gold,.54,.917,.61,.965),
     prompt:region(gold,.389,.908,.611,.965),
-    print:region(cream,.02,.105,.17,.34),
+    // Require both the tilted top edge and the caption strip. Measuring
+    // inside the photograph counted Hummer's white fur as paper.
+    print:Math.min(region(cream,.028,.097,.231,.116),
+                   region(cream,.028,.344,.228,.388)),
     feet:region(light,.456,.58,.543,.807),
     paws:region(light,.46,.689,.54,.847),
     panel:region(cream,.315,.15,.68,.87),
@@ -43,13 +46,13 @@ export function verifyDesktop(f){
     'Groom did not light up and lower Hummer')
   assert(f.lane.roam<12 && f.lane.prompt>46 && f.lane.print<10,'Class did not open at the first pair')
   assert(f.hop.feet<f.lane.feet && f.hop.prompt<18,'Short hop missing or asked for a second key')
-  assert(f['phone-wait'].print>10 && f['phone-wait'].prompt<18,'Phone preview missing during the sit')
-  assert(f['first-pair'].print>10 && f['first-pair'].prompt<18,'Class photo missing after one jump')
+  assert(f['phone-wait'].print>30 && f['phone-wait'].prompt<18,'Phone preview missing during the sit')
+  assert(f['first-pair'].print>30 && f['first-pair'].prompt<18,'Class photo missing after one jump')
   assert(f.hold.feet>1 && f.hold.print<12,'Long press launched early or photo never cleared')
   assert(f.leap.feet<1 && f.leap.feet<f.hold.feet*.45,'Release did not lift Hummer off the path')
   assert(f.pause.panel>55 && f.pause.resume>33,'Pause panel did not open')
-  assert(f['wrong-sit'].print<10 && f['lounge-live'].print>10,'Lounge did not require the requested action')
-  assert(f['lounge-print'].print>10 && f['lounge-held'].print>10,'Missing Lounge close-up')
+  assert(f['wrong-sit'].print<10 && f['lounge-live'].print>30,'Lounge did not require the requested action')
+  assert(f['lounge-print'].print>30 && f['lounge-held'].print>30,'Missing Lounge close-up')
 }
 
 // Compare the picture only. The player, timer and students behind the

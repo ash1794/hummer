@@ -4,6 +4,14 @@
 
 Eight students have 45 seconds to get to class. Hummer has other plans.
 
+## 1.2.0 · In development
+
+### A new coat for Hummer
+
+Open Meet Hummer and turn him sideways. His lean frame shows through the coat, the rings taper toward the tail tip, and his ears and whiskers move with him. Try a meow and watch his mouth, then start a wash and look for his weight shifting onto the supporting paw. The bandana now follows his new neckline.
+
+We kept the movement controls and save data from 1.1.0. The new surface follows the existing joints after foot placement. On compact screens the game draws fewer guard hairs while keeping the same fitted body.
+
 ## 1.1.0 · 29 December 2026 · Hummer knows the rest
 
 ### The cat who noticed the camera

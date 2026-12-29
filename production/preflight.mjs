@@ -21,6 +21,21 @@ const markings='c1c23819891c59e845311f2a9f3a88ffb87d8d10573b16482580d4e0730ec434
 const socialPreview='335543931a3da6d4d901a3173dbefc86ba6c4f7812f8ac19c91fccfd3d7e08c7'
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const limit=32*1024*1024
+// Only the exact finished character resources may enter the release.
+// The authored RGB16 normal map is larger than the standard text and binary limit.
+const fitted=new Map(Object.entries({
+  "Unity/Assets/Hummer/Fitted/Resources/FittedAlbedo.png": "6d52e4c962c4b078edc278e6f8e875078ae3291f6bdc9e2a59c6b7878daa9924",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedElastic.bytes": "9d77467cf63fc81281021ffd801b039b1fc1b7205ac74e8c1c6096938abb4df1",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedFans.bytes": "5d61f7607846048f2e6afa76fd5af6791f5bfdbf48d4a46787242678f54fa46d",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedLocks.bytes": "fa36edaf1c005124bc195559cc632e6193892a47c031385a61a8ed0ca8b39544",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedNormal.png": "9b772f5f469cbfef92d84e316bad92e6d3082474d02d15c8cacda46482adb67f",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedSurface.bytes": "a68279e2e98b7e255e44a2636aec321a6d6f732864179428ec25a123e1300d2f",
+  "Unity/Assets/Hummer/Fitted/Resources/FittedTargets.bytes": "33b8e3e11cb22faf9440fe2c743cec16a5cebd56cfc2625aa51c3180c005a38e"
+}))
+const normalMap='Unity/Assets/Hummer/Fitted/Resources/FittedNormal.png'
+const maxAtlas=40186102
+const byteLimit=path=>path===normalMap?maxAtlas:limit
+
 // Unity skips folders ending with a tilde during imports. Allow this only for the replay tests.
 const motorTest=/^Unity\/Assets\/Hummer\/Movement\/Tests~\/(?:CampusMotorReplay\.cs|verify\.sh|Rounds\.cs|rounds\.sh)$/
 const pathRules=[
@@ -69,7 +84,7 @@ function gitReader(cwd){
   if(resolve(cwd)!==process.cwd())delete env.GIT_INDEX_FILE
   return (args,input)=>{
     const result=spawnSync('git',['--no-pager','-c','core.fsmonitor=false',...args],
-      {cwd,env,input,maxBuffer:limit+1024*1024,windowsHide:true})
+      {cwd,env,input,maxBuffer:maxAtlas+1024*1024,windowsHide:true})
     if(result.error||result.status!==0)throw Error('Git read failed')
     return result.stdout
   }
@@ -118,7 +133,7 @@ function indexBytes(git,entries,add){
     const [type,length]=sizes[i].split(' ')
     if(type!=='blob'||!/^\d+$/.test(length))throw Error('Expected blob')
     file.size=Number(length)
-    if(file.size>limit){add(file,'size');continue}
+    if(file.size>byteLimit(file.path)){add(file,'size');continue}
     if(total+file.size>limit||batch.length>=256)flush()
     batch.push(file)
     total+=file.size
@@ -141,7 +156,7 @@ function workingBytes(cwd,entries,add){
       if(file.issue)continue
       const name=join(cwd,file.path),info=lstatSync(name)
       if(!info.isFile())add(file,'link')
-      else if(info.size>limit)add(file,'size')
+      else if(info.size>byteLimit(file.path))add(file,'size')
       else file.bytes=readFileSync(name)
     }catch{add(file,'missing')}
   }
@@ -203,8 +218,8 @@ function reviewText(file,add){
 function inspect(file,scope,add){
   const {path,bytes}=file
   if(!bytes)return
-  const pin=path==='model/markings.png'?markings:
-    path==='Unity/Web/hummer-on-campus.jpg'?socialPreview:scope.assets.get(path)
+  const pin=fitted.get(path)??(path==='model/markings.png'?markings:
+    path==='Unity/Web/hummer-on-campus.jpg'?socialPreview:scope.assets.get(path))
   if(pin){
     if(digest(bytes)!==pin)add(file,'changed')
     if(!/\.(?:txt|svg)$/i.test(path))return

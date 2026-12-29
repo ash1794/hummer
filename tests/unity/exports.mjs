@@ -121,7 +121,10 @@ test('ground and replay strings use one seven-bit UTF-8 byte length',async t=>{
 test('editor typed load checks cover the generated manifest and every runtime shader',()=>{
   const hummer=join(project,'Unity/Assets/Hummer')
   const shaders=readdirSync(hummer,{recursive:true}).map(portable).filter(path=>/\/Resources\/[^/]+\.shader$/.test(path))
-  const outputs=Object.values(exportTasks).flatMap(task=>task.names)
+  const fitted=readdirSync(join(hummer,'Fitted/Resources')).filter(name=>!name.endsWith('.meta')&&!name.endsWith('.shader')).sort()
+  assert.deepEqual(fitted,['FittedAlbedo.png','FittedElastic.bytes','FittedFans.bytes','FittedLocks.bytes',
+    'FittedNormal.png','FittedSurface.bytes','FittedTargets.bytes'])
+  const outputs=Object.values(exportTasks).flatMap(task=>task.names).concat(fitted)
   const types={'.bytes':'TextAsset','.txt':'TextAsset','.json':'TextAsset','.png':'Texture2D',
     '.ttf':'Font','.mp3':'AudioClip','.wav':'AudioClip','.shader':'Shader'}
   const expected=new Map()
