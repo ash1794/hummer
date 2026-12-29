@@ -2,6 +2,26 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## From a sculpt to the Unity player · 29 December 2026
+
+The Blender rig and game actor have different joint counts, axes and jobs.
+The first swappable version retains the game's final pose after paw placement
+and tail response. It reconstructs transforms in actor space to avoid precision
+loss far from spawn, maps them onto the replacement bind and deforms the
+surface, hair roots, lids and whiskers from that pose. The initial comparison
+runs in an isolated copy of the tagged player. Sampled pose fixtures belong
+outside Unity Resources. Rebuilding the stock project at this point would
+still ship the previous character.
+
+The overnight run exposed two independent sources of false progress.
+A complete image count kept appearing before the reviewer finished writing.
+A successful review command could still return a request to revise both cats.
+Workers produced useful geometry during those waits, yet the finished work
+was spread over separate worktrees. Preserve each usable revision immediately,
+record the next integration step, budget for that step and collect one
+terminal verdict per packet. A normal task completion, a user restart and a
+platform resumption need separate entries in the private record.
+
 ## Hummer's fitted coat and the raised paw · 29 December 2026 IST
 
 An earlier grooming still showed fur crossing the chin although the skin

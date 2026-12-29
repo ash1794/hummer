@@ -4,24 +4,31 @@
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
 
-### Resume here · 29 December 2026 IST
+### Resume here · Hummer 1.2 candidate · 29 December 2026
 
-**Hummer model study 14e remains offline.** Resume at the form review in
-[the character workflow](.agents/skills/character-sculpt/SKILL.md).
-The last two studies tied in a blind review, and both received a request
-to revise the sculpt. The reviewer found no visible cuts. The eyes and
-mouth still read as worried, the raised wrist and sole look stiff, and the
-front of the coat falls in a long curtain. Check those at portrait and play
-size. Recheck the chest against the walking photo from another angle
-before adding any body mass. The owner's cat is lean under a soft coat.
+**Last released player is 1.1.0.** Keep it serving until the new fitted adult
+cat passes form and play review. Scope is the Unity hero alone. Keep the
+existing movement, camera, other cats, costumes, saves and distribution routes.
 
-Use `76d5c25` for the earlier 13d comparison, `c46e51a` for the fitted
-14e form and `b386a2a` for the 14e grooming replay. Use the
-[combined contact review](model/posing/README.md#combined-contact-review)
-and [both paw lifts](model/portrait/README.md#both-paws-and-the-chin).
-Keep owner references and raw reviews local. Do not substitute a studio
-render for an in-game capture. Require separate independent clearance of
-the form and of the eventual Unity candidate before release.
+**Recovery anchor** — `ad573fe` records the isolated Unity playback, surface,
+shader, proof harness and exporter. The previously saved 14e geometry is in
+`c46e51a`, its grooming replay in `b386a2a` and the weight study in `c9cb92d`.
+The 116-joint game actor now drives 87 fitted transforms in a *local trial*.
+The 65-joint Blender study does not replace the gameplay controller.
+`checks/model-player/local14/image05` is a pre-integration diagnostic with
+expression 16, an earlier elastic fit and a sampled coat. It is not a release.
+Its live comparison means the old local rig. The 14e and 16 portraits both
+needed revision. Preserve the alert eyes and refine the nose, resting mouth,
+wrist, chest fall and bandana fit.
+
+**Next action** — combine the latest expression, motion fit and undercoat in
+a new, digest-checked trial. Keep the old evidence and regression clips. Use
+the [character workflow](.agents/skills/character-sculpt/SKILL.md), including
+the [combined contacts](model/posing/README.md#combined-contact-review) and
+[both paw lifts](model/portrait/README.md#both-paws-and-the-chin).
+Require independent, anonymous Neon verdicts on the form and on the actual
+candidate in play, plus runtime, mobile and release checks. Keep owner
+references and raw reviews local. Editor captures alone cannot clear the game.
 
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 
