@@ -1,0 +1,111 @@
+Shader "Hummer/Fitted Coat"
+{
+    Properties
+    {
+        [HideInInspector] _Pressed ("Pressed", Float) = 0
+        [HideInInspector] _Fibres ("Fibre opacity", 2D) = "white" {}
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-20" }
+        Pass
+        {
+            Name "FittedCoat"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            Cull Off
+            ZWrite Off
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Grow
+            #pragma fragment Shade
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include_with_pragmas "../../../Runtime/Sunlight.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../../FittedLight.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float4 _CoatRows[261];
+                float _Pressed;
+            CBUFFER_END
+            TEXTURE2D(_Fibres); SAMPLER(sampler_Fibres);
+
+            struct Strand
+            {
+                float3 position : POSITION;
+                float4 dye : COLOR;
+                float4 joints : TEXCOORD0;
+                float4 normalWidth : TEXCOORD1;
+                float4 axisKnot : TEXCOORD2;
+                float4 weight : TEXCOORD3;
+                float3 moment1 : TEXCOORD4;
+                float3 moment2 : TEXCOORD5;
+                float3 moment3 : TEXCOORD6;
+                float3 freeEnd : TEXCOORD7;
+            };
+            struct LockSample
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float4 dye : TEXCOORD2;
+                float2 uv : TEXCOORD3;
+            };
+
+            // Retain the first spatial moment of every joint's share of
+            // this triangle. It vanishes in a rigid patch and accounts for
+            // the skin gradient over the elbows and tail.
+            float4 CoatRow(Strand v, int4 k)
+            {
+                float4 a = _CoatRows[k.x], b = _CoatRows[k.y];
+                float4 c = _CoatRows[k.z], d = _CoatRows[k.w];
+                float4 row = v.weight.x*a + v.weight.y*b + v.weight.z*c + v.weight.w*d;
+                row.w += dot((b-a).xyz,v.moment1) + dot((c-a).xyz,v.moment2) + dot((d-a).xyz,v.moment3);
+                return row;
+            }
+
+            LockSample Grow(Strand v)
+            {
+                int4 k = int4(v.joints*255.+.5)*3;
+                float3x4 skin = float3x4(CoatRow(v,k),CoatRow(v,k+1),CoatRow(v,k+2));
+                float3 rest = v.position - (.77*_Pressed)*v.freeEnd;
+                float3 p = mul(skin,float4(rest,1.));
+                float3 n = mul(skin,float4(v.normalWidth.xyz*2.-1.,0.));
+                float3 axis = mul(skin,float4(v.axisKnot.xyz*2.-1.,0.));
+                float3 view = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(p)));
+                float3 across = cross(axis,view);
+                // Let the strip narrow continuously at end-on views.
+                float len2 = dot(axis,axis);
+                across *= sqrt(len2 / max(1.e-10, dot(across,across)+.023*len2));
+                int knot = int(v.axisKnot.w*255.+.5);
+                float side = (knot==1 || knot==3) ? -1. : (knot==2 || knot==4) ? 1. : 0.;
+                float t = knot==0 ? 0. : knot<3 ? .37 : knot<5 ? .81 : 1.;
+                p += across*(side*v.normalWidth.w*.080*(1.-.47*_Pressed)*(knot<3 ? 1. : .62));
+                // Compress the tips in actor space, including the outside
+                // of each ribbon and both edges at a toe or relaxed plume.
+                p.y = max(p.y,.00007);
+                LockSample o;
+                o.positionWS = TransformObjectToWorld(p);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(n);
+                o.uv = float2(.5+.5*side,t);
+                o.dye = v.dye;
+                o.dye.a *= 1.-.33*_Pressed;
+                o.dye.a *= .4+.6*smoothstep(-.62,.17,dot(SafeNormalize(n),view));
+                return o;
+            }
+
+            float4 Shade(LockSample i) : SV_Target
+            {
+                float fibres = SAMPLE_TEXTURE2D(_Fibres,sampler_Fibres,i.uv).r;
+                float t = i.uv.y;
+                float alpha = fibres*i.dye.a*(1.-smoothstep(.77,1.,t)*.74);
+                float3 dye = i.dye.rgb*(.81 + .19*smoothstep(0.,.51,t));
+                dye *= 1. + .19*(fibres-.5);
+                float3 result = FittedLight(i.positionWS,SafeNormalize(i.normalWS),dye,1.);
+                return float4(ClampExposed(GetPreExposureMultiplier()*BlendDistanceFog(result,i.positionCS)),alpha);
+            }
+            ENDHLSL
+        }
+    }
+}
