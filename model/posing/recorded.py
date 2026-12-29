@@ -15,6 +15,8 @@ from verify import compile_contact
 
 
 HERE = Path(__file__).resolve().parent
+TOOLS = ('recorded.py','retarget.py','pose_fit.py','pose_guides.py','strain.cpp',
+         'study.py','motions.py','rig.py','verify.py','contact.cpp')
 CRITICAL = {
     'registration': [89],
     'gaits': [160,331,344,346,362,390],
@@ -118,7 +120,12 @@ def evaluate(solver, projector, index):
     return report,palette
 
 
-def save(s, source, tracks_path, path, reports, matrices):
+def fingerprints(source, tracks_path):
+    return dict(source={k:digest(source/(k+'.npz')) for k in PARTS},
+                tracks=digest(tracks_path),tools={k:digest(HERE/k) for k in TOOLS})
+
+
+def save(s, source, tracks_path, path, reports, matrices, *, initial):
     d = s.tables.d
     ids = np.array([r['index'] for r in reports])
     labels = [f"{r['clip']} {r['tick']}" for r in reports]
@@ -141,17 +148,24 @@ def save(s, source, tracks_path, path, reports, matrices):
         for key in ('frameLow','frameHigh'):
             values[key] = labels[values[key]-1]
     failed = [label for label,r in zip(labels,reports,strict=True) if r['errors']]
-    tools = ('recorded.py','retarget.py','pose_fit.py','pose_guides.py','strain.cpp','study.py','rig.py','verify.py','contact.cpp')
     summary = dict(
         scope='Offline matrix replay on sampled post-IK ticks. No runtime renderer, subframe or accessory coverage.',
-        source={k:digest(source/(k+'.npz')) for k in PARTS}, tracks=digest(tracks_path),
-        tools={k:digest(HERE/k) for k in tools},
+        **initial,
         output={k:digest(path/k) for k in ('skin.npz','frames.jsonl')},
         fps=int(d['fps']),ticks=len(reports),sourceTicks=len(s.tables.p),
         allTicks=bool(np.array_equal(ids,np.arange(len(s.tables.p)))),
         clips=clips,failed=failed,plantedSamples=sum(r['planted'] for r in reports),
         handles=s.n,influences=4,triangles=len(s.mesh.t),quads=len(s.f),
         extrema=extrema,bindFloor=s.mesh.floor)
+    # A worker or compiler may have seen another revision. Retain the
+    # evidence, but never issue a completed summary for mixed inputs.
+    try:
+        final = fingerprints(source,tracks_path)
+    except OSError as error:
+        raise ValueError('Recorded inputs unavailable after replay') from error
+    if final!=initial:
+        (path/'changed-inputs.json').write_text(json.dumps(final,indent=2)+'\n')
+        raise ValueError(f'Recorded inputs changed during replay. Compare input hashes in {path}')
     (path/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
     return summary
 
@@ -185,7 +199,9 @@ def _results(indices, local, workers, files):
 
 
 def run(source, tracks_path, path, stride, workers=1):
+    initial = fingerprints(source,tracks_path)
     path.mkdir(parents=True,exist_ok=False)
+    (path/'inputs.json').write_text(json.dumps(initial,indent=2)+'\n')
     compile_contact(path/'contact.so')
     compile_strain(path/'strain.so')
     files = source, tracks_path, path
@@ -207,7 +223,7 @@ def run(source, tracks_path, path, stride, workers=1):
                 print(j+1,'/',len(indices),report['clip'],report['tick'],report['errors'],flush=True)
     if len(reports)!=len(indices):
         raise ValueError('Incomplete replay')
-    summary = save(s,source,tracks_path,path,reports,matrices)
+    summary = save(s,source,tracks_path,path,reports,matrices,initial=initial)
     if summary['failed']:
         raise ValueError(f"{len(summary['failed'])} failed samples. See {path}/summary.json")
     print('Checked',len(indices),'of',len(tracks.p),'recorded samples in',path)
