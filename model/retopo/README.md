@@ -19,6 +19,12 @@ The build creates an unused output directory and compiles the projection helper 
 
 Append `--forepaw-web` to the fitting command to test a local refit between the two inner toes of Hummer's left forepaw. This preserves the planted vertices and the limb binding sections. The control cage stays intact. The fitting command retains the original body if distance or bend measurements regress. Check `web.json` for the decision, root mean square and maximum distances in both directions, and the 95th percentile and maximum angles between adjacent triangle normals. Every changed surface requires fresh baking and motion verification.
 
+### Optional facial fit
+
+Append `--facial-fit` for the head with raised outer eye corners. The fitting pass measures where each ray first reaches the lid, compensates for rounding during subdivision and adjusts the closed lip crease from both sides. It preserves the mesh order and the eyelid loops used by the blink. Combine it with `--forepaw-web` for the revised standing study. Omit it to reproduce the earlier head guides.
+
+Check the fitted blink using `python3 -B model/portrait/test_features.py --cage checks/quad-study` in a checkout with the portrait and posing tools. Repeat with the neutral directory once it is ready.
+
 ## Work with the mesh
 
 In `Hummer-retopo.blend` the fitted `body` is visible. Hide it and reveal `control` to inspect the lower resolution cage. They occupy the same space and represent alternative bodies. Each accepts the same three separate closed inserts, `Nose`, `Eye.L` and `Eye.R`. The two wire sheets show the actual quad edges on those assemblies.

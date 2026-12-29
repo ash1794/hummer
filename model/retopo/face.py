@@ -6,7 +6,7 @@ import numpy as np
 from net import perimeter, ring_from
 
 
-def snout(c):
+def snout(c, facial_fit=False):
     c.zone = "Forehead and bridge"
     # A 12-cell patch, where both orbit boundaries sweep to the same elevation.
     z = np.array(
@@ -37,13 +37,25 @@ def snout(c):
     left, right, lips = c.grid(grid, holes)
     c.tag(grid[0:9, 6], "Bridge")
     for ids, sign in ((right, 1), (left, -1)):
-        orbital(c, ids, sign)
+        orbital(c, ids, sign, facial_fit)
     lip(c, lips)
     # Perimeter starts at the crown centre and passes the left cheek.
     return np.roll(perimeter(grid), -6)
 
 
-def orbital(c, outer, side):
+def lid_bracket(project, ring, n):
+    """Find the first lid crossing even if the brow falls behind the sphere again."""
+    step = 0.022
+    radii = 0.72 + step * np.arange(33)
+    samples = np.stack([ring(np.full(n, t)) for t in radii])
+    depth = project(samples.reshape(-1, 3))[:, 1].reshape(len(radii), n)
+    first = np.argmax(depth < samples[:, :, 1], axis=0)
+    if np.any(first == 0):
+        raise ValueError("No bracket around the orbital margin")
+    return radii[first - 1], radii[first]
+
+
+def orbital(c, outer, side, facial_fit=False):
     L = "L" if side > 0 else "R"
     c.zone = "Eyelid." + L
     n = len(outer)
@@ -52,8 +64,14 @@ def orbital(c, outer, side):
     ca = np.cos(a)
     sa = np.sin(a)
     centre = np.array([side * 0.402, -2.802, 9.503])
-    pole = np.array([side * 0.498, 0, 9.485])
-    radial = np.stack([side * 0.236 * ca, np.zeros_like(a), 0.144 * sa + 0.057 * ca], axis=1)
+    if facial_fit:
+        pole = np.array([side * 0.497, 0, 9.482 + 0.006 * side])
+        radial = np.stack(
+            [side * 0.235 * ca, np.zeros_like(a), 0.126 * sa + (0.074 + 0.006 * side) * ca], axis=1
+        )
+    else:
+        pole = np.array([side * 0.498, 0, 9.485])
+        radial = np.stack([side * 0.236 * ca, np.zeros_like(a), 0.144 * sa + 0.057 * ca], axis=1)
 
     def ring(t):
         p = pole + radial * t[:, None]
@@ -61,8 +79,11 @@ def orbital(c, outer, side):
         p[:, 1] = centre[1] - np.sqrt(np.maximum(0.002, 0.391**2 - r[:, 0] ** 2 - r[:, 2] ** 2))
         return p
 
-    lo = np.zeros(n)
-    hi = np.full(n, 1.3)
+    if facial_fit:
+        lo, hi = lid_bracket(c.from_front, ring, n)
+    else:
+        lo = np.zeros(n)
+        hi = np.full(n, 1.3)
     for _ in range(15):
         t = (lo + hi) * 0.5
         trial = ring(t)
@@ -70,10 +91,16 @@ def orbital(c, outer, side):
         covered = projected[:, 1] < trial[:, 1]
         hi = np.where(covered, t, hi)
         lo = np.where(covered, lo, t)
+    if facial_fit:
+        # Restore curvature lost to subdivision. The raised temporal corner
+        # needs more room above the iris than below the lower lid.
+        bend = hi - 0.5 * (np.roll(hi, 1) + np.roll(hi, -1))
+        temporal = np.maximum(ca, 0.0) ** 4
+        hi = hi * 1.037 + 0.4 * bend + temporal * (0.020 + 0.070 * sa)
     start = ring(hi)
-    margin = c.from_front(ring(hi + 0.019))
+    margin = c.from_front(ring(hi + (0.042 if facial_fit else 0.019)))
     lid = start.copy()
-    lid[:, 1] -= 0.008
+    lid[:, 1] -= 0.006 if facial_fit else 0.008
     # Return beneath the lip. A continuous wall leads into a recessed cap.
     outer_corner = ring(hi + 0.24)
     outer_corner[:, 1] = np.maximum(start[:, 1] + 0.098, -2.927)

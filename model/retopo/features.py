@@ -132,7 +132,7 @@ def nasal_frame(vertices, scale):
     return span / reference_span, centre_height - (-0.57163)
 
 
-def nose(s, body, control, scale):
+def nose(s, body, control, scale, facial_fit=False):
     """Project the exposed alar cartilage, then turn under against the muzzle.
     The master extends the back into the skull. Make a closed independent
     insert here so the recessed nostrils cannot cut into the underlying skin.
@@ -248,7 +248,9 @@ def nose(s, body, control, scale):
     )
     rear_depth = back[triangles] @ weights.T
     excess = (rear_depth - (start[0, 1] + skin_depth.reshape(rear_depth.shape))).max(axis=1)
-    if excess.max() > 0.0:
+    # On the revised muzzle a sharp control diagonal can peak between
+    # samples. Keep the full allowance even if every sample is just clear.
+    if facial_fit or excess.max() > 0.0:
         correction = np.zeros(len(back))
         np.maximum.at(correction, triangles, (excess + 0.002)[:, None])
         back -= correction

@@ -6,7 +6,9 @@ from pathlib import Path
 
 import numpy as np
 from distances import PIXELS_PER_UNIT
+from face import lid_bracket
 from features import nasal_frame
+from fit import lip_weight
 from frame import ORIGIN, register
 from make import HERE, ROOT, make, study_helpers
 from net import Cage, catmull, connections, orient, vnorm
@@ -95,6 +97,36 @@ class GeometryTests(unittest.TestCase):
                 world[0], [0.0, -2.115, 9.499] + (source[0] - [0.0, -2.115, 9.499]) * scale, rtol=1.0e-6
             )
             np.testing.assert_array_equal(world[2:, 2], source[2:, 2])
+
+    def test_first_lid_crossing(self):
+        def ring(t):
+            return np.stack([t, np.zeros_like(t), np.arange(len(t))], axis=1)
+
+        def rim(points):
+            t, _, col = points.T
+            front = (abs(t - 0.91) < 0.021) & (col == 0)
+            points[:, 1] = np.where(front | (t >= 1.2), -1.0, 1.0)
+            return points
+
+        lo, hi = lid_bracket(lambda p: rim(p.copy()), ring, 2)
+        self.assertTrue(lo[0] < 0.889 < hi[0] < lo[1] < 1.2 < hi[1])
+        with self.assertRaisesRegex(ValueError, "orbital margin"):
+            lid_bracket(lambda p: p, ring, 2)
+
+    def test_lip_patch(self):
+        # Cover the oral groove and the lower lip, excluding the nose seat,
+        # cheek and underside of the chin from the local fit.
+        p = np.array(
+            [
+                [0.0, -1.50, -0.826],
+                [0.162, -1.49, -0.903],
+                [0.0, -1.55, -0.72],
+                [0.44, -1.37, -0.82],
+                [0.16, -1.42, -1.03],
+                [0.11, -0.81, -0.825],
+            ]
+        )
+        np.testing.assert_array_equal(lip_weight(ORIGIN + p), [1, 1, 0, 0, 0, 0])
 
     def test_wider_nasal_wings(self):
         # Ignore changes in skull scale. Only the alar guide should widen.

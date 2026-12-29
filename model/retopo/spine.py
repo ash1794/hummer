@@ -83,8 +83,8 @@ def row(station, n=48):
     )
 
 
-def axial(c):
-    front = snout(c)
+def axial(c, facial_fit=False):
+    front = snout(c, facial_fit)
     band = [front]
     for k, param in enumerate(neck + middle() + rump, 1):
         q = row(param)

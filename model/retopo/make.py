@@ -10,7 +10,7 @@ import numpy as np
 import scipy
 from distances import measure
 from features import eye, nose
-from fit import clear_webs, fit_relief
+from fit import clear_webs, fit_lips, fit_relief
 from frame import register
 from limbs import leg, tail
 from net import Cage, catmull, conformance, ease_corners, fair, vnorm
@@ -30,10 +30,10 @@ def station_table(master):
     return table if table.is_file() else HERE.parent / "form/body.hpp"
 
 
-def build(s, master):
+def build(s, master, facial_fit=False):
     c = Cage(s)
     c.stations = station_table(master)
-    base, holes = axial(c)
+    base, holes = axial(c, facial_fit)
     for sign, (a, b) in zip([1, -1], holes, strict=True):
         leg(c, a, sign, False)
         leg(c, b, sign, True)
@@ -57,7 +57,7 @@ def save(out, name, p, f, zone, mob, groups):
     )
 
 
-def make(master, out, forepaw_web=False):
+def make(master, out, forepaw_web=False, facial_fit=False):
     out.mkdir(exist_ok=False, parents=True)
     compile_library(out.parent / ".bvh")
     scale = float((master / "headscale").read_text())
@@ -67,7 +67,7 @@ def make(master, out, forepaw_web=False):
     with np.load(master / "Hummer.npz") as d:
         v, n, f = d["v"], d["n"], d["f"]
     with Surface(v=register(v, scale, True), n=n, f=f) as s:
-        p, f, zone, mob, groups = build(s, master)
+        p, f, zone, mob, groups = build(s, master, facial_fit)
         p = fair(p, f, mob, s, nstep=22)
         p = clear_webs(ease_corners(p, f), f)
         p[:, 2] = np.maximum(v[:, 2].min(), p[:, 2])
@@ -76,6 +76,8 @@ def make(master, out, forepaw_web=False):
         ref = fair(p, f, mob, s, nstep=5, first=0.36)
         p = ease_corners(0.93 * ref + 0.07 * p, f)
         p = fit_relief(p, f, zone, s, steps=7)
+        if facial_fit:
+            p = fit_lips(p, f, zone, s)
         p[:, 2] = np.maximum(v[:, 2].min(), p[:, 2])
         p = register(p, scale)
         if forepaw_web:
@@ -94,7 +96,7 @@ def make(master, out, forepaw_web=False):
                 lid = register(control.v[data["g.Lid." + label]], scale, True)
                 p, f, zone, mob, groups = eye(sign, lid, body, control, scale)
                 save(out, "Eye." + label, register(p, scale), f, zone, mob, groups)
-        save(out, "Nose", *nose(s, body, control, scale))
+        save(out, "Nose", *nose(s, body, control, scale, facial_fit))
 
 
 def study_helpers():
@@ -120,11 +122,11 @@ def fingerprint(master, study):
     return {key: study.digest(path) for key, path in files.items()}
 
 
-def review(master, out, forepaw_web=False):
+def review(master, out, forepaw_web=False, facial_fit=False):
     study = study_helpers()
     blender = study.blender()
     source = fingerprint(master, study)
-    make(master, out, forepaw_web)
+    make(master, out, forepaw_web, facial_fit)
     study.run([*blender, HERE / "inspect_mesh.py", "--", out], out / "reload.log")
     fit = measure(master, out)
     for name in ["control", "body"]:
@@ -144,7 +146,8 @@ def review(master, out, forepaw_web=False):
     report = {
         "scope": "Registered standing pose only. Artistic review, skinning, animation and runtime checks remain separate.",
         "command": "python3 -B model/retopo/make.py MASTER OUTPUT"
-        + (" --forepaw-web" if forepaw_web else ""),
+        + (" --forepaw-web" if forepaw_web else "")
+        + (" --facial-fit" if facial_fit else ""),
         "environment": {
             "python": platform.python_version(),
             "numpy": np.__version__,
@@ -170,5 +173,10 @@ if __name__ == "__main__":
         action="store_true",
         help="Try the inner left toe refit and require better distance and bend measurements",
     )
+    parser.add_argument(
+        "--facial-fit",
+        action="store_true",
+        help="Fit the raised outer eye corners and the closed mouth of the revised head",
+    )
     args = parser.parse_args()
-    review(args.master.resolve(), args.out.resolve(), args.forepaw_web)
+    review(args.master.resolve(), args.out.resolve(), args.forepaw_web, args.facial_fit)

@@ -1,8 +1,10 @@
 """Bidirectional fit. A one-way shrinkwrap may completely miss a ridge."""
 
 import numpy as np
+from frame import ORIGIN, ease
 from net import connections, ease_corners, unit, vnorm
-from surface import Surface
+from surface import Surface, triangles
+from webbing import adjacent, soften_hinges
 
 
 def fit_relief(p, f, zone, s, steps=8):
@@ -47,6 +49,48 @@ def fit_relief(p, f, zone, s, steps=8):
         h = s.query(q, dn[move], 0.000048)[0]
         out[move] = 0.59 * q + 0.41 * h
         out[move] = ease_corners(out, f, limit=7.5, mincos=0.35)[move]
+    return out
+
+
+def lip_weight(p):
+    """Taper into the muzzle, preserving the nose seat and the underside of the chin."""
+    x, y, z = (p - ORIGIN).T
+    return ease(0.42, 0.285, abs(x)) * ease(-0.73, -0.79, z) * ease(-0.986, -0.933, z) * ease(-1.19, -1.33, y)
+
+
+def fit_lips(p, f, zone, surface):
+    """Fit the closed crease from both directions in the unscaled head frame."""
+    weight = lip_weight(p)
+    weight[f[zone != "Muzzle and mouth"]] = 0.0
+    move = weight > 0.0
+    sample = lip_weight(surface.v) > 0.05
+    if not move.any() or not sample.any():
+        raise ValueError("No closed lip patch on the fitted head or master")
+    v, n = surface.v[sample], surface.n[sample]
+    _, avg = connections(f, len(p))
+    neighbors = avg[move, :]
+    out = p.copy()
+    local = f[move[f].any(axis=1)]
+    for _ in range(12):
+        with Surface(v=out, f=local, n=vnorm(out, f)) as patch:
+            foot, _, _, idx, bary = patch.query(v, n, 0.00003, coordinates=True)
+            ids = patch.f[idx].ravel()
+        # Distribute dense residuals to the corresponding triangle before
+        # smoothing along the groove. A one-way snap can miss the lip step.
+        w = bary.ravel()
+        mass = np.maximum(0.05, np.bincount(ids, w, minlength=len(out)))
+        delta = (
+            np.stack(
+                [np.bincount(ids, np.repeat(a, 3) * w, minlength=len(out)) for a in (v - foot).T], axis=1
+            )
+            / mass[:, None]
+        )
+        q = out[move] + 0.46 * delta[move] + 0.38 * (neighbors @ out - out[move])
+        q += 0.82 * (surface.query(q)[0] - q)
+        out[move] += weight[move, None] * (q - out[move])
+    soften_hinges(out, adjacent(triangles(f), move), weight)
+    # Recover the sculpted lip profile without restoring the sharp hinge.
+    out[move] += 0.55 * (surface.query(out[move])[0] - out[move])
     return out
 
 
