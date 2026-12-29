@@ -24,7 +24,14 @@ local function visible(v,on)
 end
 local function paint(o,component,c)
     local r=o:GetComponent(component)
-    if r and r.material then r.material.color=c end
+    if r then r:SetTint(c) end
+end
+local function soften(o,kind)
+    if not o then return end
+    local renderer=o:GetComponent(kind)
+    if not renderer then return end
+    if renderer.shadowCastingMode~=nil then renderer.shadowCastingMode=0 end
+    if renderer.receiveShadows~=nil then renderer.receiveShadows=false end
 end
 local function detail(h,name)
     local clone=go.Instantiate(h.details[name])
@@ -52,8 +59,21 @@ function World.prepare(h)
         if obj then
             local v=reset(obj)
             h.world[name]=v
-            if name=="Details" then
-                for _,k in ipairs({"Contact","Trail","Wing","Halo"}) do h.details[k]=child(obj,k) end
+            if name=="Ashoka" then
+                local function mount(k,name)
+                    local part=child(obj,"Area_"..k)
+                    if not part then table.insert(missing,"Area_"..k) return end
+                    local group=reset(part)
+                    h.world[name]=group
+                    visible(group,false)
+                end
+                mount("Campus","Campus")
+                for _,room in ipairs(AdventureData.rooms) do mount(room.slug,"Room-"..room.slug) end
+            elseif name=="Details" then
+                for _,k in ipairs({"Contact","Trail","Wing","Halo"}) do
+                    h.details[k]=child(obj,k)
+                    soften(h.details[k],"MeshRenderer")
+                end
             elseif name=="Hummer" or string.sub(name,1,7)=="Friend-" or string.sub(name,1,9)=="Students-" then
                 v.anim=obj:GetComponent("ModelAnimator")
                 v.friend=string.sub(name,1,7)=="Friend-"
@@ -61,6 +81,10 @@ function World.prepare(h)
                 if not v.anim then table.insert(missing,name.." animation") end
                 if not v.student then
                     v.scarf=child(obj,"Hummer_Bandana")
+                    if not v.friend then
+                        soften(child(obj,"Hummer_Locks"),"SkinnedMeshRenderer")
+                        soften(child(obj,"Hummer_Fans"),"SkinnedMeshRenderer")
+                    end
                     if v.scarf then v.scarf:SetActive(false) end
                 end
                 if v.friend then
@@ -69,7 +93,7 @@ function World.prepare(h)
                     end
                 end
             end
-            visible(v,false)
+            visible(v,name=="Ashoka")
         else table.insert(missing,name) end
     end
     assert(#missing==0,"Check imported assets: "..table.concat(missing,", "))
@@ -83,16 +107,27 @@ function World.prepare(h)
     sphere.transform.localScale=V(.148,.148,.148)
     paint(sphere,"MeshRenderer",Color(.99,.52,.09))
     visible(h.world.Ball,false)
-    h.floor=go.Find("Plane")
+    local plane=go.Find("Plane")
+    if plane then plane:SetActive(false) end
+    h.floor=GameObject.CreatePrimitive("Cube")
     if h.floor then
         h.floor:SetActive(false)
-        h.floor.transform.position=V(0,-.002,0)
-        h.floor.transform.localScale=V(3,1,3)
-        paint(h.floor,"MeshRenderer",Color(.76,.71,.62))
+        h.floor.transform.position=V(0,-.054,0)
+        h.floor.transform.localScale=V(58,.10,58)
+        paint(h.floor,"MeshRenderer",Color(.82,.75,.65))
     end
     for _,n in ipairs({"Touch Controls","Player","StudentOne.glb"}) do
         local o=go.Find(n)
         if o then o:SetActive(false) end
+    end
+    local bounce=GameObject("Reflected sky")
+    h.fill=bounce:AddComponent("Light")
+    if h.fill then
+        h.fill.type=1
+        h.fill.color=Color(1,.897,.772)
+        h.fill.shadows=0
+        h.fill.intensity=.58
+        h.bounce=bounce.transform
     end
     h.lens=GameObject("Student phone")
     local c=h.lens:AddComponent("Camera")
@@ -188,7 +223,7 @@ function World.bindings(h)
         local g=h.sim.game
         if g.class and g.class.done then
             -- Preserve the full 16:9 group inside a narrower phone.
-            fov=math.min(107,deg(2*math.atan(math.tan(math.rad(fov*.5))*math.max(1,1.66/h.aspect))))
+            fov=math.min(107,deg(2*math.atan(math.tan(math.rad(fov*.5))*math.max(1,1.76/h.aspect))))
         elseif shift~=0 then
             local d=math.sqrt((tx-x)^2+(tz-z)^2)
             ty=y+d*math.tan(math.atan2(ty-y,d)+math.atan(shift*math.tan(math.rad(.5*fov)))*1.22)
@@ -211,8 +246,8 @@ local function handset(h,g)
         if cam.enabled then cam.enabled=false end
         return
     end
-    local size=if h.portrait then 176 else 207
-    local bx,by=h.w-size/2-32,if h.portrait then 260 else 272
+    local size=if h.portrait then 174 else 203
+    local bx,by=h.w-size/2-32,if h.portrait then 328 else 272
     h.phoneFrame={x=bx,y=by,w=size,credit=if still then r.shot.label else "Through their eyes"}
     cam.rect=Rect((bx-size/2)/h.w,1-(by+size/2)/h.h,size/h.w,size/h.h)
     local x,y,z,yaw=p.x,p.y,p.z,p.yaw
@@ -319,7 +354,11 @@ function World.step(h,g)
         h.camera.clearFlags=if studio then 2 else h.sky
         if studio then h.camera.backgroundColor=Color(.8,.75,.68) end
         if h.floor then h.floor:SetActive(studio) end
-        h.sun:SetEulerAngles(if studio then 36 elseif dusk then 14 else 41,if studio then 153 else -125,0)
+        h.sun:SetEulerAngles(if studio then 37 elseif dusk then 14 else 38,if studio then 158 else -125,0)
+        if h.fill then
+            h.bounce:SetEulerAngles(12,if studio then -58 else 36,0)
+            h.fill.intensity=if studio then .93 elseif dusk then .38 else .64
+        end
         h.light.color=if studio then Color(1,.953,.89) elseif dusk then Color(1,.65,.46) else Color(1,.911,.799)
         h.light.intensity=if studio then 1.47 elseif dusk then 1.05 else 1.28
     end

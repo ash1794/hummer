@@ -2,6 +2,14 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Unity Spark port · 29 December 2026
+
+The website runs a Unity Web build. Spark runs Luau. Translating runtime controls, audio, saves and camera behaviour once lets us import the game art in a batch and replace a single script on later iterations. The old independent local viewer remains useful for comparison.
+
+The native character bake runs the original 116-joint motion through the fitted solve. Paired transforms preserve elastic shear in the 90-joint glTF. A previous clip could leave a paw raised because constant channels were omitted from idle. All 33 runtime clips now include the complete transform set. Back-facing groom cards also lit the coat blue in Spark. A winding test and a per-clip property check both rejected the previous asset.
+
+Packing the seven static environments together and limiting map resolution reduced source texture sampling from 32.99 to 6.94 megapixels. The stage test compares every vertex attribute and triangle index to the original. Spark’s phone estimate went from 918 MB to 800 MB and the publish estimate from 139 MB to 131 MB. Actual player traffic, download bytes and physical-device performance need separate measurement.
+
 ## Fitting the new Hummer to the existing game · 29 December 2026
 
 For [1.2.0](CHANGELOG.md), the old rig still places the paws. We map its 116 joints to 87 handles that shape the new body after foot placement. Hummer can shift his weight during a wash without changing where the game thinks he stands. The bandana follows the neckline and presses down the coat. Companion cats keep their own appearances.

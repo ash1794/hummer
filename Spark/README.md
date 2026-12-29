@@ -1,8 +1,10 @@
-# Hummer on Campus · Local Spark port
+# Hummer on Campus · Unity Spark
 
 Game by ash1794
 
-The local preview runs the ported Luau game with luau-web and renders the exported GLBs in Three.js. The Unity Spark editor still needs its own scene and runtime bindings. [Editor notes](SPARK-EDITOR.md) describe the remaining work. This branch is independent of the Unity Web player, existing distribution packages and the original browser game.
+For the **native Spark build**, use [Editor and release instructions](SPARK-EDITOR.md). Run `node Spark/native/sync.mjs code` for changes to a prepared checkout. The full build converts Unity 1.2 motion and game assets, assembles the script and checks the release package. The editor preview and the published website have independent saves and builds.
+
+The optional local preview below runs the shared simulation through luau-web with a Three.js viewer. It is useful for logic checks. Native UI, the fitted 1.2 Hummer and the student phone camera require the Spark build.
 
 ## Play the local copy
 
@@ -16,7 +18,7 @@ The server listens only on this computer. Stop it with Ctrl+C. A second copy can
 
 | Mode | First action |
 | --- | --- |
-| Late to class | Jump near the first pair and sit for their picture. Reach eight students before the bell. |
+| Late to class | Jump next to the first pair and wait for Hummer to sit. Reach eight students before the bell. |
 | Adventure | Walk to Chai, meow and invite all five cats to sunset. |
 | Free roam | Follow a journal marker, explore rooms or land on a perch. |
 | Meet Hummer | Inspect the side and face views and try the sky bandana. |
@@ -67,8 +69,8 @@ for mode in desktop touch webkit; do FULL_ROUND=1 node Spark/tests/Preview.mjs "
 
 The simulation tests exercise all five invitations with staged encounters, sunset, six interiors, 30 butterflies, six perches, 8/8 and replay. Browser tests use normal inputs to greet Chai and get the first pair, wait for the bell, check both halves of a widescreen JPEG, verify persistence and replay. Touch and WebKit runs emulate phone layouts. A physical phone and the Spark runtime each require separate verification.
 
-## What remains
+## Platform differences
 
-Confirm the native editor input and scene hooks, lighting, animated materials, clip blending, photo capture, UI and persistence. Compare frame pacing and the complete routes on real hardware. Some fur, tail and gaze behavior is baked into clips. The viewer simplifies vegetation, audio and sharing. The Unity site stays the reference for parity.
+The Spark version uses baked character clips, native camera views and a phone screenshot mode. The local browser viewer uses the older comparison rig, simplified lighting, local browser storage and a downloadable JPEG. Verify the actual Spark UI and device performance independently.
 
 Source game credits are in checks/spark/assets/SourceNotices.txt. The archive retains the MIT notices for Three.js, luau-web and [Luau](https://github.com/luau-lang/luau/blob/0.751/LICENSE.txt). No upload, release or replacement is part of these tools.

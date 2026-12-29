@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
 import sharp from 'sharp'
 import {validateBytes} from 'gltf-validator'
+import {areas} from './areas.mjs'
 import {art} from '../tools/assemble.mjs'
 const folder=fileURLToPath(new URL('../../checks/spark/',import.meta.url))
 const asset=folder+'assets/',out=folder+'drop/',work=folder+'bake/'
@@ -22,7 +23,10 @@ function encode(doc,b){
   const bin=chunk(b,0)
   return Buffer.concat([header(0x46546c67,2,28+js.length+bin.length,js.length,0x4e4f534a),js,header(bin.length,0x004e4942),bin])
 }
+const districts=model.filter(key=>key==='Campus'||key.startsWith('Room-'))
+emit('Ashoka.glb',await areas(asset,districts,encode))
 for(const key of model){
+  if(districts.includes(key))continue
   const name=key+'.glb'
   if(key==='Hummer'){emit(name);continue}
   if(!key.startsWith('Students')){emit(name,read(asset+name));continue}

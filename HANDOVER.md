@@ -1,5 +1,11 @@
 # Hummer on Campus · Handover
 
+## Separate Spark edition · 29 December 2026
+
+The owner resumed work on Spark for Google Playground. Use [the native editor workflow](Spark/SPARK-EDITOR.md) on the port branch. The current tested local receipt is `f0445bd75976c0d0`. Two builds matched byte for byte. A no-change rerun staged zero uploads. Spark detected touch controls. In the editor we observed a six-student finish, best score after restarting, wardrobe carryover, a successful first photo in portrait and the first Adventure invitation. The underlying simulations cover the eight-student finish and six rooms. Physical phone performance remains unverified.
+
+Keep the existing site and listings unchanged. Distinguish a draft in the Spark editor, a successful private Google transfer and a rated public Google release. Confirm the last two on the platform before reporting them.
+
 ## Current goal · Unity Web
 
 The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](https://hummer.ash1794.me/unity/). Keep the earlier Three.js build frozen and the film paused. The website release source is public. Third-party packages were unchanged in this release. The original recordings, account material and test captures stay local. See [distribution decisions](ops/UNITY-DISTRIBUTION.md) for the separate portal releases.
@@ -44,7 +50,7 @@ PYTHONPATH=model/unity "$P" -B -c 'import assemble,sys,pathlib; p=pathlib.Path(s
 
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 
-**Unity Web 1.2.0 is live.** The player in [5cecc89](https://github.com/ash1794/hummer/commit/5cecc89) uses the fitted Hummer. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start from the published `main` in a clean checkout. Keep the comparison builds intact and use a fresh package directory for the next candidate.
+**Unity Web 1.2.0 is live.** The player in [5cecc89](https://github.com/ash1794/hummer/commit/5cecc89) uses the fitted Hummer. The Spark port is separate from the website. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start from the published `main` in a clean checkout. Keep the comparison builds intact and use a fresh package directory for the next candidate.
 
 | Which build | Player source | Exact build ID | Local site under `checks/` |
 | --- | --- | --- | --- |

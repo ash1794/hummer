@@ -68,6 +68,10 @@ def mesh(name,material,positions,normals,indices,ids,weights,uv=None,color=None,
     assert np.abs(weights.sum(1)-1.).max()<2.e-6
     assert ids.max()<len(C) and ids.min()>=0
     assert indices.max()<len(positions)
+    # The fan and tuft generators use the reverse corner convention. Spark
+    # lights two-sided materials per face, so inward cards turn blue in sun.
+    if name in ('Hummer_Fans','Hummer_Locks'):
+        indices=np.asarray(indices).reshape(-1,3)[:,::-1]
     # Drop zero-weight indices and quantize relative to the dominant channel.
     quant=np.rint(weights*255).astype(int)
     row=np.arange(len(quant));quant[row,quant.argmax(1)]+=255-quant.sum(1)
@@ -185,9 +189,9 @@ def coat():
     head=smooth((root[:,2]-7.62)/.84)*(1-smooth((root[:,1]+1.)/1.2))
     ear=head*smooth((root[:,2]-9.87)/.37)*smooth((abs(root[:,0])-.34)/.4)
     plume=smooth((root[:,1]-4.7)/.72)
-    width=rec['normal'][:,3:4]/255.*(.063-.041*head+.048*plume)[:,None]*(1-.48*ear[:,None])
+    width=rec['normal'][:,3:4]/255.*(.050-.032*head+.040*plume)[:,None]*(1-.48*ear[:,None])
     bend=rec['d']/16384.
-    bend*=(.75-.09*head+.31*plume)[:,None,None]
+    bend*=(.64-.079*head+.31*plume)[:,None,None]
     axis=unit(bend[:,2])
     cross=unit(np.cross(axis,nrm))*width
     xyz=np.stack([root-.002*nrm,root+bend[:,0]-cross,root+bend[:,0]+cross,root+bend[:,1]-.52*cross,
@@ -237,8 +241,9 @@ for clip in takes:
         if path=='rotation':
             signs=np.where((track[1:]*track[:-1]).sum(1)<0,-1,1)
             track=track*np.r_[1,np.cumprod(signs)][:,None]
-        default=np.zeros(track.shape[1]) if path=='weights' else np.asarray(nodes[node][path])
-        if np.abs(track-default).max()<eps:return
+        # A clip must reset the channels that another clip touched. Spark
+        # otherwise leaves a grooming paw extended when returning to idle.
+        # keys() keeps two cheap endpoints for a static channel.
         ids=keys(track,secs,eps)
         index=ids.tobytes()
         if index not in cache:cache[index]=acc(secs[ids],bounds=True)

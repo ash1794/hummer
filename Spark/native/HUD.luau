@@ -127,11 +127,11 @@ local function title(h,g)
     panel(h,w/2,d/2,w,d,ink)
     if h.assets.cover then
         if tall then
-            local bh=math.max(.49*d,w*9/16)
+            local bh=math.max(.472*d,w*9/16)
             panel(h,w*.50-.15*bh*16/9,bh/2,bh*16/9,bh,white,1,h.assets.cover)
         else panel(h,bx,d/2,bw,bw*9/16,white,1,h.assets.cover) end
     end
-    local base=if tall then d*.454 else d/2-284
+    local base=if tall then math.min(d*.454,d-480) else d/2-284
     local width=if tall then math.min(w-44,570) else 470
     local x=if tall then w/2 else math.max(48,.068*w)+width/2
     local mid=if tall then base+204 else base+282
@@ -150,16 +150,16 @@ local function title(h,g)
         label(h,"›",x+width/2-19,yy-5,30,33,if hot then ink else gold)
         hit(h,id,x,yy,width,78)
     end
-    local gap=if tall then 87 else 96
+    local gap=if tall then math.clamp((d-base-276)*.39,87,118) else 96
     choice("class","Late to Class","Jump beside a pair. Get in their photos.",y,true)
     choice("adventure","Sunset Catnap","Invite five cats to the amphitheatre.",y+gap)
     local bottom=y+gap*2-5
     button(h,"roam","Free roam",x-width*.25-3,bottom,width*.5-6,62,false,21)
     button(h,"studio","Meet Hummer",x+width*.25+3,bottom,width*.5-6,62,false,21)
-    local row=bottom+57
-    button(h,"help","Controls",x-width*.34,row,width*.32,39,false,17)
-    button(h,"credits","Credits",x,row,width*.32,39,false,17)
-    button(h,"quiet",if h.quiet then "Sound off" else "Sound on",x+width*.34,row,width*.32,39,false,17)
+    local row=bottom+(if tall then 67 else 57)
+    button(h,"help","Controls",x-width*.34,row,width*.32,if tall then 56 else 42,false,17)
+    button(h,"credits","Credits",x,row,width*.32,if tall then 56 else 42,false,17)
+    button(h,"quiet",if h.quiet then "Sound off" else "Sound on",x+width*.34,row,width*.32,if tall then 56 else 42,false,17)
     if not tall then
         local best=g.save.best
         local score=if best and best.count>0 then "Best photo    "..best.count.." / 8" else "An unofficial Ashoka campus game"
@@ -220,7 +220,7 @@ local function nav(h,g)
         local count=string.format("%d wings   /   %d perches   /   %d coins",s.butterflies,s.perches,s.coins)
         panel(h,mid,134,mainWidth,40,ink,.82)
         label(h,count,mid,134,mainWidth-10,15,cream,nil,true)
-        if s.combo>1 and s.remaining>0 then
+        if s.combo>1 and s.remaining>0 and not tall then
             label(h,s.score or "",mid,184,mainWidth,19,gold)
         end
         if s.door then
@@ -234,10 +234,12 @@ local function nav(h,g)
     if r and not r.started then text="Jump once. Let Hummer do the rest." end
     if r and r.firstSit and r.count==0 then text="Wait for it…" end
     if text and text~="" then
-        local y=if tall then d-312 else d-148
+        local y=if tall then (if r then 182 elseif s.door then 295 else 221) else d-156
         local tw=math.min(w-32,math.max(252,math.min(594,#text*10.7+54)))
-        panel(h,w/2,y,tw,62,ink,.87)
-        label(h,text,w/2,y,tw-14,if #text>44 then 17 else 20,cream,nil,true,2)
+        local mx=if tall and s and not s.door then 22+(mainWidth+68)/2 else w/2
+        if tall and s and not s.door then tw=math.min(tw,mainWidth+68) end
+        panel(h,mx,y,tw,62,ink,.87)
+        label(h,text,mx,y,tw-14,if #text>44 then 17 else 20,cream,nil,true,2)
         if r and r.holding then panel(h,(w-tw)/2+tw*r.progress*.5,y+30,tw*r.progress,4,gold) end
     end
     if touch then
@@ -245,16 +247,18 @@ local function nav(h,g)
         button(h,"jump","Jump",w-103,d-107,159,97,req=="jump" or h.sim.jumpOwner~=nil,26)
         if req and req~="" and req~="jump" then
             button(h,req,textFor(h,req),w-103,d-207,159,72,true,23)
-        elseif s then button(h,"focus","Follow trail",w-103,d-207,159,68,false,20) end
+        elseif s and s.goal then button(h,"focus","Follow trail",w-103,d-207,159,68,false,20) end
         button(h,"moves","Moves",w/2,d-53,120,59,false,18)
     elseif r then
         local msg=if req and req~="" then textFor(h,req) else "WASD   Move"
         button(h,if req=="" then "moves" else req,msg,w/2,d-69,253,61,req and req~="",22)
-        label(h,"Hold Space for distance",w/2-303,d-69,305,17,cream)
+        panel(h,w/2-288,d-69,269,49,ink,.78)
+        label(h,"Hold Space for distance",w/2-288,d-69,258,17,cream)
         button(h,"moves","More moves",w/2+303,d-69,198,55,false,17)
     else
         toolbar(h,req)
-        button(h,"focus","X   Face trail",w-100,287,158,47,false,17)
+        if s.goal then button(h,"focus","X   Face trail",w-100,287,158,47,false,17) end
+        panel(h,w/2,d-96,431,39,ink,.79)
         label(h,"WASD   Move     Shift   Run     Space   Jump",w/2,d-95,507,17,cream)
     end
 end
@@ -411,7 +415,7 @@ local function pointer(h,g)
     if point.z<0 then x=if x<h.w*.5 then h.w else 0 y=h.h*.47 end
     local w=math.clamp(#text*11+21,121,267)
     local hi=if h.portrait then h.h-400 else h.h-252
-    y=math.clamp(y,if h.portrait then 295 else 210,hi)
+    y=math.clamp(y,if h.portrait then 357 else 210,hi)
     local limit=if y<315 then h.w-w/2-189 else h.w-w/2-25
     x=math.clamp(x,w/2+25,limit)
     panel(h,x,y,w,39,ink,.91)
@@ -423,10 +427,10 @@ local function endcard(h,r)
     local x,d=h.w*.5,h.h
     local tall=h.portrait
     local w=math.min(h.w-38,710)
-    local y=d-(if tall then 162 else 94)
+    local y=d-(if tall then 149 else 77)
     panel(h,x,63,w,76,ink,.93)
     label(h,if r.count==8 then "Everyone’s late." elseif r.count>0 then "Worth missing class." else "They got away.",x,63,w-18,32,cream)
-    panel(h,x,y,w,if tall then 271 else 153,ink,.945)
+    panel(h,x,y,w,if tall then 259 else 137,ink,.945)
     local first=y-(if tall then 85 else 35)
     local record=if r.record then "New best!" else "Best  "..r.best.count.." / 8"
     label(h,r.count.." / 8 students      "..string.format("%.1f s",r.tenths/10).."      "..record,x,first,w-21,if tall then 21 else 24,gold)

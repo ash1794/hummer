@@ -29,7 +29,7 @@ function start()
             hero=obj actor=obj
             inspect(name,obj.transform,1)
         else
-            if name=="Campus" then stage=obj end
+            if name=="Ashoka" then stage=obj end
             if name=="Details" then inspect(name,obj.transform,2) end
             obj:SetActive(false)
         end
