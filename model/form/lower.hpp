@@ -79,6 +79,22 @@ void lowerBodyRefine(Grid &mesh) {
             p[2] -= .209 * hyoid * g((f - 2.329) / .791);
             p[1] -= .166 * hyoid * g((z - 7.731) / 1.392) * ss(2.761, 1.786, f);
         }
+        // Follow the jugular groove into the anterior shoulder. Keep
+        // the fullness below the jaw and out of the cheek silhouette.
+        double strapRise = G((f - .28 - .47 * (z - 7.0)) / 1.24, (z - 7.376) / .901);
+        p[0] *= 1. + .059 * strapRise * ss(.37, .959, x) * ss(8.47, 7.975, z);
+        // The inside of each arm rounds away from the sternum.
+        double inside = ss(1.189, .443, f) * ss(-2.053, -1.173, f);
+        p[2] += .141 * inside * g(x / .205) * G((z - 4.211) / .427, (f + .637) / 1.08);
+        // Retain the footprint. Give the pastern a forward slope away
+        // from a slightly broader carpus and a slimmer metacarpal shaft.
+        if (f > -1.65 && z > .271 && z < 3.148) {
+            double front = ss(-1.639, -.821, f) * ss(.289, .726, z) * ss(3.092, 2.64, z);
+            double carpus = g((z - 1.488) / .327);
+            double shaft = g((z - .821) / .372);
+            p[1] += (.139 * g((z - 1.513) / .706) - .052 * shaft) * front;
+            p[0] += (x - .607) * (.071 * carpus - .107 * shaft) * front * (p[0] < 0. ? -1. : 1.);
+        }
         if (z >= 8.20 || f < -10.6)
             continue;
         if (z < 1.13)

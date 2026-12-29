@@ -316,6 +316,9 @@ def _closed_lids(p, rings):
         x = side * x
         x1 = x + blend * (.490 + width * np.cos(np.arange(32) * np.pi / 16.) - x)
         seam = -.026 + .228 * (x1 - .49) + .010 * ((x1 - .49) / .22)**2
+        # Close at the height of the raised temporal corner so the two
+        # lips roll under the brow without twisting the outermost quad.
+        seam += .040 * _smooth(.519, .693, x1)
         z1 = z + travel * (seam - z)
         depth = _depth(x1, z1) + (1. - blend) * (-y - _depth(x, z)) + blend * rise
         closed[ids] = np.stack((side * x1, -depth, z1), axis=-1)

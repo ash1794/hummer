@@ -272,7 +272,9 @@ def comb(p, n, scale):
     # The fur above and beside the tail root falls back over the haunch.
     croup = s(7.33, 8.59, y)*s(9.58, 9.04, y)*s(5.08, 5.99, z)
     croup *= s(8.38, 7.43, z)*s(.06, .61, n[:, 1])
-    lift += .297*croup
+    lift += .134*croup
+    flow[:,2] -= .264*croup
+    length *= 1. - .133*croup
     # The longest fibres under the jaw sweep backward as they fall.
     # Keep the free edge inside the cheeks and taper into the breast.
     throat = s(-3.29,-2.24,y)*s(-.48,-1.55,y)*s(6.94,7.91,z)*s(8.95,8.23,z)

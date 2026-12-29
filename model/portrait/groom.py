@@ -89,9 +89,9 @@ def _furnish(p, n, scale, toss, noise, pos, radius, color):
     level = h - .118*(u+.7) + .022*side + .026*np.sin(11*v - 5*h + .864*side)
     j = np.argmin(abs(level[:, None]-bands), axis=1)
     offset = level - bands[j]
-    lock = smooth(.041, .004, abs(offset))
+    lock = smooth(.045, .008, abs(offset))
     root = smooth(-.071, -.592, u)*smooth(-.62, -.04, v)*smooth(.278, .74, cup)
-    patch = root*(.022 + .578*lock)*smooth(.494, .611, h)*smooth(1.373, 1.272, h)
+    patch = root*(.053 + .838*lock)*smooth(.494, .611, h)*smooth(1.373, 1.272, h)
     patch *= .632 + .369*smooth(.705, 1.13, h)
     patch *= 1. + .497*np.sin(34*v + 23*h) + .351*np.sin(32*u - 11*h)
     # A second fan rises out of the lower tragus. Part it into shorter
@@ -105,7 +105,7 @@ def _furnish(p, n, scale, toss, noise, pos, radius, color):
     ids, j, offset, side, lock, u, v = (a[picked] for a in (ids, j, offset, side, lock, u, v))
     R = noise[:, ids]
     span = reach[j]*scale*np.clip(.876 + .176*R[0] - 1.21*abs(offset), .33, 1.19)
-    span *= (.69+.31*lock)*smooth(.21, -.38, u)
+    span *= (.78+.35*lock)*smooth(.21, -.38, u)
     span *= 1. - .125*side*smooth(.857, 1.15, bands[j])
     # The descending lock stops higher on the dark ear.
     folded = (lift[j] < 0.) & (side < 0.)

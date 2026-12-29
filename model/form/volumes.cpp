@@ -71,7 +71,7 @@ void refine(Grid &mesh) {
         // Carry the lower jaw forward to meet the line through the
         // upper lip. Ease into both cheeks at the back of the pads.
         double jawTip = ss(2.55, 3.591, y) * ss(.635, .304, x) * ss(-.61, -.984, z) * ss(-1.48, -1.19, z);
-        p[1] -= .096 * jawTip;
+        p[1] -= .079 * jawTip;
         p[0] *= 1. + .051 * jawTip;
         p[1] += .055 * ss(3.231, 3.65, y) * g((z + .72) / .145) * ss(.554, .205, x);
         p[1] -= .060 * G((x - .535) / .385, (z + .412) / .256) * ss(2.64, 3.16, y);
@@ -89,13 +89,13 @@ void refine(Grid &mesh) {
         z += .024 * g((z + .44) / .132) * alae;
         // Give the jaw a round ventral roll and preserve the lower lip break.
         double chin = ss(2.75, 3.405, y) * ss(.509, .119, x) * ss(-.83, -1.04, z) * ss(-1.38, -1.173, z);
-        p[1] -= .096 * chin;
+        p[1] -= .075 * chin;
         // Gradually fill the lower lip to meet the muzzle pads, then
         // round the point of the chin into the horizontal mandibular body.
         double mentum = ss(2.716, 3.424, y) * ss(.567, .242, x);
         p[1] -= .031 * g((z + .927) / .126) * mentum;
         z -= .024 * g((z + 1.1) / .132) * mentum;
-        z -= .052 * chin;
+        z -= .043 * chin;
         // A little breadth in the mandibular hinge. The pinna rolls
         // independently above its base while the orbital anchors stay put.
         p[0] *= 1. + .026 * G((z + .44) / .378, (y - 2.36) / .467) * ss(.36, .894, x);
@@ -103,7 +103,13 @@ void refine(Grid &mesh) {
         z -= .082 * tip;
         p[1] += .018 * tip;
         double pad = ss(3.20, 3.565, y) * g((z + .684) / .173);
-        p[1] -= .025 * g((x - .188) / .216) * pad;
+        p[1] -= .032 * g((x - .272) / .191) * pad;
+        // Let the whisker cushions catch the light ahead of the lower
+        // cheek while preserving the rigid nasal seat and lip opening.
+        double cushion = G((x - .377) / .179, (z + .66) / .125);
+        double outer = ss(3.015, 3.444, y) * ss(.186, .32, x);
+        p[1] -= .048 * cushion * outer;
+        p[0] *= 1. + .052 * cushion * outer;
         p[0] *= 1. + .023 * ss(.583, .307, x) * ss(.034, .198, x) * pad;
         double brow = ss(.016, .19, z) * ss(.62, .361, z) * ss(2.54, 3.043, y);
         p[1] -= .022 * brow * g((x - .565) / .316);

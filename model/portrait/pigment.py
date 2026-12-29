@@ -60,7 +60,7 @@ def lid_space(x, z, side):
     taper = 1.01 - .101*np.minimum(1.1, abs(u))**4
     v = (z - mid) / ((.151 - .038*above + .002*side - .005*u)*taper)
     shape = .999 + (.598 - .489*above)*u*u + .321*u**4 + .060*u + .192*above*u
-    return u, v, above, .171 * (np.sqrt(u*u + v*v*shape) - 1)
+    return u, v, above, .171 * (np.sqrt(u*u + v*v*shape) - 1) + .014*_step(.645, .995, u)
 
 
 def _lids(c, x, y, z, side):
@@ -228,7 +228,9 @@ def _ears(c, x, y, z, side, normals, grain):
     skin = _dye(skin, (.052, .017, .021), depth)
     skin = _dye(skin, (.296, .122, .106), .413*fold)
     skin *= np.clip(1 + .226*grain + .156*pore + .178*fibre, .62, 1.38)[:, None]
-    skin = _dye(skin, (.206, .048, .041), .312*_vessels(u, h, side))
+    skin = _dye(skin, (.206, .048, .041), .294*_vessels(u, h, side))
+    # Pale down scatters some of the transmitted red light.
+    skin = _dye(skin, (.489, .310, .281), .185*_step(.32, 1.26, h))
     # Ivory down follows the rolled margin over the tip and down the
     # lateral edge. A strip of darker skin separates it from the recess.
     crest = np.maximum(_step(.892, .995, abs(u + drift)), _step(1.562, 1.648, arch))
@@ -408,10 +410,12 @@ def _saddle(c, x, y, z):
     # White notches pinch the saddle behind the shoulder blades. A
     # sloping back edge leaves a dark point just left of the spine.
     notch = _stroke(along - 2.89 + .09*x, .209)
-    edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))
+    # The right-side cleft ends below a soft bridge of brown guard hairs.
+    bridge = _step(.12, -.62, x)*_stroke(along - 2.89, .419)
+    edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))*(1 - .493*bridge)
     edge += _step(4.23, 5.47, along)*(.172 - .34*x + .114*cloud)
     edge += _step(3.14, 4.13, along)*(.086*fleck + .043*rough)
-    dye = _step(-.111, .106, z - edge + fringe)
+    dye = _step(-.111 - .143*bridge, .106 + .097*bridge, z - edge + fringe)
     # A tapered spur of dark hair runs along the spine above the white flank.
     spur = _step(3.38, 4.28, y) * _step(5.97, 5.33, along) * _step(7.92, 8.16, z)
     dye = np.maximum(dye, spur*_step(.239, .064, abs(x - .248 + fringe)))
@@ -423,6 +427,7 @@ def _saddle(c, x, y, z):
     spine = _stroke(x + .055*cloud, .193)
     streak = _noise(23*x, 25*y + 18*z, 4*z)
     dark = .31*bars + .33*spine + .28*cloud + .21*streak
+    dark += .212*bridge*_step(6.87, 7.53, z)
     tone = _dye((.186, .169, .149), (.292, .195, .118), _step(-.67, .67, cloud + fleck))
     coat = _dye(tone, (.047, .038, .036), np.clip(dark, 0, .91))
     tips = _step(.225, .665, .67*streak + .46*fleck + .49*rough)
@@ -463,12 +468,12 @@ def _legs(c, x, y, z):
     # interrupted by a diagonal white cuff above the heel.
     calf = _line(z, [.41, .86, 1.53, 2.57, 3.13, 3.76, 4.33, 4.81, 5.20, 5.57],
                  [9.93, 9.87, 9.81, 9.79, 9.42, 8.95, 8.58, 8.46, 8.34, 8.17])
-    fan = _stroke(z - 3.34, .82)*_step(.64, 1.09, x)
+    fan = _stroke(z - 3.34 + .16*_step(2.38, 3.08, z), .82)*_step(.64, 1.09, x)
     edge = y - calf - .15*(x - .94) + .303*fan + rough
     gap = z + .33*(y - 9.931) + .38*(x - .87) + 1.3*rough
     hock = _step(-.105, .12, edge) * _step(.24, .49, x)
     hock *= _step(.32, .59, gap)*(1 - _step(1.78, 2.02, gap)*_step(2.63, 2.34, gap))
-    hock *= _step(5.77, 5.18, z)
+    hock *= _step(5.26, 4.69, z + rough)
     # A much smaller drop lies on the back of the other ankle, just
     # inside the Achilles line. The narrow end stops short of the paw.
     height = z + .61*rough
@@ -559,10 +564,15 @@ def _tail(c, x, y, z):
     locks = _noise(16*x, 3.2*y + 2.6*z, 1.75*z)
     hip = x + .063 + .048*cloud + .05*locks
     edge = y - .41*hip*hip + .061*np.sin(8*hip + 1.9*cloud)
-    # A thin tongue of brown stays visible along the right silhouette.
-    edge += .518*_stroke(x + .532, .536)*_step(7.47, 7.977, z)
     seat = _step(7.84, 8.09, edge + .195*cloud + .26*locks + .083*fine)
     seat *= _step(6.18, 6.87, z + .16*cloud) * _step(.927, .649, abs(hip + fringe))
+    # The dorsal cap rolls down the right side toward the tail. Its
+    # lower edge follows the slope of the pelvis, leaving the thigh white.
+    ridge = _step(7.09, 7.443, y - .281*(x + .49)**2 + fringe + .128*locks)
+    fall = z + .82*(y - 8.16) + .089*cloud + .071*locks
+    ridge *= _step(6.916, 7.367, fall)*_step(.68, -.163, x)
+    ridge *= _step(1.324, 1.047, abs(x + .072 + fringe))
+    seat = np.maximum(seat, ridge*_step(7.02, 7.22, y))
     mask = np.maximum(seat, _step(.71, .47, np.sqrt(best) - .065*cloud))
     # Carry a warm grey mixture of short dark hair and silver streaks
     # over the root. A wide interrupted mantle replaces a hard part.

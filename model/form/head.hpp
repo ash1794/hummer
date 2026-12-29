@@ -24,10 +24,10 @@ double auricle(double x, double y, double z, double side) {
     z -= .041 * ss(.26, 1.57, z) - .014 * side;
     auto [a, b, w, d] = pinna(z);
     // Blend toward an elliptical apex with a continuous first derivative.
-    double tip = ss(.892, 1.467, z);
+    double tip = ss(.821, 1.573, z);
     a = mix(a, 1.365 + .625 * (z - 1.653), tip) - side * .036 * ss(.49, 1.68, z);
     b = mix(b, .091 + .154 * (z - 1.653), tip);
-    b -= .014 * ss(1.444, 1.663, z);
+    b -= .009 * ss(1.359, 1.663, z);
     double lipend = 1.653 - z;
     w = mix(w, sqrt(max(.00002, lipend * (.223 + .412 * lipend))), tip);
     d = mix(d, sqrt(max(.00001, lipend * (.063 + .115 * lipend))), tip);
@@ -51,11 +51,11 @@ double auricle(double x, double y, double z, double side) {
     double out = z < -.074 ? oval(u, v, z + .074, w, d, .207) : oval(u, v, w, d);
     double uz = ss(.039, .928, z), taper = ss(.67, 1.64, z);
     double wh = mix(.693, .956, uz) - .018 * taper * taper;
-    double bowl = oval(u + w * (.048 - .067 * uz), v - d * (.826 - .055 * uz), w * wh,
-                       d * (.896 + .583 * uz - .021 * taper * taper));
+    double bowl = oval(u + w * (.048 - .067 * uz), v - d * (.826 - .055 * uz + 1.955 * ss(1.267, 1.639, z)),
+                       w * wh, d * (.896 + .583 * uz - .021 * taper * taper));
     bowl = cut(bowl, .280 - .111 * q - z, .091);
-    bowl = cut(bowl, z - 1.667, .112);
-    double ear = cut(out, -bowl, .024 + .034 * (1. - taper));
+    bowl = cut(bowl, z - 1.740, .142);
+    double ear = cut(out, -bowl, .024 + .034 * (1. - taper) + .041 * ss(1.309, 1.549, z));
     // Tragus, antihelix, marginal fold. Keep cartilage supple and thin.
     if (z > .21 && z < 1.56) {
         double rim = ss(.37, .60, z) * ss(1.55, 1.2, z) * ss(-.85, -.37, v / d);
@@ -82,7 +82,7 @@ double auricle(double x, double y, double z, double side) {
         ear += .017 * G((q - .76) / .098, (z - .766) / .245) * ss(-.135, .038, v);
         ear -= .017 * G((q - .452 + .232 * ss(.598, .905, z)) / .154, (z - .662) / .133) * ss(-.13, .048, v);
     }
-    return mix(ear, out, ss(1.382, 1.629, z));
+    return ear;
 }
 // Width and reach of the nose bridge, height of the whisker pad, and
 // breadth of the masseter are independent of the braincase sections.
@@ -205,15 +205,15 @@ double face(double X, double y, double z) {
         s += .013 * G(x / .026, (z + .782) / .070) * ss(1.382, 1.51, y);
         // The philtrum connects to the oral fissure, not to a horizontal shelf.
         double arc = z + .826 + .062 * ss(.004, .195, x) - .098 * ss(.196, .520, x);
-        s += .030 * g(arc / .023) * ss(.531, .230, x) * ss(1.08, 1.457, y);
-        s -= .015 * g((arc - .039) / .046) * ss(.498, .242, x) * ss(1.148, 1.464, y);
+        s += .025 * g(arc / .024) * ss(.531, .230, x) * ss(1.08, 1.457, y);
+        s -= .008 * g((arc - .039) / .059) * ss(.498, .242, x) * ss(1.148, 1.464, y);
         s -= .019 * G((z + .942) / .085, x / .227) * ss(1.201, 1.384, y);
         s += .008 * G((z + .978) / .037, x / .241) * ss(1.168, 1.365, y);
         s -= .010 * G((x - .266) / .178, (z + .989) / .152) * ss(1.092, 1.401, y);
         // The philtrum rises between the two convex cushions.
         s += .023 * G(x / .022, (z + .767) / .067) * ss(1.249, 1.434, y);
         s -= .009 * G((x - .140) / .131, (z + .733) / .096) * ss(1.194, 1.391, y);
-        s += .012 * G((x - .549 - .461 * (z + .791)) / .080, (z + .682) / .119) * ss(.902, 1.081, y);
+        s += .025 * G((x - .567 - .393 * (z + .791)) / .109, (z + .628) / .146) * ss(.902, 1.081, y);
         // Soft follicle recesses follow the forward turn of the face.
         for (int row = 0; row < 3; row++)
             for (int k = 0; k < 5; k++) {
@@ -278,7 +278,15 @@ double face(double X, double y, double z) {
         double rise = root + min(0., R * R - d2 - .034) / (2. * root);
         double up = ss(-.05, .046, dz - .168 * dx);
         double skin = globeY + rise;
+        // The lateral lid turns over the receding globe. Carry the roll
+        // forward on both margins and tuck the last part of the corner in.
+        double temple = ss(.265, .868, u);
+        double canthus = ss(.645, .995, u);
+        r += .014 * canthus;
         double edge = .004 + .004 * up + .004 * g((r - .019) / .024);
+        // The lower arc also supports the rise of the corneal dome.
+        double lower = ss(.070, .523, u) * ss(.058, -.042, dz - mid);
+        edge += (.028 * temple + .012 * canthus + .016 * lower) * g((r - .012) / .057);
         double reach = ss(.184, .018, r) * ss(.368, .652, y) * (1. - ss(1.133, 1.695, fabs(u)));
         double w = (y - skin - edge) * .89;
         // Carry the medial lid over the ascending maxilla with a smooth
