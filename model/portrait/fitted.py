@@ -11,6 +11,7 @@ from mathutils import Matrix, Vector
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bake")]
 import assembly
+from coat_clearance import Clearance
 import eyes
 import groom
 import runtime_features as features
@@ -105,7 +106,9 @@ def details(args, pose, rigid):
     parts = features.build(args.cage, seed=args.seed)
     for key, part in parts.items():
         me = mesh(key, pose[key], part["f"]).data
-        angles = features.corneal_preview(part).reshape(-1, 3) @ rigid[:, :3].T
+        angles = np.einsum("ni,ji->nj", features.corneal_preview(part).reshape(-1, 3), rigid[:, :3])
+        if not np.isfinite(angles).all():
+            raise ValueError(f"Invalid {key} normals")
         me.normals_split_custom_set(angles.tolist())
         if key.startswith("Eye."):
             eye_material(me, part, 1 if key == "Eye.L" else -1, args.seed)
@@ -119,9 +122,12 @@ def details(args, pose, rigid):
     with np.load(args.cage / "body.npz") as data:
         binding = runtime_whiskers.motion_binding(data)
     part, pressure = runtime_whiskers.motion_pose(part, pose["body"], rigid, binding, floor=True)
-    v = part["v"] @ rigid[:, :3].T + rigid[:, 3]
+    v = np.einsum("ni,ji->nj", part["v"], rigid[:, :3]) + rigid[:, 3]
+    normals = np.einsum("ni,ji->nj", part["n"], rigid[:, :3])
+    if not np.isfinite(v).all() or not np.isfinite(normals).all():
+        raise ValueError("Invalid posed whiskers")
     me = mesh("Vibrissae", v, part["f"]).data
-    me.normals_split_custom_set_from_vertices((part["n"] @ rigid[:, :3].T).tolist())
+    me.normals_split_custom_set_from_vertices(normals.tolist())
     # Thin keratin is partly transmissive at this angle. Keep the live
     # tube radii and taper, let the coat show through in the Cycles study.
     eyes._colour(me, part["c"] * 0.68)
@@ -154,7 +160,7 @@ def aim(sc, rigid, pose, frame):
                 continue
             # Make room for a raised tail or an outstretched front paw.
             cam = np.array(camera.matrix_world.inverted())
-            p = pose["body"] @ cam[:3, :3].T + cam[:3, 3]
+            p = np.einsum("ni,ji->nj", pose["body"], cam[:3, :3]) + cam[:3, 3]
             extent = np.maximum(np.abs(p[:, 0]) + 0.74, (np.abs(p[:, 1]) + 0.36) * camera["Frame aspect"])
             if camera.data.type == "ORTHO":
                 camera.data.ortho_scale = max(camera.data.ortho_scale, float(2.1 * extent.max()))
@@ -184,8 +190,13 @@ def main():
         raise ValueError("Changed normals or tangent basis after import")
     coating(body, args.bake / "normal.png", args.atlas / f"albedo-{args.variant}.png")
     hair = []
+    guard = None
     if args.hairs:
-        hair = groom.apply(body, args.hairs, scale, args.seed, pose=pose["body"], use_atlas=True)
+        guard = Clearance.fitted(args.cage, pose, args.out)
+        hair = groom.apply(body, args.hairs, scale, args.seed, pose=pose["body"], use_atlas=True, guard=guard)
+        if not hair or guard.stats["accepted"] < .98*guard.stats["requested"]:
+            raise ValueError(f"Too many lost follicles in this pose: {guard.stats}")
+        print("COAT clearance", guard.stats, flush=True)
     body.data.vertices.foreach_set("co", np.ascontiguousarray(pose["body"], dtype="f4").ravel())
     body.data.update()
     whiskers, pressure = details(args, pose, rigid)
@@ -194,6 +205,7 @@ def main():
         "scope": "Fitted geometry, artist lighting and offline strands. No engine clearance.",
         "frame": status,
         "variant": args.variant,
+        "clearance": guard.stats if guard else None,
         "whisker_triangles": whiskers,
         "cheek_flex": pressure,
         "body_triangles": len(uv["f"]),

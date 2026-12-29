@@ -109,7 +109,7 @@ def pose_arrays(cage, motion, frame):
                 x = np.einsum("ij,ijab->iab", skin["weights"], matrices[skin["ids"], :3])
                 replay = np.einsum("ijk,ik->ij", x[:, :, :3], v) + x[:, :, 3]
             else:
-                replay = v @ rigid[:, :3].T + rigid[:, 3]
+                replay = np.einsum("ni,ji->nj", v, rigid[:, :3]) + rigid[:, 3]
             part = capture[frame - 1, offset : offset + len(v)].copy()
             if part.shape != replay.shape or not np.isfinite(part).all() or not np.isfinite(replay).all():
                 raise ValueError(f"Invalid playback for {key}")

@@ -328,7 +328,7 @@ def motion_pose(part, body, head, binding, *, floor=False):
     rotation, shift = head[:3, :3], head[:3, 3]
 
     def local(region):
-        return (body[binding[region]] - shift) @ rotation
+        return np.einsum("ni,ij->nj", body[binding[region]] - shift, rotation)
 
     def approach(points, target, near, far):
         delta = points - target
@@ -363,7 +363,7 @@ def floor_pose(part, head):
         raise ValueError("Expected a rigid Head transform in sculpt space")
     up, offset = _unit(head[2, :3]), head[2, 3]
     span = .22
-    low = (part['v'] @ up + offset < span) & (part['fan'] >= 0)
+    low = (np.einsum('ni,i->n', part['v'], up) + offset < span) & (part['fan'] >= 0)
     if not low.any():
         return part
     xyz, normals = part['v'].copy(), part['n'].copy()
@@ -375,7 +375,7 @@ def floor_pose(part, head):
         idx = np.flatnonzero(part['strand'] == strand)
         rings = xyz[idx].astype(float).reshape(-1, 4, 3)
         centers = rings.mean(1)
-        z = centers @ up + offset
+        z = np.einsum('ni,i->n', centers, up) + offset
         # Join the free path with unit slope, then approach the plane
         # asymptotically. Keep both attachment rings fixed.
         contact = z < span
@@ -383,7 +383,7 @@ def floor_pose(part, head):
         z[contact] = span*span / (2*span - z[contact])
         dz = np.diff(z)
         step = np.diff(centers, axis=0)
-        flat = step - (step @ up)[:, None]*up
+        flat = step - np.einsum('ni,i->n', step, up)[:, None]*up
         # A vertical segment has no preferred tangent in the floor plane.
         flat[np.linalg.norm(flat, axis=1) < 1.e-10] = np.cross(up, np.eye(3)[abs(up).argmin()])
         run = np.sqrt(np.maximum(0., (step*step).sum(1) - dz*dz))

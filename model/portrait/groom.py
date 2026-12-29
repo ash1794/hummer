@@ -309,7 +309,7 @@ def hair_material():
     return mat
 
 
-def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_atlas=False):
+def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_atlas=False, guard=None):
     """Create editable hair curves, using chunks to limit temporary memory."""
     import bpy
     mesh = body.data
@@ -337,6 +337,13 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
             chosen, = kept
             pos = follow(pos, p[ids][chosen], tri[ids][chosen], bary[ids][chosen],
                          pose, rotations_at_vertex)
+            if guard is not None:
+                surface_tri = pose[tri[ids][chosen]]
+                roots = np.einsum("ni,nij->nj", bary[ids][chosen], surface_tri)
+                keep = guard.fit(pos, radius, surface_tri, roots)
+                pos, radius, rgb = pos[keep], radius[keep], rgb[keep]
+                if not len(pos):
+                    continue
         hair = bpy.data.hair_curves.new(f'Coat • layer {len(objects)+1:02d}')
         hair.add_curves([pos.shape[1]]*len(pos))
         hair.position_data.foreach_set('vector', pos.ravel())
