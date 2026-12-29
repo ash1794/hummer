@@ -375,8 +375,11 @@ def motion_pose(part, body, head, binding, *, floor=False):
         # Sample near the middle of the fan and just under the lip. The
         # foreleg can pass there with the paw already beyond the muzzle.
         chest = approach(spine, [side*1.2, -3.65, 8.56], .45, 1.12)
+        # A shallow fold can graze the long outer shafts before the
+        # chest approaches the whisker pad itself.
+        outer = approach(spine, [side*2.31, -2.98, 8.16], .11, .39)
         wrist = approach(local('Foreleg.' + name), [side*.62, -4.09, 8.2], .105, .32)
-        lift.append(max(.86*chest, .285*wrist))
+        lift.append(max(.86*chest, .285*wrist, .11*outer))
     posed = wash_pose(part, *pressure, lift=lift)
     return (floor_pose(posed, head) if floor else posed), pressure
 
