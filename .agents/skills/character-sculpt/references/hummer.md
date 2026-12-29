@@ -18,6 +18,11 @@ An offline experiment may follow a provisional form through the entire pipeline 
 
 ## Hummer-specific regression cases
 
+- Recheck each airborne sole after blending its pitch. Include gait ticks 338, 367 and 382, turning tick 228, and reverse sit tick 246 in the recorded test. Keep the entire replay as the acceptance check.
+- Inspect the raised right paw against the muzzle at frame 426, the matching left wash and their neighboring frames. A continuous closing gap is acceptable only while the surfaces remain separated.
+- Sweep the outer whisker fan past the tucked chest, especially the transition from rest cycle tick 1865 to 1866. Repeat the floor and roll checks for each geometry tier. A projected crossing in a single picture needs a depth check.
+- Reopen each groomed still. Run both strict checks in the [portrait workflow](../../../../model/portrait/README.md#inspect-the-saved-pose). Hidden returns between hair knots, buried or loose roots, unresolved contact and penetrations are blockers. Keep the limits of centerline and static checks visible in the review.
+
 - Check the near and far wrist separately against held-out standing poses. Do not treat a pigmented patch, the far leg or loose fur as the bony outline.
 - Measure the visible opening of each eye against the high sculpt before and after insert fitting. Keep the projected area ratio and intersection over union. Examine the closest full-face camera during a blink. A mesh can be watertight while losing a quarter of its visible eye area.
 - Save a deliberately overraised paw reaching through the muzzle and an elbow compression that folds the axilla. The collision test must flag both. Repeat on the actual fixed triangle diagonals after a Blender reload, independently of any viewport smoothing.

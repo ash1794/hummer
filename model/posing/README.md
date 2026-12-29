@@ -7,11 +7,18 @@ From the project root, use Python 3.11 or newer with NumPy and SciPy, a C++17 co
 ```sh
 python3 -B model/posing/test_verify.py
 python3 -B model/posing/study.py /path/to/retopology move-01 --keep-evaluated
+python3 -B model/posing/study_sweep.py checks/posing/move-01 checks/posing/move-01-between
 ```
 
 Open `checks/posing/move-01/Hummer movement.blend` and use the timeline markers. The first frame is the neutral bind. The source body remains editable as quads. The first modifier skins it and the second fixes the export split to corners 0–2. Disable the latter to inspect the loops. All three inserts follow the rigid skull. The short bone handles share the same axes as the rest mesh.
 
 ## Articulation and evidence
+
+`study_sweep.py` validates the saved mesh order, evaluated positions and
+hashes of the reopened Blender study. It checks linear motion between all
+successive evaluated positions. Check actual intermediate bone rotations
+separately. Quaternion interpolation, physics and the final engine pose
+can move a point outside the line between sampled positions.
 
 The skeleton has 65 controls. Positions come from the tagged elbow, wrist, stifle, hock, paw and caudal rows. Surface distances from each limb distribute deformation into the sternum and pelvic folds. The final weights sum to one and have at most four active influences. The distributed neck bend preserves a rigid face, and the 29 tail controls follow measured cross sections. For loaded stance the sagittal solve finds the limb bend that restores the paw height, aligns the chain to the pad and counter-rotates the paw.
 
@@ -49,6 +56,19 @@ The input is the offline recorder archive with 116 post-IK joints. It needs `cli
 A full run evaluates every input tick. For a quick development sample add `--stride 60`. This includes clip endpoints, selected joint extrema and the known difficult turns, paw transfers, washes, leaps, landings and wake interruptions. The report records whether every tick was covered.
 
 ### Motion fit
+
+`pose_guides.py` derives posture from the source joints. It guides elbows,
+wrists and hocks into the reach, landing or folded paw position. It
+recalculates toe clearance after blending the airborne paw pitch. A rotated
+pad may touch the floor even if its center clears. The independent Blender
+rig uses neck flexion to support the chin as the paw rises. Inspect both
+wash directions before judging the result.
+
+Recording writes `inputs.json` before launching the per-frame workers. A
+missing or changed input at completion fails the run. Retain the interrupted
+output for diagnosis and rerun in a fresh directory. Work with a fixed source
+tree throughout. Matching start and end hashes cannot detect a change
+that was undone mid-run.
 
 1. Convert the measured axes to sculpt space and subtract the mean registered forepaw anchor. Use the proper rotation from each linear block so the source scale cannot shrink the replacement body.
 2. Bind five trunk stations, nine neck and skull handles, eleven sections on each limb and twenty-nine tail sections. Surface distance keeps the sleeve fields on their own side of the medial folds. The skull, inserts and all four soles have a single rigid influence.

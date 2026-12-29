@@ -24,7 +24,7 @@ Start with the standing master above and follow the [retopology](../retopo/READM
 
 ```sh
 python3 -B model/portrait/test_assembly.py
-python3 -B model/retopo/make.py "$BASE" checks/quad-study
+python3 -B model/retopo/make.py "$BASE" checks/quad-study --forepaw-web
 python3 -B model/bake/bake.py checks/quad-study/body.npz "$BASE/Hummer.npz" checks/atlas
 python3 -B model/portrait/albedo.py checks/atlas/body-uv.npz checks/colour \
   --body checks/quad-study/body.npz --headscale "$(cat "$BASE/headscale")"
@@ -37,6 +37,57 @@ python3 -B model/portrait/test_features.py --cage checks/quad-study
 ```
 
 The fitted scene uses the master cameras with the triangulated skin, packed colour and tangent textures, shaded inserts and pressure-sensitive whiskers. Roots follow their own triangle by barycentric coordinates. Rotation follows the closest rigid motion without stretching the hair. The saved `Hummer-Fitted.blend` is one posed still. Use the separate movement file for animation. The renderer compares mesh and bake hashes and independently replays the selected pose before accepting the measured skin positions. Use `--hairs 0` to inspect the surface alone. `--variant mobile` selects a smaller colour texture. Neither setting estimates frame time on a phone.
+
+### Inspect the saved pose
+
+Use `--portrait-whiskers` in the fitted render for a close camera. Add
+`--render` to the whisker test below to check the corresponding denser
+shafts. Run the default test as well for the smaller mesh. The two share
+the attachment points and deformation law. Verify that their intermediate
+samples also clear the moving body.
+
+Use a C++17 compiler and a clean output folder per run. Test both the stored
+segments and the continuous curve. A smooth hair can re-enter the skin
+even if all the control points and connecting lines appear clear.
+
+```sh
+python3 -B model/portrait/test_coat_clearance.py
+python3 -B model/portrait/test_check_coat.py
+python3 -B model/portrait/test_whiskers.py --cage checks/quad-study \
+  --study checks/posing/move-01 --floor --out checks/whiskers-01
+for curve in lines cubic
+do
+  set -- --strict
+  if [ "$curve" = cubic ]; then set -- "$@" --cubic; fi
+  "$BLENDER" --background --factory-startup --disable-autoexec -noaudio \
+    checks/portrait-01/Hummer-Fitted.blend --python-exit-code 1 \
+    -P model/portrait/check_coat.py -- "checks/portrait-01/$curve" "$@" || exit 1
+done
+for size in desktop mobile
+do
+  "$BLENDER" --background --factory-startup --disable-autoexec -noaudio \
+    --python-exit-code 1 -P model/portrait/verify_ear_transport.py -- \
+    checks/quad-study checks/atlas checks/colour checks/posing/move-01 checks \
+    --frame 426 --variant "$size" || exit 1
+done
+```
+
+The fitted groom checks the centerline against the exact triangles of the
+body and each insert. Each root starts inside the skin, emerges once and
+stays outside. The repair bends failed strands away from the skin using
+their posed attachment normal. A trapped follicle is counted and removed
+from the still. The build fails if more than 2% cannot be placed or any
+contact is ambiguous. Every retained strand must clear the checks. There is
+no percentage allowance for intersections. Check the count in
+`render.json` and reopen the packed scene for both `strands.json` reports.
+The floor check includes radius. Skin tests cover centerlines, so inspect
+the rendered ribbon edges and compressed fur separately.
+
+These tests cover one groomed pose per invocation. They do not certify
+interpolated hair movement, attachment identity across separately generated
+frames, or an engine material. Test the separate moving skin, whiskers,
+blinks and accessories before an engine comparison. Always include the
+right paw wash at frame 426 and both sides of the raised-paw transition.
 
 ## Art controls
 
