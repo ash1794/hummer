@@ -72,7 +72,8 @@ def _seat(v, triangles, uv, ear=False):
     return hits[k], normal, faces[k][w[k].argmax()]
 
 
-def _tube(seat, handles, radius, strand, fan, ear, *, deep_seat=False):
+def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
+    ear = ear_profile is not None
     skin, normal, source = seat
     a, b, tip = handles
     if a @ normal <= .12 * np.linalg.norm(a):
@@ -87,12 +88,13 @@ def _tube(seat, handles, radius, strand, fan, ear, *, deep_seat=False):
         radius *= 1.18 if sides == 4 else 1.30
     # The floor bend during a roll can displace the fine hairs on the
     # lower ear. Leave room on both sides of the skin at the first segment.
-    embed = 3.0 if deep_seat else 1.85
+    # The shorter 09 tips need a deeper root and a longer first span to
+    # keep the second section outside the ear while rolling on the floor.
+    embed, power = {8: (3.0, 1.40), 9: (4.0, .90)}.get(ear_profile, (1.85, 1.68))
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
     if ear:
-        # The pinna hairs are closest together where they emerge.
-        along = along**(1.40 if deep_seat else 1.68)
+        along = along**power
     t = (start + (1-start)*along)[:, None]
     u = 1-t
     center = skin + 3*u*u*t*a + 3*u*t*t*b + t**3*tip
@@ -184,7 +186,7 @@ def build(cage_dir, headscale=None, seed=941):
                     offset = max(0., .39 * np.linalg.norm(first-normal*dot) - dot)
                     handles[0] += offset * normal
                     handles[1] += (.29 * offset) * normal
-            tube = _tube(seat, handles, radius, len(tubes), fan, False)
+            tube = _tube(seat, handles, radius, len(tubes), fan)
             if profile == 9 and fan >= 0:
                 # A pad crease can run through the buried ring. Sink just
                 # that ring by one extra radius along the local normal.
@@ -194,8 +196,8 @@ def build(cage_dir, headscale=None, seed=941):
         apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
         for offset, handles, height, radius in whiskers.ear_guides(side, rand, profile=profile):
             seat = _seat(v, f, apex + offset, ear=True)
-            tubes.append(_tube(seat, np.asarray(handles)*height, radius, len(tubes), -1, True,
-                               deep_seat=profile >= 8))
+            tubes.append(_tube(seat, np.asarray(handles)*height, radius, len(tubes), -1,
+                               ear_profile=profile))
 
     offset = 0
     for tube in tubes:
