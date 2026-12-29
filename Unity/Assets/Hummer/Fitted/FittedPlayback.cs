@@ -92,6 +92,7 @@ namespace Hummer.Game
             map.Build(actor,target,posture);
             fit.Solve(target,posture,Skin);
             balance.Apply(actor,Skin,posture,dt,take,age,blend);
+            FittedRest.Apply(Skin,posture);
             // The old oblique lids compress the eye along the local Y column.
             // Decode that closure for the fitted four-key morph. The lid basis
             // carries scale even when the eye is open, so normalize by the head.

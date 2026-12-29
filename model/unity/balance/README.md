@@ -66,3 +66,18 @@ Add `--contacts` with a C++17 compiler to check static triangles, floors,
 quad orientation and edge stretch on every changed body, eye and nose
 pose. These checks exclude between-frame motion, expression morphs,
 coat, accessories and rendering.
+
+## Folded hind legs in Sphinx and sleep
+
+The upright sit has a visible forward-facing hind paw. As Hummer settles onto his chest, the hock disappears under a rounded thigh. The fitted rig used to leave an open loop behind each paw. The reference for the silhouette is real footage of him settling on a bag and sitting beside his tunnel. Joint positions under the coat are inferred.
+
+`FittedRest.Apply` follows weight transfer in both copies of `FittedPlayback`. The product of the prone and low guides eases the fold without a separate timer. A 27-handle corrective leaves the paw anchors, shoulders, idle sit and gait untouched. It runs on the shared skin before both coat tiers and the whisker attachments. The reference is private. The runtime table, fit and regression are part of the project.
+
+After [exporting the full pose set](../README.md), use the same Unity and scientific Python environment with NumPy and SciPy.
+
+```sh
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+"$P" -B 'model/unity/balance/Tests~/rest.py' "$RUN/fit/candidate" "$RUN/rest-audit" --unity "$UNITY_APP" --refit
+```
+
+This compiles the shipped target, solve and rest code against the Editor's Mono libraries. It replays the saved actor matrices, checks unaffected handles exactly, then tests the body triangles for self-intersections, floor clearance, edge stretch, volume and rotation on every affected frame. It also measures how far each hock projects at rest. With `--refit`, the offline optimizer refits three frames and writes `Deltas.txt` beside the audit for comparison. The optimizer can vary slightly across scientific libraries. The checked-in coefficients determine the actual game. Always review both sides, rear, entry and exit in the furred player as well. This test covers the body mesh and recorded motions, not every possible live transition or individual hair.
