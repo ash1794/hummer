@@ -15,6 +15,10 @@ The master directory must contain `Hummer.npz`, `Nose.npz` and `headscale` from 
 
 The build creates an unused output directory and compiles the projection helper in the adjacent `.bvh` cache. An incomplete build leaves diagnostics in place. Inspect the logs, then retry in a fresh directory. Only a completed run writes `retopo.json` with input and output SHA-256 digests, software versions and the fixed triangle split.
 
+### Optional forepaw correction
+
+Append `--forepaw-web` to the fitting command to test a local refit between the two inner toes of Hummer's left forepaw. This preserves the planted vertices and the limb binding sections. The control cage stays intact. The fitting command retains the original body if distance or bend measurements regress. Check `web.json` for the decision, root mean square and maximum distances in both directions, and the 95th percentile and maximum angles between adjacent triangle normals. Every changed surface requires fresh baking and motion verification.
+
 ## Work with the mesh
 
 In `Hummer-retopo.blend` the fitted `body` is visible. Hide it and reveal `control` to inspect the lower resolution cage. They occupy the same space and represent alternative bodies. Each accepts the same three separate closed inserts, `Nose`, `Eye.L` and `Eye.R`. The two wire sheets show the actual quad edges on those assemblies.

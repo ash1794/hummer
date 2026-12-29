@@ -16,6 +16,7 @@ from limbs import leg, tail
 from net import Cage, catmull, conformance, ease_corners, fair, vnorm
 from spine import axial
 from surface import Surface, compile_library
+from webbing import medial_web
 from wire import sheet
 
 HERE = Path(__file__).resolve().parent
@@ -56,7 +57,7 @@ def save(out, name, p, f, zone, mob, groups):
     )
 
 
-def make(master, out):
+def make(master, out, forepaw_web=False):
     out.mkdir(exist_ok=False, parents=True)
     compile_library(out.parent / ".bvh")
     scale = float((master / "headscale").read_text())
@@ -76,7 +77,12 @@ def make(master, out):
         p = ease_corners(0.93 * ref + 0.07 * p, f)
         p = fit_relief(p, f, zone, s, steps=7)
         p[:, 2] = np.maximum(v[:, 2].min(), p[:, 2])
-        save(out, "body", register(p, scale), f, zone, mob, groups)
+        p = register(p, scale)
+        if forepaw_web:
+            p, web = medial_web(p, f, groups, s)
+            (out / "web.json").write_text(json.dumps(web, indent=2, allow_nan=False) + "\n")
+            print("Medial forepaw web", web)
+        save(out, "body", p, f, zone, mob, groups)
     # Fit the inserts against both stored surfaces at Blender precision.
     with (
         Surface(master / "Nose.npz") as s,
@@ -114,11 +120,11 @@ def fingerprint(master, study):
     return {key: study.digest(path) for key, path in files.items()}
 
 
-def review(master, out):
+def review(master, out, forepaw_web=False):
     study = study_helpers()
     blender = study.blender()
     source = fingerprint(master, study)
-    make(master, out)
+    make(master, out, forepaw_web)
     study.run([*blender, HERE / "inspect_mesh.py", "--", out], out / "reload.log")
     fit = measure(master, out)
     for name in ["control", "body"]:
@@ -133,9 +139,12 @@ def review(master, out):
         "control-wire.png",
         "body-wire.png",
     ]
+    if forepaw_web:
+        artifacts.append("web.json")
     report = {
-        "scope": "Neutral pose only. Artistic review, skinning, animation and runtime checks remain separate.",
-        "command": "python3 -B model/retopo/make.py MASTER OUTPUT",
+        "scope": "Registered standing pose only. Artistic review, skinning, animation and runtime checks remain separate.",
+        "command": "python3 -B model/retopo/make.py MASTER OUTPUT"
+        + (" --forepaw-web" if forepaw_web else ""),
         "environment": {
             "python": platform.python_version(),
             "numpy": np.__version__,
@@ -156,5 +165,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("master", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument(
+        "--forepaw-web",
+        action="store_true",
+        help="Try the inner left toe refit and require better distance and bend measurements",
+    )
     args = parser.parse_args()
-    review(args.master.resolve(), args.out.resolve())
+    review(args.master.resolve(), args.out.resolve(), args.forepaw_web)

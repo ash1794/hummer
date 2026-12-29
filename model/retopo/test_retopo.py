@@ -12,6 +12,7 @@ from make import HERE, ROOT, make, study_helpers
 from net import Cage, catmull, connections, orient, vnorm
 from stance import TURN, transfer
 from surface import Surface, compile_library, triangles
+from webbing import adjacent, bend, soften_hinges
 
 
 def cube():
@@ -103,6 +104,18 @@ class GeometryTests(unittest.TestCase):
             wider[:, 0] *= 1.095
             wider[:, 2] -= 0.005
             np.testing.assert_allclose(nasal_frame(ORIGIN + wider * scale, scale), (1.095, -0.005))
+
+    def test_fixed_binding_hinge(self):
+        points = np.array([[0.0, 0.0, 0.0], [0.025, 0.0, 0.0], [0.0, 0.02, 0.0], [0.0, -0.005, 0.024]])
+        pair = np.array([[[0, 1, 2], [1, 0, 3]]])
+        moved = points.copy()
+        soften_hinges(moved, pair, np.array([0.0, 0.0, 1.0, 1.0]))
+        np.testing.assert_array_equal(moved[:2], points[:2])
+        self.assertGreater(float(bend(moved, pair)[0][0]), np.cos(np.radians(56)))
+        p, f, *_ = cube()
+        self.assertEqual(len(adjacent(triangles(f), np.ones(len(p), bool))), 18)
+        with self.assertRaises(ValueError):
+            adjacent(triangles(f[:-1]), np.ones(len(p), bool))
 
     def test_standing_round_trip(self):
         rng = np.random.default_rng(440)
