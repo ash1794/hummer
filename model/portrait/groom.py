@@ -5,7 +5,7 @@ effect on coat density. Direction and colour are evaluated before any posing.
 """
 
 import numpy as np
-from flow import comb, mask, smooth, xyz, unit, mix, dot
+from flow import body_locks, comb, mask, smooth, xyz, unit, mix, dot
 from pigment import pigment, pinna
 
 
@@ -23,6 +23,7 @@ def surface(mesh):
 def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
     """Stratified triangle sampling followed by uniform barycentric sampling."""
     w = np.empty(len(f), np.float64)
+    lower = np.zeros(len(f), np.float32)
     for i in range(0, len(f), 160000):
         t = f[i:i+160000]
         a, b, c = (v[k] for k in t.T)
@@ -32,10 +33,24 @@ def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
         if bust:
             factor *= smooth(5.25, 6.40, centres[:, 2])*smooth(2., .76, centres[:, 1])
         w[i:i+len(t)] = area*factor
+        if not bust:
+            # Resample only slots already on the lower legs. A second CDF
+            # keeps the accepted root budget and face random stream intact.
+            z = centres[:, 2]
+            limb = (z < 2.74) & (centres[:, 1] < 10.48)
+            toe = 1. + .56*smooth(.62, .23, z) + .90*smooth(.25, .078, z)
+            lower[i:i+len(t)] = np.where(limb, area*factor*toe, 0.)
     np.cumsum(w, out=w)
     if w[-1] <= 0 or not np.isfinite(w[-1]):
         raise ValueError('Invalid surface for scattering')
-    indices = np.searchsorted(w, (np.arange(count) + rng.random(count))*(w[-1]/count), side='right')
+    offsets = rng.random(count)
+    indices = np.searchsorted(w, (np.arange(count) + offsets)*(w[-1]/count), side='right')
+    change = lower[indices] > 0.
+    k = np.count_nonzero(change)
+    if k:
+        cdf = np.cumsum(lower, dtype='f8')
+        rank = (np.arange(k) + offsets[change])*(cdf[-1]/k)
+        indices[change] = np.searchsorted(cdf, rank, side='right')
     tri = f[indices]
     s, t = rng.random((2, count), dtype=np.float32)
     r = np.sqrt(s)
@@ -49,7 +64,7 @@ def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
 
 def _furnish(p, n, scale, inner, toss, noise, pos, radius, color):
     """Sparse, lightly bowed hairs growing across the ear from the inner fold."""
-    ids = np.flatnonzero(inner > .56)
+    ids = np.flatnonzero(inner > .45)
     if not len(ids):
         return
     x, y, z = p[ids].T
@@ -58,25 +73,35 @@ def _furnish(p, n, scale, inner, toss, noise, pos, radius, color):
     _, _, u, v = pinna(abs(x)/scale, (-y-2.115)/scale, h, side, n[ids])
     # The tufts emerge at different heights. Keep their ends inside the
     # opposite helix, and roll the lowest group over the cartilage.
-    bands = np.array([.658, .797, .941, 1.089, 1.234, 1.347], 'f4')
-    lift = np.array([-.155, -.218, -.080, .086, .146, .207], 'f4')
-    reach = np.array([.344, .541, .558, .481, .409, .313], 'f4')
-    level = h - .076*(u+.71) + .012*side + .021*np.sin(8*v - 5*h)
+    bands = np.array([.604, .751, .942, 1.061, 1.175, 1.31, 1.409], 'f4')
+    lift = np.array([-.038, -.197, -.076, .029, .157, .207, .193], 'f4')
+    reach = np.array([.414, .605, .675, .636, .561, .388, .264], 'f4')
+    level = h - .074*(u+.71) + .017*side + .023*np.sin(8*v - 5*h)
     j = np.argmin(abs(level[:, None]-bands), axis=1)
     offset = level - bands[j]
-    patch = smooth(.067, .008, abs(offset))*smooth(-.28, -.65, u)*smooth(-.66, -.08, v)
-    picked = toss[ids] > 1.-.46*patch
-    ids, j, offset, side = (a[picked] for a in (ids, j, offset, side))
+    # Fine scattered underfur around the longer locks keeps the opening
+    # visible. The tips come up short of the opposite rim at varying depths.
+    lock = smooth(.058, .011, abs(offset))
+    root = smooth(.04, -.57, u)*smooth(-.77, -.21, v)
+    patch = root*(.083 + .774*lock)*smooth(.476, .637, h)*smooth(1.42, 1.293, h)
+    patch *= .658 + .342*smooth(.779, 1.15, h)
+    picked = toss[ids] > 1.-patch
+    ids, j, offset, side, lock, u = (a[picked] for a in (ids, j, offset, side, lock, u))
     R = noise[:, ids]
-    span = reach[j]*scale*np.clip(.82 + .197*R[0] - 2.*abs(offset), .34, 1.26)
-    span = np.minimum(span, 1.431*scale - abs(p[ids, 0]))
-    end = xyz(side*span, span*(.089+.078*R[1]), span*(lift[j]+.075*R[2])-.52*offset)
-    arch = xyz(.012*side, -.041+.016*R[3], .042+.018*R[4])
+    span = reach[j]*scale*np.clip(.78 + .214*R[0] - .92*abs(offset), .29, 1.25)
+    span *= (.78+.22*lock)*smooth(.29, -.42, u)
+    free = np.maximum(.034, 1.435*scale - abs(p[ids, 0]))
+    tip = np.maximum(0., span/free - .70)
+    span -= free*(tip - .30*np.tanh(tip/.30))
+    roll = .019*np.sin(18.*p[ids, 2] + side) - .76*lock*offset
+    end = xyz(side*span, span*(.266+.088*R[1]), span*(lift[j]+.099*R[2])+roll)
+    arch = xyz(.016*side, -.009+.009*R[3], .034+.012*R[4])
     for i, t in enumerate((.17, .37, .59, .81, 1.), start=1):
         bow = np.sin(np.pi*t)
-        pos[ids, i] = p[ids] + t*end + bow*(.046*n[ids]+arch)
-    color[ids] = np.clip(np.array([.71, .615, .512])*(1.+.21*R[7])[:, None], .19, .91)
-    radius[ids] *= 1.48
+        pos[ids, i] = p[ids] + t*end + bow*(.023*n[ids]+arch)
+    tint = np.array([.788, .681, .566], 'f4')
+    color[ids] = np.clip(tint*(.942+.21*R[7])[:, None], .21, .93)
+    radius[ids] *= (1.35 + .31*lock)[:, None]
 
 
 def strand(p, n, scale, rng, per_area, *, selection=False):
@@ -159,7 +184,7 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     # coat with the full root-to-tip length of the plume.
     sample = p + (.78*plume*size)[:, None]*guide
     rgb = pigment(sample, n, scale)
-    warm = mix(np.array([.115, .066, .051], 'f4'), np.array([.645, .514, .384], 'f4'),
+    warm = mix(np.array([.291, .186, .138], 'f4'), np.array([.795, .668, .558], 'f4'),
                smooth(-.72, 1.06, R[8]+.39*ripple)[:, None])
     rgb = mix(rgb, warm, inner[:, None])
     # Keep deep brown hairs among the light roots on a tabby mark and
@@ -177,12 +202,40 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     # longitudinal stripes even under a large backlight.
     rgb = np.power(rgb, 1.226 - .20*smooth(.23,.65,rgb[:,1])[:,None])
     rgb *= (1.-.16*plume)[:,None]
+    belly, chest, elbow, rear, feet = body_locks(p, n)
+    locks = np.maximum.reduce([belly, chest, elbow, rear])
+    # Group the soft coat into uneven locks with a shared arc and parting.
+    # The lock field follows skin coordinates through the entire strand.
+    line = 14.6*z + 3.14*x + 2.69*y + .88*np.sin(4.16*y - 5.61*x)
+    seam = np.sin(line) + .51*np.sin(.57*line + 3.59*x + .62*np.sin(5.8*z))
+    q = p/.213 + xyz(.29*np.sin(b), .41*np.sin(c), .38*np.cos(a))
+    offset = np.floor(q+.5)-q
+    gather = dot(offset, u)
+    attraction = mix(attraction, .84*gather, locks)
+    sweep = sweep*(1. - .29*locks) + .126*seam*(chest+rear+elbow)
+    curl *= 1.-.29*locks
+    fringe *= 1.-.24*locks
+    steep = np.maximum(.083*locks, steep + (.067*chest + .098*rear + .105*elbow)*seam)
+    size *= 1.+(.059*chest + .069*rear + .061*elbow)*seam
+    # Longer down falls from beneath the abdomen. Cap guard outliers so
+    # isolated strands do not trail across the leg opening.
+    size = mix(size, np.minimum(size, length*1.16), belly)
+    size = mix(size, np.minimum(size, length*1.18), chest)
+    steep = mix(steep, slope+.55*(steep-slope), belly)
+    # Let the trailing leg feather over the hock without extending
+    # its markings along the new guide.
+    hind = smooth(7.43, 8.27, y)
+    size *= 1. + hind*(.25*feet*smooth(.021, .135, z) + .18*rear)
+    sweep *= 1.-.18*feet
+    fall += size*(.10*belly + .045*chest + .047*rear + .23*hind*feet)
+    radius *= 1.+.111*locks+.108*feet+.059*plume
     positions = np.empty((len(x), 6, 3), np.float32)
     for i, t in enumerate([0., .17, .37, .59, .81, 1.]):
         arc = np.sin(np.pi*t)
         planar = t*(1. - .16*steep + .055*R[8]*t)
         # Initial lift keeps the root clear, then the hair bends under its
         # own weight. Nearby fibres softly converge at 70% of their length.
+        planar *= 1.-.39*belly-.066*rear
         out = steep*(t+.15*arc) + .035*t*(1.-t)*R[0]
         sideways = t*sweep + (.352+.16*fine)*attraction*t*(1.+.66*arc)
         sideways += curl*arc + fringe*np.sin(2*np.pi*t)

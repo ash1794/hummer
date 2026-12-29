@@ -63,32 +63,37 @@ def head(point, normal, scale):
     mid = .042*u-.010-.006*u*u+.005*u*u*u+.006*side-.002*u*side
     above = s(-.038, .058, z-mid)
     v = (z-mid)/(.145-.032*above+.002*side-.008*u)
-    rad = (.999+(.467-.663*above)*u*u+.196*u**4+.091*u+.285*above*u)
+    rad = (.999+(.598-.489*above)*u*u+.321*u**4+.060*u+.192*above*u)
     edge = (np.sqrt(u*u + v*v*rad)-1)*.171
     face = s(.44, .75, y)
     eye = face*s(.205, .005, edge)
     dx += 1.28*u*eye
     dz += 1.07*np.clip(v, -1.6, 1.6)*eye
     lengths = mix(.19+.074*crown+.055*cheek, .53, ruff)
-    lengths = mix(lengths, .112, brow)
+    lengths = mix(lengths, .129, brow)
     lengths = mix(lengths, .094, pad)
-    lengths = mix(lengths, .064, bridge)
-    lengths = mix(lengths, .038, eye)
+    lengths = mix(lengths, .071, bridge)
+    lengths = mix(lengths, .056, eye)
     rise = .275 + .13*cheek + .11*ruff - .1*eye
-    dense = 1.-face*s(.033, .012, edge)
+    dense = 1.-face*s(.029, .012, edge)
     lip = -.849-.055*s(.004, .188, x)+.091*s(.192, .489, x)
     seam = np.minimum(abs(z-lip), np.hypot(1.2*x, z-np.clip(z, -.856, -.742)))
-    mouth = s(.77, 1.17, y)*s(.56, .29, x)*s(.086,.021,seam)
+    mouth = s(.77, 1.17, y)*s(.56, .29, x)*s(.068,.012,seam)
     # Limit the bare groove to the line between the leather and the lip.
     leather = s(.324,.171,x)*s(-.29, -.54, z)*s(-.856, -.648, z)*s(1.05, 1.32, y)
-    dense *= 1.-np.maximum(.97*mouth, leather)
-    lengths *= 1.-.86*np.maximum(mouth, leather)
+    dense *= 1.-np.maximum(.78*mouth, leather)
+    lengths *= 1.-.78*np.maximum(mouth, leather)
     # Slightly longer white sweep along the outer cheek, backcombed under jaw.
     wings = s(.52, .88, x)*s(.70, .07, y)*s(.18, -.28, z)
-    lengths += .07*wings
-    lengths += .107*s(-.85, -1.07, z)*s(.15, .76, y)
+    lengths += .089*wings
+    lengths += .048*s(-.88, -1.12, z)*s(.15, .76, y)
     rise += .088*s(-.82, -1.12, z)
-    lengths += .022*pad*(1.-mouth)*(1.-leather)
+    lengths += .042*pad*(1.-mouth)*(1.-leather)
+    # Split the lower muzzle into two rolling cushions rather than a hard smile.
+    crease = s(-.994,-.824,z)*s(-.45,-.66,z)*s(.416,.178,x)*s(.99,1.33,y)
+    dx += .08*crease
+    dz -= .22*crease
+    rise += .16*pad*(1.-mouth)*(1.-leather)*s(.065,.204,x)
     dx += .50*wings
     dz = mix(dz, -.82, s(-.805, -1.07, z))
     # Soft, off-centre flow from the nasal plane, up between the eyes and
@@ -98,25 +103,61 @@ def head(point, normal, scale):
     twist = .033*np.sin(7.3*z - 1.8*y) + .014*np.sin(17.1*z + 5.2*y)
     dx = mix(dx, side*(.53*(a - twist) + .056*np.sin(11.3*z + 8.7*a)), blaze)
     dz = mix(dz, 1.29 + .14*np.sin(9.1*a + 4.2*y), blaze)
+    # Keep the lay travelling down the convex occiput. Projecting the
+    # upward brow direction here would send two rows back into the crown.
+    poll = s(-.16, -.65, y)*s(-1.72, -1.43, y)*s(-.66, -.29, z)*s(1.07, .63, x)
+    part = .047*np.sin(7.5*y + 2.7*z) + .073*np.sin(9.7*a + 1.7*y)
+    dx = mix(dx, side*(.26*a + part - .09), poll)
+    dy = mix(dy, 1.17, poll)
+    dz = mix(dz, -.27 - 1.05*s(-.29, -.90, y), poll)
+    lengths = mix(lengths, .272 + .103*s(-.61, -1.39, y), poll)
+    rise = mix(rise, .238 + .051*s(-.68, -1.37, y), poll)
     # The short nap on the pinna points to its apex. A sparse fan crosses
     # the opening from the leading ridge. The cartilage remains translucent.
     shell, inside, U, V = pinna(x, y, z, side, normal)
     ear = np.maximum(shell, inside)
-    ear = np.maximum(ear, s(1.48,1.60,z)*s(.74,1.04,x))
+    ear = np.maximum(ear, s(1.26, 1.48, z)*s(.66, .98, x))
     sweep = s(.04, -.84, U)*s(1.57, 1.23, z) * inside
     dense *= 1. - inside*(.81 - .34*sweep)
     # A few groups of longer furnishings emerge under the inner fold.
     # The apex and rolled helix wear short, low nap on both faces.
     wave = np.sin(23.8*z + 3.4*U + .59*np.sin(12.1*z + side))
-    fan = sweep*s(.48, .72, z)*s(1.5, 1.16, z)*s(-1.02, -.73, U)
-    nap = .077 - .034*s(.67, 1.52, z) - .029*inside
-    nap *= 1. - .58*s(1.58, 1.671, z)
-    lengths = mix(lengths, nap, ear) + (.342 + .090*wave)*fan
+    fan = sweep*s(.48, .72, z)*s(1.394, 1.13, z)*s(-.937, -.703, U)
+    nap = .077 - .034*s(.67, 1.52, z) - .016*inside
+    nap += .039*inside*s(-.08, -.65, U)*s(1.483, 1.15, z)
+    # Across the back of the ear the short coat fans in towards the
+    # apex. Longer roots at its base overlap the change to the nape.
+    back = shell*(1.-inside)*s(-.14, -.78, V)
+    nap += back*(.044 - .038*s(.48, 1.19, z))
+    nap *= 1. - .67*s(1.48, 1.628, z)
+    lengths = mix(lengths, nap, ear) + (.346 + .119*wave)*fan
     dx = mix(dx, .41 + 1.18*fan, ear)
     dy = mix(dy, .14 + .16*fan, ear)
     dz = mix(dz, .86 - (.58 + .18*wave)*fan, ear)
     rise = mix(rise, .205 + .127*fan, ear)
+    dx = mix(dx, .51 - .61*U + .046*wave, back)
+    dy = mix(dy, -.11 - .23*U, back)
+    dz = mix(dz, .98, back)
+    rise = mix(rise, .167, back)
     return xyz(dx*side, dy, dz), lengths, rise, dense, inside
+
+
+def body_locks(p, n):
+    """Blend the ventral skirt, chest, elbow and hock without widening the ribs."""
+    x, y, z = p.T
+    s = smooth
+    under = s(.41, 1.92, y)*s(6.60, 5.37, y)*s(6.05, 4.73, z)*s(3.70, 4.19, z)
+    belly = under*s(.41, -.62, n[:, 2])*s(1.63, .92, abs(x))
+    chest = s(.85, -.23, y)*s(3.49, 5.60, z)*s(7.99, 7.55, z)*s(-2.56, -1.65, y)
+    chest *= s(.55, -.47, n[:, 1]) * s(1.38, .85, abs(x))
+    chest = np.maximum(chest, .63*s(.64, .08, y)*s(-.19, -.86, n[:, 1])
+                       *s(3.20, 4.53, z)*s(5.60, 4.67, z))
+    elbow = s(2.26, 1.30, y)*s(1.24, 2.40, z)*s(5.03, 3.89, z)*s(.01, .69, n[:, 1])
+    rear = s(5.60, 6.83, y-1.16*s(-.2, .35, x))*s(10.64, 10.05, y)
+    rear *= s(2.01, 2.87, z)*s(5.94, 4.92, z)*s(.41, .78, abs(x))
+    rear *= .38+.62*s(-.11, .59, n[:, 1])
+    feet = s(.79, .43, z)
+    return belly, chest, elbow, rear, feet
 
 
 def comb(p, n, scale):
@@ -148,6 +189,23 @@ def comb(p, n, scale):
     length = mix(length, .222+.044*thigh, legs)
     length = mix(length, .095, toes) + .326*feather
     lift = .36 + .060*bib + .056*thigh - .10*legs + .103*feather
+    belly, chest, elbow, rear, feet = body_locks(p, n)
+    # The bib fans over the sternum. Above it, the original cheek and jaw
+    # hairs remain unchanged. Keep the longer abdominal coat below the ribs.
+    # Avoid disturbing the guide used to sample projected tail bands.
+    front = s(8.27, 7.43, y)
+    flow[:, 0] += .38*sign*chest - .24*sign*belly - .39*n[:, 0]*feet*front
+    flow[:, 1] += -.50*chest + .39*elbow + .48*rear*front
+    flow[:, 2] -= .32*chest + 1.24*belly
+    length += (.201+.190*s(5.98, 7.51, z))*chest + .128*elbow + .115*rear*front
+    lift += (.138+.105*s(4.85, 6.16, z)+.324*s(6.50, 7.50, z))*chest
+    lift += .110*elbow + .116*rear
+    length = mix(length, .977+.077*s(2.7, 4.88, y), belly)
+    lift = mix(lift, .756-.35*s(-.87, -.14, n[:, 2]), belly)
+    # Toe nap rolls toward the floor. Keep the pads and contact edge short.
+    length += feet*front*(.018+.020*s(.28, -.72, n[:, 1]))*s(.021, .135, z)
+    lift += .021*feet
+    flow[:, 2] -= (.54 + .15*s(.46, .14, z))*feet*front
     density = np.ones_like(x)
     white = np.zeros_like(x)
     h = (z > 7.51) & (y < .32)
@@ -175,7 +233,11 @@ def comb(p, n, scale):
         axis[:, 0] += cross*s(5.84, 3.21, station)
         flow[tail] = mix(flow[tail], axis, weight[:, None])
         length[tail] = mix(length[tail], at([.63, .73, .77, .72, .68, .66, .61, .455]), weight)
-        lift[tail] = mix(lift[tail], at([.54, .61, .69, .68, .65, .621, .595, .474]), weight)
+        lift[tail] = mix(lift[tail], at([.54, .684, .764, .763, .723, .690, .638, .478]), weight)
+    # The fur above and beside the tail root falls back over the haunch.
+    croup = s(7.33, 8.59, y)*s(9.58, 9.04, y)*s(5.08, 5.99, z)
+    croup *= s(8.38, 7.43, z)*s(.06, .61, n[:, 1])
+    lift += .297*croup
     flat = flow - dot(flow, n)[:, None]*n
     dim = np.linalg.norm(flat, axis=1) < .04
     if dim.any():

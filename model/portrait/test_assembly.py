@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from albedo import head_scale
 from assembly import (
     digest,
     follow,
@@ -20,6 +21,17 @@ from groom import scatter, strand
 
 
 class Fitted(unittest.TestCase):
+    def test_matching_scale(self):
+        with tempfile.TemporaryDirectory() as folder:
+            body = Path(folder) / "body.npz"
+            self.assertEqual(head_scale(body, 1.127), 1.127)
+            with self.assertRaises(ValueError):
+                head_scale(body, None)
+            (body.parent / "headscale").write_text("1.169\n")
+            self.assertEqual(head_scale(body, None), 1.169)
+            with self.assertRaises(ValueError):
+                head_scale(body, 1.127)
+
     def setUp(self):
         self.v = np.array([[0, 1, 6], [1, 1, 6], [1, 2, 6], [0, 2, 6]], dtype="f4")
         self.n = np.tile(np.array([[0.0, 0.0, 1.0]], "f4"), (len(self.v), 1))

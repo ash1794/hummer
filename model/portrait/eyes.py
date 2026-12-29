@@ -151,7 +151,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     c, s = np.cos(a), np.sin(a)
     # The front face of the stroma runs from an elliptical, slightly
     # scalloped pupil margin to the circular ciliary region.
-    aperture = ((np.abs(c) / .116) ** 1.85 + (np.abs(s) / .121) ** 1.85) ** (-1 / 1.85)
+    aperture = ((np.abs(c) / .091) ** 1.85 + (np.abs(s) / .119) ** 1.85) ** (-1 / 1.85)
     aperture += .00045 * _periodic(rng, a, 70)
     band = np.linspace(0., 1., 128)[:, None]
     radius = aperture + band * (.235 - aperture)
@@ -163,13 +163,13 @@ def _iris(eye, scale, centre, axis, material, rng):
     collarette = .20 + .056 * _periodic(rng, a, 37) + .033 * fibre
     flecks = np.exp(-((band - collarette) / .070) ** 2)
     limbus = _smooth(.156, .203, radius + .0021 * bundle)
-    pigment = _mix((.062, .079, .055), (.079, .097, .042), _smooth(.03, .65, band))
+    pigment = _mix((.050, .063, .045), (.073, .081, .042), _smooth(.03, .65, band))
     pigment = _mix(pigment, (.176, .109, .046), .47 * flecks)
     variation = .15 * bundle + .18 * fibre + .12 * fine + .13 * mottling
     pigment *= np.clip(1. + variation, .14, 2.)[..., None]
     pigment = _mix((.004, .007, .005), pigment, _smooth(.0, .064, band))
     pigment = _mix(pigment, (.006, .005, .005), limbus)
-    pigment *= (.248 + .55 * _smooth(.12, -.055, radius * s))[..., None]
+    pigment *= (.198 + .417 * _smooth(.12, -.055, radius * s))[..., None]
     # Tiny trabecular gaps and shorter branching fibres break up the
     # spokes, particularly where the collarette crosses the iris.
     gaps = _periodic(rng, a + .037 * np.sin(19. * band + 4. * a), 193)
@@ -204,14 +204,14 @@ def _nose(body, nose, scale):
     # Turn over the pale bridge into a deeper rose septum. Follow the
     # alar recess in three dimensions, leaving the curled lower lip pink.
     pad = _smooth(-.483, -.615, z)
-    rgb = _mix((.647, .211, .245), (.373, .055, .094), pad)
+    rgb = _mix((.615, .281, .284), (.365, .104, .124), pad)
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
-    rgb = _mix(rgb, (.154, .024, .048), septum)
+    rgb = _mix(rgb, (.141, .040, .062), septum)
     arch = -.590 + .205 * (x - .122) - 1.34 * (x - .127) ** 2
     opening = np.exp(-((z - arch) / (.023 - .011 * _smooth(.137, .183, x))) ** 4)
     rim = _smooth(.066, .096, x) * _smooth(.198, .173, x)
     recess = _smooth(.032, .092, inset - .61 * (x - .106))
-    rgb = _mix(rgb, (.031, .004, .007), np.minimum(1., 1.36 * opening * rim * recess))
+    rgb = _mix(rgb, (.042, .009, .016), np.minimum(1., 1.36 * opening * rim * recess))
     rgb *= (1. - .25 * np.exp(-(x / .006) ** 2) * _smooth(-.553, -.641, z))[:, None]
     # The change to white skin follows the sculpted nose seat, including
     # the shallow centre of the bridge. Keep the alar slits clear.
@@ -222,7 +222,7 @@ def _nose(body, nose, scale):
         hit, skin, _, _ = body.ray_cast((p[0], -4.8, p[2]), (0, 1, 0))
         separation[i] = (skin.y - p[1]) / scale if hit else .10
     edge = _smooth(.078, 0., separation) * _smooth(-.579, -.490, z[bridge])
-    rgb[bridge] = _mix(rgb[bridge], (.786, .556, .481), .85 * edge)
+    rgb[bridge] = _mix(rgb[bridge], (.751, .586, .542), .85 * edge)
     _colour(nose.data, rgb)
     mat, shader = _tissue('Nose • rose leather', .384, .35)
     shader.inputs['Subsurface Weight'].default_value = .155

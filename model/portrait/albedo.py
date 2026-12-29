@@ -1,13 +1,13 @@
 """Bake the neutral body field as sRGB albedo for two display sizes.
 
-Run with NumPy and SciPy. The fitted triangle atlas is the sole required input.
+Run with NumPy and SciPy. Use the fitted triangle atlas and its head scale.
 Use inspect_albedo.py in Blender to verify the files and render matched views.
 
     python model/portrait/albedo.py body-uv.npz checks/coat --body body.npz
 
-The optional --body checks the fitted quad source. For another skull scale
-pass the corresponding --headscale. Face ordering and V orientation must
-remain unchanged when the maps are used downstream.
+The --body option also checks the fitted quad source and its headscale
+sidecar. Without the sidecar supply --headscale explicitly. Preserve face
+ordering and V orientation when the maps are used downstream.
 """
 
 import argparse
@@ -214,6 +214,19 @@ def save_map(path, sums, weight, data, scale, gap):
     }
 
 
+def head_scale(body, requested):
+    """Keep the pigment field registered to the fitted head."""
+    path = None if body is None else body.parent / "headscale"
+    if path is not None and path.is_file():
+        value = float(path.read_text())
+        if requested is not None and requested != value:
+            raise ValueError("Requested head scale disagrees with the body")
+        return value
+    if requested is None:
+        raise ValueError("Supply the fitted body with its headscale file or pass --headscale")
+    return requested
+
+
 def bake(args):
     import audit
     import raster
@@ -221,6 +234,7 @@ def bake(args):
 
     if args.mobile >= args.desktop:
         raise ValueError("Mobile must be smaller than desktop")
+    args.headscale = head_scale(args.body, args.headscale)
     if not np.isfinite(args.headscale) or args.headscale <= 0:
         raise ValueError("Invalid skull scale")
     paths = [args.uv, HERE / "pigment.py", Path(__file__)]
@@ -272,5 +286,5 @@ if __name__ == "__main__":
     ap.add_argument("--desktop", type=int, choices=[2048, 4096], default=4096)
     ap.add_argument("--mobile", type=int, choices=[1024, 2048], default=2048)
     ap.add_argument("--supersample", type=int, choices=[1, 2], default=2)
-    ap.add_argument("--headscale", type=float, default=1.127)
+    ap.add_argument("--headscale", type=float, help="Defaults to the registered scale next to --body")
     bake(ap.parse_args())

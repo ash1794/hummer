@@ -116,16 +116,9 @@ def details(args, pose, rigid):
             shader.inputs["Subsurface Scale"].default_value = 0.010
             me.materials.append(mat)
     part = runtime_whiskers.build(args.cage, seed=args.seed)["Whiskers"]
-    with np.load(args.cage / "body.npz") as binding:
-        pressure = []
-        for side, label in ((1, "Front paw.L"), (-1, "Front paw.R")):
-            ids = np.unique(binding["f"][binding["z"] == label])
-            if not len(ids):
-                raise ValueError("Missing front-paw skin")
-            center = pose["body"][ids].mean(axis=0)
-            local = (center - rigid[:, 3]) @ rigid[:, :3]
-            pressure.append(float(runtime_whiskers.wash_pressure(local, side)))
-    part = runtime_whiskers.wash_pose(part, *pressure)
+    with np.load(args.cage / "body.npz") as data:
+        binding = runtime_whiskers.motion_binding(data)
+    part, pressure = runtime_whiskers.motion_pose(part, pose["body"], rigid, binding, floor=True)
     v = part["v"] @ rigid[:, :3].T + rigid[:, 3]
     me = mesh("Vibrissae", v, part["f"]).data
     me.normals_split_custom_set_from_vertices((part["n"] @ rigid[:, :3].T).tolist())
