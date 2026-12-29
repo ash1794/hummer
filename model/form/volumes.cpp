@@ -40,7 +40,7 @@ void refine(Grid &mesh) {
         p[1] += .037 * g((z + .738) / .119) * tip;
         p[2] -= .010 * G((z + .935) / .089, x / .213) * tip;
         double bridge = ss(3.292, 3.621, y) * ss(.289, .114, x);
-        p[1] -= .022 * g((z + .625) / .080) * bridge;
+        p[1] += .012 * g((z + .617) / .10) * bridge;
         p[2] -= .027 * g((z + .578) / .126) * bridge;
         if (y < 2.52 || x > 1.04 || z > .21 || z < -1.26)
             continue;
@@ -59,6 +59,29 @@ void refine(Grid &mesh) {
         // and occipital belly without a ring at the base of the skull.
         double z = p[2] - eyesZ, y = -p[1];
         double w = ss(-2.43, -.783, z + .379 * (y - 1.18)) * ss(-.304, 1.488, y + .428 * z);
+        // Round the forehead into the bridge while keeping the orbital frame fixed.
+        double x = fabs(p[0]);
+        double toward = ss(2.40, 3.11, y);
+        double forehead = ss(-.162, .323, z) * ss(.90, .427, z);
+        p[1] -= .061 * forehead * ss(.68, .06, x) * toward;
+        double nose = ss(2.69, 3.57, y) * ss(.612, .251, x) * ss(-.084, -.54, z) * ss(-1.11, -.719, z);
+        p[1] += .061 * nose;
+        p[1] += .039 * G(x / .194, (z + .037) / .19) * toward;
+        // Give the jaw a round ventral roll and preserve the lower lip break.
+        double chin = ss(2.75, 3.405, y) * ss(.509, .119, x) * ss(-.83, -1.04, z) * ss(-1.38, -1.173, z);
+        p[1] -= .106 * chin;
+        z -= .034 * chin;
+        // A little breadth in the mandibular hinge. The pinna rolls
+        // independently above its base while the orbital anchors stay put.
+        p[0] *= 1. + .026 * G((z + .44) / .378, (y - 2.36) / .467) * ss(.36, .894, x);
+        double tip = ss(.615, 1.86, z) * ss(.529, .956, x) * ss(.15, 1.29, y);
+        z -= .082 * tip;
+        p[1] += .018 * tip;
+        double pad = ss(3.20, 3.565, y) * g((z + .684) / .173);
+        p[1] -= .025 * g((x - .188) / .216) * pad;
+        p[0] *= 1. + .023 * ss(.583, .307, x) * ss(.034, .198, x) * pad;
+        double brow = ss(.016, .19, z) * ss(.62, .361, z) * ss(2.54, 3.043, y);
+        p[1] -= .022 * brow * g((x - .565) / .316);
         double factor = 1. + (skullScale - 1.) * w;
         p[0] *= factor;
         p[1] = (p[1] + neckY) * factor - neckY;

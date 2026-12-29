@@ -266,8 +266,8 @@ double face(double X, double y, double z) {
         double above = ss(-.038, .058, dz - mid);
         double v = (dz - mid) / (.145 - .032 * above + .002 * side - .008 * u);
         double r = (sqrt(u * u + v * v *
-                                     (.999 + (.467 - .663 * above) * u * u + .196 * u * u * u * u + .091 * u +
-                                      .285 * above * u)) -
+                                     (.999 + (.598 - .489 * above) * u * u + .321 * u * u * u * u + .06 * u +
+                                      .192 * above * u)) -
                     1.) *
                    .171;
         double R = .395;
@@ -276,8 +276,8 @@ double face(double X, double y, double z) {
         double rise = root + min(0., R * R - d2 - .034) / (2. * root);
         double up = ss(-.05, .046, dz - .168 * dx);
         double skin = globeY + rise;
-        double edge = .009 + .004 * up + .009 * g((r - .013) / .023);
-        double reach = ss(.158, .011, r) * ss(.385, .656, y) * (1. - ss(.981, 1.648, fabs(u)));
+        double edge = .006 + .005 * up + .005 * g((r - .018) / .025);
+        double reach = ss(.184, .018, r) * ss(.368, .652, y) * (1. - ss(1.133, 1.695, fabs(u)));
         double w = (y - skin - edge) * .89;
         // Carry the medial lid over the ascending maxilla with a smooth
         // convex transition rather than cutting a shelf across the cheek.
@@ -296,8 +296,8 @@ double face(double X, double y, double z) {
         s += .011 * g((z + .234 - .38 * (x - .476)) / .051) * G((x - .55) / .183, (y - .92) / .241);
         s -= .010 * G((x - .561) / .294, (z - .235 - .124 * (x - .481)) / .152) * ss(.628, .854, y);
         s += .005 * G((x - .286) / .089, (z + .136 - .51 * (x - .261)) / .052) * ss(.751, .929, y);
-        double aperture = cut(r - .141 * ss(.006, .281, skin - y), .627 - y, .031);
-        s = cut(s, -aperture, .015);
+        double aperture = cut(r - .091 * ss(.006, .263, skin - y), .627 - y, .031);
+        s = cut(s, -aperture, .020);
     }
     // Fall of the brow, fold beneath the lid, zygomatic arch.
     if (z > -.545 && z < .612 && y > .322 && x < 1.21) {
