@@ -134,7 +134,7 @@ double face(double X, double y, double z) {
         // under the pads. Curves keep a slight lift at the centre.
         if (z < -.19 && x < 1.23) {
             double lip = -.827 - .059 * ss(.0, .189, x) + .084 * ss(.188, .498, x);
-            shift -= .052 * g((z - lip) / .015) * ss(.265, .045, x);
+            shift -= .041 * g((z - lip) / .018) * ss(.235, .044, x);
             shift += .015 * g((z - lip - .038) / .035) * ss(.56, .239, x);
             shift += .004 * g((z - lip + .032) / .028) * ss(.362, .186, x);
             shift += .013 * G(x / .178, (z + .816) / .076);
@@ -205,8 +205,8 @@ double face(double X, double y, double z) {
         s += .013 * G(x / .026, (z + .782) / .070) * ss(1.382, 1.51, y);
         // The philtrum connects to the oral fissure, not to a horizontal shelf.
         double arc = z + .826 + .062 * ss(.004, .195, x) - .098 * ss(.196, .520, x);
-        s += .037 * g(arc / .022) * ss(.554, .269, x) * ss(1.08, 1.457, y);
-        s -= .020 * g((arc - .039) / .045) * ss(.498, .242, x) * ss(1.148, 1.464, y);
+        s += .030 * g(arc / .023) * ss(.531, .230, x) * ss(1.08, 1.457, y);
+        s -= .015 * g((arc - .039) / .046) * ss(.498, .242, x) * ss(1.148, 1.464, y);
         s -= .019 * G((z + .942) / .085, x / .227) * ss(1.201, 1.384, y);
         s += .008 * G((z + .978) / .037, x / .241) * ss(1.168, 1.365, y);
         s -= .010 * G((x - .266) / .178, (z + .989) / .152) * ss(1.092, 1.401, y);
@@ -261,10 +261,12 @@ double face(double X, double y, double z) {
     if (z > -.543 && z < .661 && y > .27 && x < 1.101) {
         double dx = x - .497, dz = z - .003 * side;
         double u = dx / .241;
-        // The upper eye margin stays quiet while the lower lid cups the globe.
-        double mid = .042 * u - .010 - .006 * u * u + .005 * u * u * u + .003 * side - .002 * u * side;
+        // Lift the temporal corner and taper both ends of the palpebral
+        // opening. The upper lid follows a shallower arc across the iris.
+        double mid = .055 * u - .004 - .010 * u * u + .019 * u * u * u + .003 * side + .006 * u * side;
         double above = ss(-.038, .058, dz - mid);
-        double v = (dz - mid) / (.152 - .029 * above + .002 * side - .005 * u);
+        double taper = 1.01 - .101 * sq(sq(min(1.1, fabs(u))));
+        double v = (dz - mid) / ((.151 - .038 * above + .002 * side - .005 * u) * taper);
         double r = (sqrt(u * u + v * v *
                                      (.999 + (.598 - .489 * above) * u * u + .321 * u * u * u * u + .06 * u +
                                       .192 * above * u)) -

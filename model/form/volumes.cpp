@@ -16,7 +16,7 @@ void refine(Grid &mesh) {
             continue;
         p[0] *= 1. + .025 * ss(.076, -.560, z) * ss(-1.47, -.854, z) * ss(.326, .926, x) * ss(.994, 2.096, y);
         p[0] *= 1. + .020 * G((z + .154) / .187, (y - 2.602) / .276) * ss(.583, 1.067, x);
-        p[0] *= 1. + .055 * g((z + .808) / .256) * ss(.43, .749, x) * ss(1.761, 2.486, y);
+        p[0] *= 1. + .042 * g((z + .808) / .256) * ss(.43, .749, x) * ss(1.761, 2.486, y);
         // Widen the jaw behind the pads without moving either eye.
         double arch = ss(.87, 1.95, y) * ss(3.35, 2.86, y) * ss(-1.25, -.81, z);
         p[0] *= 1. + .039 * ss(.66, .98, x) * g((z + .31) / .50) * arch;
@@ -75,12 +75,26 @@ void refine(Grid &mesh) {
         p[0] *= 1. + .051 * jawTip;
         p[1] += .055 * ss(3.231, 3.65, y) * g((z + .72) / .145) * ss(.554, .205, x);
         p[1] -= .060 * G((x - .535) / .385, (z + .412) / .256) * ss(2.64, 3.16, y);
-        p[0] *= 1. + .011 * G((x - .608) / .447, (z + .533) / .244) * ss(2.52, 3.197, y);
+        p[0] *= 1. - .012 * G((x - .608) / .447, (z + .533) / .244) * ss(2.52, 3.197, y);
         p[1] -= .028 * G((x - .008) / .31, (z + .27) / .231) * toward;
-        p[1] += .018 * G(x / .194, (z + .037) / .19) * toward;
+        p[1] -= .018 * G(x / .207, (z + .051) / .211) * toward;
+        // Let the bridge meet the top of the leather without a ledge.
+        // Move the cartilage and its support in the same coordinate field.
+        double dorsum = ss(2.86, 3.41, y) * ss(.299, .074, x);
+        p[1] -= .024 * g((z + .321) / .185) * dorsum;
+        double apex = ss(3.47, 3.827, y) * ss(.292, .139, x);
+        p[1] += .042 * g((z + .559) / .132) * apex;
+        // Lift the bridge end of the nasal leather with its seat, not the lower septum.
+        double alae = ss(3.28, 3.627, y) * ss(.415, .213, x);
+        z += .024 * g((z + .44) / .132) * alae;
         // Give the jaw a round ventral roll and preserve the lower lip break.
         double chin = ss(2.75, 3.405, y) * ss(.509, .119, x) * ss(-.83, -1.04, z) * ss(-1.38, -1.173, z);
-        p[1] -= .081 * chin;
+        p[1] -= .096 * chin;
+        // Gradually fill the lower lip to meet the muzzle pads, then
+        // round the point of the chin into the horizontal mandibular body.
+        double mentum = ss(2.716, 3.424, y) * ss(.567, .242, x);
+        p[1] -= .031 * g((z + .927) / .126) * mentum;
+        z -= .024 * g((z + 1.1) / .132) * mentum;
         z -= .052 * chin;
         // A little breadth in the mandibular hinge. The pinna rolls
         // independently above its base while the orbital anchors stay put.

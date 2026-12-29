@@ -52,6 +52,14 @@ void refinePaw(Grid::Tri &p) {
     p[1] -= (reach + tip * roll) * ss(.011, .103, z) * ss(.556, .338, z);
 }
 
+// Height, centreline reach and transverse curvature after the skull is
+// placed. The chest rolls under both upper arms, the neck narrows as
+// it rises and the cranial end turns forward into the floor of the jaw.
+const Curve<2> throatWall{{4.277, -.592, .037}, {4.520, -.144, .064}, {4.889, .272, .101},
+                          {5.226, .581, .122},  {5.678, .893, .138},  {6.124, 1.149, .169},
+                          {6.593, 1.409, .229}, {7.061, 1.668, .304}, {7.446, 1.904, .402},
+                          {7.761, 2.151, .574}, {8.003, 2.422, .861}, {8.242, 2.723, 1.021}};
+
 // Final post-scale coordinates. Positive forward is the nose direction.
 void lowerBodyRefine(Grid &mesh) {
     for (auto &p : mesh.p) {
@@ -99,8 +107,37 @@ void lowerBodyRefine(Grid &mesh) {
 
         // Place the cervical mass ahead of the shoulder. Ease the side
         // into the scapula without a separate lateral cap.
-        double ruff = ss(-.281, .901, f) * seat * ss(8.174, 7.523, z);
-        p[0] *= 1. + .287 * ruff * g((z - 7.528) / 1.101);
+        double ruff = ss(-.281, .901, f) * seat * ss(8.199, 7.457, z);
+        p[0] *= 1. + .250 * ruff * g((z - 7.213) / 1.016);
+        // Support the lateral throat where it slips in front of the
+        // upper blade. The soft tissues taper along the neck axis.
+        double strap = G((f - .779 - .591 * (z - 7.797)) / .644, (z - 7.891) / .439);
+        p[0] *= 1. + .062 * strap * ss(.242, .881, x) * ss(8.195, 7.973, z);
+        // Merge the two ventral masses with the arm roots. The final
+        // envelope starts behind the chin and preserves the jaw tip.
+        if (z > 4.276 && f > -1.504 && x < 1.173) {
+            double a = fabs(p[0]), b = -p[1], c = p[2];
+            auto [depth, arc] = throatWall(c);
+            // Broad fibres climb from the sternum into the two arm roots.
+            // The medial hollow fades before the floor of the jaw.
+            double wall = depth - arc * sq(a) - .073 * sq(sq(a));
+            double chest = .485 + .191 * (c - 5.842);
+            double neckSide = .492 - .168 * (c - 6.754);
+            for (double side : {-1., 1.}) {
+                wall += .057 * G((a + side * chest) / .388, (c - 5.736) / .903);
+                wall += .042 * G((a + side * neckSide) / .308, (c - 6.810) / .844);
+            }
+            wall -= .015 * G(a / .208, (c - 5.323) / .764);
+            double release = ss(.274, .855, a);
+            double mask = ss(4.292 + .189 * release, 4.674 + .464 * release, c);
+            mask *= ss(8.196, 8.022, z) * ss(8.188, 7.939, c);
+            mask *= ss(1.164, .476, a) * ss(wall - .767, wall - .285, b) * ss(2.934, 2.453, b);
+            p[1] = -mix(b, wall, mask);
+        }
+        // Keep the leading edge of the upper arm rounded beneath
+        // the deltoid and taper it into the lowered elbow.
+        double triceps = G((f + .667 - .620 * (z - 4.827)) / .537, (z - 4.839) / .794);
+        p[0] *= 1. + .027 * triceps * ss(.718, 1.108, x) * ss(3.086, 3.579, z);
         double blade = G((f + .853) / 1.137, (z - 7.421) / .961);
         p[2] +=
             .121 * blade * ss(.146, .831, x) * ss(-2.502, -1.741, f) * ss(.946, .031, f) * ss(8.2, 7.624, z);
