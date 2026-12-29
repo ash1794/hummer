@@ -154,6 +154,25 @@ class GeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             transfer(vertices, chest_drop=1.0)
 
+    def test_low_shoulder_boundary(self):
+        # The lower edge of a broad chest can meet both medial elbow windows.
+        points = np.array(
+            [
+                [-0.162, 1.224, 4.153],
+                [0.224, 1.355, 4.172],
+                [0.330, 1.695, 4.232],
+                [-0.294, 1.732, 4.220],
+                [0.51, 0.16, 3.49],
+                [-0.31, 1.24, 3.84],
+            ]
+        )
+        drop = 2.0 * (4.36 - points[0, 2])
+        moved = transfer(points, chest_drop=drop)
+        np.testing.assert_array_equal(points[:4], moved[:4])
+        np.testing.assert_array_equal(transfer(points)[4], moved[4])
+        self.assertLess(moved[5, 1], points[5, 1])
+        np.testing.assert_allclose(transfer(moved, True, drop), points, rtol=0, atol=1.0e-12)
+
     def test_neutral_anchors(self):
         locked = np.array([[0.24, -3.32, 9.8], [1.15, 0.92, 7.165], [0.09, 9.44, 6.11]])
         np.testing.assert_array_equal(transfer(locked), locked)

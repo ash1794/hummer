@@ -57,8 +57,10 @@ def slide(x, y, z, inverse=False, chest_drop=0.0):
     xf = ease(-0.15, 0.15, x) * 2.0 - 1.0
     outer = ease(0.35, 0.825, abs(x))
     # A deeper sternum can meet the medial side of the elbow falloff.
-    # Move its inner boundary down while leaving the limb profiles intact.
-    chest = chest_drop * ease(0.25, 0.135, abs(x))
+    # Let a deep sternum take a wider share of the medial falloff while
+    # preserving the original transfer for shallow chests.
+    reach = max(0.25, 0.135 + 0.8 * chest_drop)
+    chest = chest_drop * ease(reach, 0.135, abs(x))
     fore = 0.1075 * xf * ease(4.32 + 0.90 * outer - chest, 3.47 + 0.43 * outer, z)
     width = 0.39 + 0.79 * ease(3.17, 5.25, z) + 0.21 * ease(5.0, 6.50, z)
     side = ease(-width, width, x) * 2.0 - 1.0
