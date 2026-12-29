@@ -101,6 +101,25 @@ class TransferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             projector.correct(x.astype('f4'))
 
+    def test_almost_locked_heel_cannot_throw_the_leg(self):
+        # A near-locked point just below the floor used to send the
+        # neighbouring handle through several body lengths in one step.
+        s = self.fixture()
+        s.weights[:4,:2] = [.003, .997]
+        local = np.concatenate((s.v[:,None,:]-s.origins, np.ones((8,2,1))), axis=2)
+        s.A = csr_matrix((s.weights[:,:2,None]*local).reshape(8,-1))
+        projector = Project(Reduced(s),self.lib)
+        x = np.concatenate([np.broadcast_to(np.eye(3),(2,3,3)),s.origins[:,None,:]],axis=1)
+        x = np.ascontiguousarray(x)
+        x[:,3,2] -= 1.015
+        before = x.copy()
+        self.assertLess(s.skin(x)[:,2].min(),0.)
+        count = projector.lib.strain_step(projector.ref,x.ctypes.data,1,.30,1.70,.72,0.)
+        self.assertGreater(count,0)
+        self.assertGreater(s.skin(x)[:,2].min(),s.skin(before)[:,2].min())
+        self.assertLessEqual(np.linalg.norm(x-before),.045*4+1.e-8)
+        np.testing.assert_array_equal(x[1],before[1])
+
 
 if __name__=='__main__':
     unittest.main()

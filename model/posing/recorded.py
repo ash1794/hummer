@@ -1,7 +1,9 @@
 """Replay the measured Hummer tracks against an independent replacement skin."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import json
+import multiprocessing
 from pathlib import Path
 
 import numpy as np
@@ -16,19 +18,20 @@ HERE = Path(__file__).resolve().parent
 CRITICAL = {
     'registration': [89],
     'gaits': [160,331,344,346,362,390],
-    'turns': [181,182,183,221,234,237],
+    'turns': [164,165,168,169,181,182,183,221,234,237,296,297],
     'sit_rise': [224],
-    'sit_stop': [197,237],
+    'sit_stop': [180,181,197,237],
+    'sit_depart': [180,181],
     'sit_reverse': [180,181,182,191,254],
     'jump': [61,84,88],
     'charged_jump': [81,82,123,127],
     'pounce': [49,51,60],
-    'roll': [96,120,128,160,180,184],
-    'groom': [154,176],
+    'roll': [96,97,98,99,120,128,160,180,184,185],
+    'groom': [154,176,243,244],
     'groom_interrupt': list(range(288,296)),
     'nap_interrupt': list(range(299,307)),
     'rest_cycle': [428,450,863,885,1260,1440,1500,1659,1668,1725,1748,1754,1757,
-                   1764,1777,1786,2106,2220,2280,2400,2496,2499,2500,2508,3059],
+                   1764,1777,1786,2106,2220,2280,2400,2496,2499,2500,2508,3059,4536,4537],
 }
 
 
@@ -153,24 +156,57 @@ def save(s, source, tracks_path, path, reports, matrices):
     return summary
 
 
-def run(source, tracks_path, path, stride):
-    path.mkdir(parents=True,exist_ok=False)
+def _load(source, tracks_path, path):
     parts = {k:dict(np.load(source/(k+'.npz'))) for k in PARTS}
     tracks = Tracks(tracks_path)
-    s = Candidate(tracks,parts,compile_contact(path/'contact.so'))
+    s = Candidate(tracks,parts,path/'contact.so')
     solver = Reduced(s)
-    projector = Project(solver,compile_strain(path/'strain.so'))
+    return solver, Project(solver,path/'strain.so')
+
+
+def _start_worker(*args):
+    # Mutable BVH and projection workspaces cannot be shared by jobs.
+    global _worker
+    _worker = _load(*args)
+
+
+def _frame(index):
+    return evaluate(*_worker,index)
+
+
+def _results(indices, local, workers, files):
+    if workers == 1:
+        for index in indices:
+            yield evaluate(*local,index)
+    else:
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                 initializer=_start_worker,initargs=files) as pool:
+            yield from pool.map(_frame,indices,chunksize=20)
+
+
+def run(source, tracks_path, path, stride, workers=1):
+    path.mkdir(parents=True,exist_ok=False)
+    compile_contact(path/'contact.so')
+    compile_strain(path/'strain.so')
+    files = source, tracks_path, path
+    local = _load(*files)
+    s = local[0].s
+    tracks = s.tables
     indices = selected(tracks,stride)
     reports = []
     matrices = np.empty((len(indices),s.n,4,4),'f4')
     with (path/'frames.jsonl').open('w') as log:
-        for j,index in enumerate(indices):
-            report,matrices[j] = evaluate(solver,projector,index)
+        for j,(report,matrix) in enumerate(_results(indices,local,workers,files)):
+            if report['index']!=indices[j]:
+                raise ValueError('Incorrect frame ordering')
+            matrices[j] = matrix
             reports.append(report)
             log.write(json.dumps(report)+'\n')
             log.flush()
             if report['errors'] or report['tick']==0 or j%250==0:
                 print(j+1,'/',len(indices),report['clip'],report['tick'],report['errors'],flush=True)
+    if len(reports)!=len(indices):
+        raise ValueError('Incomplete replay')
     summary = save(s,source,tracks_path,path,reports,matrices)
     if summary['failed']:
         raise ValueError(f"{len(summary['failed'])} failed samples. See {path}/summary.json")
@@ -183,8 +219,9 @@ if __name__=='__main__':
     parser.add_argument('tracks',type=Path,help='Post-IK tracks.npz from the recorder')
     parser.add_argument('name',help='New local folder under checks/recorded')
     parser.add_argument('--stride',type=int,default=1,help='Development sampling interval. Default checks every tick.')
+    parser.add_argument('--workers',type=int,default=1,choices=range(1,33))
     args = parser.parse_args()
     if args.stride<1 or Path(args.name).name!=args.name or args.name in ('','.','..'):
         parser.error('Use a simple folder name and positive stride')
     run(args.source.resolve(strict=True),args.tracks.resolve(strict=True),
-        HERE.parents[1]/'checks/recorded'/args.name,args.stride)
+        HERE.parents[1]/'checks/recorded'/args.name,args.stride,args.workers)

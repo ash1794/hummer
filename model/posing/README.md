@@ -40,7 +40,8 @@ The second test uses the measured actor poses. It fits a separate 87-handle skin
 
 ```sh
 python3 -B -m unittest discover -s model/posing
-VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 -B model/posing/recorded.py /path/to/retopology /path/to/tracks.npz take-01
+VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 -B model/posing/recorded.py /path/to/retopology /path/to/tracks.npz take-01 --workers 4
+python3 -B model/posing/continuity.py checks/recorded/take-01 checks/recorded/take-01-between --workers 4
 ```
 
 The input is the offline recorder archive with 116 post-IK joints. It needs `clip`, `tick`, `fps`, `names` and actor-relative `pose[time,joint,4,4]` with column-vector transforms. Registration uses `registration` tick 89. The capture already contains rig scale, carriage and IK. The meshes must be in the registered stance, with consistent face zones and joint landmarks. Rebuild the weights and solver matrices for each revision.
@@ -56,6 +57,16 @@ A full run evaluates every input tick. For a quick development sample add `--str
 5. Pack 32-bit matrices and replay four weighted transforms per vertex, including the rigid inserts. Compare with the double-precision sparse evaluation. Apply the study's intersection, corner, volume, floor and edge tests to the float32 result. For each source joint within 0.00002 sculpt units of its registered pad height, measure the actual sole against the recorded rigid paw motion with its lowest vertex on the bind plane. This measures extra slip introduced by retargeting. It does not remove sliding already in the source animation.
 
 `checks/recorded/take-01/frames.jsonl` records every input index, clip, tick, errors and measured extrema. The `active` count is the number of soft updates during the last solver iteration. The independent `errors` map records hard failures. Contact failures include counts by region, example triangle indices, a posed triangle center and both bind centers. `summary.json` records source hashes, worst samples, clip coverage, the first failure per clip and all failed ticks. The process fails on any rejected sample.
+
+### Contact between samples
+
+Give each run a fresh output directory. The single-worker and parallel recorders evaluate the same samples in recording order. Each worker owns its solver and collision tree. The serial path is the default. A stride is useful for development. It always includes the known shoulder, paw and tail failures along with the regular samples and extrema.
+
+The interval check verifies the hash of the complete recording and its sample log. It then replays the stored four-influence skin in float32. Each pair of successive ticks in a clip defines a straight path for every vertex. Separate clips end and start independently. The complete run must account for exactly one fewer interval than samples in each clip. The optional `--sample` mode skips gaps in partial recordings and is for diagnosis only.
+
+The swept triangle test checks adjacent and distant faces. The edge-length extrema and lower bounds for corner orientation and fold use the entire interval. A turning surface is compared to its transported orientation at both ends. Reaching the subdivision limit without certifying separation or positive orientation counts as a failure. Inspect `runs.jsonl` for the start tick, triangle IDs, zones and any failed bounds. Tests include a direct crossing with clean endpoints, a rigid turn through 110 degrees, a collapsed mid-turn, a compressed tail tip and a near-rigid heel with very little leverage.
+
+These checks cover body, nose and eyeballs. Test blinking and whiskers separately with `model/portrait/test_features.py` and `model/portrait/test_whiskers.py`. Recheck actual exported poses when interpolation, contact response, transitions, accessories, grooming or game-engine transforms change.
 
 ### Playback contract
 

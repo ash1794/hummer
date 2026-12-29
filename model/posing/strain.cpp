@@ -90,6 +90,14 @@ struct Projector {
         double den=a*response(i)+b*response(j)+c*response(k);
         if (den<1.e-8) return false;
         double s=rate*std::min(diff,.45)/den;
+        // A constraint beside a rigid paw can have very little leverage.
+        // Dividing by that response without a trust region can invert
+        // the whole leg in one update. Bound the palette step, then
+        // re-evaluate against the updated skin on the next iteration.
+        constexpr double radius=.045;
+        double norm2=0;
+        for (double p : projection) norm2+=p*p;
+        if (s*s*norm2>radius*radius) s=radius/sqrt(norm2);
         for (int h=0;h<m;++h) x[h]=x[h]+axis*(s*projection[h]);
         return true;
     }

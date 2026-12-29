@@ -86,7 +86,7 @@ def _lower(controls, depth=8):
                _lower(np.stack(right[::-1], axis=1), depth-1))
 
 
-def interval_bounds(start, end, quads, lengths, normals):
+def interval_bounds(start, end, quads, lengths, normals, end_normals=None):
     """Check every linear blend for edge stretch, corner turns and folds."""
     a, b = start[quads], end[quads]
     e = np.roll(a, -1, axis=1) - a
@@ -100,7 +100,16 @@ def interval_bounds(start, end, quads, lengths, normals):
     # bind normal is quadratic and with the moving quad mean is quartic.
     g, w = np.roll(e, -1, axis=1), np.roll(u, -1, axis=1)
     n = (np.cross(e, g), .5*(np.cross(e, w) + np.cross(u, g)), np.cross(u, w))
-    turn = np.stack([_dot(x, normals) for x in n], axis=-1)
+    if end_normals is None:
+        turn = np.stack([_dot(x, normals) for x in n], axis=-1)
+    else:
+        # A linearly blended skin transports the reference normal with
+        # a linear matrix field. Dotting the quadratic corner normal
+        # against that field yields a cubic polynomial in Bernstein form.
+        # Using a fixed normal would flag a rigid turn past 90 degrees.
+        a0, a1, a2 = (_dot(x, normals) for x in n)
+        b0, b1, b2 = (_dot(x, end_normals) for x in n)
+        turn = np.stack((a0, (2*a1+b0)/3, (a2+2*b1)/3, b2), axis=-1)
     fold = np.zeros((*quads.shape, 5))
     for i, x in enumerate(n):
         for j, y in enumerate(n):

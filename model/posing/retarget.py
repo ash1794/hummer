@@ -55,6 +55,31 @@ def transport(path, lateral):
     return frame(tangent,x)
 
 
+def uncoil(path, lengths):
+    """Keep the outer third from folding into a hairpin as the tip changes sides.
+
+    The source can move a curled tip through its own previous path in one
+    tick. Local averaging shortens the inner links of that arc to almost
+    zero. Blend toward a forward cone where the minimum link is compressed,
+    passing curvature down the chain instead of flipping its tangent frame.
+    """
+    d = np.diff(path,axis=0)
+    i = 2*len(d)//3
+    ratio = np.min(np.linalg.norm(d[i:],axis=1)/lengths[i:])
+    if ratio >= .77:
+        return path
+    weight = smooth((.77-ratio)/.38)
+    for j in range(i,len(d)):
+        tangent = normal(d[j-1])
+        v = d[j]/lengths[j]
+        along = np.dot(tangent,v)
+        guided = max(.78,along)*tangent + .31*(v-along*tangent)
+        arc = normal(guided)*np.clip(np.linalg.norm(guided),.78,1.02)
+        d[j] += weight*lengths[j]*(arc-v)
+    path[i+1:] = path[i]+np.cumsum(d[i:],axis=0)
+    return path
+
+
 class Tracks:
     def __init__(self, source):
         with np.load(source) as data:
@@ -262,7 +287,10 @@ class Candidate:
         skull[2] += dwell*.61
         skull[2] -= prone*(.13+.87*sideways)*.39
         skull += smooth((head[2,1]-.54)/.33)*np.array([.0,-.75,.19])
-        skull[0] += smooth((-.45-head[1,1])/.35)*.32*np.tanh(p[2,0])
+        # When the tucked chin turns towards the raised shoulder, pass
+        # the jaw beside it. Neutral poses retain their existing offset.
+        clearance = .32 + .22*smooth((head[2,1]-.35)/.20)
+        skull[0] += smooth((-.45-head[1,1])/.35)*clearance*np.tanh(p[2,0])
         h, sh = self.groups['neck'], self.head
         w = np.linspace(.08,1,len(h))
         turn = Rotation.from_matrix(head@r[0].T).as_rotvec()
@@ -430,5 +458,14 @@ class Candidate:
             width = smooth((2.44-np.linalg.norm(delta[:,1:],axis=1))/.92)*smooth((stations-11)/7)
             path[:,0] += width*np.maximum(0.,2.25-np.abs(delta[:,0]))*np.tanh(delta[:,0]*3)
         path = (1-activity)*c[ids]+activity*path
+        # Let a tucked tail unwind around the outside of the hock. If
+        # its tip rises vertically at the heel the frame-to-frame sweep
+        # passes through the lower leg even when both endpoints are clear.
+        delta = path-q[4]
+        along = stations/(len(path)-1)
+        heel = smooth((delta[:,1]+4.4)/2.6)*smooth((2.-delta[:,1])/1.35)
+        tuck = heel*smooth((along-.24)/.43)*smooth((1.2-delta[-1,1])/2.8)
+        path[:,0] += .92*tuck*np.maximum(0.,2.94-np.abs(delta[:,0]))*np.tanh(delta[:,0]*3)
+        path = uncoil(path,self.tail_len)
         q[ids] = path
         r[ids] = transport(path,r[4,:,0])@transport(c[ids],[1,0,0]).transpose(0,2,1)
