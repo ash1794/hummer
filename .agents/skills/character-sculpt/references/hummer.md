@@ -19,6 +19,8 @@ An offline experiment may follow a provisional form through the entire pipeline 
 ## Hummer-specific regression cases
 
 - Recheck each airborne sole after blending its pitch. Include gait ticks 338, 367 and 382, turning tick 228, and reverse sit tick 246 in the recorded test. Keep the entire replay as the acceptance check.
+- Check reverse sit 180 through 181 with a continuous sweep. A lifted tail can pass through the calf even with both endpoint poses clear. Check jumping at 67, charged jumping at 92 and 93, the tucked legs in rolls at 107–112 and 158–179, and the resting fold at 2488. Keep the contacts and limits unchanged when updating a fit.
+- Run the [quarter-frame check](../../../../model/posing/README.md) on the reopened rig. Use a [fixed camera](../../../../model/portrait/README.md#locked-motion-study) to look for head, paw and shoulder drift with fur.
 - Inspect the raised right paw against the muzzle at frame 426, the matching left wash and their neighboring frames. A continuous closing gap is acceptable only while the surfaces remain separated.
 - Sweep the outer whisker fan past the tucked chest, especially the transition from rest cycle tick 1865 to 1866. Repeat the floor and roll checks for each geometry tier. A projected crossing in a single picture needs a depth check.
 - Reopen each groomed still. Run both strict checks in the [portrait workflow](../../../../model/portrait/README.md#inspect-the-saved-pose). Hidden returns between hair knots, buried or loose roots, unresolved contact and penetrations are blockers. Keep the limits of centerline and static checks visible in the review.

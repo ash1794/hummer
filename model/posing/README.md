@@ -8,7 +8,14 @@ From the project root, use Python 3.11 or newer with NumPy and SciPy, a C++17 co
 python3 -B model/posing/test_verify.py
 python3 -B model/posing/study.py /path/to/retopology move-01 --keep-evaluated
 python3 -B model/posing/study_sweep.py checks/posing/move-01 checks/posing/move-01-between
+python3 -B model/posing/study_subframes.py checks/posing/move-01 checks/posing/move-01-quarters
 ```
+
+The sweep bounds linear interpolation between each pair of deformed
+meshes. Blender also interpolates the joint controls. Reopen the file
+and sample each quarter, half and three-quarter time to check that
+path separately. Keep both checks. A bent leg can move its planted
+pad during a pressure change even when the two end poses agree.
 
 Open `checks/posing/move-01/Hummer movement.blend` and use the timeline markers. The first frame is the neutral bind. The source body remains editable as quads. The first modifier skins it and the second fixes the export split to corners 0–2. Disable the latter to inspect the loops. All three inserts follow the rigid skull. The short bone handles share the same axes as the rest mesh.
 

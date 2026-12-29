@@ -26,6 +26,10 @@ def arguments():
     for folder in ("cage", "bake", "atlas", "motion", "out"):
         ap.add_argument(folder, type=Path)
     ap.add_argument("--frame", type=int, default=1)
+    ap.add_argument("--camera-frame", type=int, help="Lock framing to one verified pose for a sequence")
+    ap.add_argument("--frame-range", nargs=2, type=int, metavar=("FIRST", "LAST"),
+                    help="Fit the action view to this inclusive sequence at a fixed camera position")
+    ap.add_argument("--check-strands", action="store_true", help="Reject centerline, root and floor faults before rendering")
     ap.add_argument("--variant", choices=["desktop", "mobile"], default="desktop")
     ap.add_argument("--hairs", type=int, default=950000)
     ap.add_argument("--width", type=int, default=1200)
@@ -40,6 +44,10 @@ def arguments():
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     if args.hairs < 0 or min(args.samples, args.width, args.frame) < 1:
         ap.error("Invalid count, resolution, samples or frame")
+    if args.check_strands and not args.hairs:
+        ap.error("--check-strands needs a nonempty coat")
+    if args.frame_range and (args.camera_frame is None or "action" not in args.views.split(",")):
+        ap.error("--frame-range needs a fixed --camera-frame and the action view")
     args.bust = False
     return args
 
@@ -187,7 +195,28 @@ def main():
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
     studio.setup(sc, args)
-    aim(sc, rigid, pose, args.frame)
+    camera_frame = args.frame if args.camera_frame is None else args.camera_frame
+    if camera_frame == args.frame:
+        aim(sc, rigid, pose, args.frame)
+    else:
+        frozen, fixed_head, _ = assembly.pose_arrays(args.cage, args.motion, camera_frame)
+        aim(sc, fixed_head, frozen, camera_frame)
+    if args.frame_range:
+        first, last = args.frame_range
+        capture = np.load(args.motion / "evaluated.npy", mmap_mode="r")
+        if not 1 <= first <= args.frame <= last <= len(capture):
+            raise ValueError("Frame outside action or action outside study")
+        sc.view_layers[0].update()
+        action = sc.objects["bust"].copy()
+        action.data = action.data.copy()
+        action.name = "action"
+        action["Frame aspect"] = .8
+        ratio, shift = assembly.action_frame(capture[first - 1:last], action.matrix_world)
+        action.data.sensor_fit = 'VERTICAL'
+        action.data.lens = ratio * action.data.sensor_height
+        action.data.shift_x, action.data.shift_y = shift
+        sc.collection.objects.link(action)
+        action.hide_set(True)
     body = mesh("Hummer • fitted body", uv["v"], uv["f"], uv["uv"])
     n, t = read_frame(body.data)
     if not np.allclose(n, uv["n"], atol=2e-6) or not np.allclose(t, uv["tangent"], atol=2e-6):
@@ -204,10 +233,26 @@ def main():
     body.data.vertices.foreach_set("co", np.ascontiguousarray(pose["body"], dtype="f4").ravel())
     body.data.update()
     whiskers, pressure = details(args, pose, rigid)
+    sc.view_layers[0].update()
+    if args.check_strands:
+        import check_coat
+
+        for mode in ("lines", "cubic"):
+            check_coat.run(argparse.Namespace(
+                out=args.out / mode, steps=1, cubic=mode == "cubic", examples=False, strict=True
+            ))
     sc["Study"] = f"Fitted topology • {status['label']} • offline Cycles pose"
     report = {
         "scope": "Fitted geometry, artist lighting and offline strands. No engine clearance.",
         "frame": status,
+        "camera_frame": camera_frame,
+        "frame_range": args.frame_range,
+        "cameras": {
+            c.name: {"world": [list(row) for row in c.matrix_world], "lens": c.data.lens,
+                     "shift": [c.data.shift_x, c.data.shift_y], "sensor": c.data.sensor_fit,
+                     "ortho_scale": c.data.ortho_scale, "type": c.data.type}
+            for c in sc.objects if c.type == "CAMERA" and c.name in args.views.split(",")
+        },
         "variant": args.variant,
         "clearance": guard.stats if guard else None,
         "whisker_triangles": whiskers,

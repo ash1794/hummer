@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from albedo import head_scale
 from assembly import (
+    action_frame,
     digest,
     follow,
     matching,
@@ -21,6 +22,19 @@ from groom import scatter, strand
 
 
 class Fitted(unittest.TestCase):
+    def test_action_keeps_extrema_inside_a_locked_portrait(self):
+        frames = np.array([[[-.6, .8, -1], [.6, .2, -1]],
+                           [[-.2, 1.6, -1], [.9, .1, -1]],
+                           [[-.5, -1.2, -2], [1., .2, -2]]])
+        ratio, centre = action_frame(frames, np.eye(4))
+        xy = frames[:, :, :2] / -frames[:, :, 2:]
+        screens = .5 + (xy * ratio - centre) / [.8, 1.]
+        self.assertGreaterEqual(screens.min(), .075 - 1e-10)
+        self.assertAlmostEqual(screens.max(), .925)
+        for invalid in ([], frames * 0, -frames, frames * np.nan, frames[:, :, :2]):
+            with self.assertRaises(ValueError):
+                action_frame(invalid, np.eye(4))
+
     def test_matching_scale(self):
         with tempfile.TemporaryDirectory() as folder:
             body = Path(folder) / "body.npz"

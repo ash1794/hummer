@@ -89,6 +89,40 @@ frames, or an engine material. Test the separate moving skin, whiskers,
 blinks and accessories before an engine comparison. Always include the
 right paw wash at frame 426 and both sides of the raised-paw transition.
 
+## Locked motion study
+
+Use the audited, reopened movement folder from above. The right paw
+reaches the face at frame 426. Frame 414 fixes the camera transform.
+All 64 poses determine one vertical field of view, with a margin around
+the body. The action camera stays locked. Keep 24 fps for this wash
+and leave every rendered frame in its own folder.
+
+```sh
+set -e
+MOTION=checks/posing/move-01
+TAKE=checks/portrait-action-01
+for i in $(seq 395 458)
+do
+  frame=$(printf 'f%04d' "$i")
+  "$BLENDER" --background --factory-startup --disable-autoexec -noaudio "$BASE/Hummer.blend" \
+    --python-exit-code 1 -P model/portrait/fitted.py -- \
+    checks/quad-study checks/atlas checks/colour "$MOTION" "$TAKE/$frame" \
+    --frame "$i" --camera-frame 414 --frame-range 395 458 --views action \
+    --width 880 --samples 26 --hairs 1080000 --portrait-whiskers --check-strands
+done
+python3 -B model/validation/test_sequence.py
+python3 -B model/validation/sequence.py "$TAKE" "$MOTION" 395 458 --ffmpeg ffmpeg
+```
+
+Each frame passes both line and cubic checks before rendering. The
+verifier rejects changed camera transforms, a mismatched input set,
+missing or mislabelled poses and even a single failed strand check.
+Omit `--ffmpeg` to audit the reports and PNG headers alone. With FFmpeg,
+it encodes a silent H.264 study and decodes the result to count frames.
+It refuses to overwrite an existing video. Review the result at speed
+and stepped. Pose-dependent hair suppression can still cause shimmer.
+The action is a contact exercise with fixed expression and no tongue.
+
 ## Art controls
 
 - `pigment.py` evaluates the tabby cap, iris surround, muzzle, shoulder saddle, leg patches, rings and exposed skin from neutral coordinates. Positive X is Hummer’s left. One sculpt unit corresponds to about 47 mm in the game.

@@ -122,6 +122,31 @@ def pose_arrays(cage, motion, frame):
     return posed, rigid.astype("f4"), rows[frame - 1]
 
 
+def action_frame(points, camera_world, aspect=0.8, margin=0.075):
+    """Fit every posed vertex at one focal length. Use the vertical sensor axis."""
+    if not (0 < margin < 0.5 and 0 < aspect <= 1):
+        raise ValueError("Expected a portrait aspect and a margin on each side")
+    camera = np.asarray(camera_world, dtype="f8")
+    if camera.shape != (4, 4) or not np.isfinite(camera).all():
+        raise ValueError("Invalid camera matrix")
+    view = np.linalg.inv(camera)
+    lo, hi = np.full(2, np.inf), np.full(2, -np.inf)
+    for frame in points:
+        xyz = np.asarray(frame)
+        if xyz.ndim != 2 or xyz.shape[1] != 3 or not len(xyz) or not np.isfinite(xyz).all():
+            raise ValueError("Expected finite 3D points per frame")
+        p = np.einsum("ij,kj->ik", xyz, view[:3, :3]) + view[:3, 3]
+        if not np.isfinite(p).all() or np.any(p[:, 2] >= -1e-6):
+            raise ValueError("Action passes behind camera")
+        xy = p[:, :2] / -p[:, 2:3]
+        lo = np.minimum(lo, xy.min(axis=0))
+        hi = np.maximum(hi, xy.max(axis=0))
+    if np.any(hi <= lo):
+        raise ValueError("Missing or collapsed action")
+    ratio = (1 - 2 * margin) * np.min(np.array([aspect, 1.]) / (hi - lo))
+    return float(ratio), (lo + hi) * (ratio / 2)
+
+
 def rotations(rest, faces, pose):
     """Fit one proper rotation to the deformed edge neighbourhood of each root.
 
