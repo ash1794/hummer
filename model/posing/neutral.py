@@ -35,7 +35,16 @@ def check(section, neutral, registered, sweep):
     mesh = verify.Surface(before,sweep.library)
     start = mesh.v
     end = np.concatenate([p['v'] for p in after.values()]).astype(float)
-    delta = (end-start).astype('f4')
+    displacement = end-start
+    corrective = neutral/'corrective.npz'
+    if corrective.exists():
+        with np.load(corrective) as pack:
+            supplied = pack[section]
+        if not np.array_equal(supplied,displacement[:mesh.counts[0]]):
+            raise ValueError(f'{section} corrective differs from registered displacement')
+        displacement[:mesh.counts[0]] = supplied
+        inputs['corrective'] = digest(corrective)
+    delta = displacement.astype('f4')
     guard = sweep.Sweep(start,mesh.t)
     pairs,first = guard.unresolved(start,end)
     endpoint_error = float(np.max(abs(start.astype('f4')+delta-end)))
