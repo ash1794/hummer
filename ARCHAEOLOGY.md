@@ -2,6 +2,41 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Hummer's fitted coat and the raised paw · 29 December 2026 IST
+
+An earlier grooming still showed fur crossing the chin although the skin
+was clear. The later checks separate body contacts, hair against skin,
+and the full width of opposing paw and muzzle hairs. These answer
+different questions. A clear gap can still look like an awkward gesture.
+
+The 14c study failed six recorded poses. The foreleg folded during the
+jump at tick 67 and the hind leg folded during rest at ticks 2484–2488.
+The 14e form and wrist weights passed the same cases and the full replay.
+The faster test now includes the lead-in and exit at 2483 and 2489.
+The offline body checks cover 718 Blender poses, 717 linear intervals,
+2,151 intermediate evaluations, 9,087 recorded samples and 9,071 recorded
+intervals. Both whisker densities passed. Arbitrary runtime blends, blinking
+with fur, accessories and Unity rendering remain separate checks.
+
+In the right paw lift, frame 414 stopped on a proposed hair direction
+that grazed the skin. The fitter now isolates and rejects an uncertain
+direction before trying another. The final polyline and spline checks
+still reject every ambiguous contact. See the
+[tangent cases](model/portrait/regressions/test_grazing.py).
+
+The independent reviewer inspected all 46 images without the order key.
+13d and 14e tied on likeness, anatomy, surface and finish at 4.5, 5, 5.5
+and 4.5 out of 10 respectively. The reviewer requested changes to both.
+The reviewer estimated a right-angle bend at the wrist. In both versions
+the wrist's local rotation from its rest pose measures 22° at the top of
+each lift and peaks at 48.8° over the action. The supporting foreleg
+controls stayed at their neutral values throughout. Keep the stiffness
+finding. Test the transfer of weight onto the planted paw, the rounded
+sole and the line from elbow to toes before changing joint limits.
+Check the brow and muzzle at portrait size against the same references
+before doing another expensive coat pass.
+The player remains on 1.1.0.
+
 ## Which 1.1.0 shipped · 29 December 2026 IST
 
 The blind comparison used `118ea4ed13557ae984ae3de5`. The website shipped `d24b3a164d6a648a276f2636` from `facfd17`, which kept the first two portraits and added sound across the campus. Matching the version label alone would select either package. Use the exact ID for a performance comparison or a rollback. The old class record and mute preference survived a same-origin upgrade and return in Chrome. See [release checks](HANDOVER.md#proof-and-recovery) and [the build diary](CHANGELOG.md).

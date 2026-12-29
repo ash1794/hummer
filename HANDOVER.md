@@ -6,6 +6,23 @@ The [public home page](https://hummer.ash1794.me/) takes players to [Unity Web](
 
 ### Resume here · 29 December 2026 IST
 
+**Hummer model study 14e remains offline.** Resume at the form review in
+[the character workflow](.agents/skills/character-sculpt/SKILL.md).
+The last two studies tied in a blind review, and both received a request
+to revise the sculpt. The reviewer found no visible cuts. The eyes and
+mouth still read as worried, the raised wrist and sole look stiff, and the
+front of the coat falls in a long curtain. Check those at portrait and play
+size. Recheck the chest against the walking photo from another angle
+before adding any body mass. The owner's cat is lean under a soft coat.
+
+Use `76d5c25` for the earlier 13d comparison, `c46e51a` for the fitted
+14e form and `b386a2a` for the 14e grooming replay. Use the
+[combined contact review](model/posing/README.md#combined-contact-review)
+and [both paw lifts](model/portrait/README.md#both-paws-and-the-chin).
+Keep owner references and raw reviews local. Do not substitute a studio
+render for an in-game capture. Require separate independent clearance of
+the form and of the eventual Unity candidate before release.
+
 The owner added [GameHunt](https://gamehunt.lol/g/hummer-on-campus-b13a) after the website release. It embeds the live Unity site. See the [distribution notes](ops/UNITY-DISTRIBUTION.md#gamehunt) for the signed-out checks and Plausible source filter.
 
 **Unity Web 1.1.0 is live.** The original Unity game is on `main`. The website release uses the exact gameplay from `facfd17` on `play/first-eight`. Keep Spark frozen. Read [AGENTS.md](AGENTS.md) and the [resource index](RESOURCE_INDEX.md) before editing. Start new work from the updated `main`. Check `git status -sb`, keep the comparison builds intact and use a fresh package directory for the next candidate.
