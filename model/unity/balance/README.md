@@ -38,3 +38,31 @@ the standing displacement on those vertices, clamped to unit response.
 The seated pelvis and tail share a smaller horizontal shift to preserve
 floor contact. A raised forearm follows the head through the wipe.
 The four rigid pad handles stay unchanged while planted.
+
+## Regression
+
+Use the same 60 Hz post-IK recording and 87-handle `skin.npz` used to
+fit Hummer. From the project root with NumPy, SciPy and the bundled
+Mono compiler on macOS, run the following command.
+
+```sh
+python3 -B 'model/unity/balance/Tests~/test_balance.py' /path/to/tracks.npz /path/to/skin.npz
+```
+
+Use `--unity /path/to/Unity.app` for another installation. The test
+runs Mono with the matrix assembly and leaves the editor closed. It
+checks support before lift, through the gesture and at touchdown on
+both sides, exact planted pad handles, cheek alignment, interruption,
+bounds, identity outside the gesture and managed allocations after warmup.
+The recorded timing cases cover the two face passes, short wash and
+interruption into movement. A second interrupted wash is checked when
+the additional wake-up recording is present.
+
+To exercise another solver, supply `--live /path/to/palette.npz` containing
+`skin` of shape `(frames, 87, 4, 4)` before the balance step and `air`
+of shape `(frames,)` from posture channel 2, in the exact track order.
+Use the original `skin.npz` as the mesh reference for that same cage.
+Add `--contacts` with a C++17 compiler to check static triangles, floors,
+quad orientation and edge stretch on every changed body, eye and nose
+pose. These checks exclude between-frame motion, expression morphs,
+coat, accessories and rendering.
