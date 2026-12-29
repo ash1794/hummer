@@ -27,7 +27,9 @@ Shader "Hummer/Fitted Coat"
             CBUFFER_START(UnityPerMaterial)
                 float4 _CoatRows[261];
                 float _Pressed;
+                float4 _FittedEarL, _FittedEarR, _FittedJaw;
             CBUFFER_END
+            #include "../../articulation/FittedArticulation.hlsl"
             TEXTURE2D(_Fibres); SAMPLER(sampler_Fibres);
 
             struct Strand
@@ -70,14 +72,16 @@ Shader "Hummer/Fitted Coat"
                 int4 k = int4(v.joints*255.+.5)*3;
                 float3x4 skin = float3x4(CoatRow(v,k),CoatRow(v,k+1),CoatRow(v,k+2));
                 float3 rest = v.position - (.77*_Pressed)*v.freeEnd;
+                float3 raw = v.normalWidth.xyz*2.-1.;
+                float3 direction = v.axisKnot.xyz*2.-1.;
+                FittedArticulateRoot(rest,raw,direction,v.position-v.freeEnd);
                 float3 p = mul(skin,float4(rest,1.));
                 // The sculpt-to-actor reflection changes the sign of
                 // the cofactor. Follow the body's sheared normal field.
-                float3 raw = v.normalWidth.xyz*2.-1.;
                 float3 n = SafeNormalize(-float3(dot(cross(skin[1].xyz,skin[2].xyz),raw),
                                                   dot(cross(skin[2].xyz,skin[0].xyz),raw),
                                                   dot(cross(skin[0].xyz,skin[1].xyz),raw)));
-                float3 axis = mul(skin,float4(v.axisKnot.xyz*2.-1.,0.));
+                float3 axis = mul(skin,float4(direction,0.));
                 float3 view = TransformWorldToObjectDir(GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(p)));
                 float3 across = cross(axis,view);
                 // Let the strip narrow continuously at end-on views.

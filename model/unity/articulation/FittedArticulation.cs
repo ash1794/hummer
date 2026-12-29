@@ -15,6 +15,7 @@ namespace Hummer.Game
         static readonly Quaternion Left = new Quaternion(-.18511023f,.39277401f,.00362719f,.90080499f);
         readonly Material surface;
         Vector4 left, right, jaw;
+        internal Vector4 Jaw => jaw;
         internal bool MouthEnabled { get; set; } = true;
 
         internal FittedArticulation(Material surface) { this.surface = surface; }

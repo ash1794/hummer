@@ -15,6 +15,7 @@ namespace Hummer.Game
         readonly GameObject layer;
         readonly Mesh mesh;
         readonly Material material;
+        internal void Articulate(FittedArticulation pose) => pose.Bind(material);
         readonly Texture2D fibres;
 
         [StructLayout(LayoutKind.Sequential)]

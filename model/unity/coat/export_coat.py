@@ -8,6 +8,8 @@ import tempfile
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from articulation.mouth import keep_follicles
 sys.path.insert(0, str(HERE.parents[1] / "portrait"))
 from assembly import follow, rotations, triangles
 from coat_clearance import Clearance
@@ -266,6 +268,7 @@ def build(cage, uv, ids, weights, *, poses=None, refined=None):
     # local blink morph is independent of the head's rigid palette.
     moving = np.any(blink[1:] != blink[0], axis=(0,2))
     keep &= ~np.any(moving[tri], axis=1)
+    keep &= keep_follicles(tri)
     # Soft down first, then the longer guard layer. One ordered blend
     # draw, with the opaque skin already in the depth buffer.
     order = np.argsort(np.linalg.norm(pts[:, -1] - p, axis=1), kind="stable")

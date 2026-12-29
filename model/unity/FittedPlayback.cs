@@ -14,6 +14,7 @@ namespace Hummer.Game
         readonly float[] posture=new float[9];
         readonly FittedTargets map;
         readonly FittedSolve fit;
+        readonly FittedBalance balance = new FittedBalance();
         readonly GameObject anchor;
         readonly FittedSurface surface;
         readonly FittedCoat locks;
@@ -23,6 +24,7 @@ namespace Hummer.Game
         internal readonly Matrix4x4[] Skin=new Matrix4x4[Handles];
         internal float Blink { get; private set; }
         internal Vector4 Gaze { get; private set; }
+        internal Vector4 Jaw => surface.Articulation.Jaw;
 
         static T Read<T>(string name, Func<BinaryReader,T> parse)
         {
@@ -84,8 +86,12 @@ namespace Hummer.Game
                 if(!ReferenceEquals(lids[j+1],null))m*=Local(lids[j+1]);
                 actor[j]=m*Local(nodes[j+1]);
             }
+            surface.Articulation.Apply(actor);
+            locks.Articulate(surface.Articulation);
+            whiskers.Articulate(surface.Articulation);
             map.Build(actor,target,posture);
             fit.Solve(target,posture,Skin);
+            balance.Apply(actor,Skin,posture,dt,take,age,blend);
             // The old oblique lids compress the eye along the local Y column.
             // Decode that closure for the fitted four-key morph. The lid basis
             // carries scale even when the eye is open, so normalize by the head.

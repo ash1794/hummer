@@ -16,7 +16,9 @@ Shader "Hummer/FittedSkin"
         TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
         CBUFFER_START(UnityPerMaterial)
         float4 _FittedRig[261], _FittedBlink, _FittedGaze;
+        float4 _FittedEarL, _FittedEarR, _FittedJaw;
         CBUFFER_END
+        #include "../articulation/FittedArticulation.hlsl"
         struct FittedInput
         {
             float3 p : POSITION;
@@ -41,15 +43,20 @@ Shader "Hummer/FittedSkin"
         {
             int4 ids = int4(v.joints)*3;
             float4 x=Row(ids,v.weights), y=Row(ids+1,v.weights), z=Row(ids+2,v.weights);
-            float4 q=float4(v.p+v.blink1*_FittedBlink.x+v.blink2*_FittedBlink.y+v.blink3*_FittedBlink.z,1.);
+            float4 blink = v.feature.w > 2.5 ? float4(0.,0.,0.,0.) : _FittedBlink;
+            float3 rest = v.p + v.blink1*blink.x + v.blink2*blink.y + v.blink3*blink.z;
+            float3 normal = lerp(v.n,v.shutN,blink.w);
+            float3 tanDir = v.tangent.xyz;
+            FittedArticulate(rest,normal,tanDir);
+            FittedLip(rest,normal,v.feature,v.blink1,v.blink2,v.blink3,v.shutN);
+            float4 q = float4(rest,1.);
             p=float3(dot(x,q),dot(y,q),dot(z,q));
-            float3 normal=lerp(v.n,v.shutN,_FittedBlink.w);
             // Negative determinant in post-conversion space. Use cofactor rows
             // to keep shear from tipping the normals through the surface.
             n=SafeNormalize(-float3(dot(cross(y.xyz,z.xyz),normal),
                                     dot(cross(z.xyz,x.xyz),normal),
                                     dot(cross(x.xyz,y.xyz),normal)));
-            tangent=SafeNormalize(float3(dot(x.xyz,v.tangent.xyz),dot(y.xyz,v.tangent.xyz),dot(z.xyz,v.tangent.xyz)));
+            tangent=SafeNormalize(float3(dot(x.xyz,tanDir),dot(y.xyz,tanDir),dot(z.xyz,tanDir)));
         }
         ENDHLSL
 
@@ -106,7 +113,7 @@ Shader "Hummer/FittedSkin"
                 float pupil=lerp(length(q),q.x+q.y*q.y,.29*(1.-aperture));
                 float phase=a+.007*sin(17.*a)+.016*sin(6.*a+2.*r);
                 float grain=sin(57.*phase+.33*sin(15.*a)+r*2.)+.51*sin(107.*phase-r*3.);
-                float3 iris=albedo*(.64+.13*grain+.15*r)*float3(.85,.91,.85);
+                float3 iris=albedo*(.72+.10*grain+.12*r)*float3(.85,.89,1.06);
                 iris+=float3(.049,.024,.004)*exp(-28.*abs(pupil-1.15-.05*grain));
                 iris=lerp(iris,float3(.008,.005,.005),smoothstep(.67,.94,r));
                 iris=lerp(float3(.0015,.002,.004),iris,smoothstep(.945,1.055,pupil));
@@ -119,11 +126,14 @@ Shader "Hummer/FittedSkin"
                 // A broad skylight reflected in the upper arc, occluded at
                 // the rim. Reflection moves over the convex cap with the eye.
                 float3 rv=TransformWorldToViewDir(reflected);
-                float2 glass=(rv.xy-float2(.20,.29))*float2(11.,12.);
-                float borders=1.-smoothstep(.77,1.1,max(abs(glass.x),abs(glass.y)));
-                float breakUp=.47+.53*smoothstep(.0,.24,abs(glass.x+.19));
-                float moist=1.-smoothstep(.52,.84,r);
-                float3 window=float3(.54,.68,.83)*borders*breakUp*moist;
+                // The corneal dome is smoother than the pigmented iris underneath.
+                // Keep the highlight centred on the pupil even in a side glance.
+                float2 cornea=lerp(float2(x,y)*17.,rv.xy,.31);
+                float2 glass=(cornea-float2(-.125,.145))*float2(13.,17.);
+                float borders=1.-smoothstep(.52,1.22,length(glass));
+                float bounce=1.-smoothstep(.11,.81,length(glass-float2(1.45,-.65)));
+                float moist=1.-smoothstep(.49,.81,r);
+                float3 window=float3(.88,.94,1.)*(borders+.39*bounce)*moist;
                 return (FittedLight(p,n,iris,0.)+.22*iris)*shade+sky+window+glint*sun.color*sun.shadowAttenuation;
             }
 
@@ -138,6 +148,7 @@ Shader "Hummer/FittedSkin"
                     float3 detail=SAMPLE_TEXTURE2D(_Detail,sampler_Detail,i.uv).rgb*2.-1.;
                     n=SafeNormalize(n*max(.48,detail.z)+.86*(t*detail.x+b*detail.y));
                     float3 pigment=SAMPLE_TEXTURE2D(_Base,sampler_Base,i.uv).rgb;
+                    pigment=FittedMouth(pigment,i.feature.xyz);
                     color=FittedLight(i.world,n,pigment,1.);
                 }
                 else if(i.feature.w < -2.)

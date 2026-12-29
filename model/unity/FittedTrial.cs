@@ -70,6 +70,7 @@ namespace Hummer.Game
         static void Views(Camera camera, string label)
         {
             Photo(camera,label+"-face", new Vector3(.108f,.482f,.958f),new Vector3(0,.44f,.306f),.235f,1080,1080);
+            Photo(camera,label+"-profile", new Vector3(1.05f,.44f,.30f),new Vector3(0,.44f,.30f),.245f,960,960);
             Photo(camera,label+"-side", new Vector3(1.95f,.348f,-.10f),new Vector3(0,.275f,-.10f),.66f,1440,880);
             Photo(camera,label+"-back", new Vector3(-.17f,.68f,-1.75f),new Vector3(0,.28f,.015f),1.07f,1152,820);
             Photo(camera,label+"-three", new Vector3(.89f,.55f,.91f),new Vector3(0,.28f,-.015f),.69f,1200,960);
@@ -126,16 +127,28 @@ namespace Hummer.Game
                 cat.Scarf(true,new Color32(195,51,43,255));
                 Photo(camera,"runtime-scarf", new Vector3(.89f,.55f,.91f),new Vector3(0,.28f,-.015f),.69f,1200,960);
                 cat.Scarf(false,Color.white);
+                float maxJaw=0f, maxLick=0f;
                 for(int i=1;i<=81;i++)
                 {
                     cat.Pose("meow",i/60f,0,0,1f/60f);
+                    if(cat.Replacement.Jaw.x > maxJaw+.18f)
+                    {
+                        maxJaw=cat.Replacement.Jaw.x;
+                        Photo(camera,"runtime-jaw-"+i,new Vector3(.185f,.457f,.94f),new Vector3(0,.44f,.306f),.29f,880,880);
+                    }
                     if(i==31)Photo(camera,"runtime-meow",new Vector3(.28f,.457f,.94f),new Vector3(0,.44f,.306f),.315f,950,950);
                 }
                 for(int i=1;i<=196;i++)
                 {
                     cat.Pose("groom",i/60f,0,0,1f/60f);
+                    if(cat.Replacement.Jaw.y > maxLick+.22f)
+                    {
+                        maxLick=cat.Replacement.Jaw.y;
+                        Photo(camera,"runtime-lick-"+i,new Vector3(.36f,.31f,.98f),new Vector3(0,.296f,.192f),.545f,960,960);
+                    }
                     if(i==87||i==154)Photo(camera,"runtime-wash-"+i,new Vector3(.72f,.535f,1.03f),new Vector3(0,.247f,.034f),.665f,1030,950);
                 }
+                Debug.Log($"FITTED_FACE meow={maxJaw} lick={maxLick}");
                 cat.gameObject.SetActive(false);
             }
             using var input=new BinaryReader(File.OpenRead("fixtures.bin"));

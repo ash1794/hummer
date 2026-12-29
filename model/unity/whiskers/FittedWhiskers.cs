@@ -14,6 +14,7 @@ namespace Hummer.Game
         readonly GameObject root;
         readonly Mesh mesh;
         readonly Material material;
+        internal void Articulate(FittedArticulation pose) => pose.Bind(material);
 
         internal FittedWhiskers(BinaryReader r, Transform parent)
         {

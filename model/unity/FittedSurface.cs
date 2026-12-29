@@ -15,6 +15,7 @@ namespace Hummer.Game
         readonly GameObject root;
         readonly Mesh mesh;
         readonly Material surface;
+        internal readonly FittedArticulation Articulation;
         readonly Matrix4x4 conversion;
         readonly float a, b;
         internal readonly Vector4[] Rows = new Vector4[3 * Handles];
@@ -74,6 +75,7 @@ namespace Hummer.Game
                 mesh.bounds=new Bounds(new Vector3(0,.35f,0),new Vector3(2.2f,2.2f,2.5f));
                 mesh.UploadMeshData(true);
                 surface=new Material(Load<Shader>("FittedSkin")) {name="Hummer fitted surface"};
+                Articulation = new FittedArticulation(surface);
                 surface.SetTexture("_Base",Load<Texture2D>("FittedAlbedo"));
                 surface.SetTexture("_Detail",Load<Texture2D>("FittedNormal"));
                 root=new GameObject("Hummer • fitted skin");

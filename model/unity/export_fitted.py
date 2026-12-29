@@ -16,6 +16,7 @@ sys.path[:0] = [str(HERE.parent / name) for name in ("portrait", "posing")]
 import assembly
 import runtime_features as features
 from coat import export_coat
+from articulation.mouth import mouth
 sys.path.insert(0,str(HERE / "whiskers"))
 import export_whiskers
 from retarget import AXES, SCALE
@@ -79,10 +80,15 @@ def updated(cage, uv, expression):
     if expression is None:
         return uv, None
     sys.path.insert(0,str(HERE.parent / "form"))
-    import expression as field
+    with np.load(expression, allow_pickle=False) as keys:
+        version = 17 if "sha256.expression17.py" in keys else 16
+    if version == 17:
+        import expression17 as field
+    else:
+        import expression as field
     from test_expression import readback, exercise, checks
     import unittest
-    result = readback(cage,expression)
+    result = readback(cage,expression,version)
     checks.setUpModule()
     try:
         exercise(cage,result)
@@ -102,6 +108,7 @@ def geometry(cage, uv, ids, weights, refined=None):
     body, src, triangles = split(uv)
     body["id"], body["weight"] = ids[src], weights[src]
     shapes(body, keys["body"], src, uv["f"])
+    body, src, triangles = mouth(body, src, triangles)
     pieces, faces = [body], [triangles]
     sources = {"body":src}
     for name, raw in features.build(cage).items():
@@ -189,6 +196,8 @@ def export(cage, bake, atlas, motion, out, tier="mobile", expression=None, strid
     shutil.copyfile(atlas / f"albedo-{tier}.png", assets / "FittedAlbedo.png")
     shutil.copyfile(bake / "normal.png", assets / "FittedNormal.png")
     report = dict(scope="Offline replacement surface. Sample playback is not a live solver.",
+                  tier=tier, calibration=assembly.digest(motion/"skin.npz"),
+                  fixtures=assembly.digest(out/"fixtures.bin"),
                   actor=actor.tolist(), samples=SAMPLES, vertices=len(v), triangles=len(f),
                   expression=None if expression is None else assembly.digest(expression),
                   locks=locks, coatStride=stride, fullSourcePoseSweep=stride==1,
