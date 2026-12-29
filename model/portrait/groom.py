@@ -6,7 +6,7 @@ effect on coat density. Direction and colour are evaluated before any posing.
 
 import numpy as np
 from flow import comb, mask, smooth, xyz, unit, mix, dot
-from pigment import pigment
+from pigment import pigment, pinna
 
 
 def surface(mesh):
@@ -47,6 +47,38 @@ def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
     return p, norm, w[-1]
 
 
+def _furnish(p, n, scale, inner, toss, noise, pos, radius, color):
+    """Sparse, lightly bowed hairs growing across the ear from the inner fold."""
+    ids = np.flatnonzero(inner > .56)
+    if not len(ids):
+        return
+    x, y, z = p[ids].T
+    side = np.sign(x)
+    h = (z-9.499)/scale
+    _, _, u, v = pinna(abs(x)/scale, (-y-2.115)/scale, h, side, n[ids])
+    # The tufts emerge at different heights. Keep their ends inside the
+    # opposite helix, and roll the lowest group over the cartilage.
+    bands = np.array([.658, .797, .941, 1.089, 1.234, 1.347], 'f4')
+    lift = np.array([-.155, -.218, -.080, .086, .146, .207], 'f4')
+    reach = np.array([.344, .541, .558, .481, .409, .313], 'f4')
+    level = h - .076*(u+.71) + .012*side + .021*np.sin(8*v - 5*h)
+    j = np.argmin(abs(level[:, None]-bands), axis=1)
+    offset = level - bands[j]
+    patch = smooth(.067, .008, abs(offset))*smooth(-.28, -.65, u)*smooth(-.66, -.08, v)
+    picked = toss[ids] > 1.-.46*patch
+    ids, j, offset, side = (a[picked] for a in (ids, j, offset, side))
+    R = noise[:, ids]
+    span = reach[j]*scale*np.clip(.82 + .197*R[0] - 2.*abs(offset), .34, 1.26)
+    span = np.minimum(span, 1.431*scale - abs(p[ids, 0]))
+    end = xyz(side*span, span*(.089+.078*R[1]), span*(lift[j]+.075*R[2])-.52*offset)
+    arch = xyz(.012*side, -.041+.016*R[3], .042+.018*R[4])
+    for i, t in enumerate((.17, .37, .59, .81, 1.), start=1):
+        bow = np.sin(np.pi*t)
+        pos[ids, i] = p[ids] + t*end + bow*(.046*n[ids]+arch)
+    color[ids] = np.clip(np.array([.71, .615, .512])*(1.+.21*R[7])[:, None], .19, .91)
+    radius[ids] *= 1.48
+
+
 def strand(p, n, scale, rng, per_area, *, selection=False):
     """Layer short crimped down, longer cover hairs and sparse guards.
 
@@ -54,12 +86,27 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     variation. Locks converge just before the tip and split slightly again.
     """
     guide, length, slope, coverage, inner = comb(p, n, scale)
-    visible = rng.random(len(p)) < coverage
+    draws = rng.random(len(p))
+    visible = draws < coverage
+    # The bridge has a separate random stream to keep every pre-existing
+    # coat root stable, including all later chunks of the body and tail.
+    bridge = visible & (abs(p[:, 0]) < .067*scale) & (p[:, 2] > 9.499-.754*scale)
+    x, y = p[bridge, 0]/scale, (-p[bridge, 1]-2.115)/scale
+    added = np.zeros(len(p), dtype=bool)
+    added[bridge] = draws[bridge] >= 1.-.97*smooth(.77, 1.17, y)*smooth(.079, .021, 1.2*abs(x))
+    added = added[visible]
     p, n, guide, length, slope, inner = (a[visible] for a in (p, n, guide, length, slope, inner))
     u = np.cross(n, guide)
     x, y, z = p.T
-    R = rng.standard_normal((9, len(x)), dtype=np.float32)
-    toss = rng.random(len(x), dtype=np.float32)
+    R = np.empty((9, len(x)), dtype=np.float32)
+    toss = np.empty(len(x), dtype=np.float32)
+    count = np.count_nonzero(~added)
+    R[:, ~added] = rng.standard_normal((9, count), dtype=np.float32)
+    toss[~added] = rng.random(count, dtype=np.float32)
+    if count < len(x):
+        more = np.random.Generator(rng.bit_generator.jumped())
+        R[:, added] = more.standard_normal((9, len(x)-count), dtype=np.float32)
+        toss[added] = more.random(len(x)-count, dtype=np.float32)
     down = toss < .36
     guard = toss > .95
     open_coat = smooth(.104, .59, length)
@@ -86,18 +133,35 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     curl = (.078 + .07*down)*R[4]
     fringe = (.036+.022*down)*R[5]
     fall = (.063+.13*open_coat)*size
+    # Keep the sparse inner tufts soft and aligned. Elsewhere vary the
+    # convergence across the bridge with two smaller scales of clumping.
+    ear = smooth(9.82, 10.25, z)*smooth(.36, .73, abs(x))*smooth(1., .51, abs(y+2.115))
+    ear = np.maximum(ear, inner)
+    sweep *= 1. - .54*ear
+    curl *= 1. - .62*ear
+    fringe *= 1. - .68*ear
+    attraction *= 1. - .53*ear
+    steep *= 1. - .115*ear
+    size = mix(size, np.minimum(size, .405), ear)
+    bridge = smooth(.43, .07, abs(x))*smooth(8.94, 9.26, z)*smooth(-2.25, -2.94, y)
+    ridges = np.sin(113*x + 7*z + 1.17*np.sin(24*y + 31*x))
+    attraction += bridge*(.128*ridges + .085*np.sin(156*x - 16*y + 9*z))
+    sweep += .043*bridge*np.sin(63*x - 11*z + .41*ripple)
     # A depressed centre with brighter rim. Root radii at master density are
     # 0.025–0.058 mm. Keep draft tests legible at lower sampling densities.
     radius = np.clip(.00084*(1.+.14*R[6]-.20*down+.23*guard), .00043, .00129)
     radius *= np.clip((3900/per_area)**.39, .91, 2.4)
     plume = smooth(8.27, 10.1, p[:, 1])
     radius *= 1. + .27*plume
+    radius *= 1. - .17*ear - .18*inner
     # Short fibres borrow the colour of a parent lock. Match the
     # bands at the visible section of the hair instead of smearing the
     # coat with the full root-to-tip length of the plume.
     sample = p + (.78*plume*size)[:, None]*guide
     rgb = pigment(sample, n, scale)
-    rgb = mix(rgb, np.asarray([.79, .735, .634], dtype='f4'), inner[:, None])
+    warm = mix(np.array([.115, .066, .051], 'f4'), np.array([.645, .514, .384], 'f4'),
+               smooth(-.72, 1.06, R[8]+.39*ripple)[:, None])
+    rgb = mix(rgb, warm, inner[:, None])
     # Keep deep brown hairs among the light roots on a tabby mark and
     # just a few silver guard hairs in the darker ring.
     eumelanin = smooth(.70, .121, rgb[:, 1])
@@ -128,6 +192,7 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
         pos[:, 2] = np.maximum(.0015, pos[:, 2])
         positions[:, i] = pos
     diameters = radius[:, None] * np.array([.90, 1., .92, .78, .55, .046], dtype='f4')
+    _furnish(p, n, scale, inner, toss, R, positions, diameters, rgb)
     if selection:
         return positions, diameters, rgb, visible
     return positions, diameters, rgb

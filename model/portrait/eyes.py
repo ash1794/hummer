@@ -169,7 +169,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     pigment *= np.clip(1. + variation, .14, 2.)[..., None]
     pigment = _mix((.004, .007, .005), pigment, _smooth(.0, .064, band))
     pigment = _mix(pigment, (.006, .005, .005), limbus)
-    pigment *= (.335 + .59 * _smooth(.12, -.055, radius * s))[..., None]
+    pigment *= (.248 + .55 * _smooth(.12, -.055, radius * s))[..., None]
     # Tiny trabecular gaps and shorter branching fibres break up the
     # spokes, particularly where the collarette crosses the iris.
     gaps = _periodic(rng, a + .037 * np.sin(19. * band + 4. * a), 193)
@@ -199,14 +199,14 @@ def _nose(body, nose, scale):
     points = _points(nose, scale)
     x, y, z = points.T
     x = np.abs(x) / 1.073
-    z = z + .005
+    z = z + .027
     inset = y - y.min()
     # Turn over the pale bridge into a deeper rose septum. Follow the
     # alar recess in three dimensions, leaving the curled lower lip pink.
     pad = _smooth(-.483, -.615, z)
-    rgb = _mix((.758, .238, .271), (.457, .066, .089), pad)
+    rgb = _mix((.647, .211, .245), (.373, .055, .094), pad)
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
-    rgb = _mix(rgb, (.169, .026, .043), septum)
+    rgb = _mix(rgb, (.154, .024, .048), septum)
     arch = -.590 + .205 * (x - .122) - 1.34 * (x - .127) ** 2
     opening = np.exp(-((z - arch) / (.023 - .011 * _smooth(.137, .183, x))) ** 4)
     rim = _smooth(.066, .096, x) * _smooth(.198, .173, x)

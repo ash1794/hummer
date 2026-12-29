@@ -60,10 +60,10 @@ def head(point, normal, scale):
     dz = mix(dz, -.13-.48*s(-.62, -.86, z), pad)
     # The very short hairs at the lip, nose and eyelid never span a wet edge.
     u = np.clip((x-.497)/.236, -2.5, 2.5)
-    mid = .047*u-.011-.009*u*u+.014*u*u*u+.006*side-.002*u*side
+    mid = .042*u-.010-.006*u*u+.005*u*u*u+.006*side-.002*u*side
     above = s(-.038, .058, z-mid)
-    v = (z-mid)/(.150-.039*above+.003*side-.001*u)
-    rad = (.999+(.354-.892*above)*u*u+.224*u**4+.043*u+.179*above*u)
+    v = (z-mid)/(.145-.032*above+.002*side-.008*u)
+    rad = (.999+(.467-.663*above)*u*u+.196*u**4+.091*u+.285*above*u)
     edge = (np.sqrt(u*u + v*v*rad)-1)*.171
     face = s(.44, .75, y)
     eye = face*s(.205, .005, edge)
@@ -76,31 +76,46 @@ def head(point, normal, scale):
     lengths = mix(lengths, .038, eye)
     rise = .275 + .13*cheek + .11*ruff - .1*eye
     dense = 1.-face*s(.033, .012, edge)
-    lip = -.868-.027*s(.012, .210, x)+.077*s(.193, .455, x)
-    seam = np.minimum(abs(z-lip), np.hypot(1.2*x, np.maximum(0, -.834-z)))
-    mouth = s(.77, 1.17, y)*s(.56, .29, x)*s(.079,.021,seam)
+    lip = -.849-.055*s(.004, .188, x)+.091*s(.192, .489, x)
+    seam = np.minimum(abs(z-lip), np.hypot(1.2*x, z-np.clip(z, -.856, -.742)))
+    mouth = s(.77, 1.17, y)*s(.56, .29, x)*s(.086,.021,seam)
+    # Limit the bare groove to the line between the leather and the lip.
     leather = s(.324,.171,x)*s(-.29, -.54, z)*s(-.856, -.648, z)*s(1.05, 1.32, y)
     dense *= 1.-np.maximum(.97*mouth, leather)
     lengths *= 1.-.86*np.maximum(mouth, leather)
     # Slightly longer white sweep along the outer cheek, backcombed under jaw.
     wings = s(.52, .88, x)*s(.70, .07, y)*s(.18, -.28, z)
     lengths += .07*wings
-    lengths += .064*s(-.85, -1.07, z)*s(.15, .76, y)
+    lengths += .107*s(-.85, -1.07, z)*s(.15, .76, y)
     rise += .088*s(-.82, -1.12, z)
-    lengths += .019*pad*(1.-mouth)*(1.-leather)
+    lengths += .022*pad*(1.-mouth)*(1.-leather)
     dx += .50*wings
     dz = mix(dz, -.82, s(-.805, -1.07, z))
+    # Soft, off-centre flow from the nasal plane, up between the eyes and
+    # over the crown. The short roots cross the centre before turning out.
+    a = X/scale
+    blaze = s(.27, .085, x)*s(-.53, -.36, z)*s(.18, .64, y)
+    twist = .033*np.sin(7.3*z - 1.8*y) + .014*np.sin(17.1*z + 5.2*y)
+    dx = mix(dx, side*(.53*(a - twist) + .056*np.sin(11.3*z + 8.7*a)), blaze)
+    dz = mix(dz, 1.29 + .14*np.sin(9.1*a + 4.2*y), blaze)
     # The short nap on the pinna points to its apex. A sparse fan crosses
     # the opening from the leading ridge. The cartilage remains translucent.
     shell, inside, U, V = pinna(x, y, z, side, normal)
     ear = np.maximum(shell, inside)
+    ear = np.maximum(ear, s(1.48,1.60,z)*s(.74,1.04,x))
     sweep = s(.04, -.84, U)*s(1.57, 1.23, z) * inside
-    lengths = mix(lengths, .096-.038*s(.67, 1.58, z), ear) +.931*sweep
     dense *= 1. - inside*(.81 - .34*sweep)
-    dx = mix(dx, .46 + 1.52*sweep, ear)
-    dy = mix(dy, .21 - .96*sweep, ear)
-    dz = mix(dz, .92-.987*sweep, ear)
-    rise = mix(rise, .30+.27*sweep, ear)
+    # A few groups of longer furnishings emerge under the inner fold.
+    # The apex and rolled helix wear short, low nap on both faces.
+    wave = np.sin(23.8*z + 3.4*U + .59*np.sin(12.1*z + side))
+    fan = sweep*s(.48, .72, z)*s(1.5, 1.16, z)*s(-1.02, -.73, U)
+    nap = .077 - .034*s(.67, 1.52, z) - .029*inside
+    nap *= 1. - .58*s(1.58, 1.671, z)
+    lengths = mix(lengths, nap, ear) + (.342 + .090*wave)*fan
+    dx = mix(dx, .41 + 1.18*fan, ear)
+    dy = mix(dy, .14 + .16*fan, ear)
+    dz = mix(dz, .86 - (.58 + .18*wave)*fan, ear)
+    rise = mix(rise, .205 + .127*fan, ear)
     return xyz(dx*side, dy, dz), lengths, rise, dense, inside
 
 
@@ -118,11 +133,21 @@ def comb(p, n, scale):
     dy = mix(1.05-.61*shoulders, -.16+.39*thigh, legs) - .94*toes
     dz = -.43-.88*legs-.46*bib-.37*shoulders-.28*abs(n[:, 0])
     dz += .95*toes
+    # The breeches sweep down and back from the haunch toward the hock.
+    # The advancing right leg sits farther forward than the trailing left.
+    back = s(5.69, 7.16, y - 1.11*s(-.2, .35, x))
+    feather = back*s(2.43, 3.65, z)*s(6.28, 5.1, z)*s(.22, .74, abs(x))
+    feather *= .67 + .33*s(-.11, .54, n[:, 1])
+    dy += .36*feather
+    dz -= .38*feather
+    # The dorsal lay sweeps across the centre as it reaches the tail.
+    root = s(6.68, 8.44, y)*s(5.78, 7.06, z)*s(1.17, .44, abs(x))
+    dx = mix(dx, .105 + .06*np.sin(4.7*y - 3.2*z), root)
     flow = xyz(dx, dy, dz)
     length = .48+.22*s(7., 4.8, z)+.057*bib+.10*thigh
     length = mix(length, .222+.044*thigh, legs)
-    length = mix(length, .095, toes)
-    lift = .36 + .060*bib + .056*thigh - .10*legs
+    length = mix(length, .095, toes) + .326*feather
+    lift = .36 + .060*bib + .056*thigh - .10*legs + .103*feather
     density = np.ones_like(x)
     white = np.zeros_like(x)
     h = (z > 7.51) & (y < .32)
@@ -141,12 +166,16 @@ def comb(p, n, scale):
         marks = [0, 1.57, 3.86, 5.11, 6.22, 7.31, 8.22, 9.26]
         def at(values):
             return np.interp(station, marks, values).astype('f4')
-        axis = xyz(at([0, -.07, 0, .10, .17, .32, .45, .55]),
+        axis = xyz(at([.09, -.024, .041, .10, .17, .32, .45, .55]),
                    at([.93, .59, .54, .69, .82, .92, .88, .84]),
                    at([-.27, -.85, -.86, -.75, -.50, -.26, -.08, .05]))
+        # Small changes of lay break up the longitudinal part on the
+        # upper brush. Ease out before reaching the striped plume.
+        cross = .154*np.sin(station*2.29 + .54) + .081*np.sin(station*4.09 - .8)
+        axis[:, 0] += cross*s(5.84, 3.21, station)
         flow[tail] = mix(flow[tail], axis, weight[:, None])
-        length[tail] = mix(length[tail], at([.55, .69, .70, .66, .65, .69, .69, .54]), weight)
-        lift[tail] = mix(lift[tail], at([.51, .62, .68, .69, .71, .77, .78, .60]), weight)
+        length[tail] = mix(length[tail], at([.63, .73, .77, .72, .68, .66, .61, .455]), weight)
+        lift[tail] = mix(lift[tail], at([.54, .61, .69, .68, .65, .621, .595, .474]), weight)
     flat = flow - dot(flow, n)[:, None]*n
     dim = np.linalg.norm(flat, axis=1) < .04
     if dim.any():

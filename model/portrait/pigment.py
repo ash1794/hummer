@@ -57,16 +57,16 @@ def _lids(c, x, y, z, side):
     # meets the dark waterline even at the two differently angled canthi.
     u = (x - .497) / .236
     dz = z - .003 * side
-    mid = .047*u - .011 - .009*u*u + .014*u*u*u + .003*side - .002*u*side
+    mid = .042*u - .010 - .006*u*u + .005*u*u*u + .003*side - .002*u*side
     above = _step(-.038, .058, dz - mid)
-    v = (dz - mid) / (.150 - .039*above + .003*side - .001*u)
-    shape = .999 + (.354 - .892*above)*u*u + .224*u**4 + .043*u + .179*above*u
+    v = (dz - mid) / (.145 - .032*above + .002*side - .008*u)
+    shape = .999 + (.467 - .663*above)*u*u + .196*u**4 + .091*u + .285*above*u
     r = .171 * (np.sqrt(u*u + v*v*shape) - 1)
     front = _step(.43, .66, y)
     tear = _stroke(x - .259 + .19*(z + .153), .035) * _stroke(z + .16, .062)
     inner = _step(.46, .23, x)
-    soft = _step(.098 + .025*inner, .009, r)
-    c = _dye(c, (.203, .112, .080), front * np.maximum(.64*soft, .88*tear))
+    soft = _step(.137 + .017*inner, .009, r)
+    c = _dye(c, (.110, .079, .080), front * np.maximum(.64*soft, .88*tear))
     c = _dye(c, (.081, .042, .034), .71*front*_step(.052, .017, r))
     dark = _step(.026 + .006*above + .003*inner, .009, r)
     c = _dye(c, (.012, .009, .010), front*np.maximum(dark, .8*tear))
@@ -75,15 +75,15 @@ def _lids(c, x, y, z, side):
 
 def _muzzle(c, x, y, z):
     # Lip step and the lower end of the philtrum under the leather.
-    lip = -.868 - .027*_step(.012, .210, x) + .077*_step(.193, .455, x)
-    arc = _stroke(z - lip, .011) * _step(.407, .115, x)
-    cleft = _stroke(x, .013) * _step(-.868, -.813, z) * _step(-.655, -.727, z)
+    lip = -.849 - .055*_step(.004, .188, x) + .091*_step(.192, .489, x)
+    arc = _stroke(z - lip, .014) * _step(.445, .148, x)
+    cleft = _stroke(x, .019) * _step(-.872, -.819, z) * _step(-.655, -.727, z)
     rim = _stroke(z + .466 + 2.76*x*x, .071) * _stroke(x, .237)
     skin = _stroke(z + .584, .138) * _stroke(x, .206)
     fade = _step(1.02, 1.27, y)
     c = _dye(c, (.716, .359, .331), fade*np.maximum(.62*skin, .73*rim))
-    c = _dye(c, (.30, .151, .132), fade*.41*_stroke(z - lip, .039)*_step(.44, .137, x))
-    c = _dye(c, (.082, .023, .027), fade*np.maximum(.94*arc, .99*cleft))
+    c = _dye(c, (.30, .151, .132), fade*.58*_stroke(z - lip, .047)*_step(.47, .132, x))
+    c = _dye(c, (.089, .047, .067), fade*np.maximum(.94*arc, .99*cleft))
     # Three rows of vibrissae emerge from faint pigmented pores.
     for row in range(3):
         k = np.clip(np.rint((x - .201 - .018*row) / .071), 0, 4)
@@ -139,7 +139,21 @@ def _ears(c, x, y, z, side, normals, grain):
     outside *= (1 + .26*grain)[:, None]
     c = _dye(c, outside, shell)
     blush = _step(.34, 1.56, h + .06*grain + .125*u)
-    skin = _dye((.259, .068, .058), (.748, .346, .257), blush)
+    skin = _dye((.139, .037, .046), (.698, .253, .202), blush)
+    # Cooler recesses contrast with the warm, thin rim and the raised
+    # cartilage folding down into the base of the ear.
+    grain2 = _noise(18*u + .6*grain, 8*v, 29*h)
+    fold = h - .77 + .093*u - .041*np.sin(4.2*u + side)
+    channel = _stroke(fold + .058, .049)*_stroke(u + .22, .59)
+    edge = _stroke(fold - .013, .061)*_stroke(u + .12, .61)
+    bowl = _step(.25, -.64, v)*_step(1.54, .83, h)
+    skin = _dye(skin, (.093, .022, .032), .42*bowl + .44*channel)
+    skin = _dye(skin, (.539, .176, .149), .56*edge)
+    root = _step(-.2, -.79, u)*_step(1.42, .94, h + .088*grain)
+    skin = _dye(skin, (.125, .052, .041), .79*root)
+    edge_light = _step(-.29, .69, u)*_step(.62, 1.20, h)*_step(1.65, 1.46, h)
+    skin = _dye(skin, (.784, .262, .148), .67*edge_light)
+    skin *= np.clip(1. + .128*grain + .094*grain2, .79, 1.21)[:, None]
     # Fine vessels diverge towards the outer helix in the thinnest skin.
     stem = .43*u - .073 - .097*(h - 1) - .011*np.sin(16*h + side)
     branch = stem - .37*(h - .93) - .009*np.sin(25*h)
@@ -219,6 +233,13 @@ def _head(c, points, normals, scale):
     color = _dye(color, (.806, .705, .524), .77*shafts)
     cap = np.maximum(cap, _step(.053, .611, fork)*_step(.258, .507, z))
     c = _dye(c, color, cap)
+    # The darker crown narrows into a short, feathered nape marking.
+    taper = _step(-.52, -1.28, y)
+    width = .671 - .37*taper + .053*swirl + .048*grain
+    nape = _step(-.39, -.82, y)*_step(-1.805, -1.39, y)
+    nape *= _step(width + .17, width - .055, abs(a + .071 + .043*swirl))
+    nape *= _step(-.48, .09, z - .046*grain)
+    c = _dye(c, (.055, .041, .035), nape*(.68 + .18*grain + .13*rails))
     # Two cheek stripes diverge from a shorter fork under the outer canthus.
     # A narrow cream gap follows the jaw and opens up towards the ears.
     cheek = _noise(16*a, 9*y, 83*z - 21*y)
@@ -322,20 +343,27 @@ def _legs(c, x, y, z):
     coat = _dye(coat, (.538, .516, .478), _step(.187, .692, .89*tick - .26*cloud))
     coat *= np.clip(1 + .49*cloud + .61*tick, .39, 1.75)[:, None]
     c = _dye(c, coat, mark)
-    # The dark back of the left hock has a narrow white break. A smaller
-    # isolated spot is on the inside of the other hind leg, above the foot.
+    # The larger marking runs down the back of the left hind leg,
+    # interrupted by a diagonal white cuff above the heel.
     calf = _line(z, [.41, .86, 1.53, 2.57, 3.13, 3.76, 4.33, 4.81, 5.20, 5.57],
                  [9.93, 9.87, 9.81, 9.79, 9.42, 8.95, 8.58, 8.46, 8.34, 8.17])
     fan = _stroke(z - 3.34, .82)*_step(.64, 1.09, x)
     edge = y - calf - .15*(x - .94) + .303*fan + rough
-    gap = z + .41*(y - 9.931) + .34*(x - .87) + rough
-    hock = _step(-.08, .085, edge) * _step(.24, .49, x)
-    hock *= _step(.29, .58, gap)*(1 - _step(1.89, 2.13, gap)*_step(2.71, 2.48, gap))
+    gap = z + .33*(y - 9.931) + .38*(x - .87) + 1.3*rough
+    hock = _step(-.105, .12, edge) * _step(.24, .49, x)
+    hock *= _step(.32, .59, gap)*(1 - _step(1.78, 2.02, gap)*_step(2.63, 2.34, gap))
     hock *= _step(5.77, 5.18, z)
-    spot = _step(1.1, .77, ((y - 6.95 - .56*(z - 1.23))/.31)**2 + ((z - 1.23)/.495)**2 + 3.8*rough)
-    spot *= _step(-.13, -.66, x)*_step(-.854, -.651, x)
+    # A much smaller drop lies on the back of the other ankle, just
+    # inside the Achilles line. The narrow end stops short of the paw.
+    height = z + .61*rough
+    width = _line(height, [.39, .61, .9, 1.16, 1.34, 1.58], [.021, .054, .117, .154, .131, .014])
+    heel = _line(z, [.34, .47, .63, .78, 1., 1.3, 1.6], [6.75, 6.89, 7.04, 7.15, 7.29, 7.46, 7.61])
+    center = -.768 + .041*(1.12 - z) + .21*rough
+    drop = _step(.044, -.037, abs(x - center) - width)
+    drop *= _step(-.183, -.068, y - heel + .53*rough)
+    drop *= _step(.36, .52, height)*_step(1.61, 1.39, height)
     dark = _dye((.181, .141, .109), _INK, np.clip(.48 + .37*cloud + .42*tick, 0, 1))
-    return _dye(c, dark, np.maximum(spot, hock))
+    return _dye(c, dark, np.maximum(drop, hock))
 
 
 def _pads(c, x, y, z, nz):
@@ -349,15 +377,38 @@ def _pads(c, x, y, z, nz):
     cy = np.where(hind, np.where(x > 0, 9.779, 6.338), np.where(x > 0, .010, .225))
     a, b = abs(x) - cx, cy - y
     u, v = (a - b*splay)/width, (b + a*splay)/length
-    palm = ((v - .07 + .30*u*u)/.218)**2 + (u/.255)**2
-    lobe = ((v + .093)/.117)**2 + ((abs(u) - .127)/.137)**2
-    pad = np.minimum(palm, lobe)
-    for lat, reach, w, d in [(-.294, .476, .110, .145), (-.101, .658, .12, .166),
-                              (.109, .626, .121, .17), (.301, .426, .103, .135)]:
-        pad = np.minimum(pad, ((u - lat)/w)**2 + ((v - reach)/d)**2)
-    skin = _step(1.125, .81, pad) * _step(.09, .028, z) * _step(.10, -.66, nz)
-    shade = _step(.05, .23, x) * _step(.17, -.10, u + .33*v)
-    return _dye(c, _dye((.59, .218, .173), (.059, .027, .023), shade), skin)
+
+    # Match the soft joins of the sculpt and the tilt of each digit.
+    def join(a, b, radius):
+        w = np.maximum(0, radius - abs(a - b))
+        return np.minimum(a, b) - w*w*(.25/radius)
+
+    palm = ((v - .056 + .36*u*u)/.206)**2 + (u/.236)**2
+    back = ((v + .104)/.105)**2 + ((abs(u) - .137)/.110)**2
+    heel = ((v + .136)/.086)**2 + (u/.095)**2
+    pad = join(palm, join(back, heel, .497), .441)
+    pad += .208*np.exp(-(u/.053)**2 - ((v - .253)/.077)**2)
+    for lat, reach, w, d, angle in [
+        (-.294, .476, .110, .145, -.172), (-.101, .658, .120, .166, -.045),
+        (.109, .626, .121, .170, .101), (.301, .426, .103, .135, .189),
+    ]:
+        b = v - reach
+        a = u - lat - angle*b
+        bean = (a/(.896*w))**2 + ((b + .13*a)/(.884*d))**2
+        pad = join(pad, bean, .263)
+    # Pink and smoky beans have fine mottling and a slightly darker rim
+    # where the exposed skin rolls into the fur.
+    grain = _noise(128*u, 137*v, 72*z)
+    mottle = _noise(26*u, 31*v, 13*z)
+    r = np.sqrt(np.maximum(0, pad)) + .011*grain + .024*mottle
+    edge = _step(.54, 1.02, r)
+    skin = _step(1.079, .84, r) * _step(.096, .032, z) * _step(.062, -.68, nz)
+    shade = _step(.05, .23, x) * _step(.159, -.082, u + .33*v + .041*mottle)
+    pink = _dye((.565, .249, .207), (.294, .107, .088), edge)
+    charcoal = _dye((.097, .061, .056), (.045, .025, .026), edge)
+    leather = _dye(pink, charcoal, shade)
+    leather *= (1 + .048*mottle + .052*grain)[:, None]
+    return _dye(c, leather, skin)
 
 
 # The +Y offset from the pelvic shift is included in these stations.
@@ -392,21 +443,30 @@ def _tail(c, x, y, z):
     seat = _step(7.51, 7.83, y - .59*x*x + .21*(z - 7.02) + fringe)
     seat *= _step(5.31, 6.32, z + .19*cloud) * _step(1.16, .73, abs(x + fringe))
     mask = np.maximum(seat, _step(.71, .47, np.sqrt(best) - .065*cloud))
-    dorsal = _step(-.19, .18, z - _line(along, _TAIL[:, 3], _TAIL[:, 2]) + .19*cloud)
-    base = _dye((.112, .092, .076), (.209, .144, .095), dorsal)
-    root = _stroke(x + .073*cloud, .28)*_step(3.03, .23, along)
-    base = _dye(base, (.055, .042, .035), .76*root)
-    base = _dye(base, (.097, .084, .078), _step(2.02, 5.54, along - cloud))
-    # Three uneven grey bands break into silver streaks below the ridge
-    # and give way to a nearly black brush tip.
-    distance = along + 1.33*fringe + .158*x + .134*dorsal
-    silver = np.maximum(_stroke(distance - 5.39, .378), _stroke(distance - 6.56, .364))
-    silver = np.maximum(silver, _stroke(distance - 7.79, .385))
-    silver *= np.clip(.91 - .18*dorsal + .38*cloud + .32*fine, .26, 1)
-    band = _dye((.025, .022, .022), (.261, .252, .235), silver)
-    ink = _dye(base, band, _step(3.94, 5.67, distance))
-    ink = _dye(ink, (.018, .015, .016), _step(8.03, 8.62, distance))
-    ink *= np.clip(1 + .47*cloud + .72*fine, .38, 1.75)[:, None]
+    # Carry a warm grey mixture of short dark hair and silver streaks
+    # over the root. A wide interrupted mantle replaces a hard part.
+    dorsal = _step(-.29, .25, z - _line(along, _TAIL[:, 3], _TAIL[:, 2]) + .21*cloud)
+    mantle = _noise(7.1*x, 2.7*y + 2.4*z, 1.1*z)
+    streak = _noise(22*x, 13*y + 10*z, 5*z)
+    base = _dye((.172, .137, .111), (.144, .095, .061), dorsal)
+    base = _dye(base, (.034, .028, .024), .89*_step(-.39, .61, mantle + .39*cloud + .19*dorsal))
+    base = _dye(base, (.097, .086, .077), _step(2.03, 5.47, along - 1.21*mantle))
+    fleck = _step(.17, .76, streak + .58*cloud)
+    base = _dye(base, (.302, .267, .221), .43*fleck)
+    # Uneven smoke bands show through the cover hairs towards the end.
+    # The distal one narrows and fades gradually into the dark brush tip.
+    distance = along + 1.50*fringe + .117*x + .098*dorsal + .11*streak
+    silver = np.maximum(_stroke(distance - 5.39, .418), _stroke(distance - 6.56, .367))
+    silver = np.maximum(silver, _stroke(distance - 7.81, .396))
+    silver *= np.clip(.93 - .17*dorsal + .36*cloud + .24*mantle, .21, 1)
+    band = _dye((.042, .037, .034), (.221, .211, .199), silver)
+    ink = _dye(base, band, _step(4.18, 5.73, distance))
+    tip = _step(7.84, 8.96, distance)
+    ink = _dye(ink, (.042, .036, .033), tip)
+    # Sparse pale guard hairs cross the darker bars and the tip.
+    guard = _step(.41, .71, .79*fine + .48*streak - .15*mantle)
+    ink *= np.clip(1 + .32*cloud + .47*fine + .38*streak, .43, 1.72)[:, None]
+    ink = _dye(ink, (.493, .422, .342), guard*(.77 - .29*tip))
     return _dye(c, ink, mask)
 
 
