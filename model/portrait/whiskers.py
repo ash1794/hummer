@@ -36,9 +36,9 @@ _BROW = (
 )
 
 
-def face_guides(side, rand, *, profile=9):
+def face_guides(side, rand, *, profile=10):
     """Yield follicle, three handles and radius for a pad, then its brow."""
-    if profile not in (6, 7, 8, 9):
+    if profile not in (6, 7, 8, 9, 10):
         raise ValueError("Unknown whisker profile")
     for index, (x, z, first, second, tip, radius) in enumerate(_PAD + _BROW):
         if profile < 9:
@@ -53,18 +53,18 @@ def face_guides(side, rand, *, profile=9):
         handles = [(span*dx, depth*dy, dz + fall*dx) for dx, dy, dz in (first, second, tip)]
         # Separate the middle arcs of the two short left whiskers on the
         # narrower pad. Keep their follicles and endpoints in place.
-        if profile == 9 and side > 0 and index in (1, 6):
+        if profile >= 9 and side > 0 and index in (1, 6):
             offset = -.007 if index == 1 else .007
             handles[:2] = [(a, b+offset, c) for a, b, c in handles[:2]]
         yield (side*x, z), handles, radius * rand(.92, 1.08)
 
 
-def ear_guides(side, rand, *, profile=9):
+def ear_guides(side, rand, *, profile=10):
     """Yield the offset from a pinna apex and handles in units of hair height."""
-    if profile not in (6, 7, 8, 9):
+    if profile not in (6, 7, 8, 9, 10):
         raise ValueError("Unknown whisker profile")
-    heights = (.011, .028) if profile == 9 else (.022, .053)
-    radii = (.00030, .00057) if profile == 9 else (.00040, .00076)
+    heights = (.011, .028) if profile >= 9 else (.022, .053)
+    radii = (.00030, .00057) if profile >= 9 else (.00040, .00076)
     for _ in range(13):
         offset = (rand(-.032, .032), rand(-.016, .016))
         height = rand(*heights)
@@ -105,7 +105,7 @@ def _material():
     return material
 
 
-def apply(body, headscale=1.127, seed=941, *, profile=9):
+def apply(body, headscale=1.127, seed=941, *, profile=10):
     """Return one native hair object anchored to the unposed, world-space body."""
     import bpy
     from mathutils import Vector
@@ -118,7 +118,7 @@ def apply(body, headscale=1.127, seed=941, *, profile=9):
         hit, skin, normal, _ = body.ray_cast(head + headscale * origin, direction)
         # Preserve the downstream shaft while lifting the first control in
         # the local tangent frame. Re-evaluate on each new whisker pad.
-        if profile == 9 and hit and normal.dot(a.normalized()) < .31:
+        if profile >= 9 and hit and normal.dot(a.normalized()) < .31:
             d = normal.dot(a)
             offset = max(0., .39 * (a-normal*d).length - d)
             a = a + offset * normal

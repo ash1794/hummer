@@ -39,7 +39,24 @@ _PAD_DEPTH_08 = (-1.60726, -1.60123, -1.58891, -1.54271, -1.46198,
 _PAD_DEPTH_09 = (-1.54969, -1.55519, -1.55033, -1.51397, -1.44570,
                  -1.55296, -1.56071, -1.56531, -1.54125, -1.49089,
                  -1.52865, -1.54456, -1.55486, -1.53764, -1.49751)
-_PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08, 9: _PAD_DEPTH_09}
+_PAD_DEPTH_10 = (-1.58990, -1.58251, -1.58253, -1.56320, -1.50484,
+                 -1.58665, -1.57941, -1.58350, -1.57474, -1.53658,
+                 -1.57261, -1.57638, -1.58031, -1.56615, -1.53197)
+_PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08,
+             9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10}
+
+# Mirrored mean normals at grazing follicles on the dense 10 pad.
+# The coarser triangles span a crease here. Their normals can turn a
+# shaft out of the plane of its neighbours. The pinna tips are asymmetric.
+_PAD_NORMAL_10 = {
+    2: (-.02487, -.99565, .08975),
+    3: (.22146, -.86536, .44957),
+    4: (.36917, -.66746, .64666),
+    7: (-.03880, -.99879, -.03026),
+    8: (.28322, -.95689, .06401),
+    12: (.03013, -.99832, -.04943),
+}
+_EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
 
 def _unit(v):
@@ -72,6 +89,16 @@ def _seat(v, triangles, uv, ear=False):
     return hits[k], normal, faces[k][w[k].argmax()]
 
 
+def _lift_tangent(handles, normal):
+    """Match the native first-tangent lift, preserving the tip."""
+    first = handles[0]
+    dot = first @ normal
+    if dot < .31 * np.linalg.norm(first):
+        offset = max(0., .39 * np.linalg.norm(first-normal*dot) - dot)
+        handles[0] += offset * normal
+        handles[1] += (.29 * offset) * normal
+
+
 def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
     ear = ear_profile is not None
     skin, normal, source = seat
@@ -86,11 +113,16 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None):
     # Compensate for the smaller projected diameter of a polygonal section.
     if not ear:
         radius *= 1.18 if sides == 4 else 1.30
-    # The floor bend during a roll can displace the fine hairs on the
-    # lower ear. Leave room on both sides of the skin at the first segment.
-    # The shorter 09 tips need a deeper root and a longer first span to
-    # keep the second section outside the ear while rolling on the floor.
-    embed, power = {8: (3.0, 1.40), 9: (4.0, .90)}.get(ear_profile, (1.85, 1.68))
+    # The floor bend displaces fine hairs on the lower ear during a roll.
+    # On the shorter 09 and 10 tips, deepen the root and lengthen the first
+    # span to keep both ends clear of the skin.
+    embed, power = 1.85, 1.68
+    if ear_profile == 8:
+        embed, power = 3.0, 1.40
+    elif ear_profile == 9:
+        embed, power = 4.0, .90
+    elif ear_profile == 10:
+        embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
     if ear:
@@ -166,6 +198,9 @@ def build(cage_dir, headscale=None, seed=941):
             seat = pad[index] if index < len(pad) else _seat(v, f, uv)
             handles = np.asarray(controls)
             fan = -1
+            if profile == 10 and index in _PAD_NORMAL_10:
+                normal = _unit(np.asarray(_PAD_NORMAL_10[index]) * [side, 1., 1.])
+                _lift_tangent(handles, normal)
             if index < len(depth):
                 fan = (0 if side < 0 else 3) + index//5
                 handles[:, 1] += depth[index] - seat[0][1]
@@ -178,22 +213,18 @@ def build(cage_dir, headscale=None, seed=941):
                     if profile == 8 and side < 0:
                         handles[:2, 1] += .011 if index == 1 else -.011
             if profile == 9:
-                # Match the native first-tangent adjustment after re-seating.
-                normal = seat[1]
-                first = handles[0]
-                dot = first @ normal
-                if dot < .31 * np.linalg.norm(first):
-                    offset = max(0., .39 * np.linalg.norm(first-normal*dot) - dot)
-                    handles[0] += offset * normal
-                    handles[1] += (.29 * offset) * normal
+                _lift_tangent(handles, seat[1])
             tube = _tube(seat, handles, radius, len(tubes), fan)
-            if profile == 9 and fan >= 0:
+            if profile >= 9 and fan >= 0:
                 # A pad crease can run through the buried ring. Sink just
                 # that ring by one extra radius along the local normal.
                 tube['v'][:4] -= seat[1] * radius
             tubes.append(tube)
 
-        apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
+        if profile == 10:
+            apex = np.asarray(_EAR_APEX_10[side])
+        else:
+            apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
         for offset, handles, height, radius in whiskers.ear_guides(side, rand, profile=profile):
             seat = _seat(v, f, apex + offset, ear=True)
             tubes.append(_tube(seat, np.asarray(handles)*height, radius, len(tubes), -1,
