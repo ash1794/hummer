@@ -57,7 +57,7 @@ def save(out, name, p, f, zone, mob, groups):
     )
 
 
-def make(master, out, forepaw_web=False, facial_fit=False):
+def make(master, out, forepaw_web=False, facial_fit=False, nasal_span=False):
     out.mkdir(exist_ok=False, parents=True)
     compile_library(out.parent / ".bvh")
     scale = float((master / "headscale").read_text())
@@ -96,7 +96,7 @@ def make(master, out, forepaw_web=False, facial_fit=False):
                 lid = register(control.v[data["g.Lid." + label]], scale, True)
                 p, f, zone, mob, groups = eye(sign, lid, body, control, scale)
                 save(out, "Eye." + label, register(p, scale), f, zone, mob, groups)
-        save(out, "Nose", *nose(s, body, control, scale, facial_fit))
+        save(out, "Nose", *nose(s, body, control, scale, facial_fit, nasal_span))
 
 
 def study_helpers():
@@ -122,11 +122,11 @@ def fingerprint(master, study):
     return {key: study.digest(path) for key, path in files.items()}
 
 
-def review(master, out, forepaw_web=False, facial_fit=False):
+def review(master, out, forepaw_web=False, facial_fit=False, nasal_span=False):
     study = study_helpers()
     blender = study.blender()
     source = fingerprint(master, study)
-    make(master, out, forepaw_web, facial_fit)
+    make(master, out, forepaw_web, facial_fit, nasal_span)
     study.run([*blender, HERE / "inspect_mesh.py", "--", out], out / "reload.log")
     fit = measure(master, out)
     for name in ["control", "body"]:
@@ -147,7 +147,8 @@ def review(master, out, forepaw_web=False, facial_fit=False):
         "scope": "Registered standing pose only. Artistic review, skinning, animation and runtime checks remain separate.",
         "command": "python3 -B model/retopo/make.py MASTER OUTPUT"
         + (" --forepaw-web" if forepaw_web else "")
-        + (" --facial-fit" if facial_fit else ""),
+        + (" --facial-fit" if facial_fit else "")
+        + (" --nasal-span" if nasal_span else ""),
         "environment": {
             "python": platform.python_version(),
             "numpy": np.__version__,
@@ -178,5 +179,10 @@ if __name__ == "__main__":
         action="store_true",
         help="Fit the raised outer eye corners and the closed mouth of the revised head",
     )
+    parser.add_argument(
+        "--nasal-span",
+        action="store_true",
+        help="Extend the nose over the bridge and septum of the revised muzzle",
+    )
     args = parser.parse_args()
-    review(args.master.resolve(), args.out.resolve(), args.forepaw_web, args.facial_fit)
+    review(args.master.resolve(), args.out.resolve(), args.forepaw_web, args.facial_fit, args.nasal_span)

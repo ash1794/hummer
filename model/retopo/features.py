@@ -132,7 +132,46 @@ def nasal_frame(vertices, scale):
     return span / reference_span, centre_height - (-0.57163)
 
 
-def nose(s, body, control, scale, facial_fit=False):
+def broaden_leather(x, z, u):
+    """Carry the original 28 horizontal guide rows to the longer bridge and lower septum."""
+    # The outer edge follows the visible leather. Spread the central
+    # columns in the narrow rows where the septum fans out into the wings.
+    offsets = (
+        np.array(
+            [
+                [-16, -8, -4, -6, -9, -11, -10],
+                [-15, -20, -15, -11, -8, -4, -4],
+                [-1, 0, 0, 0, 1, 1, 2],
+                [1, 2, 4, 8, 11, 16, 25],
+            ]
+        ).ravel()
+        / 1000.0
+    )
+    z = z + offsets[:, None]
+    z[6:10] += np.array([-0.0025, 0.0005, 0.0035, 0.001])[:, None] * (1 - 0.65 * u * u)
+    z[0] -= 0.009 * (1 - u * u)
+    z[-1] += 0.004 * (1 - u * u)
+    x = x.copy()
+    x[13:17] -= np.array([0.0006, 0.0084, 0.0048, 0.0012])[:, None] * u
+    x[17:19] += 0.001 * u
+    return x, z
+
+
+def fair_seat(bound, ids, neighbours):
+    """Smooth the return over the muzzle ridge without entering its clearance envelope."""
+    # Include both directions around each quad, also at the perimeter.
+    i = np.concatenate([ids, neighbours])
+    j = np.concatenate([neighbours, ids])
+    count = np.bincount(i, minlength=len(bound))
+    depth = bound.copy()
+    for _ in range(14):
+        total = np.bincount(i, depth[j], minlength=len(bound))
+        mean = np.divide(total, count, out=depth.copy(), where=count > 0)
+        depth = np.minimum(bound, 0.58 * depth + 0.42 * mean)
+    return depth
+
+
+def nose(s, body, control, scale, facial_fit=False, nasal_span=False):
     """Project the exposed alar cartilage, then turn under against the muzzle.
     The master extends the back into the skull. Make a closed independent
     insert here so the recessed nostrils cannot cut into the underlying skin.
@@ -177,6 +216,8 @@ def nose(s, body, control, scale, facial_fit=False):
     u = np.linspace(-1, 1, 29)
     x = width[:, None] * u
     z = np.broadcast_to((height * 0.7 + tip * 0.3)[:, None], x.shape)
+    if nasal_span:
+        x, z = broaden_leather(x, z, u)
     pts = np.stack([x, np.full_like(x, -3.0), z], axis=2)
     grid = c.add(pts)
     c.tag(grid[:, 14], "Nasal groove")
@@ -236,7 +277,8 @@ def nose(s, body, control, scale, facial_fit=False):
     skin = np.minimum(cast(body), cast(control))
     if (skin > 0).any():
         raise ValueError("No muzzle under the nose")
-    back = skin - 0.0042
+    margin = 0.0042
+    back = skin - margin
     # A low control quad can leave a ridge along either diagonal. Check
     # across each seat cell, including its boundary, before closing it.
     triangles = f[:, [0, 1, 2, 0, 2, 3, 0, 1, 3, 1, 2, 3]].reshape(-1, 3)
@@ -250,10 +292,20 @@ def nose(s, body, control, scale, facial_fit=False):
     excess = (rear_depth - (start[0, 1] + skin_depth.reshape(rear_depth.shape))).max(axis=1)
     # On the revised muzzle a sharp control diagonal can peak between
     # samples. Keep the full allowance even if every sample is just clear.
-    if facial_fit or excess.max() > 0.0:
+    if facial_fit or nasal_span or excess.max() > 0.0:
         correction = np.zeros(len(back))
         np.maximum.at(correction, triangles, (excess + 0.002)[:, None])
         back -= correction
+    if nasal_span:
+        # Ease the backing toward the bridge. Smoothing across the full
+        # height would leave a gap in profile above the wings. Convert
+        # excess back to distance from the skin before adding clearance.
+        band = np.clip((pts[:, 2] + 0.542) / 0.058, 0.0, 1.0)
+        band = band * band * (3.0 - 2.0 * band)
+        clearance = 0.00125
+        inset = np.full_like(back, clearance)
+        np.maximum.at(inset, triangles, (excess + margin + clearance)[:, None])
+        back = fair_seat(back, ids, neighbours) * (1 - band) + (skin - inset) * band
     depth = np.minimum(front, back - 0.004)
     depth[rim] = np.maximum(depth[rim], back[rim] - 0.011)
     # Turn the leather against the seat. Matching front and back grids keep

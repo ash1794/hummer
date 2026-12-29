@@ -23,6 +23,8 @@ Append `--forepaw-web` to the fitting command to test a local refit between the 
 
 Append `--facial-fit` for the head with raised outer eye corners. The fitting pass measures where each ray first reaches the lid, compensates for rounding during subdivision and adjusts the closed lip crease from both sides. It preserves the mesh order and the eyelid loops used by the blink. Combine it with `--forepaw-web` for the revised standing study. Omit it to reproduce the earlier head guides.
 
+To match the visible bridge, wings and septum on the revised muzzle, also append `--nasal-span`. This changes only the separate nasal insert. The rear grid follows the more restrictive of the fitted skin and control cage. Inspect the exposed silhouette in `fit.json` and repeat the assembly and motion checks before using the insert.
+
 Check the fitted blink using `python3 -B model/portrait/test_features.py --cage checks/quad-study` in a checkout with the portrait and posing tools. Repeat with the neutral directory once it is ready.
 
 ## Work with the mesh

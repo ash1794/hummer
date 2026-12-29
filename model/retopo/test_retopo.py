@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from distances import PIXELS_PER_UNIT
 from face import lid_bracket
-from features import nasal_frame
+from features import broaden_leather, fair_seat, nasal_frame
 from fit import lip_weight
 from frame import ORIGIN, register
 from make import HERE, ROOT, make, study_helpers
@@ -137,6 +137,26 @@ class GeometryTests(unittest.TestCase):
             wider[:, 0] *= 1.095
             wider[:, 2] -= 0.005
             np.testing.assert_allclose(nasal_frame(ORIGIN + wider * scale, scale), (1.095, -0.005))
+
+    def test_nasal_span_and_seat(self):
+        u = np.linspace(-1, 1, 29)
+        x = np.tile(u * 0.18, (28, 1))
+        z = np.broadcast_to(np.linspace(-0.74, -0.47, 28)[:, None], x.shape)
+        wide, tall = broaden_leather(x, z, u)
+        np.testing.assert_allclose(wide, -wide[:, ::-1], atol=1e-14)
+        np.testing.assert_allclose(tall, tall[:, ::-1])
+        self.assertGreater(np.diff(tall, axis=0).min(), 0.0)
+        self.assertAlmostEqual(tall[0, 14] - z[0, 14], -0.025)
+        self.assertAlmostEqual(tall[-1, 14] - z[-1, 14], 0.029)
+        # A protrusion at the corner of a single quad affects both
+        # boundary neighbours equally. Unused rows must not drift.
+        depth = np.array([-4.01, -4.0, -4.0, -4.0, -3.9])
+        ids = np.arange(4)
+        result = fair_seat(depth, ids, np.roll(ids, -1))
+        self.assertTrue(np.all(result <= depth))
+        self.assertLess(result[1], depth[1])
+        self.assertEqual(result[1], result[3])
+        self.assertAlmostEqual(result[-1], depth[-1])
 
     def test_fixed_binding_hinge(self):
         points = np.array([[0.0, 0.0, 0.0], [0.025, 0.0, 0.0], [0.0, 0.02, 0.0], [0.0, -0.005, 0.024]])
