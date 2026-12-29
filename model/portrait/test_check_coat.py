@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from check_coat import Scan, minimum, refine
+from check_coat import Scan, enforce, minimum, refine
 from test_strand_check import F, Solid, V, library, shafts
 
 
@@ -27,6 +27,23 @@ class CoatCheck(unittest.TestCase):
     def tearDownClass(cls):
         del cls.parts
         cls.folder.cleanup()
+
+    def test_strict_clearance(self):
+        for smooth in (False, True):
+            for z, fault in (
+                ([.99, 1.09, 1.16], None),
+                ([.99, .93, .96], "never_emerged"),
+                ([.99, 1.02, .97], "reentry_intervals"),
+                ([.99, 1.12, 1.26], "Eye.intervals"),
+                ([.01, .0004, .0002], "floor radius_bound"),
+            ):
+                scan = Scan(self.parts, 1, -.004, smooth)
+                scan.add("layer", 0, shafts(z), np.full((1,3), .0005))
+                if fault:
+                    with self.assertRaisesRegex(ValueError, fault):
+                        enforce(scan.finish())
+                else:
+                    enforce(scan.finish())
 
     def test_crossing_and_emergence(self):
         p = shafts(

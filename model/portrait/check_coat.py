@@ -6,6 +6,7 @@ Catmull-Rom or --steps 4 to sample a polyline approximation. Only visible
 CURVES layers are checked. Mesh whiskers are separate. The skin and inserts
 are tested against centerlines. This does not simulate rendered ribbon edges.
 Pass --examples to save sparse per-layer inputs for close inspection.
+Use --strict to keep the diagnostic report and fail on any contact.
 """
 
 import argparse
@@ -250,6 +251,26 @@ class Scan:
         return self.report
 
 
+def enforce(report):
+    """Fail closed on a missing root, second skin entry, insert or floor contact."""
+    flags = []
+    if report["strands"] <= 0:
+        flags.append("empty coat")
+    for flag in ("roots_outside", "never_emerged", "reentry_intervals", "entry_without_bound_root"):
+        if report[flag]:
+            flags.append(f"{flag}={report[flag]}")
+    for name, hits in report["contacts"].items():
+        for k in ("ambiguous", "intervals", "surface_only"):
+            if hits[k]:
+                flags.append(f"{name}.{k}={hits[k]}")
+    for kind in ("center", "radius_bound"):
+        least = report["ground"][kind]["minimum"]
+        if not np.isfinite(least) or least <= max(0., report["scene_floor"]):
+            flags.append(f"floor {kind}={least}")
+    if flags:
+        raise ValueError("Coat clearance failed. " + ", ".join(flags))
+
+
 def run(args):
     import bpy
 
@@ -296,6 +317,8 @@ def run(args):
     report["blender"] = bpy.app.version_string
     (args.out / "strands.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print("Scanned", report["strands"], "strands")
+    if args.strict:
+        enforce(report)
 
 
 if __name__ == "__main__":
@@ -305,4 +328,5 @@ if __name__ == "__main__":
     mode.add_argument("--cubic", action="store_true")
     mode.add_argument("--steps", type=int, choices=(1, 2, 4, 8, 16), default=1)
     parser.add_argument("--examples", action="store_true")
+    parser.add_argument("--strict", action="store_true", help="Fail after writing the report on any fault")
     run(parser.parse_args(sys.argv[sys.argv.index("--") + 1 :]))
