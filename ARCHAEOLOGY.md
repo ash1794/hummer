@@ -2,6 +2,12 @@
 
 This file records why the game works the way it does. For the live checklist and recovery instructions start in [HANDOVER.md](HANDOVER.md).
 
+## Fitting the new Hummer to the existing game · 29 December 2026
+
+For [1.2.0](CHANGELOG.md), the old rig still places the paws. We map its 116 joints to 87 handles that shape the new body after foot placement. Hummer can shift his weight during a wash without changing where the game thinks he stands. The bandana follows the neckline and presses down the coat. Companion cats keep their own appearances.
+
+One test mistook a change in fur colour for a missing Lounge photo. It counted pale pixels inside the picture. We now locate the print by its top edge and caption strip, then check separately that the image changes before the shutter and holds afterwards. The first download grew from 48 MB to 63 MB for the four Brotli-compressed Unity files.
+
 ## Which 1.1.0 shipped · 29 December 2026 IST
 
 The blind comparison used `118ea4ed13557ae984ae3de5`. The website shipped `d24b3a164d6a648a276f2636` from `facfd17`, which kept the first two portraits and added sound across the campus. Matching the version label alone would select either package. Use the exact ID for a performance comparison or a rollback. The old class record and mute preference survived a same-origin upgrade and return in Chrome. See [release checks](HANDOVER.md#proof-and-recovery) and [the build diary](CHANGELOG.md).

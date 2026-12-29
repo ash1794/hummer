@@ -2,7 +2,7 @@
 
 [How we built Hummer · changelog](CHANGELOG.md)
 
-[Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.1.0. Progress stays in the current browser and is separate from the earlier Three.js save.
+[Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.2.0. Progress stays in the current browser and is separate from the earlier Three.js save.
 
 Eight students are on their way to class. Hummer has 45 seconds to get them all into his photo.
 
@@ -62,7 +62,9 @@ The default game is single player. It does not require a sign-in, a relay or an 
 
 ## Character pipeline
 
-Both implementations use the same authored Hummer. For a fresh bake, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the skin, coat, guard hairs and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
+Unity 1.2.0 gives the playable Hummer a [fitted body, face, coat and whiskers](Unity/Assets/Hummer/Fitted/). The seven runtime assets are checked into the repository. Their checksums are in [preflight](production/preflight.mjs). The original rig still supplies the pose. The companion cats and the earlier browser edition keep their original appearance.
+
+For a fresh bake of the base rig, run `node production/blender.mjs --status` then `node production/blender.mjs`. The bake checks a separate staging directory. Review the bind and the side, rear and face captures before an explicit `--install`. Follow the [Unity character guide](Unity/Assets/Hummer/Character/README.md) to export the rig and motion, compare poses and build a player. Keep private reference media and generated editor files out of Git.
 
 ## Check the earlier browser build
 
