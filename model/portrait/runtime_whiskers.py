@@ -4,6 +4,7 @@ Run python3 model/portrait/runtime_whiskers.py CAGE_DIR OUTPUT.npz.
 The mesh is fitted in sculpt space. Use the same transform as the body,
 mapping positions and normals to Unity (-x, z, -y) and reversing triangle
 winding once. Skip any legacy reshaping. Bind all vertices to Head.
+For close paw wipes use wash_pressure and wash_pose on the neutral part.
 
 Optional fan IDs address R 0..2, then L 0..2. The weight 'flex' replaces
 that fraction of Head influence with a cheek control. In rest space each
@@ -25,9 +26,12 @@ else:
 # Median left/right depth on the portrait's pad in whiskers.face_guides
 # order. The fitted muzzle is slightly flatter between follicles. Seat on
 # the new skin, then recover the original reach along the free shaft.
-_PAD_DEPTH = (-1.59525, -1.58620, -1.55899, -1.50116, -1.41708,
-              -1.59970, -1.59606, -1.57127, -1.51942, -1.45105,
-              -1.57161, -1.57618, -1.55501, -1.50709, -1.44442)
+_PAD_DEPTH_06 = (-1.59525, -1.58620, -1.55899, -1.50116, -1.41708,
+                 -1.59970, -1.59606, -1.57127, -1.51942, -1.45105,
+                 -1.57161, -1.57618, -1.55501, -1.50709, -1.44442)
+_PAD_DEPTH_07 = (-1.61009, -1.60823, -1.59305, -1.54372, -1.46227,
+                 -1.61847, -1.62270, -1.60946, -1.56598, -1.50353,
+                 -1.58950, -1.60651, -1.59835, -1.55853, -1.50658)
 
 
 def _unit(v):
@@ -138,13 +142,21 @@ def build(cage_dir, headscale=None, seed=941):
     rand = Random(seed).uniform
     tubes = []
     for side in (-1, 1):
-        for index, (uv, handles, radius) in enumerate(whiskers.face_guides(side, rand)):
-            seat = _seat(v, f, uv)
-            handles = np.asarray(handles)
+        guides = [(_seat(v, f, uv), np.asarray(h), radius)
+                  for uv, h, radius in whiskers.face_guides(side, rand)]
+        # The two fitted pads share a head scale but have different depths.
+        # Match the measured skin profile so a renamed cage remains usable.
+        observed = np.array([seat[0][1] for seat, _, _ in guides[:len(_PAD_DEPTH_06)]])
+        depth = min((_PAD_DEPTH_06, _PAD_DEPTH_07), key=lambda p: np.linalg.norm(observed - p))
+        for index, (seat, handles, radius) in enumerate(guides):
             fan = -1
-            if index < len(_PAD_DEPTH):
+            if index < len(depth):
                 fan = (0 if side < 0 else 3) + index//5
-                handles[:, 1] += _PAD_DEPTH[index] - seat[0][1]
+                handles[:, 1] += depth[index] - seat[0][1]
+                # On the fuller left cheek the short upper and middle shafts
+                # meet halfway. Fan their handles apart, keeping both tips.
+                if depth is _PAD_DEPTH_07 and side > 0 and index in (1, 6):
+                    handles[:2, 1] += -.007 if index == 1 else .007
             tubes.append(_tube(seat, handles, radius, len(tubes), fan, False))
 
         apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
@@ -165,6 +177,85 @@ def build(cage_dir, headscale=None, seed=941):
     data['face_surface'] = np.full(len(data['f']), .94, 'f4')
     data['preview'] = data['c'].copy()
     return {'Whiskers': data}
+
+
+def wash_pressure(paw_center, side, fps=None):
+    """Return the cheek bend for a paw approaching the frozen 07 muzzle.
+
+    Use +1 for L, -1 for R. Average the unique body vertices on all triangles
+    tagged Front paw.L or Front paw.R, including the toes. Apply inverse Head
+    skinning to that posed centroid to recover rest-space sculpt coordinates.
+    Pass fps with a single continuous take of xyz points for eased motion.
+    Leave fps unset for a single point or unconnected samples.
+    """
+    p = np.asarray(paw_center, dtype=float)
+    if side not in (-1, 1) or p.shape[-1:] != (3,) or not np.isfinite(p).all():
+        raise ValueError("Expected a paw centre in sculpt space and side -1 or 1")
+    target = np.array([side*1.2, -3.65, 8.56])
+    distance = np.linalg.norm(p - target, axis=-1)
+    t = np.clip((2.1 - distance) / (2.1 - .75), 0, 1)
+    pressure = t*t*(3 - 2*t)
+    if fps is None:
+        return pressure
+    if pressure.ndim != 1 or not np.isfinite(fps) or fps <= 0:
+        raise ValueError("Expected one continuous take and a positive frame rate")
+    # Anticipate the paw and release more slowly. A moving average could
+    # reduce the bend at closest approach and let a tip pass through a toe.
+    result = pressure.copy()
+    for sequence, output, seconds in ((pressure, result, .12),
+                                      (pressure[::-1], result[::-1], .16)):
+        span = fps * seconds
+        for i in range(1, min(len(pressure), int(np.ceil(span)))):
+            f = 1 - i/span
+            output[:-i] = np.maximum(output[:-i], sequence[i:] * f*f*(3 - 2*f))
+    return result
+
+
+def _wash_rotation(count, pressure, side):
+    # Carry the whisker forward and up as the paw rises from behind it.
+    # The first two rings stay seated. Gradually rotate the free segments.
+    t = np.clip(np.linspace(0, 1, count-1) / .45, 0, 1)
+    bend = pressure * np.r_[0., t*t*(3 - 2*t)]
+    x, y, z = -.04*bend, -side*.55*bend, -side*.58*bend
+    cx, cy, cz = np.cos([x, y, z])
+    sx, sy, sz = np.sin([x, y, z])
+    return np.array([[cz*cy, cz*sy*sx - sz*cx, cz*sy*cx + sz*sx],
+                     [sz*cy, sz*sy*sx + cz*cx, sz*sy*cx - cz*sx],
+                     [-sy, cy*sx, cy*cx]]).transpose(2, 0, 1)
+
+
+def wash_pose(part, left=0., right=0.):
+    """Pose a neutral Whiskers part for a wash before applying Head motion.
+
+    Returns a shallow copy with new v and n. For a blend-shape export, sample
+    each cheek at .25, .50, .75 and 1 and interpolate between adjacent keys.
+    Use rigid Head weights with these poses. Leave the optional fan motion off.
+    """
+    xyz, normals = part['v'].copy(), part['n'].copy()
+    for side, pressure in ((1, left), (-1, right)):
+        if not np.isfinite(pressure) or not 0 <= pressure <= 1:
+            raise ValueError("Whisker pressure must be between zero and one")
+        if pressure == 0:
+            continue
+        fan = part['fan']
+        cheek = (fan >= 3) if side > 0 else (fan >= 0) & (fan < 3)
+        for strand in np.unique(part['strand'][cheek]):
+            idx = np.flatnonzero(part['strand'] == strand)
+            rings = xyz[idx].astype(float).reshape(-1, 4, 3)
+            centers = rings.mean(axis=1)
+            # Short hairs close to the lip barely reach the approaching paw.
+            reach = np.linalg.norm(centers[-1] - centers[0])
+            response = np.clip((reach - .30) / .28, .35, 1.)
+            rotation = _wash_rotation(len(centers), pressure*response, side)
+            # Rotate each segment before accumulating it, preserving its length.
+            delta = np.diff(centers, axis=0, prepend=centers[:1])
+            steps = np.einsum('ijk,ik->ij', rotation, delta)
+            path = centers[0] + np.cumsum(steps, axis=0)
+            offsets = np.einsum('ijk,ilk->ilj', rotation, rings - centers[:, None])
+            xyz[idx] = (path[:, None] + offsets).reshape(-1, 3)
+            n = normals[idx].reshape(-1, 4, 3)
+            normals[idx] = np.einsum('ijk,ilk->ilj', rotation, n).reshape(-1, 3)
+    return dict(part, v=xyz, n=normals)
 
 
 if __name__ == '__main__':
