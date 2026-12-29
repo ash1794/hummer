@@ -37,11 +37,20 @@ def inputs(master, registered, study):
 
 def chest_adjustment(registered):
     """Read one shared shoulder boundary in the original registration."""
-    with np.load(registered / "body.npz") as mesh:
-        low = float(mesh["v"][mesh["g.Shoulders"], 2].min())
-    # The lower midline extends below the named shoulder boundary.
-    # Reserve the same additional clearance as its drop from the guide.
-    return 2.0 * max(0.0, 4.36 - low)
+    anchors = []
+    for name in ("body", "control"):
+        with np.load(registered / (name + ".npz")) as mesh:
+            anchors.append(mesh["v"][mesh["g.Shoulders"]].astype(float))
+    # Keep the historic drop when the whole shoulder clears the foreleg
+    # fade. A slightly wider chest can reach it above the lowest point.
+    drop = 2.0 * max(0.0, 4.36 - float(anchors[0][:, 2].min()))
+    points = np.concatenate(anchors)
+    for step in range(1 + int(np.ceil((0.5 - drop) * 1000))):
+        candidate = min(drop + 0.001 * step, 0.5)
+        moved = transfer(points, chest_drop=candidate)
+        if np.array_equal(moved, points):
+            return candidate
+    raise ValueError("Cannot preserve shoulders within the calibrated standing frame")
 
 
 def positions(v, chest_drop):

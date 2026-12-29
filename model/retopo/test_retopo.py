@@ -196,7 +196,8 @@ class GeometryTests(unittest.TestCase):
             ]
         )
         with tempfile.TemporaryDirectory(dir=self.folder) as path:
-            np.savez(Path(path) / "body.npz", v=vertices, **{"g.Shoulders": np.arange(3)})
+            for name in ("body", "control"):
+                np.savez(Path(path) / (name + ".npz"), v=vertices, **{"g.Shoulders": np.arange(3)})
             drop = chest_adjustment(Path(path))
         self.assertAlmostEqual(drop, 0.106)
         moved = transfer(vertices, chest_drop=drop)
@@ -205,6 +206,19 @@ class GeometryTests(unittest.TestCase):
         np.testing.assert_allclose(transfer(moved, True, drop), vertices, atol=1.0e-12)
         with self.assertRaises(ValueError):
             transfer(vertices, chest_drop=1.0)
+
+    def test_shoulders_at_outer_fade(self):
+        body = np.array([[0.01, 1.70, 4.18526], [0.327057, 1.657932, 4.22844]])
+        control = np.array([[0.334744, 1.659631, 4.230209]])
+        original = 2.0 * (4.36 - body[0, 2])
+        self.assertFalse(np.array_equal(transfer(control, chest_drop=original), control))
+        with tempfile.TemporaryDirectory(dir=self.folder) as path:
+            for name, points in (("body", body), ("control", control)):
+                np.savez(Path(path) / (name + ".npz"), v=points, **{"g.Shoulders": np.arange(len(points))})
+            drop = chest_adjustment(Path(path))
+        self.assertLess(drop, 0.37)
+        for points in (body, control):
+            np.testing.assert_array_equal(transfer(points, chest_drop=drop), points)
 
     def test_low_shoulder_boundary(self):
         # The lower edge of a broad chest can meet both medial elbow windows.
