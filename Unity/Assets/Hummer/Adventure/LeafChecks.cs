@@ -18,6 +18,7 @@ namespace Hummer.Game
                 SaveChecks(motor);
                 InterruptionChecks(motor,body.transform);
                 WalkToChai(motor,body.transform);
+                CheckEveryWalk(motor,body.transform);
                 RoundTrip(motor,body.transform);
             }
             finally { UnityEngine.Object.DestroyImmediate(body); }
@@ -53,12 +54,17 @@ namespace Hummer.Game
 
             // Visit every ordering, including finishes at 3, 4, 5 and 6.
             int routes=0;
-            void Visit(LeafRound r)
+            void Visit(LeafRound r,int start=-1,int previous=-1,int fares=0)
             {
                 if(r.Marks>=LeafRound.Goal)
                 {
                     var copy=JsonUtility.FromJson<LeafRound>(JsonUtility.ToJson(r));
                     int n=r.Marks;
+                    // Simulate a repeat visitor paying for every leg including
+                    // the return. At patch centres, pins alone should leave
+                    // at least one real choice to walk or use other earnings.
+                    int loop=fares+LeafRound.Fare(LeafRound.Sites[previous],start);
+                    VerifyLeaf(loop>n*LeafRound.Pins*LeafRound.Pay,"fully funded skip at patch centres");
                     copy.turned=7;
                     VerifyLeaf(copy.Finish()&&!copy.Finish()&&copy.known==r.known&&copy.Marks==0&&
                         copy.best==n&&copy.last==n&&copy.outings==1&&copy.turned==0,"atomic nap");
@@ -74,7 +80,8 @@ namespace Hummer.Game
                     VerifyLeaf(!next.Pin(id,LeafRound.Sites[id])&&next.Marks==r.Marks+1&&
                         next.FamiliarCount==next.Marks && (next.Marks==6?next.Focus<0:!next.Marked(next.Focus)),
                         "focus or duplicate mark");
-                    Visit(next);
+                    int trip=previous<0?0:LeafRound.Fare(LeafRound.Sites[previous],id);
+                    Visit(next,start<0?id:start,id,fares+trip);
                 }
             }
             Visit(new LeafRound());
@@ -167,6 +174,47 @@ namespace Hummer.Game
                 g.Step(dt,body.position,0,false,false,false,false,"meow",frame*dt,false,false,false);
             VerifyLeaf(g.Friends==1 && g.Marks==0 && g.Rounds.pins[0]==0,
                 "leaf interrupted the walk to Chai");
+        }
+
+        // Player-selected destinations can skip several legs of the
+        // suggested route. Replay each direction on the real campus.
+        static void CheckEveryWalk(CampusMotor motor,Transform body)
+        {
+            const float tick=1f/60;
+            int routes=0;
+            for(int dest=0;dest<LeafRound.Count;dest++)
+            for(int origin=0;origin<LeafRound.Count;origin++)
+            {
+                if(origin==dest)continue;
+                using var g=Isolated("",motor);
+                g.FreeRoam=true;
+                motor.Reset(LeafRound.Sites[origin],0);
+                VerifyLeaf(g.FollowPatch(dest),"unavailable free destination");
+                var end=LeafRound.Sites[dest];
+                int frames=0;
+                while((body.position-end).sqrMagnitude>5.2f*5.2f && frames<150*60)
+                {
+                    var move=frames==0?Vector2.zero:Flat((g.LeafClose?end:g.GuideTurn)-body.position).normalized;
+                    motor.Step(tick,move*(1-.77f*g.Approach(move)),false);
+                    g.Yaw=body.eulerAngles.y*Mathf.Deg2Rad;
+                    g.Step(tick,body.position,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,
+                        motor.Caught,"",0,motor.Missed,motor.Splash,false);
+                    frames++;
+                }
+                VerifyLeaf(g.Patch==dest && g.LeafClose && g.PatchPins==0 && frames<150*60,
+                    "walk "+origin+" to "+dest+" at "+body.position+" guide "+g.GuideTurn);
+                // Buying the reverse trip uses a different approach and
+                // must land facing a reachable first jump on solid ground.
+                g.Rounds.known=1<<origin;
+                g.state.purse.Credit(LeafRound.Far,out _);
+                int before=g.Coins,quote=g.Fare(origin);
+                VerifyLeaf(g.WakeAt(origin) && g.Coins==before-quote && !g.WakeAt(origin) &&
+                    motor.Grounded && g.Patch==origin,"reverse wake "+dest+" to "+origin);
+                g.Step(tick,body.position,0,false,false,false,false,"",0,false,false,false);
+                VerifyLeaf(g.LinedUp && g.LeafClose,"wake facing "+origin);
+                routes++;
+            }
+            Debug.Log("HUMMER_TRAILS freeWalks="+routes+" reverseWakes="+routes);
         }
 
         static void RoundTrip(CampusMotor motor,Transform body)

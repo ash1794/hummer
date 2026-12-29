@@ -2,9 +2,10 @@
 // This checks sustained play without income. It cannot certify enjoyment.
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
-// Observe the fill inside the F key on the 1280 × 774 desktop layout.
-export async function lit(page){
-  const data=await page.screenshot({clip:{x:422,y:719,width:13,height:18}})
+// Observe the fill of the pounce control on the test viewports.
+export async function lit(page,mobile=false){
+  const clip=mobile?{x:343,y:703,width:12,height:9}:{x:422,y:719,width:13,height:18}
+  const data=await page.screenshot({scale:'css',clip})
   const {channels}=await sharp(data).stats()
   return channels[0].mean>187 && channels[1].mean>141
 }

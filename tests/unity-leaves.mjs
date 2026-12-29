@@ -6,8 +6,8 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {serveSite} from './unity-host.mjs'
 const [site,name,mode='desktop',tour,previous]=process.argv.slice(2)
-assert(tour===undefined||['tour','practice','upgrade'].includes(tour))
-assert(!tour||mode==='desktop')
+assert(tour===undefined||['tour','practice','upgrade','campus'].includes(tour))
+assert(!tour||mode==='desktop'||(tour==='tour'&&mode==='touch'))
 if(tour==='upgrade')assert(previous,'Specify the old packaged site for this run')
 assert(site&&/^[a-z0-9-]+$/i.test(name)&&['desktop','touch','webkit'].includes(mode))
 const mobile=mode!=='desktop',ios=mode==='webkit'
@@ -159,7 +159,8 @@ try {
     await trails()
     await tap(w/2-half,h/2+hh*.431)
     await wait(540)
-    await key('Escape')
+    if(mobile)await tap(w-46,37)
+    else await key('Escape')
     await wait(445)
     const afterPractice=await snapshot()
     assert.equal(afterPractice.purse.coins,15)
@@ -172,10 +173,11 @@ try {
     assert.deepEqual(continued.leaves,afterPractice.leaves)
     assert.equal(continued.purse.coins,15)
     record('resumed',continued)
-    await trails()
-    if(tour==='tour'&&!mobile){
+    if(mobile)await tap(w-80,h/2-hh*.44)
+    else await trails()
+    if(tour==='tour'||tour==='campus'){
       const {run}=await import('./studio/leaf-tour.mjs')
-      await run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,until,record,w,h})
+      await run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,until,record,w,h,mobile,goal:tour==='campus'?6:3})
     }
   }
 } catch(err){
