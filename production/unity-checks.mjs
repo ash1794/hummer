@@ -47,6 +47,7 @@ if(values.editor){
   const motor='Unity/Assets/Hummer/Movement/Tests~/'
   await run(job('campus','Unity/Export/campus.test.mjs',['Unity/Assets/Hummer']))
   await sh('events','tests/unity-stats.sh')
+  await sh('leaves','Unity/Assets/Hummer/Adventure/Tests~/verify-leaf.sh')
   await serve(cwd,null,url=>sh('movement',motor+'verify.sh',url))
   await run(job('editor','Unity/cli.mjs',['check'],{},2400))
   await sh('rounds',motor+'rounds.sh','10000')

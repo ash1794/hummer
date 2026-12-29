@@ -22,7 +22,8 @@ namespace Hummer.Game
 
         [Serializable] public sealed class Wallet
         {
-            public int coins,best,longest,combos,worn=-1;
+            public int coins,earned,best,longest,combos,worn=-1;
+            public int Lifetime => Math.Max(earned,coins);
             public string style="";
             public List<string> bestLine=new List<string>(),discoveries=new List<string>();
             public int Outfit => worn>=0?worn:style=="sky"?-1:-2;
@@ -31,17 +32,26 @@ namespace Hummer.Game
             // event that earned it, never to another chain sharing this wallet.
             public int Credit(int amount,out string unlock)
             {
-                int before=coins;
+                int before=coins, prior=Lifetime;
                 coins+=Math.Min(Math.Max(0,amount),999999999-before);
+                earned=Money(prior+(coins-before));
                 unlock=null;
                 for (int i=0;i<Costs.Length;i++)
-                    if (Costs[i]>before && Costs[i]<=coins) unlock=Name(i);
+                    if (Costs[i]>prior && Costs[i]<=earned) unlock=Name(i);
                 return coins-before;
+            }
+
+            public bool Spend(int amount)
+            {
+                if(amount<=0 || coins<amount)return false;
+                earned=Lifetime;
+                coins-=amount;
+                return true;
             }
 
             public bool Select(int index)
             {
-                if (index < -2 || index>=Costs.Length || (index>=0 && coins<Costs[index])) return false;
+                if (index < -2 || index>=Costs.Length || (index>=0 && Lifetime<Costs[index])) return false;
                 worn=Math.Max(-1,index);
                 style=index==-1?"sky":"";
                 return true;
@@ -49,6 +59,7 @@ namespace Hummer.Game
             public void Restore()
             {
                 coins=Money(coins);
+                earned=Math.Max(coins,Money(earned));
                 best=Money(best);
                 longest=Money(longest);
                 combos=Money(combos);
@@ -74,6 +85,7 @@ namespace Hummer.Game
         public bool physical,finished;
         public List<int> friends,found,climbs,visits;
         public Wallet purse;
+        public LeafRound leaves;
         public Place player;
         public Mark target;
 
@@ -108,6 +120,8 @@ namespace Hummer.Game
         {
             version=1;
             purse=purse??new Wallet();
+            leaves=leaves??new LeafRound();
+            leaves.Restore();
             friends=Clean(friends,map.friends.Length);
             found=Clean(found,map.wings.Length);
             climbs=Clean(climbs,map.perches.Length);

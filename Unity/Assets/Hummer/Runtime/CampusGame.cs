@@ -22,7 +22,7 @@ namespace Hummer.Game
     public sealed partial class CampusGame : MonoBehaviour
     {
         enum Place { Home, Class, Adventure, Studio }
-        enum Panel { None, Pause, Rules, Settings, Journal, End, Again, License }
+        enum Panel { None, Pause, Rules, Settings, Journal, End, Again, License, Trails }
         [Serializable] sealed class Move
         {
             public string id, label, key;
@@ -236,6 +236,7 @@ namespace Hummer.Game
                     // restore this same walk and explicitly pick their mode.
                     if(fresh||explore.HasValue)walk.FreeRoam=explore??false;
                     motor.Reset(walk.Spawn,walk.SpawnYaw);
+                    walk.OfferRounds();
                     lastFriends=walk.Friends;
                     if(challenge.IsChain)Show(challenge.Invitation,4);
                     Outfit();
@@ -256,6 +257,7 @@ namespace Hummer.Game
         void Open(Panel next)
         {
             if(working||takingPicture)return;
+            if(panel==Panel.Trails && next!=Panel.Trails)walk?.DismissResult();
             if(next==Panel.Pause&&walk!=null)walk.Save();
             if(next==Panel.End)PrepareResult();
             if(next==Panel.Journal)journalCategory=-1;
@@ -329,6 +331,7 @@ namespace Hummer.Game
                 priorHeading=player.rotation;
                 accumulator-=Tick;
                 Simulate(commitVisuals:accumulator+1e-8<Tick);
+                if(walk?.OutingEnded==true && !frozen)Open(Panel.Trails);
                 interpolate=playing&&!awaitingRoom&&!frozen&&walk?.Ending!=true&&
                     (player.position-priorPoint).sqrMagnitude<.30f*.30f;
             }
@@ -396,14 +399,14 @@ namespace Hummer.Game
             }
             if(id=="pounce"&&playing)
             {
-                if(!motor.Pounce())return;
+                if(!motor.Pounce(walk?.LeafAim(player.position,Radians)??Vector2.zero))return;
                 walk?.JumpPressed();
                 sound.Cue("takeoff");
             }
             if(id=="meow"&&round==null&&!idle)
             {
                 // Do not punish a story request or a considered first call.
-                bool needed=walk?.Request=="meow";
+                bool needed=walk?.Request=="meow" || walk?.CanFlush==true;
                 unanswered=time-lastCall<1.9f?unanswered+1:0;
                 lastCall=time;
                 if(!needed&&unanswered>=2)
@@ -598,6 +601,8 @@ namespace Hummer.Game
                 walk.Yaw=Radians;
                 walk.Step(Tick,p,motor.Speed,motor.Moving,motor.Jumping,motor.Landed,motor.Caught,
                     action,poseTime,motor.Missed,motor.Splash,commitVisuals);
+                if(walk.LeafEvent!=LeafChase.Contact.None)
+                    sound.Leaf(walk.LeafEvent,Vector3.Dot(eye.transform.right,(walk.LeafPoint-p).normalized));
                 if(walk.ScoreEvent!=lastScore){lastScore=walk.ScoreEvent;sound.Cue(walk.ScoreSound);}
                 if(walk.Butterflies>wings)sound.Cue("butterfly");
                 if(walk.Friends>lastFriends)

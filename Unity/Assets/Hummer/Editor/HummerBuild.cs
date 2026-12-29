@@ -212,6 +212,7 @@ namespace Hummer.Game.Editor
                 throw new InvalidOperationException("Challenge link or ordering failed");
             ClassChecks.Run();
             AdventureParity.Run();
+            CampusAdventure.CheckRounds();
             RenderingChecks.Run();
             root.GetComponent<CampusGame>().CheckResourceLifetime();
             var actor = new GameObject("Rig validation");

@@ -191,7 +191,7 @@ namespace Hummer.Game
                 if(panel==Panel.End)ContinueAfter();
                 else if(panel==Panel.License)Open(Panel.Settings);
                 else if(panel==Panel.Again)Open(Panel.Pause);
-                else if(panel==Panel.Pause||panel==Panel.Journal||!playing)Open(Panel.None);
+                else if(panel==Panel.Pause||panel==Panel.Journal||panel==Panel.Trails||!playing)Open(Panel.None);
                 else Open(Panel.Pause);
             }
             else if(photo)ShowPhoto(false);
@@ -209,7 +209,7 @@ namespace Hummer.Game
             ManualAim();
             // The route may turn around a building before reaching the goal.
             var p=player.position;
-            var target=round?.HasTarget==true?round.Target:walk?.HasTarget==true?walk.Waypoint:p;
+            var target=round?.HasTarget==true?round.Target:walk!=null && (walk.Guiding||walk.LeafClose)?walk.GuideTurn:p;
             pitch=0;
             inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
         }
@@ -246,6 +246,7 @@ namespace Hummer.Game
             if(!portal&&down(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(panel!=Panel.None)
             {
+                if(down(KeyCode.N)&&panel==Panel.Trails){Open(Panel.None);return;}
                 if((down(KeyCode.M)&&panel==Panel.Journal)||(panel==Panel.Pause&&(down(KeyCode.Pause)||down(KeyCode.Tab)))){Open(Panel.None);return;}
                 if(down(KeyCode.Return)||down(KeyCode.KeypadEnter))
                 {
@@ -273,6 +274,7 @@ namespace Hummer.Game
             if(walk!=null&&down(KeyCode.V)){ShowPhoto(!photo);return;}
             if(walk!=null&&!photo)
             {
+                if(down(KeyCode.N)&&walk.FreeRoam&&!motor.InRoom){Open(Panel.Trails);return;}
                 if(down(KeyCode.M)){Open(Panel.Journal);return;}
                 if(down(KeyCode.O)){walk.FreeRoam=!walk.FreeRoam;return;}
                 if(down(KeyCode.B)){AdventureShortcut(KeyCode.B);return;}

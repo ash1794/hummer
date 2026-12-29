@@ -242,6 +242,19 @@ namespace Hummer.Game
             answerUntil = Time.unscaledTimeAsDouble + 1.04;
         }
 
+        internal void Leaf(LeafChase.Contact contact, float side)
+        {
+            if(silent)return;
+            float pan=Mathf.Clamp(side,-1,1)*.52f;
+            if(contact==LeafChase.Contact.Pin)
+            {
+                Effect("brush",1.12f,pan);
+                Effect("settle",.73f,pan);
+            }
+            else if(contact==LeafChase.Contact.Rustle || contact==LeafChase.Contact.Flush)
+                Effect("brush",contact==LeafChase.Contact.Flush?.78f:.52f,pan);
+        }
+
         public void Cue(string id, float scale = 1f)
         {
             if (silent || string.IsNullOrEmpty(id) || !(scale > 0)) return;

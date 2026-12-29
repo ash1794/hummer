@@ -6,7 +6,7 @@ using static Hummer.Game.AdventureData;
 namespace Hummer.Game
 {
     /// <summary>The saved adventure, advanced by the same fixed tick as the player motor.</summary>
-    public sealed class CampusAdventure : IDisposable
+    public sealed partial class CampusAdventure : IDisposable
     {
         const double Finale=6;
         readonly AdventureData map;
@@ -58,7 +58,7 @@ namespace Hummer.Game
         public int Combo => combo.Count;
         public int Total => combo.Total;
         public float Remaining => combo.Remaining;
-        public string Score => Ending?"":combo.Score;
+        public string Score => Ending||Practising?"":combo.Score;
         public string Link => combo.Link;
         public int ScoreEvent => combo.Event;
         public string ScoreKind => combo.Kind;
@@ -113,6 +113,7 @@ namespace Hummer.Game
         // unobstructed approach. Never brake on a sideways pass or a ledge.
         internal float Approach(Vector2 travel)
         {
+            if(LeafClose)return Stalk(travel);
             if(free || !HasTarget || TargetType!="cat" || map.friends[TargetIndex].ledge)return 0;
             var to=Target-player;
             if(Mathf.Abs(to.y)>.55f || to.sqrMagnitude>46.24f)return 0;
@@ -130,6 +131,7 @@ namespace Hummer.Game
             get
             {
                 if(inside!=null || Ending || motor==null)return null;
+                if(LeafClose && Distance(player,LeafPoint)<8)return LeafPoint+Vector3.up*.16f;
                 if(friends?.PlayTarget is Vector3 ball && Distance(ball,player)<7.6f &&
                    motor.Sight(player+Vector3.up*.43f,ball,.1f,.015f)>.99f)return ball;
                 if(nearby!=null)return nearby.at+Vector3.up*.46f;
@@ -146,7 +148,7 @@ namespace Hummer.Game
         }
         public Vector3 Target { get; private set; }
         public Vector3 Waypoint => HasTarget?trail.Next(grounded,Target,state.target):Target;
-        public bool HasTarget => !Ending && inside==null && state.target!=null && (!free || !StoryTarget(TargetType));
+        public bool HasTarget => !Ending && !OnRounds && inside==null && state.target!=null && (!free || !StoryTarget(TargetType));
         public string TargetType => state.target?.type??"";
         public int TargetIndex => state.target?.index??-1;
         internal CampusFriends Residents => friends;
@@ -169,8 +171,12 @@ namespace Hummer.Game
                 blockedAction=queuedAction;
                 if (wasAir || jumpQueued) ignoreJump=true;
                 playmate=-1;
+                practice=-1;
+                OutingEnded=false;
+                ResetLeaf();
                 leadUntil=0;
                 free=slot.Roaming=value;
+                if(value && leafView!=null)OfferRounds();
                 ClearPrompt();
                 journal=null;
             }
@@ -203,6 +209,7 @@ namespace Hummer.Game
                 outside.transform.SetParent(parent,false);
                 friends=new CampusFriends(outside.transform,map,state,motor,sight);
                 wings=new CampusWings(outside.transform,map,state);
+                leafView=new LeafView(outside.transform);
                 if (motor!=null) prints=new CampusPrints(outside.transform,motor);
                 listeners=new CampusListeners(parent,map,sight);
             }
@@ -265,6 +272,7 @@ namespace Hummer.Game
             listeners?.Dispose();
             friends?.Dispose();
             wings?.Dispose();
+            leafView?.Dispose();
             prints?.Dispose();
             if (outside!=null) UnityEngine.Object.Destroy(outside);
         }
@@ -309,6 +317,12 @@ namespace Hummer.Game
             else
             {
                 if (!state.Valid(map,type,index)) return false;
+                if(free && !StoryTarget(type))
+                {
+                    Rounds.follow=-1;
+                    practice=-1;
+                    ResetLeaf();
+                }
                 state.target=new AdventureSave.Mark(type,index);
                 if (StoryTarget(type)) FreeRoam=false;
             }
@@ -328,6 +342,8 @@ namespace Hummer.Game
             int index=map.RoomIndex(slug);
             if (index<0 || Ending) return -1;
             if (inside?.slug==slug) return index;
+            practice=-1;
+            ResetLeaf();
             inside=map.rooms[index];
             door=null;
             Area=inside.name;
@@ -561,7 +577,14 @@ namespace Hummer.Game
             lastAction=action;
             lastAge=age;
             if (carried) action="";
-            if (start && !carried && !Ending) combo.Start(action,!free && nearby?.action==action?nearby:null);
+            bool hunting=OnRounds;
+            bool leafJump=hunting && action=="pounce" && (LeafClose ||
+                (LeafRound.Valid(Patch) && Distance(position,LeafRound.Sites[Patch])<11.6f));
+            bool leafCall=LeafClose && (Practising || Rounds.CallWind) && action=="meow";
+            bool leafNap=NapReady && action=="nap";
+            LeafEvent=LeafChase.Contact.None;
+            if (start && !carried && !Ending && !Practising && !leafJump && !leafCall && !leafNap)
+                combo.Start(action,!free && nearby?.action==action?nearby:null);
             var p=position;
             Area=inside?.name??map.AreaAt(p);
             door=null;
@@ -583,7 +606,11 @@ namespace Hummer.Game
                 {
                     saveAge+=dt;
                     if (!airborne) foreach (var entry in map.rooms) if (entry.Near(p)) { door=entry; break; }
-                    Collect(p,airborne || splash);
+                    if(!Practising)Collect(p,airborne || splash);
+                    calm=!moving && !airborne && speed<.08f ? calm+dt : 0;
+                    if(hunting)
+                        StepLeaves(dt,p,airborne,landed,missed || splash || caught || ignoreJump,
+                            leafJump && start && !wasAir,leafCall && start,leafNap && start,action,age,commitVisuals);
                     if (free) ClearPrompt();
                     else if(!ResolvePounce(p,airborne,landed,missed || splash || caught))
                         Interact(p,action,age,airborne || splash,caught && !landed);
@@ -599,7 +626,7 @@ namespace Hummer.Game
                 if(!tagged && friends?.Tagged==true)
                 {
                     wings?.Burst(friends.GuidePosition,true);
-                    if(!Ending && TargetType=="cat" && Request=="")
+                    if(!Ending && !Practising && TargetType=="cat" && Request=="")
                     {
                         // Only a fresh invitation starts a run. A resume has
                         // the friend already at sunset and can't pay twice.
@@ -609,7 +636,8 @@ namespace Hummer.Game
                 sinceTrail+=dt;
                 if(commitVisuals)
                 {
-                    prints?.Step(time,sinceTrail,player,HasTarget?trail.Path(grounded,Target,state.target):null);
+                    prints?.Step(time,sinceTrail,player,TrailAhead?trail.Path(grounded,RoutePoint,leafMark):
+                        HasTarget?trail.Path(grounded,Target,state.target):null);
                     sinceTrail=0;
                 }
                 wings?.Step(time,dt,player,HasTarget && TargetType=="butterfly"?TargetIndex:-1,EndingTime,commitVisuals);
@@ -628,8 +656,8 @@ namespace Hummer.Game
                     if(reply!=""){Message=reply;messageTime=2.65f;}
                 }
             }
-            if (!Ending)
-                combo.Step(dt,action,age,speed,airborne && !wasAir && !ignoreJump,airborne,landed,caught,missed || splash,context);
+            if (!Ending && !Practising)
+                combo.Step(dt,action,age,speed,airborne && !wasAir && !ignoreJump && !leafJump,airborne,landed,caught,missed || splash,context);
             if (airborne || landed || missed || splash) jumpQueued=false;
             if (landed || missed || splash) ignoreJump=false;
             wasAir=airborne;

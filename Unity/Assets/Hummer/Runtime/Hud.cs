@@ -164,6 +164,11 @@ namespace Hummer.Game
             float floor=touch?PadFloor:h;
             string wanted=late?ClassPrompt:walk.SuggestedMove;
             string hint=late?round.Hint:walk.Hint;
+            if(!late && walk.OnRounds)
+            {
+                wanted=walk.LeafClose?"pounce":walk.NapReady?"nap":"";
+                hint=walk.LeafHint(touch);
+            }
             bool leading=!late && hint=="" && wanted=="" && walk.RouteHint!="";
             string msg=late?round.Message:walk.Message;
             if(late)
@@ -198,23 +203,23 @@ namespace Hummer.Game
             else
             {
                 float span=Slim?194:248;
-                string task=motor.InRoom?walk.Area:walk.FreeRoam&&!walk.HasTarget?
+                string task=motor.InRoom?walk.Area:walk.OnRounds?walk.PatchName:walk.FreeRoam&&!walk.HasTarget?
                     wingCount.Get(walk.Butterflies,static n=>n+" / 30 butterflies"):walk.Objective;
-                if(time<7&&!motor.InRoom&&walk.DoorSlug==""&&string.IsNullOrEmpty(hint))
+                if(time<7&&!walk.OnRounds&&!motor.InRoom&&walk.DoorSlug==""&&string.IsNullOrEmpty(hint))
                 {
                     if(walk.FreeRoam&&!walk.HasTarget)hint="Find butterflies. Earn coins for bandanas.";
                     else if(!walk.FreeRoam&&walk.TargetType=="cat" && walk.Friends==0)hint=touch?"Walk up to Chai, then meow.":"Walk up to Chai. Press E to meow.";
                 }
-                bool guide=walk.HasTarget;
+                bool guide=walk.Guiding||walk.LeafClose;
                 var taskBounds=R(x,y,span,58);
                 if(guide)goalHeader=taskBounds;
                 if(Button(taskBounds,""))
                 {
                     if(guide)FaceGoal();
-                    else Open(Panel.Journal);
+                    else Open(walk.OnRounds?Panel.Trails:Panel.Journal);
                 }
                 string mission=walk.Friends<5?invitationCount.Get(walk.Friends,static n=>"INVITE 5 CATS     "+n+" / 5"):"SUNSET CATNAP";
-                Label(R(x+14,y+3,span-25,20),walk.FreeRoam?"FREE ROAM":mission,13,Gold,display,TextAnchor.MiddleLeft);
+                Label(R(x+14,y+3,span-25,20),walk.OnRounds?LeafCaption():walk.FreeRoam?"FREE ROAM":mission,13,Gold,display,TextAnchor.MiddleLeft);
                 Head(R(x+14,y+24,span-(guide?54:26),34),task,22,Milk);
                 if(guide)
                 {
@@ -222,7 +227,11 @@ namespace Hummer.Game
                     Label(R(x+span-35,y+18,25,25),touch?"›":"X",touch?20:14,Gold,display);
                 }
                 if(Button(R(x,y+65,75,39),touch?"Map":"Map   M",false,15))Open(Panel.Journal);
-                Chip(R(x+82,y+65,105,39),coinCount.Get(walk.Coins,static n=>n+" coins"),15);
+                if(walk.FreeRoam&&!motor.InRoom)
+                {
+                    if(Button(R(x+82,y+65,span-82,39),TrailButton(),false,14))Open(Panel.Trails);
+                }
+                else Chip(R(x+82,y+65,105,39),coinCount.Get(walk.Coins,static n=>n+" coins"),15);
                 if(Button(R(right-77,y+50,77,40),touch?"Photo":"Photo   V",false,15))ShowPhoto(true);
                 string change=walk.FreeRoam?(touch?"Adventure":"Adventure   O"):(touch?"Free roam":"Free roam   O");
                 if(!Slim&&Button(R(right-213,y,128,42),change,walk.FreeRoam,15))walk.FreeRoam=!walk.FreeRoam;
@@ -257,23 +266,23 @@ namespace Hummer.Game
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
             float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
-            bool mark=late?round.HasTarget&&(round.Count==0||round.Elapsed-photoAt>=.62f||wanted!=""&&wanted!="jump"):walk.HasTarget;
+            bool mark=late?round.HasTarget&&(round.Count==0||round.Elapsed-photoAt>=.62f||wanted!=""&&wanted!="jump"):walk.Guiding;
             if(mark)
             {
-                Vector3 dest=late?round.Target:walk.Waypoint;
+                Vector3 dest=late?round.Target:walk.GuideTurn;
                 Vector3 centre=eye.WorldToScreenPoint(dest+Vector3.up*(late?2.94f:.86f));
-                float m=Vector3.Distance(player.position,late?round.Target:walk.Target)*.6f;
+                float m=Vector3.Distance(player.position,late?round.Target:walk.RoutePoint)*.6f;
                 float pos=centre.x/Scale;
                 if(centre.z<0)pos=pos>Width*.5f?0:w;
                 bool preview=late&&round.Count>0&&round.Upcoming!="";
-                float mw=late?(preview?144:82):Mathf.Clamp(92+walk.TrailLabel.Length*8,148,Mathf.Min(254,right-x));
+                float mw=late?(preview?144:82):Mathf.Clamp(92+walk.GuideName.Length*8,148,Mathf.Min(254,right-x));
                 bool offLeft=pos<x, offRight=pos>right;
                 if(leading)
                 {
                     // The existing marker is also a button. Teach one turn,
                     // then name the place as soon as its route is in view.
                     hint=(offLeft || offRight || centre.z<=0) && !expanded
-                        ? turnCue.Get((walk.TrailLabel,touch),static k=>k.touch?"Tap "+k.title+" to turn":"X   Turn toward "+k.title)
+                        ? turnCue.Get((walk.GuideName,touch),static k=>k.touch?"Tap "+k.title+" to turn":"X   Turn toward "+k.title)
                         : walk.RouteHint;
                 }
                 // Keep the direction visible until the jump cue can replace
@@ -286,7 +295,7 @@ namespace Hummer.Game
                     float minY=y+(late?57:68);
                     if(!late)
                     {
-                        if(left<x+195)minY=y+112;
+                        if(left<x+(walk.FreeRoam&&!Slim?248:195))minY=y+112;
                         if(left+mw>right-85)minY=Mathf.Max(minY,y+98);
                         if(walk.Score.Length>0)minY=Mathf.Max(minY,y+164);
                     }
@@ -295,7 +304,7 @@ namespace Hummer.Game
                     float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
                     // Keep the marker above the residents. From the entrance
                     // the whole sunset gathering fits behind one label.
-                    bool residents=!late && (walk.TargetType=="cat" || walk.TargetType=="stage");
+                    bool residents=!late && !walk.OnRounds && (walk.TargetType=="cat" || walk.TargetType=="stage");
                     float lift=(late||residents) && centre.z>0 && !offLeft && !offRight ? 44 : 0;
                     float baseY=Mathf.Clamp(h-centre.y/Scale-lift,minY,Mathf.Max(minY,floor-reserve));
                     var bounds=R(left,baseY,mw,34);
@@ -305,7 +314,7 @@ namespace Hummer.Game
                     if(!crossing&&baseY+34<floor-93)
                     {
                         if(!expanded&&!photo)goalCue=bounds;
-                        string title=late?(preview?KeyHint(round.Upcoming,false):""):walk.TrailLabel;
+                        string title=late?(preview?KeyHint(round.Upcoming,false):""):walk.GuideName;
                         Chip(bounds,MarkerText(title,m,offLeft?-1:offRight?1:0),14);
                     }
                 }
@@ -346,6 +355,8 @@ namespace Hummer.Game
                     string primary=prompt?wanted:"meow";
                     MoveButton(R(bx,floor-100,98,64),primary,KeyHint(primary,false),!leading,19);
                     string secondary=primary=="jump"?"meow":"jump";
+                    if(!expanded && walk.CanFlush)
+                        MoveButton(R(bx-80,floor-153,74,50),"meow","Meow",false,15);
                     MoveButton(R(bx-80,floor-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
                     ControlButton(R(bx+8,floor-161,90,49),expanded?"Close":"Moves",false,16,PadCommand.Menu);
                 }
@@ -394,6 +405,7 @@ namespace Hummer.Game
             if(panel==Panel.End){Fill(R(0,0,w,h),Ink);EndPage();return;}
             Fill(R(0,0,w,h),new Color(.025f,.084f,.097f,panel==Panel.Rules?.94f:.82f));
             if(panel==Panel.Journal){JournalPage();return;}
+            if(panel==Panel.Trails){TrailPage();return;}
             if(panel==Panel.License)
             {
                 var rect=R(Left,Top+57,w-2*Left,h-2*Top-62);
@@ -457,9 +469,9 @@ namespace Hummer.Game
                     touch?"Tap the marker to face the next turn.":"X   Face the next turn or use a door.",
                     touch?"Tap the gold move to invite a cat.":"Q   Show move names or just the keys.");
                 Guide(4,"Free roam   ·   No timer",
-                    "Find butterflies for coins. Dress in Pause.",
-                    "Try Lounge › Stretch. Rest to bank a combo.",
-                    "Adventure and Free roam share a save.");
+                    touch?"Tap Pounce to pin a leaf.":"F   Pounce to pin a leaf.",
+                    "Three pins mark a patch. Nap after three.",
+                    touch?"Tap Trails to pick a route or practise.":"N   Trails, shortcuts and practice.");
                 var keys=Row(6);
                 Label(R(x,keys.y,width,step*.46f),touch?"Steer with your left thumb. Drag to look.":"WASD   Move    Shift   Run    Space   Jump",16,Ink,display);
                 Label(R(x,keys.y+step*.46f,width,step*.46f),touch?"Tap to hop. Hold, then release to leap.":"Drag to look    M   Map    O   Switch modes",16,Ink,display);
@@ -491,7 +503,7 @@ namespace Hummer.Game
             }
             else if(panel==Panel.Again)
             {
-                Label(Row(0,3),"Starting a new adventure replaces the saved walk, coins and invitations on this device. Your class record stays.",18,Ink,reading,TextAnchor.MiddleLeft,true);
+                Label(Row(0,3),"Starting a new adventure replaces the saved walk, trails, coins and invitations on this device. Your class record stays.",18,Ink,reading,TextAnchor.MiddleLeft,true);
                 if(Button(Row(4),"Keep this walk",true))Back();
                 if(Button(Row(5),"New adventure"))Enter(Place.Adventure,true);
             }
@@ -572,7 +584,11 @@ namespace Hummer.Game
                     Fill(R(a-r-2,b-r-2,r*2+4,r*2+4),Milk,r+2);
                     Fill(R(a-r,b-r,r*2,r*2),c,r);
                 }
-                if(walk.HasTarget)Mark(walk.Target,Rust,10);
+                if(walk.FreeRoam && !motor.InRoom)
+                    for(int i=0;i<LeafRound.Count;i++)
+                        if(walk.Rounds.Familiar(i)||walk.Patch==i)
+                            Mark(LeafRound.Sites[i],walk.Rounds.Marked(i)?Pigment(0x177663):Gold,5);
+                if(walk.Guiding)Mark(walk.RoutePoint,Rust,10);
                 if(!motor.InRoom)Mark(player.position,Pigment(0x0788bf),9);
                 x+=mapWidth+22;
             }
@@ -622,8 +638,8 @@ namespace Hummer.Game
                 string space=k.compact?"   ":"   ·   ";
                 return k.cats+"/5 cats"+space+k.wings+"/30 wings"+space+k.perches+"/6 perches";
             }),16,Ink,display);
-            Label(R(x,bottom+35,span,29),journalOutfit.Get((walk.Coins,walk.BandanaName),
-                static k=>k.coins+" coins    ·    Bandana    "+(k.name==""?"Off":k.name)),15,Rust,display);
+            Label(R(x,bottom+35,span,29),journalOutfit.Get((walk.LifetimeCoins,walk.BandanaName),
+                static k=>k.coins+" earned    ·    Bandana    "+(k.name==""?"Off":k.name)),15,Rust,display);
             Bandanas(R(x,bottom+70,span,41));
         }
 
@@ -633,7 +649,7 @@ namespace Hummer.Game
             for(int i=-2;i<=3;i++)
             {
                 string text=i==-2?"Off":AdventureSave.Name(i);
-                if(i>=0&&walk.Coins<AdventureSave.Costs[i])text=Prices[i];
+                if(i>=0&&walk.LifetimeCoins<AdventureSave.Costs[i])text=Prices[i];
                 // Short labels leave room for Peacock and Marigold on a small phone.
                 float wide=unit*(i<0?.83f:i<2?.96f:1.21f);
                 if(Button(R(x,row.y,wide,row.height),text,walk.Bandana==i,13,true))

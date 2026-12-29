@@ -24,7 +24,7 @@ namespace Hummer.Game.Editor
                 if(!loaded(typeof(AudioClip),key))return "Missing sound "+key;
             foreach(string key in new[]{"Daylight","StudioFloor","Print","Grounding","HummerFur","HummerCampus",
                 "FittedSkin","FittedCoat","FittedWhiskers",
-                "CampusPawprints","CampusSunwing","ClassFabric","ClassGround"})
+                "CampusPawprints","CampusLeaf","CampusSunwing","ClassFabric","ClassGround"})
                 if(!loaded(typeof(Shader),key))return "Missing runtime shader "+key;
             return null;
         }

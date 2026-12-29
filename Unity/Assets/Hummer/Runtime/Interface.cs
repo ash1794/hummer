@@ -444,7 +444,7 @@ namespace Hummer.Game
             if(ModeButton(R(x,ClassFirst?y:nextRow,width,row),ClassFirst?"Enter":"T","Late to class","45s",ClassFirst?invitation:"Jump. Pose. Stop 8 students for photos."))Enter(Place.Class);
             y=nextRow;
             y+=row+gap;
-            if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Find butterflies. Earn coins for bandanas."))Enter(Place.Adventure,explore:true);
+            if(ModeButton(R(x,y,width,row),"O","Free roam","No timer","Stalk a leaf. Mark three patches. Nap."))Enter(Place.Adventure,explore:true);
             y+=row+gap;
             float half=(width-gap)*.5f;
             if(ModeButton(R(x,y,half,secondary),"H","Meet Hummer",""))Enter(Place.Studio);
