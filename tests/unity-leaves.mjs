@@ -177,7 +177,7 @@ try {
     else await trails()
     if(tour==='tour'||tour==='campus'){
       const {run}=await import('./studio/leaf-tour.mjs')
-      await run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,until,record,w,h,mobile,goal:tour==='campus'?6:3})
+      await run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,until,record,w,h,mobile,ready,goal:tour==='campus'?6:3})
     }
   }
 } catch(err){

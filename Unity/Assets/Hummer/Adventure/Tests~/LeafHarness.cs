@@ -162,10 +162,94 @@ namespace Hummer.Game
             Console.WriteLine($"Checked {checkedPoints} reachable redirects and an outer ring of rejected calls");
         }
 
+        // The same 100 gusts with four input policies. Turning and waiting
+        // must stay viable. Walking into a hard gust or calling once should
+        // usually help. A permanently held direction and jump cannot solve it.
+        enum Plan { Turn, Wait, Pursue, Call, Mash }
+        static void Choices(CampusMotor cat)
+        {
+            int[] times=new int[5], completions=new int[5], active=new int[5];
+            const int samples=25, sites=4, total=samples*sites;
+            var leaf=new LeafChase();
+            for(int id=1;id<=sites;id++)
+            for(int seed=0;seed<samples;seed++)
+            for(Plan plan=Plan.Turn;plan<=Plan.Mash;plan++)
+            {
+                var site=LeafRound.Sites[id];
+                leaf.Reset(site,3,(seed*13+id*7)*5,LeafRound.Winds[id]);
+                cat.Reset(site-Vector3.forward*4.12f,0);
+                int next=10,until=0,pins=0,tick=0;
+                bool turning=false,called=false,walked=false;
+                var move=Vector2.zero;
+                for(;tick<50*60 && pins<LeafRound.Pins;tick++)
+                {
+                    bool call=false,launch=false;
+                    var p=Flat(cat.Position);
+                    var heading=Head(cat.Heading);
+                    if(tick>=next && cat.Grounded && !leaf.Pinned)
+                    {
+                        var aim=leaf.Aim(p,cat.Heading);
+                        var d=leaf.At-p;
+                        if(plan==Plan.Mash || aim!=Vector2.zero && (plan!=Plan.Wait || !leaf.Drifting))
+                        {
+                            launch=cat.Pounce(aim);
+                            until=tick;
+                            next=tick+(plan==Plan.Mash?41:62);
+                        }
+                        else if(plan==Plan.Call && !called && leaf.CanCall && leaf.HasRoom(p) && leaf.Crossing(p))
+                        {
+                            called=call=true;
+                            until=tick;
+                            next=tick+15;
+                        }
+                        else if((plan==Plan.Pursue || plan==Plan.Call) && d.magnitude>5.2f &&
+                                (!leaf.Drifting || leaf.Crossing(p)))
+                        {
+                            walked=true;
+                            turning=false;
+                            move=d.normalized;
+                            until=tick+Math.Min(45,(int)((d.magnitude-4.1f)*13));
+                            next=until+6;
+                        }
+                        else if(Vector2.Dot(heading,d.normalized)<.993f)
+                        {
+                            // Sample the bearing once, as the X shortcut does.
+                            turning=true;
+                            move=d.normalized*.27f;
+                            until=tick+34;
+                            next=tick+36;
+                        }
+                        else next=tick+12;
+                    }
+                    if(tick<until && turning && Vector2.Dot(move.normalized,heading)>.998f)until=tick;
+                    cat.Step(Dt,tick<until?move:Vector2.zero,false);
+                    var contact=leaf.Step(Dt,Flat(cat.Position),cat.Heading,launch,call,cat.Jumping,
+                        cat.Landed,cat.Missed||cat.Splash,Math.Abs(cat.Position.y-site.y)<.11);
+                    if(contact==Contact.Pin)pins++;
+                }
+                int i=(int)plan;
+                times[i]+=tick;
+                if(pins==LeafRound.Pins)completions[i]++;
+                if(plan==Plan.Call?called:walked)active[i]++;
+            }
+            for(int i=0;i<times.Length;i++)
+            {
+                Console.WriteLine($"{(Plan)i}: {completions[i]}/{total} in {times[i]/(60f*total):F1}s mean, {active[i]} used a step or call");
+                Assert(i==(int)Plan.Mash?completions[i]==0:completions[i]==total,"broken approach "+(Plan)i);
+            }
+            int steps=active[(int)Plan.Pursue],calls=active[(int)Plan.Call];
+            Assert(steps>total/2 && steps<total && calls>total/2 && calls<total,
+                "later gusts need a mix of reach and pursuit");
+            Assert(times[(int)Plan.Wait]>times[(int)Plan.Turn] &&
+                times[(int)Plan.Turn]>times[(int)Plan.Pursue] &&
+                times[(int)Plan.Turn]>times[(int)Plan.Call],"no benefit to intercepting, walking or calling");
+        }
+
         public static void Main(string[] args)
         {
             var cat=new CampusMotor(new CampusGround(File.ReadAllBytes(args[0])));
             Redirects();
+            Choices(cat);
             for(int i=0;i<LeafRound.Count;i++)
             {
                 Boundaries(cat,i);

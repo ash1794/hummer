@@ -8,7 +8,9 @@ A player could already pounce, nap, visit rooms and collect coins. The question 
 
 Two early tests changed the rules. A five-minute script could turn, wait for gold and pin 98 of 98 times without chasing anything. Later winds now sometimes carry the leaf beyond one leap. A call can bend a moving leaf once in each patch. The other choice is to cut it off or follow it. A single 15-coin fare also paid for the next full trip after every three pins. A long trip now costs 25, enough to make the intervening walk worth considering.
 
-An early approach assist made a 1.6-second walk too short to greet Chai. Braking now eases off before the ordinary walk past an in-range leaf. Another test caught the Pounce prompt hiding the active Groom key. Keep the original story, movement and pose checks alongside the new hunt replay.
+In a second pass we replayed the same 100 later hunts using five input strategies. A step helped on only 41 of the first 100 pursuit runs. We tried an extra roll along the far edge, but that made waiting take up to 27.5 seconds. The chosen change varies the sweep as the leaf escapes a paw. Hummer can still turn and wait, but there is more reason to close the gap, redirect a gust or catch a moving leaf. The [strategy test](Unity/Assets/Hummer/Adventure/Tests~/LeafHarness.cs) checks those alternatives. Its timings measure controls and wind, not enjoyment.
+
+An early approach assist made a 1.6-second walk too short to greet Chai. Braking now eases off before the ordinary walk past an in-range leaf. Another test caught the Pounce prompt hiding the active Groom key. A sideways phone also put the hint across Hummer’s ears. A wide layout now fits it between the two thumbs. A short, narrow one borrows the receipt row. Keep the original story, movement, safe-area and pose checks alongside the new hunt replay.
 
 ## Fitting the new Hummer to the existing game · 29 December 2026
 

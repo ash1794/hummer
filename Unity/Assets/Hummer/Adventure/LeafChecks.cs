@@ -15,6 +15,7 @@ namespace Hummer.Game
             try
             {
                 var motor=new CampusMotor(body.transform);
+                HintChecks();
                 SaveChecks(motor);
                 InterruptionChecks(motor,body.transform);
                 WalkToChai(motor,body.transform);
@@ -27,6 +28,24 @@ namespace Hummer.Game
         static void VerifyLeaf(bool value,string note)
         {
             if(!value)throw new InvalidOperationException("Leaf rounds: "+note);
+        }
+
+        static void HintChecks()
+        {
+            // Effective game coordinates from portrait and landscape phone
+            // captures, plus a short screen with a left notch and home bar.
+            foreach(var p in new[]{(1060,508,18,508),(1099,508,18,508),(356,632,18,632),
+                                   (453,878,18,878),(800,508,47,464),(658,878,18,878)})
+            {
+                int right=p.Item1-18;
+                Rect tip=CampusGame.HuntHint(p.Item3,right,p.Item2,p.Item4,129,50,out bool upper);
+                VerifyLeaf(tip.xMin>=p.Item3 && tip.xMax<=right && tip.yMax<=p.Item4,"unsafe hint");
+                if(upper)VerifyLeaf(tip.y>=129 && tip.yMax<p.Item2*.43f,"hint over leaf");
+                else if(tip.yMax>p.Item4-161)
+                    VerifyLeaf(tip.y>=p.Item4-85 && tip.xMin>=p.Item3+132 &&
+                        tip.xMax<=right-178,"hint over cat or thumbs");
+                else VerifyLeaf(tip.y>=p.Item2*.75f,"hint over Hummer");
+            }
         }
 
         static void SaveChecks(CampusMotor motor)

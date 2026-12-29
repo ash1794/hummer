@@ -269,6 +269,10 @@ namespace Hummer.Game
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
             float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
+            bool huntTip=touch && !late && walk.OnRounds && !expanded && !motor.Jumping &&
+                !motor.InRoom && walk.DoorSlug=="" && !string.IsNullOrEmpty(hint);
+            bool tipAbove=false;
+            Rect tip=huntTip?HuntHint(x,right,h,floor,messageY,hint.Length,out tipAbove):default;
             if(!late && walk.LeafClose && !expanded && !walk.LeafPinned && !motor.Jumping)
             {
                 Vector3 screen=eye.WorldToScreenPoint(walk.LeafPoint);
@@ -313,7 +317,7 @@ namespace Hummer.Game
                         if(left+mw>right-85)minY=Mathf.Max(minY,y+98);
                         if(walk.Score.Length>0)minY=Mathf.Max(minY,y+164);
                     }
-                    if(!string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
+                    if(tipAbove || !string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
                     // Keep the touch target above Moves, hints and the door prompt.
                     float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
                     // Keep the marker above the residents. From the entrance
@@ -381,6 +385,10 @@ namespace Hummer.Game
                         Move a=moves[i];
                         ControlButton(R(right-280+94*(i%3),floor-318+50*(i/3),90,46),a.label,a.id==(chosePose?pose:wanted),15,PadCommand.Choose,a.id);
                     }
+                }
+                else if(huntTip)
+                {
+                    if(!tipAbove||string.IsNullOrEmpty(msg))Chip(tip,hint,16);
                 }
                 else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,floor-211);
             }

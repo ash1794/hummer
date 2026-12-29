@@ -66,7 +66,17 @@ namespace Hummer.Game
             return player+(inward*projection+across*Sqrt(Max(0,1-projection*projection)))*CallRange;
         }
 
-        void Lift(Vector2 player,Vector2 ahead,bool called,bool escaped)
+        bool CarriesAcross(bool fromPaws)
+        {
+            bool lateral=wind==LeafRound.Air.Crosswind;
+            if(difficulty<2 && wind==LeafRound.Air.Breeze)return false;
+            // A later gust can sweep a just-released leaf to the other
+            // side. Ordinary lifts can still bring it back within reach.
+            if(fromPaws && difficulty>=2 && ((gust&1)==0 || lateral))return true;
+            return gust%3==0 || (lateral && gust%3==2);
+        }
+
+        void Lift(Vector2 player,Vector2 ahead,bool called,bool escaped,bool fromPaws=false)
         {
             ++gust;
             // On a pin, keep the next leaf near the player's forward arc.
@@ -90,15 +100,13 @@ namespace Hummer.Game
             }
             else if((player-centre).sqrMagnitude>49)
                 target=centre+Rotate(ahead,sign*1.27f)*2.6f;
-            else if(!escaped && (difficulty>=2 || wind!=LeafRound.Air.Breeze) &&
-                (gust%3==0 || (wind==LeafRound.Air.Crosswind && gust%3==2)) &&
-                (player-centre).sqrMagnitude>1.54f)
+            else if(!escaped && CarriesAcross(fromPaws) && (player-centre).sqrMagnitude>1.54f)
             {
                 // Carry the leaf across the patch. The player can meet it
                 // while low, step into range after it lands, or spend a call.
                 // A quiet opening and a failed approach still get short hops.
                 var across=Rotate((centre-player).normalized,sign*(wind==LeafRound.Air.Crosswind?.73f:.46f));
-                target=player+across*(6.32f+.44f*Sin(gust*1.53f));
+                target=player+across*(6.53f+.82f*Sin(gust*1.53f));
             }
             target=centre+Vector2.ClampMagnitude(target-centre,Radius);
             if(!called && ((target-source).sqrMagnitude<3.5f || (target-player).sqrMagnitude<6.25f))
@@ -169,7 +177,7 @@ namespace Hummer.Game
                 pinned-=dt;
                 At=Vector2.Lerp(from,Next,SmoothStep(0,1,(.46f-pinned)/.14f));
                 if(pinned>0)return Contact.None;
-                Lift(player,ahead,false,false);
+                Lift(player,ahead,false,false,fromPaws:true);
                 return Contact.Rustle;
             }
             if(call && CanCall && !airborne && !interrupted && HasRoom(player))
