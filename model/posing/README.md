@@ -114,3 +114,41 @@ python3 -B model/posing/neutral.py /path/to/neutral /path/to/registered transfer
 ```
 
 The test requires matching quad topology, face labels, vertex counts and unchanged insert positions. If the neutral directory includes `corrective.npz`, both stored displacement arrays must match the double-precision endpoint differences exactly. It checks all linear blends by swept triangle bounds and adaptive separating axes with a 0.000004-unit guard. An unresolved pair fails. Bernstein bounds test corner orientation and folds. Edge extrema are measured against both endpoints. A separate 61-step float32 replay tests the actual positional corrective. The feet intentionally change horizontal position during this bind transfer. Apply the full corrective before using the registered motion palette. A simultaneous partial corrective and arbitrary animated pose is outside this test.
+
+## Combined contact review
+
+Use the [fitted cage and posed study](../portrait/README.md#fitted-pose),
+the Blender sweeps at the start of this page and the full recorded run above.
+Point `TRACKS` to the same [Unity capture](../validation/README.md) used for
+`take-01`. Run the fitted blink check separately. Use fresh evidence folders.
+
+```sh
+set -eu
+: "${TRACKS:?Set TRACKS to the recorded tracks.npz}"
+for tier in standard dense
+do
+  set --
+  if [ "$tier" = dense ]; then set -- --render; fi
+  python3 -B model/portrait/test_whiskers.py --cage checks/quad-study \
+    --study checks/posing/move-01 --recorded checks/recorded/take-01 \
+    --out "checks/fans-$tier" --floor --workers 4 "$@"
+done
+python3 -B model/validation/test_contact_review.py
+python3 -B model/validation/contact_review.py \
+  --cage checks/quad-study --study checks/posing/move-01 \
+  --segments checks/posing/move-01-between --quarters checks/posing/move-01-quarters \
+  --tracks "$TRACKS" --recorded checks/recorded/take-01 \
+  --sweep checks/recorded/take-01-between \
+  --whiskers checks/fans-standard --dense checks/fans-dense
+```
+
+This joins the reports by the actual input and output digests. A dropped tick,
+duplicated interval, failed control, stale tool, unverified floor response or
+mixed cage fails the review. The minimum capture is the 16 clips of 1.1.0.
+A new capture may add cases. If an intentional edit replaces an old clip,
+retain the old failure as a focused test before updating the coverage list.
+
+Linear vertex sweeps cover the straight path between two sampled skins.
+Quarter frames check additional points on the Blender joint path. Neither
+method covers an arbitrary nonlinear interpolation in Unity. Recheck the
+engine's final triangles, blinks, fur and wardrobe independently.

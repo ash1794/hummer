@@ -20,11 +20,11 @@ A quicker screen test can use `--width 960 --samples 12 --hairs 550000`. Use `--
 
 ## Fitted pose
 
-Start with the standing master above and follow the [retopology](../retopo/README.md), [bake](../bake/README.md) and [pose](../posing/README.md) checks. Every output directory must be new. Keep the evaluated positions for playback. Frame 1 is the bind and 244 shows a paw wash.
+Start with the standing master above and follow the [retopology](../retopo/README.md), [bake](../bake/README.md) and [pose](../posing/README.md) checks. Every output directory must be new. Keep the evaluated positions for playback. Frame 1 is the bind. Frame 426 brings the right paw to the muzzle.
 
 ```sh
 python3 -B model/portrait/test_assembly.py
-python3 -B model/retopo/make.py "$BASE" checks/quad-study --forepaw-web
+python3 -B model/retopo/make.py "$BASE" checks/quad-study --forepaw-web --facial-fit --nasal-span
 python3 -B model/bake/bake.py checks/quad-study/body.npz "$BASE/Hummer.npz" checks/atlas
 python3 -B model/portrait/albedo.py checks/atlas/body-uv.npz checks/colour \
   --body checks/quad-study/body.npz --headscale "$(cat "$BASE/headscale")"
@@ -33,8 +33,15 @@ python3 -B model/portrait/test_features.py --cage checks/quad-study
 "$BLENDER" --background --factory-startup --disable-autoexec -noaudio "$BASE/Hummer.blend" \
   --python-exit-code 1 -P model/portrait/fitted.py -- \
   checks/quad-study checks/atlas checks/colour checks/posing/move-01 checks/portrait-01 \
-  --frame 244 --views bust,pose,profile --width 1600 --hairs 2120000 --samples 32 --save
+  --frame 426 --views bust,pose,profile --width 1700 --hairs 2440000 --samples 36 \
+  --portrait-whiskers --save
 ```
+
+For the matching still, use frame 1, a different output directory and
+`--views bust,profile,sideface,three,face,pose,right,front,back`.
+Keep the same seed, cage, movement file and maps. Run the saved-pose checks
+on both directories. Follow the [combined contact review](../posing/README.md#combined-contact-review)
+before comparing with a build.
 
 The fitted scene uses the master cameras with the triangulated skin, packed colour and tangent textures, shaded inserts and pressure-sensitive whiskers. Roots follow their own triangle by barycentric coordinates. Rotation follows the closest rigid motion without stretching the hair. The saved `Hummer-Fitted.blend` is one posed still. Use the separate movement file for animation. The renderer compares mesh and bake hashes and independently replays the selected pose before accepting the measured skin positions. Use `--hairs 0` to inspect the surface alone. `--variant mobile` selects a smaller colour texture. Neither setting estimates frame time on a phone.
 

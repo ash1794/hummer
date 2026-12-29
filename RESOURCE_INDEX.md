@@ -6,6 +6,8 @@ Find a symptom with `npm run find -- "left thumb starts too fast"`. Open just th
 | --- | --- | --- |
 | Rebuild Hummer in grey, measure his face or recover the 1.1.0 pose | `model/form/README.md` · `model/form/study.py` | `model/form/baseline/capture.py` |
 | Check replacement skin for cuts during a turn, roll or wash | `model/posing/README.md#contact-between-samples` · `model/posing/continuity.py` | `model/posing/test_continuity.py` |
+| Verify the same fitted cat passed both rigs and both whisker sweeps | `model/posing/README.md#combined-contact-review` · `model/validation/contact_review.py` | `model/validation/test_contact_review.py` |
+| Render and check a locked-camera paw lift, including every saved frame | `model/portrait/README.md#locked-motion-study` · `model/validation/sequence.py` | `model/validation/test_sequence.py` |
 | Grey sculpt, retopology, baking, skinning and blind art review | `.agents/skills/character-sculpt/SKILL.md` · `.agents/skills/character-sculpt/references/checks.md` | `.agents/skills/character-sculpt/references/hummer.md` |
 | Rebuild a coated, posed portrait from the fitted mesh | `model/portrait/README.md` · `model/portrait/fitted.py` | `model/portrait/test_assembly.py` |
 | Offline body UVs, tangent normals, seam jumps or projection misses | `model/bake/README.md` · `model/bake/bake.py` | `model/bake/test_bake.py` |
