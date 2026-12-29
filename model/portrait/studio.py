@@ -68,7 +68,11 @@ def light(view):
         if old.type == 'LIGHT':
             bpy.data.objects.remove(old, do_unlink=True)
     close = view in PORTRAIT
-    bpy.data.objects['Floor'].hide_render = close
+    floor = bpy.data.objects.get('Floor')
+    if floor is not None:
+        floor.hide_render = close
+    elif not close:
+        raise ValueError('A full-body view needs a standing master with its floor')
     centre = (0, -2.115, 9.499)
     if close:
         lamp('Window', (-5.55,-7.45,14.6), centre, 934, 5.6, 6.3, (1.,.963,.887))

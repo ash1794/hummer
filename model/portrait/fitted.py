@@ -34,6 +34,7 @@ def arguments():
     ap.add_argument("--views", default="bust,profile,three")
     ap.add_argument("--device", choices=["auto", "cpu"], default="auto")
     ap.add_argument("--save", action="store_true")
+    ap.add_argument("--portrait-whiskers", action="store_true", help="Subdivide exposed whiskers for close stills")
     if "--" not in sys.argv:
         ap.error("Pass the folders after Blender --")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :])
@@ -120,7 +121,7 @@ def details(args, pose, rigid):
             shader.inputs["Subsurface Weight"].default_value = 0.09
             shader.inputs["Subsurface Scale"].default_value = 0.010
             me.materials.append(mat)
-    part = runtime_whiskers.build(args.cage, seed=args.seed)["Whiskers"]
+    part = runtime_whiskers.build(args.cage, seed=args.seed, render=args.portrait_whiskers)["Whiskers"]
     with np.load(args.cage / "body.npz") as data:
         binding = runtime_whiskers.motion_binding(data)
     part, pressure = runtime_whiskers.motion_pose(part, pose["body"], rigid, binding, floor=True)
@@ -209,6 +210,7 @@ def main():
         "variant": args.variant,
         "clearance": guard.stats if guard else None,
         "whisker_triangles": whiskers,
+        "portrait_whiskers": args.portrait_whiskers,
         "cheek_flex": pressure,
         "body_triangles": len(uv["f"]),
         "seed": args.seed,
