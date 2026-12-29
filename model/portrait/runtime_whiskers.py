@@ -43,10 +43,13 @@ _PAD_DEPTH_09 = (-1.54969, -1.55519, -1.55033, -1.51397, -1.44570,
 _PAD_DEPTH_10 = (-1.58990, -1.58251, -1.58253, -1.56320, -1.50484,
                  -1.58665, -1.57941, -1.58350, -1.57474, -1.53658,
                  -1.57261, -1.57638, -1.58031, -1.56615, -1.53197)
+_PAD_DEPTH_11 = (-1.58254, -1.58033, -1.58276, -1.56157, -1.49928,
+                 -1.58762, -1.58021, -1.58417, -1.57266, -1.53076,
+                 -1.58254, -1.58213, -1.58218, -1.56367, -1.52511)
 _PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08,
-             9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10}
+             9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10, 11: _PAD_DEPTH_11}
 
-# Mirrored mean normals at grazing follicles on the dense 10 pad.
+# Mirrored mean normals at grazing follicles on the dense pads.
 # The coarser triangles span a crease here. Their normals can turn a
 # shaft out of the plane of its neighbours. The pinna tips are asymmetric.
 _PAD_NORMAL_10 = {
@@ -57,6 +60,14 @@ _PAD_NORMAL_10 = {
     8: (.28322, -.95689, .06401),
     12: (.03013, -.99832, -.04943),
 }
+_PAD_NORMAL_11 = {
+    2: (-.01831, -.99593, .08819),
+    3: (.26398, -.85836, .43993),
+    4: (.40822, -.65067, .64025),
+    7: (-.04109, -.99904, -.01538),
+    8: (.33813, -.93917, .05886),
+}
+_PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11}
 _EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
 
@@ -125,7 +136,7 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None, render=False)
         embed, power = 3.0, 1.40
     elif ear_profile == 9:
         embed, power = 4.0, .90
-    elif ear_profile == 10:
+    elif ear_profile in (10, 11):
         embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
@@ -202,15 +213,19 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
         # closest depth profile at the same fifteen follicle positions.
         pad = [_seat(v, f, (side*x, z)) for x, z, *_ in whiskers._PAD]
         observed = np.array([seat[0][1] for seat in pad])
-        profile = min(_PROFILES, key=lambda k: np.linalg.norm(observed - _PROFILES[k]))
+        # The six inner roots sit on flatter skin and lose less depth
+        # during fitting. Weight them more to separate the 10 and 11 lips.
+        weights = np.tile([4., 4., 1., 1., 1.], 3)
+        profile = min(_PROFILES, key=lambda k: np.linalg.norm(weights * (observed - _PROFILES[k])))
+        normals = _PAD_NORMALS.get(profile, {})
         depth = _PROFILES[profile]
         guides = whiskers.face_guides(side, rand, profile=profile)
         for index, (uv, controls, radius) in enumerate(guides):
             seat = pad[index] if index < len(pad) else _seat(v, f, uv)
             handles = np.asarray(controls)
             fan = -1
-            if profile == 10 and index in _PAD_NORMAL_10:
-                normal = _unit(np.asarray(_PAD_NORMAL_10[index]) * [side, 1., 1.])
+            if index in normals:
+                normal = _unit(np.asarray(normals[index]) * [side, 1., 1.])
                 _lift_tangent(handles, normal)
             if index < len(depth):
                 fan = (0 if side < 0 else 3) + index//5
@@ -232,7 +247,7 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
                 tube['v'][:4] -= seat[1] * radius
             tubes.append(tube)
 
-        if profile == 10:
+        if profile in (10, 11):
             apex = np.asarray(_EAR_APEX_10[side])
         else:
             apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]

@@ -36,9 +36,9 @@ _BROW = (
 )
 
 
-def face_guides(side, rand, *, profile=10):
+def face_guides(side, rand, *, profile=11):
     """Yield follicle, three handles and radius for a pad, then its brow."""
-    if profile not in (6, 7, 8, 9, 10):
+    if profile not in (6, 7, 8, 9, 10, 11):
         raise ValueError("Unknown whisker profile")
     for index, (x, z, first, second, tip, radius) in enumerate(_PAD + _BROW):
         if profile < 9:
@@ -59,9 +59,9 @@ def face_guides(side, rand, *, profile=10):
         yield (side*x, z), handles, radius * rand(.92, 1.08)
 
 
-def ear_guides(side, rand, *, profile=10):
+def ear_guides(side, rand, *, profile=11):
     """Yield the offset from a pinna apex and handles in units of hair height."""
-    if profile not in (6, 7, 8, 9, 10):
+    if profile not in (6, 7, 8, 9, 10, 11):
         raise ValueError("Unknown whisker profile")
     heights = (.011, .028) if profile >= 9 else (.022, .053)
     radii = (.00030, .00057) if profile >= 9 else (.00040, .00076)
@@ -105,7 +105,7 @@ def _material():
     return material
 
 
-def apply(body, headscale=1.127, seed=941, *, profile=10):
+def apply(body, headscale=1.127, seed=941, *, profile=11):
     """Return one native hair object anchored to the unposed, world-space body."""
     import bpy
     from mathutils import Vector
