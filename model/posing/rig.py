@@ -139,7 +139,17 @@ class Rig:
         # gradually with the sternum and flank at the top of the limb.
         h = self.height(body,'Foreleg.'+side)
         influence = smooth((7.46-h)/3.42)
-        arm = np.linspace(4.74, 2.52, 8)
+        # A deeper elbow stretches the outside of the bend and crowds
+        # the cheek during a wash. Spread flexion further down the forearm
+        # and share the medial fold with the brisket as the section widens.
+        sleeve = np.unique(body['f'][body['z']=='Foreleg.'+side])
+        section = sleeve[np.abs(z[sleeve]-4.2)<.12]
+        if not len(section):
+            raise ValueError('Missing elbow depth section')
+        depth = smooth((np.ptp(self.v[section,1])-1.40)/.055)
+        medial = smooth((z-3.2)/1.1)*smooth((1.12-abs(self.v[:,0]))/.52)
+        influence *= 1-.13*depth*medial
+        arm = np.linspace(4.74, 2.52-.17*depth, 8)
         pivots = [[elbow[0], elbow[1]-.055, h] for h in (arm[1:]+arm[:-1])/2]
         names = ['Shoulder']+[f'Elbow {k:02d}' for k in range(1,8)]+['Wrist']
         self.chain('fore_'+side.lower(), [n+'.'+side for n in names],
