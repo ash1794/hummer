@@ -4,6 +4,12 @@
 
 Eight students have 45 seconds to get to class. Hummer has other plans.
 
+## 1.2.0 · 29 December 2026 · Google Playground
+
+[Play the Spark edition](https://playground.google/g/riOL6H). Hummer brings his new coat, his first photo pose and all four modes to Playground. The campus and six interiors share one model. The Spark edition keeps its own scores and wardrobe, so progress starts fresh.
+
+The [recovery guide](Spark/SPARK-EDITOR.md#clean-build-from-git) covers the 24 assets, the game script and the editor setup. Spark revision `f0445bd75976c0d0` uses [this source](https://github.com/ash1794/hummer/commit/5e28cd0b61513eeb5f607290e2ebcb4a2035419c). The website build stayed the same.
+
 ## 1.2.0 · 29 December 2026 · Hummer in motion
 
 ### A new coat for Hummer

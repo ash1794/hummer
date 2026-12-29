@@ -1,6 +1,6 @@
 # Hummer on Campus
 
-[How we built Hummer · changelog](CHANGELOG.md)
+[Play on Google Playground](https://playground.google/g/riOL6H) · [Rebuild the Spark edition](Spark/SPARK-EDITOR.md#clean-build-from-git) · [Changelog](CHANGELOG.md)
 
 [Play Hummer on Campus](https://hummer.ash1794.me/). The website runs Unity Web 1.2.0. Progress stays in the current browser and is separate from the earlier Three.js save.
 

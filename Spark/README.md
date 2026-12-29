@@ -2,6 +2,8 @@
 
 Game by ash1794
 
+[Play on Google Playground](https://playground.google/g/riOL6H) · [Rebuild the published import](SPARK-EDITOR.md#clean-build-from-git)
+
 For the **native Spark build**, use [Editor and release instructions](SPARK-EDITOR.md). Run `node Spark/native/sync.mjs code` for changes to a prepared checkout. The full build converts Unity 1.2 motion and game assets, assembles the script and checks the release package. The editor preview and the published website have independent saves and builds.
 
 The optional local preview below runs the shared simulation through luau-web with a Three.js viewer. It is useful for logic checks. Native UI, the fitted 1.2 Hummer and the student phone camera require the Spark build.

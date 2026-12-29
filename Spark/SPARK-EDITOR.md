@@ -25,7 +25,7 @@ Run these commands from the game root. Each command prints the revision it prepa
 The reference build uses Apple Silicon, Node 26.8.1 with npm 11.19.0, uv and an installed Unity 6000.7.1f1 editor. The verification run used Google Chrome. Set `UNITY_APP` to the full path of Unity.app if it is outside the standard Hub directory. Start from a fresh clone with the editor closed. The recovery command reinstalls npm dependencies in that checkout.
 
 ~~~sh
-git clone --single-branch --branch port/spark-120 https://github.com/ash1794/hummer.git hummer-spark
+git clone --single-branch --branch spark/1.2.0-f0445bd75976c0d0 https://github.com/ash1794/hummer.git hummer-spark
 cd hummer-spark
 bash Spark/native/reproduce.sh
 ~~~
@@ -39,7 +39,7 @@ A clean rebuild produces two things to take to the editor.
 
 The Unity web game and native Spark package can reuse the checked-in runtime art without personal photos or raw video. Sculpting again from the original references is a separate [authoring workflow](../model/unity/README.md). The hosted editor scene, account settings, releases and age-rating declarations belong to their platforms. Recreate the scene bindings below after losing access to a project. The build commands do not sign in, change a public build or record an editor verification.
 
-For new development, run `node Unity/sync.mjs` with `HUMMER_PYTHON` set to the absolute path of `checks/spark/venv/bin/python` when the source exports change. Then use the fast path above. The checksum file describes this specific 1.2.0 import and stays with that version.
+For new development, clone branch `port/spark-120` instead of the release tag. Run `node Unity/sync.mjs` with `HUMMER_PYTHON` set to the absolute path of `checks/spark/venv/bin/python` when the source exports change. Then use the fast path above. The checksum file describes this specific 1.2.0 import and stays with that version.
 
 The first import contains 24 reviewed files. Keep the human-readable receipts and script outside the asset drop. The [file support guide](https://docs.unity.com/en-us/unity-spark/create/assets/add-files/supported-file-formats) describes supported types. Regular Unity projects depend on C# and shaders that the [Spark runtime](https://docs.unity.com/en-us/unity-spark/intro/limitations) cannot run.
 
@@ -50,6 +50,8 @@ Use one scene with a Camera, a Directional Light and a screen-space UI Canvas. R
 Place one instance of each of the sixteen GLBs at scene root with its imported filename. Dragging onto empty hierarchy space avoids accidental parenting. Runtime placement resets each transform. The Ashoka asset groups the campus and six interiors. Details contains Wing, Trail, Halo and Contact. The rest are Hummer, five friends and eight students. Leave student animation rigs generic. A preflight diagnostic is available from `node Spark/native/pack.mjs --trial`. The diagnostic is for a private editor check only. Restore HummerGame.luau before play or release.
 
 ## Release
+
+[Public listing](https://playground.google/g/riOL6H) · 29 December 2026 · IARC 3+
 
 Choose Playground and use Cover.jpg in Edit covers. The title is **Hummer on Campus**. The original description was
 
