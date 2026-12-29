@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bake")]
 import assembly
 from coat_clearance import Clearance
+import ear_transport
 import eyes
 import groom
 import runtime_features as features
@@ -42,7 +43,7 @@ def arguments():
     return args
 
 
-def coating(body, normal, pigment):
+def coating(body, normal, pigment, scale):
     mat = bpy.data.materials.new("Fitted body • baked colour and tangent detail")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -68,6 +69,7 @@ def coating(body, normal, pigment):
     vector.location = (-635, -112)
     nt.links.new(tex(normal, "Non-Color", -110), vector.inputs["Color"])
     nt.links.new(vector.outputs["Normal"], shader.inputs["Normal"])
+    ear_transport.apply(body.data, shader, scale)
     body.data.materials.append(mat)
 
 
@@ -188,7 +190,7 @@ def main():
     n, t = read_frame(body.data)
     if not np.allclose(n, uv["n"], atol=2e-6) or not np.allclose(t, uv["tangent"], atol=2e-6):
         raise ValueError("Changed normals or tangent basis after import")
-    coating(body, args.bake / "normal.png", args.atlas / f"albedo-{args.variant}.png")
+    coating(body, args.bake / "normal.png", args.atlas / f"albedo-{args.variant}.png", scale)
     hair = []
     guard = None
     if args.hairs:

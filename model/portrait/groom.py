@@ -6,7 +6,7 @@ effect on coat density. Direction and colour are evaluated before any posing.
 
 import numpy as np
 from flow import body_locks, comb, mask, smooth, xyz, unit, mix, dot
-from pigment import pigment, pinna
+from pigment import ear_skin, ear_surface, helix, pigment
 
 
 def surface(mesh):
@@ -62,46 +62,79 @@ def scatter(v, n, f, count, rng, scale, bust=False, *, bindings=False):
     return p, norm, w[-1]
 
 
-def _furnish(p, n, scale, inner, toss, noise, pos, radius, color):
+def _furnish(p, n, scale, toss, noise, pos, radius, color):
     """Sparse, lightly bowed hairs growing across the ear from the inner fold."""
-    ids = np.flatnonzero(inner > .45)
+    ids = np.flatnonzero((p[:, 2] > 9.499 + .38*scale)
+                         & (abs(p[:, 1]+2.115) < .79*scale)
+                         & (abs(p[:, 0]) > .36*scale))
     if not len(ids):
         return
     x, y, z = p[ids].T
     side = np.sign(x)
-    h = (z-9.499)/scale
-    _, _, u, v = pinna(abs(x)/scale, (-y-2.115)/scale, h, side, n[ids])
-    # The tufts emerge at different heights. Keep their ends inside the
-    # opposite helix, and roll the lowest group over the cartilage.
-    bands = np.array([.604, .751, .942, 1.061, 1.175, 1.31, 1.409], 'f4')
-    lift = np.array([-.038, -.197, -.076, .029, .157, .207, .193], 'f4')
-    reach = np.array([.414, .605, .675, .636, .561, .388, .264], 'f4')
-    level = h - .074*(u+.71) + .017*side + .023*np.sin(8*v - 5*h)
+    shell, cup, u, v, h = ear_surface(abs(x)/scale, (-y-2.115)/scale,
+                                      (z-9.499)/scale, side, n[ids])
+    # Ivory nap on the helix points along the rolled edge. Keep the
+    # short, dark hair in the entrance of the ear.
+    crest = helix(shell, u, v, h)
+    dye = np.array([.861, .727, .531], 'f4')
+    patchy = .764 + .173*side - .195*u + .183*np.sin(45*h + u)
+    color[ids] = mix(color[ids], dye, (crest*np.clip(patchy, .107, 1.))[:, None])
+    radius[ids] *= (1.+.252*crest)[:, None]
+    # Part the hairs into uneven locks along the leading fold. Each has
+    # a preferred height, slope and reach. Small changes in depth keep
+    # the locks from lying in a plane.
+    bands = np.array([.517, .601, .673, .832, 1.045, 1.147, 1.258, 1.411], 'f4')
+    lift = np.array([.412, .764, .431, -.207, .129, .305, .537, .513], 'f4')
+    reach = np.array([.245, .418, .531, .686, .576, .512, .439, .343], 'f4')
+    level = h - .118*(u+.7) + .022*side + .026*np.sin(11*v - 5*h + .864*side)
     j = np.argmin(abs(level[:, None]-bands), axis=1)
     offset = level - bands[j]
-    # Fine scattered underfur around the longer locks keeps the opening
-    # visible. The tips come up short of the opposite rim at varying depths.
-    lock = smooth(.058, .011, abs(offset))
-    root = smooth(.04, -.57, u)*smooth(-.77, -.21, v)
-    patch = root*(.083 + .774*lock)*smooth(.476, .637, h)*smooth(1.42, 1.293, h)
-    patch *= .658 + .342*smooth(.779, 1.15, h)
-    picked = toss[ids] > 1.-patch
-    ids, j, offset, side, lock, u = (a[picked] for a in (ids, j, offset, side, lock, u))
+    lock = smooth(.041, .004, abs(offset))
+    root = smooth(-.071, -.592, u)*smooth(-.62, -.04, v)*smooth(.278, .74, cup)
+    patch = root*(.022 + .578*lock)*smooth(.494, .611, h)*smooth(1.373, 1.272, h)
+    patch *= .632 + .369*smooth(.705, 1.13, h)
+    patch *= 1. + .497*np.sin(34*v + 23*h) + .351*np.sin(32*u - 11*h)
+    # A second fan rises out of the lower tragus. Part it into shorter
+    # locks which lie in front of the long, descending upper hair.
+    from_base = smooth(-.02, .29, v)*smooth(.66, .169, u)*smooth(.282, .72, cup)
+    from_base *= smooth(.465, .579, h)*smooth(.75, .624, h)
+    from_base *= .083 + .062*np.sin(33*u + .884*side + 5*v)
+    base = from_base > patch
+    picked = toss[ids] > 1. - np.maximum(from_base, patch)
+    base = base[picked]
+    ids, j, offset, side, lock, u, v = (a[picked] for a in (ids, j, offset, side, lock, u, v))
     R = noise[:, ids]
-    span = reach[j]*scale*np.clip(.78 + .214*R[0] - .92*abs(offset), .29, 1.25)
-    span *= (.78+.22*lock)*smooth(.29, -.42, u)
-    free = np.maximum(.034, 1.435*scale - abs(p[ids, 0]))
+    span = reach[j]*scale*np.clip(.876 + .176*R[0] - 1.21*abs(offset), .33, 1.19)
+    span *= (.69+.31*lock)*smooth(.21, -.38, u)
+    span *= 1. - .125*side*smooth(.857, 1.15, bands[j])
+    # The descending lock stops higher on the dark ear.
+    folded = (lift[j] < 0.) & (side < 0.)
+    span *= 1. - .219*folded
+    span *= 1. - .469*smooth(1.144, 1.434, bands[j])
+    span[base] = scale*np.clip(.222+.046*R[0, base]-.127*u[base], .114, .371)
+    free = np.maximum(.034, 1.449*scale - abs(p[ids, 0]))
     tip = np.maximum(0., span/free - .70)
     span -= free*(tip - .30*np.tanh(tip/.30))
-    roll = .019*np.sin(18.*p[ids, 2] + side) - .76*lock*offset
-    end = xyz(side*span, span*(.266+.088*R[1]), span*(lift[j]+.099*R[2])+roll)
-    arch = xyz(.016*side, -.009+.009*R[3], .034+.012*R[4])
+    sheaf = np.sin(25*v+8*u+1.71*side)
+    roll = .021*np.sin(13.*p[ids, 2] + side) - .91*offset + .022*sheaf
+    roll -= .113*(u+.703)*smooth(.738, 1.046, bands[j])
+    elevation = lift[j]+.069*R[2]
+    elevation += .224*folded
+    elevation[base] = .926 + .189*sheaf[base] + .121*R[2, base]
+    depth = .341 + .073*R[1] + .119*v + .107*sheaf
+    depth += .092*smooth(1.14, 1.366, bands[j])
+    end = xyz(side*span, span*np.clip(depth, .239, .68), span*elevation + roll)
+    arch = xyz(.014*side, -.016+.009*R[3], .045+.018*sheaf+.011*R[4])
+    arch += .021*n[ids]
+    # Let the tip continue backward to avoid hairpin loops in profile.
+    high = smooth(1.08, 1.27, bands[j])
+    arch[:, 1] = np.maximum((-.15 + .21*high)*end[:, 1], arch[:, 1])
+    arch[:, 2] *= 1. - .722*high
     for i, t in enumerate((.17, .37, .59, .81, 1.), start=1):
         bow = np.sin(np.pi*t)
-        pos[ids, i] = p[ids] + t*end + bow*(.023*n[ids]+arch)
-    tint = np.array([.788, .681, .566], 'f4')
-    color[ids] = np.clip(tint*(.942+.21*R[7])[:, None], .21, .93)
-    radius[ids] *= (1.35 + .31*lock)[:, None]
+        pos[ids, i] = p[ids] + t*end + bow*arch
+    color[ids] = np.clip(dye*(1.211+.148*R[7])[:, None], .28, .978)
+    radius[ids] *= (1.83 + .956*lock + .338*(R[8] > .89))[:, None]
 
 
 def strand(p, n, scale, rng, per_area, *, selection=False):
@@ -169,9 +202,10 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     steep *= 1. - .115*ear
     size = mix(size, np.minimum(size, .405), ear)
     bridge = smooth(.43, .07, abs(x))*smooth(8.94, 9.26, z)*smooth(-2.25, -2.94, y)
-    ridges = np.sin(113*x + 7*z + 1.17*np.sin(24*y + 31*x))
-    attraction += bridge*(.128*ridges + .085*np.sin(156*x - 16*y + 9*z))
-    sweep += .043*bridge*np.sin(63*x - 11*z + .41*ripple)
+    # Fine irregular locks disperse over the nasal bridge.
+    ridges = np.sin(91*x + 7*z + 1.72*np.sin(66*y + 31*x) + .80*np.sin(17*z - 15*y))
+    attraction = mix(attraction, .31*attraction + .039*ridges, bridge)
+    sweep += .018*bridge*np.sin(63*x - 11*z + 1.228*ripple)
     # A depressed centre with brighter rim. Root radii at master density are
     # 0.025–0.058 mm. Keep draft tests legible at lower sampling densities.
     radius = np.clip(.00084*(1.+.14*R[6]-.20*down+.23*guard), .00043, .00129)
@@ -215,43 +249,54 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     sweep = sweep*(1. - .29*locks) + .126*seam*(chest+rear+elbow)
     curl *= 1.-.29*locks
     fringe *= 1.-.24*locks
-    steep = np.maximum(.083*locks, steep + (.067*chest + .098*rear + .105*elbow)*seam)
-    size *= 1.+(.059*chest + .069*rear + .061*elbow)*seam
-    # Longer down falls from beneath the abdomen. Cap guard outliers so
-    # isolated strands do not trail across the leg opening.
-    size = mix(size, np.minimum(size, length*1.16), belly)
-    size = mix(size, np.minimum(size, length*1.18), chest)
-    steep = mix(steep, slope+.55*(steep-slope), belly)
+    steep = np.maximum(.083*locks, steep + (.085*chest + .098*rear + .105*elbow)*seam)
+    size *= 1.+(.082*chest + .069*rear + .061*elbow)*seam
+    # Vary the angle and reach of each lock under the ribs. Keep the
+    # longest guard hairs clear of the opening between the legs.
+    grain = np.sin(9.13*y + 1.16*np.sin(4.78*x - 1.78*y) + 3.71*z)
+    sweep += (.099*grain + .064*combed)*belly
+    size = mix(size, np.minimum(size, length*(1.16 + .029*grain)), belly)
+    size = mix(size, np.minimum(size, length*(1.21+.043*seam)), chest)
+    steep = mix(steep, slope+.51*(steep-slope), belly)
+    steep = mix(steep, slope+.78*(steep-slope), chest)
     # Let the trailing leg feather over the hock without extending
     # its markings along the new guide.
     hind = smooth(7.43, 8.27, y)
     size *= 1. + hind*(.25*feet*smooth(.021, .135, z) + .18*rear)
     sweep *= 1.-.18*feet
-    fall += size*(.10*belly + .045*chest + .047*rear + .23*hind*feet)
+    fall += size*(.086*belly + .063*chest + .047*rear + .23*hind*feet)
     radius *= 1.+.111*locks+.108*feet+.059*plume
+    lay = (.185 - .074*grain + .153*smooth(3.95, 4.80, y)*smooth(.43, .86, abs(x)))*belly
+    # Long shafts bend toward gravity at the tip. Short down stays springy.
+    bend = (.19*chest + .244*belly)*smooth(.15, 1., size)
     positions = np.empty((len(x), 6, 3), np.float32)
     for i, t in enumerate([0., .17, .37, .59, .81, 1.]):
         arc = np.sin(np.pi*t)
         planar = t*(1. - .16*steep + .055*R[8]*t)
         # Initial lift keeps the root clear, then the hair bends under its
         # own weight. Nearby fibres softly converge at 70% of their length.
-        planar *= 1.-.39*belly-.066*rear
+        planar *= 1.-lay-.066*rear
         out = steep*(t+.15*arc) + .035*t*(1.-t)*R[0]
         sideways = t*sweep + (.352+.16*fine)*attraction*t*(1.+.66*arc)
         sideways += curl*arc + fringe*np.sin(2*np.pi*t)
-        pos = p+size[:, None]*(planar[:, None]*guide+out[:, None]*n+sideways[:, None]*u)
+        axis = planar[:, None]*guide + out[:, None]*n + sideways[:, None]*u
+        sag = t*bend
+        drop = sag*np.linalg.norm(axis, axis=1)
+        axis *= (1.-sag)[:, None]
+        axis[:, 2] -= drop
+        pos = p+size[:, None]*axis
         pos -= (.0018*(1.-t)**5) * n
         pos[:, 2] -= fall*t*t
         pos[:, 2] = np.maximum(.0015, pos[:, 2])
         positions[:, i] = pos
     diameters = radius[:, None] * np.array([.90, 1., .92, .78, .55, .046], dtype='f4')
-    _furnish(p, n, scale, inner, toss, R, positions, diameters, rgb)
+    _furnish(p, n, scale, toss, R, positions, diameters, rgb)
     if selection:
         return positions, diameters, rgb, visible
     return positions, diameters, rgb
 
 
-def finish(mesh, rgb):
+def finish(mesh, rgb, *, skin=None):
     """Soft, pigmented guard layer underneath the individual strands."""
     import bpy
     nt_mat = bpy.data.materials.new('Undercoat • directional nap')
@@ -268,6 +313,9 @@ def finish(mesh, rgb):
     tint.layer_name = attr.name
     tint.location = (-405, 330)
     nt.links.new(tint.outputs['Color'], shader.inputs['Base Color'])
+    if skin is not None:
+        from ear_transport import attach
+        attach(mesh, shader, skin)
     mesh.materials.clear()
     mesh.materials.append(nt_mat)
 
@@ -315,7 +363,7 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
     mesh = body.data
     v, n, f = surface(mesh)
     if not use_atlas:
-        finish(mesh, pigment(v, n, headscale))
+        finish(mesh, pigment(v, n, headscale), skin=ear_skin(v, n, headscale))
     rng = np.random.default_rng(seed)
     moving = pose is not None
     p, norm, area, *binding = scatter(v, n, f, count, rng, headscale, bust, bindings=moving)

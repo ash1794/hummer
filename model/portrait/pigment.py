@@ -55,11 +55,11 @@ def _stroke(d, radius):
 def _lids(c, x, y, z, side):
     # Repeat the aperture coordinates from the sculpt so the soft brown skin
     # meets the dark waterline even at the two differently angled canthi.
-    u = (x - .497) / .236
+    u = (x - .497) / .241
     dz = z - .003 * side
     mid = .042*u - .010 - .006*u*u + .005*u*u*u + .003*side - .002*u*side
     above = _step(-.038, .058, dz - mid)
-    v = (dz - mid) / (.145 - .032*above + .002*side - .008*u)
+    v = (dz - mid) / (.152 - .029*above + .002*side - .005*u)
     shape = .999 + (.598 - .489*above)*u*u + .321*u**4 + .060*u + .192*above*u
     r = .171 * (np.sqrt(u*u + v*v*shape) - 1)
     front = _step(.43, .66, y)
@@ -83,7 +83,7 @@ def _muzzle(c, x, y, z):
     fade = _step(1.02, 1.27, y)
     c = _dye(c, (.664, .431, .414), fade*np.maximum(.62*skin, .73*rim))
     c = _dye(c, (.30, .151, .132), fade*.49*_stroke(z - lip, .048)*_step(.47, .132, x))
-    c = _dye(c, (.105, .064, .080), fade*np.maximum(.72*arc, .91*cleft))
+    c = _dye(c, (.126, .073, .081), fade*np.maximum(.72*arc, .91*cleft))
     # Three rows of vibrissae emerge from faint pigmented pores.
     for row in range(3):
         k = np.clip(np.rint((x - .201 - .018*row) / .071), 0, 4)
@@ -94,7 +94,7 @@ def _muzzle(c, x, y, z):
     return c
 
 
-def pinna(x, y, z, side, normals):
+def pinna(x, y, z, side, normals, *, thin=False):
     """Return shell and bowl weights and the two normalised ear coordinates.
 
     x is the absolute lateral coordinate, y points forward and z points up,
@@ -110,9 +110,13 @@ def pinna(x, y, z, side, normals):
     tip = _step(.892, 1.467, h)
     dh = 1.653 - h
     a = _mix(a, 1.365 - .625*dh, tip) - side*.036*_step(.49, 1.68, h)
-    b = _mix(b, .091 - .154*dh, tip) + side*.077*_step(.20, 1.6, h) - .056*_step(1.481, 1.653, h)
+    # Preserve the density mask for reproducible sampling. The hair and
+    # the ear material use the revised, shallower cartilage profile.
+    turn = .014*_step(1.444, 1.663, h) if thin else .056*_step(1.481, 1.653, h)
+    b = _mix(b, .091 - .154*dh, tip) + side*.077*_step(.20, 1.6, h) - turn
     w = _mix(w, np.sqrt(np.maximum(.001, dh*(.223 + .412*dh))), tip)
-    d = _mix(d, np.sqrt(np.maximum(.0008, dh*(.106 + .125*dh))), tip)
+    depth = (.063 + .115*dh) if thin else (.106 + .125*dh)
+    d = _mix(d, np.sqrt(np.maximum(.0008, dh*depth)), tip)
     sn = .424 + side*.042 + .086*_step(.4, 1.4, h)
     cs = np.sqrt(1 - sn*sn)
     u = ((x - a)*cs - (y - b)*sn) / w
@@ -129,9 +133,53 @@ def pinna(x, y, z, side, normals):
     return shell, inside, u, v
 
 
-def _ears(c, x, y, z, side, normals, grain):
-    shell, inside, u, v = pinna(x, y, z, side, normals)
+def ear_surface(x, y, z, side, normals):
+    """Sample the cartilage in the unrolled loft coordinates of the sculpt."""
+    # The final form pass lowers the apex and turns it back. Undo its
+    # smooth falloff before measuring distances to the thin rolled edge.
+    tip = _step(.529, .956, x)*_step(.15, 1.29, y + 2.115)
+    lift = _step(.615, 1.86, z)*tip
+    for _ in range(3):
+        lift = _step(.615, 1.86, z + .082*lift)*tip
+    z = z + .082*lift
+    shell, inside, u, v = pinna(x, y + .018*lift, z, side, normals, thin=True)
     h = z - .041*_step(.26, 1.57, z) + .014*side
+    return shell, inside, u, v, h
+
+
+def helix(shell, u, v, h):
+    """Where short ivory hairs run along the rolled margin of the pinna."""
+    crest = np.maximum(_step(.826, .978, abs(u)), _step(1.547, 1.619, h))
+    return crest*_step(.012, .427, v)*_step(.665, 1.046, h)*shell
+
+
+def _vessels(u, h, side):
+    """Small branches under the exposed skin, shared by relief and pigment."""
+    stem = u - .18 - .215*(h - 1.) - .023*np.sin(16*h + side)
+    branch = stem - .613*(h - .974) - .022*np.sin(25*h)
+    vein = np.maximum(_stroke(stem, .028), _stroke(branch, .023)*_step(.937, 1.11, h))
+    return vein*_stroke(h - 1.169, .291)
+
+
+def ear_skin(points, normals, scale):
+    """Thin cartilage under the short hair. Return transport, relief and roughness."""
+    fields = np.zeros_like(points, dtype='f4')
+    fields[:, 2] = .84
+    X, Y, Z = points.T
+    keep = (abs(X) > .37*scale) & (abs(Y+2.115) < .83*scale) & (Z > 9.499+.14*scale)
+    x, y, z = points[keep].T
+    shell, cup, u, v, h = ear_surface(abs(x)/scale, (-y-2.115)/scale,
+                                      (z-9.499)/scale, np.sign(x), normals[keep])
+    strong = _step(.46, 1.09, h)
+    fields[keep, 0] = shell*(.145 + .723*strong)*_step(.39, .74, h)
+    fields[keep, 2] -= .256*cup
+    texture = _noise(32*u, 27*v, 42*h)
+    fields[keep, 1] = cup*(.095*texture + .152*_vessels(u, h, np.sign(x)))
+    return fields
+
+
+def _ears(c, x, y, z, side, normals, grain):
+    shell, inside, u, v, h = ear_surface(x, y, z, side, normals)
     # Pale roots at the base give way to tawny backs and dark tips. The
     # right pinna carries the broader brown marking, especially medially.
     fibre = _noise(29*u, 8*v, 7*h)
@@ -145,40 +193,44 @@ def _ears(c, x, y, z, side, normals, grain):
     outside = _dye(outside, (.028, .019, .017), .89*tip)
     outside *= np.clip(1 + .39*grain + .21*fibre, .52, 1.52)[:, None]
     c = _dye(c, outside, shell)
-    blush = _step(.34, 1.56, h + .06*grain + .125*u)
-    skin = _dye((.139, .037, .046), (.698, .253, .202), blush)
-    # Cooler recesses contrast with the warm, thin rim and the raised
-    # cartilage folding down into the base of the ear.
-    grain2 = _noise(18*u + .6*grain, 8*v, 29*h)
-    fold = h - .77 + .093*u - .041*np.sin(4.2*u + side)
-    channel = _stroke(fold + .058, .049)*_stroke(u + .22, .59)
-    edge = _stroke(fold - .013, .061)*_stroke(u + .12, .61)
-    bowl = _step(.25, -.64, v)*_step(1.54, .83, h)
-    skin = _dye(skin, (.093, .022, .032), .42*bowl + .44*channel)
-    skin = _dye(skin, (.539, .176, .149), .56*edge)
-    root = _step(-.2, -.79, u)*_step(1.42, .94, h + .088*grain)
-    skin = _dye(skin, (.125, .052, .041), .79*root)
-    edge_light = _step(-.29, .69, u)*_step(.62, 1.20, h)*_step(1.65, 1.46, h)
-    skin = _dye(skin, (.784, .262, .148), .67*edge_light)
-    skin *= np.clip(1. + .128*grain + .094*grain2, .79, 1.21)[:, None]
-    # Fine vessels diverge towards the outer helix in the thinnest skin.
-    stem = .43*u - .073 - .097*(h - 1) - .011*np.sin(16*h + side)
-    branch = stem - .37*(h - .93) - .009*np.sin(25*h)
-    veins = np.maximum(_stroke(stem, .008), _stroke(branch, .006)*_step(.921, 1.11, h))
-    skin = _dye(skin, (.482, .11, .081), .34*veins*_stroke(h - 1.035, .38))
-    skin = _dye(skin, (.66, .467, .312), .50*_step(.68, .98, abs(u)))
-    skin = _dye(skin, (.53, .19, .14), .32*_step(-.18, .51, v))
-    # A cooler lower concha and a deeper recess beneath the inner rim.
-    shade = _step(1.38, .82, h + .063*grain + .075*u)
-    hollow = _step(.59, -.15, u + .23*grain2)*_step(1.65, 1.13, h)
-    skin = _dye(skin, (.088, .023, .032), .46*shade + .32*hollow)
-    # The upper opening shows thin cool pink skin through pale down.
-    veil = _step(.32, 1.14, h + .08*fibre)*_step(-.81, .46, u)
-    skin = _dye(skin, (.721, .443, .356), .038 + .236*veil)
-    skin = _dye(skin, (.117, .056, .056), .45*channel)
-    helix = _stroke(h - 1.398 - .117*u + .029*grain, .099)
-    skin = _dye(skin, (.179, .077, .084), .43*helix*_step(.76, -.45, u))
-    return _dye(c, skin, inside)
+    # A deeper umber inlet splits below the two raised branches of the
+    # antihelix. The branch locations follow the folds of the sculpt.
+    pore = _noise(26*u + .7*grain, 9*v, 38*h)
+    drift = .016*grain + .012*fibre + .008*pore
+    arch = h + drift
+    inlet = _stroke(u - .169 + .21*(h - .6), .482)*_stroke(arch - .652, .264)
+    pit = _stroke(u - .107, .263)*_stroke(arch - .593 + .124*u, .131)
+    crease = _stroke(u - .745 + .067*_step(.42, .71, h) + drift, .089)
+    crease *= _stroke(h - .695, .244)
+    medial = u + .232 + .463*_step(.56, 1.065, h) + drift
+    outer = u - .638 + .207*_step(.43, .811, h) + drift
+    fork = u - .125 - .318*_step(.526, .88, h) - drift
+    fold = np.maximum(_stroke(medial, .096)*_stroke(h - .867, .369),
+                      _stroke(outer, .083)*_stroke(h - .637, .251))
+    fold = np.maximum(fold, _stroke(fork, .096)*_stroke(h - .713, .153))
+    # Slightly different pigmentation of the two bowls. Thinner skin
+    # crosses the upper half and the supporting edge stays dark red.
+    high = _step(.658, 1.389, arch + .127*u)
+    light = _step(-.39, .497, u)*_stroke(h - 1.312, .364)
+    rose = _dye((.084, .029, .027), (.244, .075, .071), high)
+    glow = _dye((.183, .065, .081), (.729, .239, .153), .5 + .5*side)
+    skin = _dye(rose, glow, light*_step(.76, -.38, v))
+    pale = _stroke(u - .44, .278)*_stroke(arch - 1.406, .179)
+    skin = _dye(skin, (.852, .372, .193), .525*pale*(side > 0))
+    depth = np.maximum(crease, .686*inlet + .278*pit)
+    depth = np.maximum(depth, .7*_stroke(medial + .152, .088)*_stroke(h - .99, .418))
+    skin = _dye(skin, (.052, .017, .021), depth)
+    skin = _dye(skin, (.296, .122, .106), .413*fold)
+    skin *= np.clip(1 + .226*grain + .156*pore + .178*fibre, .62, 1.38)[:, None]
+    skin = _dye(skin, (.206, .048, .041), .312*_vessels(u, h, side))
+    # Ivory down follows the rolled margin over the tip and down the
+    # lateral edge. A strip of darker skin separates it from the recess.
+    crest = np.maximum(_step(.892, .995, abs(u + drift)), _step(1.562, 1.648, arch))
+    crest *= _step(-.023, .564, v)*_step(.677, 1.022, h)
+    trim = _stroke(u + .889, .049)*_step(.24, .618, v)*_step(.752, 1.163, h)
+    c = _dye(c, skin, inside)
+    tint = .645 + .291*side - .221*u + .114*grain
+    return _dye(c, (.768, .624, .468), np.maximum(crest, trim)*shell*np.clip(tint, 0., .845))
 
 
 def _head(c, points, normals, scale):

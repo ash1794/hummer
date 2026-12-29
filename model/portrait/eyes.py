@@ -151,7 +151,7 @@ def _iris(eye, scale, centre, axis, material, rng):
     c, s = np.cos(a), np.sin(a)
     # The front face of the stroma runs from an elliptical, slightly
     # scalloped pupil margin to the circular ciliary region.
-    aperture = ((np.abs(c) / .091) ** 1.85 + (np.abs(s) / .119) ** 1.85) ** (-1 / 1.85)
+    aperture = ((np.abs(c) / .108) ** 1.85 + (np.abs(s) / .127) ** 1.85) ** (-1 / 1.85)
     aperture += .00045 * _periodic(rng, a, 70)
     band = np.linspace(0., 1., 128)[:, None]
     radius = aperture + band * (.235 - aperture)
@@ -268,8 +268,12 @@ def _contour(body, scale, side, a):
 
     def depth(x, z):
         source = Vector(_HEAD + scale * np.array((side * x, -1.54, z)))
-        # Stop before reaching the back of the narrow medial socket.
-        hit, pos, _, _ = body.ray_cast(source, (0, 1, 0), distance=.704 * scale)
+        # A fixed depth can see the far wall through a narrow socket.
+        # Stop each ray at the local globe with a short overlap to catch
+        # the rolled edge. Keep the outer limit at the lateral canthus.
+        front = .687 + np.sqrt(max(0., _RADIUS**2 - (x-.402)**2 - (z-.004)**2))
+        reach = 1.54 - max(.836, front - .030)
+        hit, pos, _, _ = body.ray_cast(source, (0, 1, 0), distance=reach * scale)
         return (_HEAD[1] - pos.y) / scale if hit else 0.
 
     def filter_loop(v):
