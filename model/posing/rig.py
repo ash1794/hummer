@@ -158,6 +158,10 @@ class Rig:
         hand, lower = self.groups['fore_'+side.lower()][-1:-3:-1]
         radius = self.weights[:, hand]+self.weights[:, lower]
         u = smooth((wrist[2]+.56-z)/1.12)
+        # Ease the dorsal bend into the carpus, keeping the pads and tips rigid.
+        reach = wrist[1]-self.v[:,1]
+        dorsal = np.exp(-((reach-.57)/.18)**2)*smooth((z-.16)/.55)
+        u *= 1-.46*dorsal*smooth((.93-reach)/.15)
         self.weights[:, lower] = radius*(1-u)
         self.weights[:, hand] = radius*u
 

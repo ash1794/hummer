@@ -153,6 +153,33 @@ void refine(Grid &mesh) {
         p[0] *= 1. + .051 * mantle;
         p[1] -= .092 * mantle * ss(-.497, -1.46, y);
     }
+    // Widen the outer lip pads and change the supraorbital plane. Keep the
+    // calibrated nose leather and the contact band around it stable.
+    for (auto &p : mesh.p) {
+        const double x = fabs(p[0]), y = p[1], z = p[2];
+        double brow = ss(9.625,9.970,z)*ss(10.4,9.941,z)*ss(-2.63,-3.07,y)*ss(1.16,.72,x)*ss(.23,.52,x);
+        p[1] -= .042*brow;
+        const double stop = ss(-3.011,-3.537,y)*ss(.443,.064,x)*g((z-9.457)/.417);
+        p[1] -= .109*stop*ss(8.967,9.441,z);
+        const double jaw = ss(-2.401,-3.413,y)*ss(9.183,8.605,z)*ss(7.85,8.22,z);
+        p[0] *= 1.+.064*jaw*ss(.269,.473,x)*ss(.936,.538,x);
+        p[1] -= .036*jaw*ss(8.534,8.293,z)*ss(.764,.244,x);
+        p[0] *= 1.-.052*ss(.828,1.224,x)*ss(9.6,9.048,z)*ss(7.998,8.629,z)*ss(-1.345,-2.35,y);
+        double auricle = ss(10.233,11.32,z)*ss(.454,1.042,x);
+        p[0] *= 1.+.061*auricle;
+        p[2] += .053*auricle;
+        // Move bulk from the fringe to the lower rib arc, preserve the
+        // standing chest, shoulder joints and negative space at the stifle.
+        double arch = ss(1.12,2.794,y)*ss(4.854,3.969,y)*ss(6.31,4.58,z)*ss(3.762,4.32,z);
+        p[2] -= .062*arch;
+        double breast = ss(-2.713,-1.34,y)*ss(1.257,-.604,y)*ss(5.565,6.71,z)*ss(9.663,8.19,z);
+        p[1] -= .121*breast*ss(1.191,.72,x);
+        p[0] *= 1.+.068*breast;
+        // Take out the abrupt crest just above the shoulder.
+        double crest=ss(-1.397,.163,y)*ss(2.6,1.,y)*ss(6.03,8.29,z);
+        p[2]-=.099*crest;
+        p[2]+=.063*ss(3.84,6.774,y)*ss(9.281,8.1,y)*ss(6.41,8.35,z);
+    }
 }
 // Fair the surface before subdividing. Use the same continuous falloff
 // on both sides and preserve the eyelid, pinna edge, mouth and pad plane.

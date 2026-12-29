@@ -19,7 +19,7 @@ class TransferTests(unittest.TestCase):
         fixtures = {
             'sit_reverse': [179,180,181,182,246], 'jump': [66,67,68],
             'charged_jump': [91,92,93,94], 'roll': [106,112,113,157,179,180],
-            'rest_cycle': [1865,1866,2487,2488,2489],
+            'rest_cycle': [1865,1866,*range(2483,2490)],
             'gaits': [338,367,382], 'turns': [228]
         }
         for clip,ticks in fixtures.items():

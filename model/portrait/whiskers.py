@@ -38,7 +38,7 @@ _BROW = (
 
 def face_guides(side, rand, *, profile=12):
     """Yield follicle, three handles and radius for a pad, then its brow."""
-    if profile not in (6, 7, 8, 9, 10, 11, 12, 13):
+    if profile not in (6, 7, 8, 9, 10, 11, 12, 13, 14):
         raise ValueError("Unknown whisker profile")
     for index, (x, z, first, second, tip, radius) in enumerate(_PAD + _BROW):
         if profile < 9:
@@ -58,12 +58,12 @@ def face_guides(side, rand, *, profile=12):
             handles[:2] = [(a, b+offset, c) for a, b, c in handles[:2]]
         # Leave room between the neighbouring shafts when the deeper
         # cheek folds. Keep both first tangents and tips unchanged.
-        if profile in (12, 13) and side > 0 and index in (6, 7):
+        if profile in (12, 13, 14) and side > 0 and index in (6, 7):
             a, b, c = handles[1]
             handles[1] = (a, b + (-.014 if index == 6 else .022), c)
         # The 13 muzzle moves the right upper tip across its neighbour
         # during a wipe. Bow the lower shaft forward without moving its tip.
-        if profile == 13 and side < 0 and index == 6:
+        if profile in (13, 14) and side < 0 and index == 6:
             a, b, c = handles[1]
             handles[1] = (a, b - .020, c)
         yield (side*x, z), handles, radius * rand(.92, 1.08)
@@ -71,7 +71,7 @@ def face_guides(side, rand, *, profile=12):
 
 def ear_guides(side, rand, *, profile=12):
     """Yield the offset from a pinna apex and handles in units of hair height."""
-    if profile not in (6, 7, 8, 9, 10, 11, 12, 13):
+    if profile not in (6, 7, 8, 9, 10, 11, 12, 13, 14):
         raise ValueError("Unknown whisker profile")
     heights = (.011, .028) if profile >= 9 else (.022, .053)
     radii = (.00030, .00057) if profile >= 9 else (.00040, .00076)

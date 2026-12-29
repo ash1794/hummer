@@ -267,7 +267,7 @@ def comb(p, n, scale):
         cross = .154*np.sin(station*2.29 + .54) + .081*np.sin(station*4.09 - .8)
         axis[:, 0] += cross*s(5.84, 3.21, station)
         flow[tail] = mix(flow[tail], axis, weight[:, None])
-        length[tail] = mix(length[tail], at([.63, .75, .80, .78, .759, .744, .726, .555]), weight)
+        length[tail] = mix(length[tail], at([.64, .792, .826, .83, .821, .788, .766, .571]), weight)
         lift[tail] = mix(lift[tail], at([.54, .684, .764, .776, .753, .734, .702, .548]), weight)
     # The fur above and beside the tail root falls back over the haunch.
     croup = s(7.33, 8.59, y)*s(9.58, 9.04, y)*s(5.08, 5.99, z)
@@ -302,6 +302,14 @@ def comb(p, n, scale):
     length *= 1. - .163*flank + .038*belly - .172*feather - .058*chest + .048*ridge
     lift += .029*ridge - .039*flank + .012*belly
     flow[:, 1] += .19*flank + .10*belly
+    # A short, dense nap follows the ribs. Preserve the roots in the
+    # low density throat and wrist, and sweep back across the flank.
+    edge = s(-.3,1.8,y)*s(7.,5.4,y)*s(5.78,4.32,z)*s(3.21,4.18,z)
+    edge *= s(1.7, .88, abs(x))
+    bibEdge = s(-2.18,-1.72,y)*s(.81,.012,y)*s(4.02,5.24,z)*s(8.02,7.26,z)
+    length *= 1. - .046*edge - .042*bibEdge - .058*feather
+    lift *= 1. - .034*edge - .026*bibEdge
+    flow[:,1] += .126*edge
     flat = flow - dot(flow, n)[:, None]*n
     dim = np.linalg.norm(flat, axis=1) < .04
     if dim.any():

@@ -5,10 +5,20 @@ import numpy as np
 
 from flow import comb, dot, mask, unit
 from groom import _body_layer, _lock, scatter, strand
-from pigment import pigment, tail_axis
+from pigment import pigment, tail_axis, unfold_pinna
 
 
 class Groom(unittest.TestCase):
+    def test_wider_ear_maps_to_its_original_surface(self):
+        x, z = (a.ravel() for a in np.meshgrid(np.linspace(0., 1.84, 51), np.linspace(9., 11.42, 55)))
+        def ramp(a):
+            t = np.clip(a, 0., 1.)
+            return t*t*(3.-2.*t)
+        w = ramp((z-10.233)/1.087)*ramp((x-.454)/.588)
+        uv = unfold_pinna(x*(1.+.061*w)/1.169, (z+.053*w-9.499)/1.169)
+        np.testing.assert_allclose(uv[0], x/1.169, atol=1.e-7)
+        np.testing.assert_allclose(uv[1], (z-9.499)/1.169, atol=1.e-7)
+
     @classmethod
     def setUpClass(cls):
         rng = np.random.default_rng(307)

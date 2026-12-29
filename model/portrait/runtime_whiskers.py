@@ -52,9 +52,12 @@ _PAD_DEPTH_12 = (-1.58501, -1.60710, -1.62625, -1.59604, -1.51363,
 _PAD_DEPTH_13 = (-1.65793, -1.66923, -1.65420, -1.60157, -1.51754,
                  -1.64736, -1.65960, -1.65875, -1.62994, -1.56446,
                  -1.59525, -1.61673, -1.62824, -1.61706, -1.56887)
+_PAD_DEPTH_14 = (-1.65791, -1.66893, -1.65606, -1.60793, -1.52655,
+                 -1.64740, -1.66014, -1.66151, -1.63865, -1.57886,
+                 -1.59526, -1.61719, -1.63243, -1.62970, -1.59159)
 _PROFILES = {6: _PAD_DEPTH_06, 7: _PAD_DEPTH_07, 8: _PAD_DEPTH_08,
              9: _PAD_DEPTH_09, 10: _PAD_DEPTH_10, 11: _PAD_DEPTH_11,
-             12: _PAD_DEPTH_12, 13: _PAD_DEPTH_13}
+             12: _PAD_DEPTH_12, 13: _PAD_DEPTH_13, 14: _PAD_DEPTH_14}
 
 # Mirrored mean normals at grazing follicles on the dense pads.
 # The coarser triangles span a crease here. Their normals can turn a
@@ -87,12 +90,21 @@ _PAD_NORMAL_13 = {
     0: (-.36380, -.87374, .32283),
     4: (.38814, -.59636, .70264),
 }
+_PAD_NORMAL_14 = {
+    0: (-.36171, -.87477, .32240),
+    3: (.28908, -.70293, .64986),
+    4: (.35484, -.58814, .72676),
+    7: (.18231, -.97051, -.15770),
+    8: (.36453, -.90497, .21941),
+}
 _PAD_NORMALS = {10: _PAD_NORMAL_10, 11: _PAD_NORMAL_11,
-                12: _PAD_NORMAL_12, 13: _PAD_NORMAL_13}
+                12: _PAD_NORMAL_12, 13: _PAD_NORMAL_13, 14: _PAD_NORMAL_14}
 _EAR_APEX_10 = {-1: (-1.403269, .020515), 1: (1.327422, -.130323)}
 
 
 _EAR_APEX_12 = {-1: (-1.389850, .011975), 1: (1.327690, -.130932)}
+
+_EAR_APEX_14 = {-1: (-1.465207, .011669), 1: (1.398701, -.137125)}
 
 _RENDER_STEPS = 6
 
@@ -159,7 +171,7 @@ def _tube(seat, handles, radius, strand, fan, *, ear_profile=None, render=False)
         embed, power = 3.0, 1.40
     elif ear_profile == 9:
         embed, power = 4.0, .90
-    elif ear_profile in (10, 11, 12, 13):
+    elif ear_profile in (10, 11, 12, 13, 14):
         embed, power = 4.0, .62
     start = -embed * radius / (3 * (a @ normal))
     along = np.linspace(0., 1., spans+1)
@@ -241,10 +253,16 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
         # during fitting. Weight them more to separate the 10 and 11 lips.
         weights = np.tile([4., 4., 1., 1., 1.], 3)
         profile = min(_PROFILES, key=lambda k: np.linalg.norm(weights * (observed - _PROFILES[k])))
+        # Fitting removes more depth than the difference between the two
+        # latest pads. Resolve those profiles by the wider pinnae on 14.
+        if profile in (13, 14):
+            peak = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
+            apices = {13: _EAR_APEX_12[side], 14: _EAR_APEX_14[side]}
+            profile = min(apices, key=lambda k: np.linalg.norm(peak - apices[k]))
         # The revised lip carries the two short shafts closer to the
         # passing wrist. Increase the response only for this pad.
-        if profile in (11, 12, 13):
-            wrist_lift = .60 if profile == 13 else .40
+        if profile in (11, 12, 13, 14):
+            wrist_lift = {11: .40, 12: .40, 13: .60, 14: .72}[profile]
         normals = _PAD_NORMALS.get(profile, {})
         depth = _PROFILES[profile]
         guides = whiskers.face_guides(side, rand, profile=profile)
@@ -275,7 +293,9 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
                 tube['v'][:4] -= seat[1] * radius
             tubes.append(tube)
 
-        if profile in (12, 13):
+        if profile == 14:
+            apex = np.asarray(_EAR_APEX_14[side])
+        elif profile in (12, 13):
             apex = np.asarray(_EAR_APEX_12[side])
         elif profile in (10, 11):
             apex = np.asarray(_EAR_APEX_10[side])
@@ -283,8 +303,13 @@ def build(cage_dir, headscale=None, seed=941, *, render=False):
             apex = v[np.argmax(np.where(v[:, 0]*side > .8, v[:, 2], -np.inf)), :2]
         for offset, handles, height, radius in whiskers.ear_guides(side, rand, profile=profile):
             seat = _seat(v, f, apex + offset, ear=True)
-            tubes.append(_tube(seat, np.asarray(handles)*height, radius, len(tubes), -1,
-                               ear_profile=profile))
+            tube = _tube(seat, np.asarray(handles)*height, radius, len(tubes), -1,
+                         ear_profile=profile)
+            if profile == 14:
+                # The taller rim compresses farther on the floor. Sink only
+                # the buried collar so the exposed rings retain their arc.
+                tube['v'][:3] -= 1.5 * radius * seat[1]
+            tubes.append(tube)
 
     offset = 0
     for tube in tubes:

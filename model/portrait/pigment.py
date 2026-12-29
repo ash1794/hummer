@@ -139,8 +139,25 @@ def pinna(x, y, z, side, normals, *, thin=False):
     return shell, inside, u, v
 
 
+def unfold_pinna(x, z, skull=1.169):
+    """Invert the lateral and vertical splay of the upper pinna in volumes.cpp."""
+    active = (z > (10.233-9.499)/skull) & (x > .454/skull)
+    if not np.any(active):
+        return x, z
+    x, z = x.copy(), z.copy()
+    vx = x[active]*skull
+    vz = z[active]*skull + 9.499
+    tx, tz = vx, vz
+    for _ in range(9):
+        w = _step(10.233, 11.32, tz)*_step(.454, 1.042, tx)
+        tx, tz = vx / (1.+.061*w), vz-.053*w
+    x[active], z[active] = tx/skull, (tz-9.499)/skull
+    return x, z
+
+
 def ear_surface(x, y, z, side, normals):
     """Sample the cartilage in the unrolled loft coordinates of the sculpt."""
+    x, z = unfold_pinna(x, z)
     # The final form pass lowers the apex and turns it back. Undo its
     # smooth falloff before measuring distances to the thin rolled edge.
     tip = _step(.529, .956, x)*_step(.15, 1.29, y + 2.115)
