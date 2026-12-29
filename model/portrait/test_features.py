@@ -152,6 +152,29 @@ class BlinkTests(unittest.TestCase):
             self.assertEqual(check.unresolved(b, b)[0], 0)
             self.assertEqual(check.unresolved(a, b)[0], 1)
 
+    def test_twisted_lid_corner(self):
+        # Right outer lid on 09. All corners still face their bind normals,
+        # but one turns past the current face normal at full closure.
+        rings = np.arange(15 * 32).reshape(1, 15, 32)
+        quad = rings[:, [6, 5, 5, 6], [0, 0, 31, 31]]
+        rest = np.zeros((rings.size, 3))
+        rest[quad] = [(-.8160744, -3.2007298, 9.5297918), (-.8335943, -3.1830583, 9.5538874),
+                      (-.8352047, -3.1838710, 9.4889793), (-.8149614, -3.1979346, 9.4978075)]
+        closed = rest.copy()
+        closed[quad] = [(-.8281398, -3.2261724, 9.5369425), (-.8395869, -3.2088158, 9.5451269),
+                        (-.8353444, -3.2167017, 9.5261793), (-.8222487, -3.2336993, 9.5331583)]
+        lengths, normals, _ = verify.measures(rest, quad)
+        _, _, turn, fold = interval_bounds(rest, closed, quad, lengths, normals)
+        self.assertGreater(turn, 0.)
+        self.assertLess(fold, 0.)
+        fixed = features._relax(rest, closed.copy(), rings, quad).astype('f4').astype(float)
+        short, long, turn, fold = interval_bounds(rest, fixed, quad, lengths, normals)
+        self.assertGreater(turn, 0.)
+        self.assertGreater(fold, 0.)
+        self.assertGreaterEqual(short, .25)
+        self.assertLessEqual(long, 1.75)
+        self.assertLess(np.linalg.norm(fixed[quad] - closed[quad], axis=-1).max(), 1.e-4)
+
     def test_fitted_blink(self):
         if not CAGES:
             self.skipTest('Supply --cage for the full external mesh regression')

@@ -352,6 +352,15 @@ def _relax(p, closed, rings, f):
     gap[:, 2] = np.maximum(.00053, gap[:, 2])
     total = np.maximum(weight[i] + weight[j], 1.e-12)
     wi, wj = weight[i] / total, weight[j] / total
+
+    def project(e, g, row, k, n, correction):
+        ga, gc = np.cross(n, g[row, k]), np.cross(n, e[row, k])
+        gradient = np.stack((ga, -ga - gc, gc), axis=1)
+        at = faces[row[:, None], (k[:, None] + np.arange(3)) % 4]
+        move = weight[at, None] * gradient
+        den = np.maximum((move * gradient).sum(axis=(1, 2)), 1.e-14)
+        np.add.at(posed, at, move * (correction / den)[:, None, None])
+
     for _ in range(220):
         edge = posed[j] - posed[i]
         length = np.linalg.norm(edge, axis=-1)
@@ -365,15 +374,24 @@ def _relax(p, closed, rings, f):
         row, k = np.where(value < 0.)
         if len(row):
             n = normals[row, k] - .045 * _unit(cross[row, k])
-            ga, gc = np.cross(n, g[row, k]), np.cross(n, e[row, k])
-            gradient = np.stack((ga, -ga - gc, gc), axis=1)
-            at = faces[row[:, None], (k[:, None] + np.arange(3)) % 4]
-            move = weight[at, None] * gradient
-            den = np.maximum((move * gradient).sum(axis=(1, 2)), 1.e-14)
-            np.add.at(posed, at, move * (-.48 * value[row, k] / den)[:, None, None])
+            project(e, g, row, k, n, -.48 * value[row, k])
         offset = .5 * (posed[top] - posed[bottom] - gap)
         posed[top] -= offset
         posed[bottom] += offset
+
+    # A twisted corner can still face its bind normal. Pin the solved seam
+    # and give nearly folded corners clearance against the moving quad mean.
+    weight[line] = 0.
+    for _ in range(8):
+        e, g, cross = _corners(posed, faces)
+        normal = _unit(cross.mean(axis=1))
+        signed = np.einsum('ijk,ik->ij', cross, normal)
+        area = np.linalg.norm(cross, axis=-1)
+        row, k = np.where(signed < .075 * area)
+        if not len(row):
+            break
+        n = normal[row] - .12 * _unit(cross[row, k])
+        project(e, g, row, k, n, .12 * area[row, k] - signed[row, k])
     closed[ids] = posed
     return closed
 
