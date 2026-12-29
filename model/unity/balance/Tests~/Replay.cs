@@ -6,6 +6,26 @@ using UnityEngine;
 // Standalone Mono harness. The matrix storage comes from UnityEngine.CoreModule.
 static class Replay
 {
+    static void CheckRetry()
+    {
+        var balance = new FittedBalance();
+        var actor = new Matrix4x4[116];
+        var skin = new Matrix4x4[87];
+        var mode = new float[9];
+        float Step(string name, float age, float blend)
+        {
+            Array.Clear(skin, 0, skin.Length);
+            balance.Apply(actor, skin, mode, 1f/60, name, age, blend);
+            return skin[36].m03;
+        }
+        float first = Step("groom", .22f, 1);
+        float midway = Step("", .08f, .5f);
+        float retry = Step("groom", 0, 0);
+        if (first >= -.65f*.306f || midway != first*.5f || retry != midway ||
+            Step("groom", .22f, 1) != first || Step("", .2f, 1) != 0)
+            throw new Exception("Interrupted transfer failed to blend, retry or release");
+    }
+
     static void Main(string[] args)
     {
         using var input = new BinaryReader(File.OpenRead(args[0]));
@@ -15,6 +35,8 @@ static class Replay
         var skin = new Matrix4x4[87];
         var mode = new float[9];
         var takes = new[] { "", "groom", "fullGroom" };
+        // Initialize the static transfer tables before counting frame allocations.
+        balance.Apply(actor,skin,mode,0,"",0,1);
         long bytes = 0;
         while (input.BaseStream.Position != input.BaseStream.Length)
         {
@@ -37,6 +59,7 @@ static class Replay
                     for (int col=0; col<4; col++)
                         output.Write(m[row,col]);
         }
+        CheckRetry();
         if (bytes != 0) throw new Exception($"Allocated {bytes} bytes during playback");
     }
 }
