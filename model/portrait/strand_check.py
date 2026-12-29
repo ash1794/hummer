@@ -1,4 +1,4 @@
-"""Closed-mesh intersections for world-space strand polylines.
+"""Closed-mesh intersections for world-space strand polylines and cubics.
 
 Compiles the native helper alongside the pose BVH. Keep all mesh vertices
 fixed for the lifetime of each Solid, and call it from one worker at a time.
@@ -36,6 +36,8 @@ def library(path):
     lib.strand_free.restype = None
     lib.strand_scan.argtypes = c.c_void_p, c.c_void_p, c.c_int, c.c_int, integer, integer
     lib.strand_scan.restype = c.POINTER(c.c_double)
+    lib.strand_cubic.argtypes = lib.strand_scan.argtypes
+    lib.strand_cubic.restype = lib.strand_scan.restype
     return lib
 
 
@@ -83,13 +85,22 @@ class Solid:
         edge. A face of -1 means the curve already started or ended inside.
         A zero-length interval is contact only. Rows follow strand order.
         """
+        return self._scan(self.lib.strand_scan, points)
+
+    def cubic(self, points):
+        """Same result as intervals, for uniform Catmull-Rom with repeated ends.
+
+        Parameters are original knot indices plus the cubic edge parameter.
+        Bisection isolates triangle-plane crossings on monotone intervals.
+        """
+        return self._scan(self.lib.strand_cubic, points)
+
+    def _scan(self, scan, points):
         p = np.ascontiguousarray(points, "f8")
         if p.ndim != 3 or p.shape[2] != 3 or p.shape[1] < 2 or not np.isfinite(p).all():
             raise ValueError("Invalid strand points")
         count, uncertain = c.c_int(), c.c_int()
-        ptr = self.lib.strand_scan(
-            self.handle, p.ctypes.data, len(p), p.shape[1], c.byref(count), c.byref(uncertain)
-        )
+        ptr = scan(self.handle, p.ctypes.data, len(p), p.shape[1], c.byref(count), c.byref(uncertain))
         if not count.value:
             return np.empty((0, 5)), uncertain.value
         return np.ctypeslib.as_array(ptr, shape=(count.value, 5)).copy(), uncertain.value
