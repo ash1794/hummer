@@ -32,6 +32,43 @@ def armature(data, scene):
     return rig
 
 
+def hold_pads(data, rig, action):
+    """Keep the four pad controls at bind throughout the loaded intervals.
+
+    Linear quaternion channels do not preserve the closure of a bent limb.
+    Gate pose-space position and rotation limits on every interval for which
+    the authored compression solve already fixes both endpoints.
+    """
+    loaded = data['control.root'][:,2]<0
+    held = loaded.copy()
+    held[:-1] |= loaded[1:]
+    if not held.any():
+        return
+    changes = np.r_[0,np.flatnonzero(held[:-1]!=held[1:])+1]
+    for name in ('Wrist.L','Wrist.R','Rear paw.L','Rear paw.R'):
+        index, = np.flatnonzero(data['names']==name)
+        if np.max(abs(data['skin'][held,index]-np.eye(4)))>1.e-8:
+            raise ValueError('Unplanted pad in loaded interval on '+name)
+        bone = rig.pose.bones[name]
+        position = bone.constraints.new('LIMIT_LOCATION')
+        rotation = bone.constraints.new('LIMIT_ROTATION')
+        for axis,x in zip('xyz',bone.bone.head_local):
+            setattr(position,'use_min_'+axis,True)
+            setattr(position,'use_max_'+axis,True)
+            setattr(position,'min_'+axis,x)
+            setattr(position,'max_'+axis,x)
+            setattr(rotation,'use_limit_'+axis,True)
+            setattr(rotation,'min_'+axis,0.)
+            setattr(rotation,'max_'+axis,0.)
+        for constraint in (position,rotation):
+            constraint.owner_space = 'POSE'
+            curve = action.fcurves.new(constraint.path_from_id('influence'),action_group=name)
+            for i in changes:
+                point = curve.keyframe_points.insert(int(i)+1,float(held[i]))
+                point.interpolation = 'CONSTANT'
+            curve.update()
+
+
 def animate(data, scene, rig):
     rig.animation_data_create()
     action = bpy.data.actions.new('Articulation study')
@@ -72,6 +109,7 @@ def animate(data, scene, rig):
             raise ValueError('Non-finite channels for '+str(name))
         channel(bone,'rotation_quaternion',quats)
         channel(bone,'location',moves)
+    hold_pads(data,rig,action)
     for i in np.flatnonzero(data['keyframe']):
         scene.timeline_markers.new(str(data['labels'][i]),frame=int(i)+1)
 

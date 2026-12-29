@@ -174,7 +174,10 @@ class Rig:
         # does not overstretch the short edges along the abdomen.
         idx = self.transition
         spread = smooth((self.v[idx,2]-3.2)/1.1)*smooth((1.35-abs(self.v[idx,0]))/.65)
-        influence[idx] *= 1-.27*spread
+        # Let the abdominal midline follow the trunk more than the
+        # back of the thigh so the posterior stifle can bend freely.
+        support = .21+.11*smooth((8.-self.v[idx,1])/1.65)
+        influence[idx] *= 1-support*spread
         names = [n+'.'+side for n in ('Hip','Stifle','Hock','Rear paw')]
         self.chain('rear_'+side.lower(), names, [hip,knee,hock,paw], -h,
                    influence, -np.array([7.46,5.4,3.34,1.43,.22]))
