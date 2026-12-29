@@ -225,7 +225,7 @@ namespace Hummer.Game
             shade.SetFloat("_Airborne",heightAbove);
             if(fitting)
             {
-                float height=view==1?Mathf.Max(.81f,1.65f/eye.aspect):view==2?Mathf.Max(.315f,.464f/eye.aspect):Mathf.Max(1.04f,1.38f/eye.aspect);
+                float height=view==1?Mathf.Max(.81f,1.65f/eye.aspect):view==2?Mathf.Max(.332f,.464f/eye.aspect):Mathf.Max(1.04f,1.38f/eye.aspect);
                 angle=pitch; az=inputAngle;
                 dst=view==2?1.15f:view==1?4.5f:2.48f;
                 lens=2*Mathf.Rad2Deg*Mathf.Atan(.5f*height/dst);
@@ -236,7 +236,7 @@ namespace Hummer.Game
                     // drops, give the eyes room above the bottom toolbar.
                     // This moves only the portrait pivot, never the zoom.
                     var face=hummer.FaceCentre;
-                    point.y=Mathf.Min(point.y,face.y+.025f);
+                    point.y=Mathf.Min(point.y-.027f,face.y-.034f);
                     point.x=Mathf.Clamp(point.x,face.x-.04f,face.x+.04f);
                     point.z=Mathf.Clamp(point.z,face.z-.04f,face.z+.04f);
                 }

@@ -38,13 +38,9 @@ namespace Hummer.Game
                                    (453,878,18,878),(800,508,47,464),(658,878,18,878)})
             {
                 int right=p.Item1-18;
-                Rect tip=CampusGame.HuntHint(p.Item3,right,p.Item2,p.Item4,129,50,out bool upper);
+                Rect tip=CampusGame.HuntHint(p.Item3,right,129,50);
                 VerifyLeaf(tip.xMin>=p.Item3 && tip.xMax<=right && tip.yMax<=p.Item4,"unsafe hint");
-                if(upper)VerifyLeaf(tip.y>=129 && tip.yMax<p.Item2*.43f,"hint over leaf");
-                else if(tip.yMax>p.Item4-161)
-                    VerifyLeaf(tip.y>=p.Item4-85 && tip.xMin>=p.Item3+132 &&
-                        tip.xMax<=right-178,"hint over cat or thumbs");
-                else VerifyLeaf(tip.y>=p.Item2*.75f,"hint over Hummer");
+                VerifyLeaf(tip.y>=129 && tip.yMax<p.Item2*.43f,"hint over leaf");
             }
         }
 

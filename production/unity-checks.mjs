@@ -83,6 +83,7 @@ if(values.site){
     report.build=host.id
     await play('web',host.url,['desktop','touch','webkit'])
   }finally{host.close()}
+  await run(job('touch-actions','tests/unity-actions.mjs',[values.site,stamp+'-actions'],{},240))
   for(const mode of ['desktop','touch','webkit'])
     await run(job('leaves-'+mode,'tests/unity-leaves.mjs',[values.site,stamp+'-leaves-'+mode,mode],{},240))
   await run(job('stats','tests/unity-stats.mjs',[values.site,values.tracker||'--fixture'],{},240))

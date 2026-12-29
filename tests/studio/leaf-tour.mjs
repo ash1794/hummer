@@ -2,6 +2,7 @@
 // Read the save while paused to decide the length of the next stride.
 // The six-patch walk never sprints. Reload it, then buy a shorter route.
 import assert from 'node:assert/strict'
+import {controls} from './touch-layout.mjs'
 import {lit,touchStride} from './leaf-practice.mjs'
 const sites=[[22,163.6],[127,133],[116,14],[-9,-71],[-98,37],[20,240]]
 function gap(game,id){
@@ -42,7 +43,7 @@ export async function run({page,aim,pounce,key,wait,shot,trails,tap,snapshot,unt
         // Crosswind can carry the leaf out of range. Follow it on foot
         // or try the learned meow before committing to another pounce.
         if(i%3===2){
-          if(mobile)await tap(w-161,h-126)
+          if(mobile)await tap(...controls(w,h).action.meow)
           else await key('e')
         }else if(i%3===1)await stride(mobile?875:570,false)
         await wait(540)

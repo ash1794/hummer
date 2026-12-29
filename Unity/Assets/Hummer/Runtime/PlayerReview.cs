@@ -312,32 +312,39 @@ namespace Hummer.Game
         IEnumerator ReviewInsets()
         {
             // Exercise the actual painted controls, including their registered hitboxes.
-            bool wasTouch=touch, wasExpanded=expanded;
+            bool wasTouch=touch;
             touch=true;
             foreach(float left in new float[]{0,39})
+            foreach(float bottom in new float[]{0,53})
             {
-                const float bottom=53;
-                var safe=Rect.MinMaxRect(left*Scale,bottom*Scale,Screen.width,Screen.height);
-                reviewSafeArea=safe;
-                foreach(bool menu in new[]{false,true})
+                reviewSafeArea=Rect.MinMaxRect(left*Scale,bottom*Scale,Screen.width,Screen.height);
+                yield return new WaitForEndOfFrame();
+                var painted=new System.Collections.Generic.List<(Rect r,string id)>();
+                void CheckPad(Rect box,string name)
                 {
-                    expanded=menu;
-                    yield return new WaitForEndOfFrame();
-                    float limit=Height-bottom;
-                    void Inside(Rect r,string name)
-                    {
-                        if(r.width>0&&(r.xMin<left-.1f||r.yMax>limit+.1f||r.xMax>Width+.1f||r.yMin<0))
-                            Debug.LogError($"Unsafe {place} {name} at {r}, left={left} bottom={bottom}");
-                    }
-                    if(padCount<(menu?moves.Length:1))Debug.LogError("Missing touch controls "+place);
-                    Inside(jumpPad,"jump pad");
-                    Inside(jumpCue,"jump cue");
-                    for(int i=0;i<padCount;i++)Inside(padTargets[i].box,padTargets[i].command.ToString());
-                    Inside(new Rect(Pad.x-PadRadius,Pad.y-PadRadius,2*PadRadius,2*PadRadius),"stick");
+                    if(box.width<=0)return;
+                    if(box.xMin<left-.1f||box.yMax>Height-bottom+.1f||box.xMax>Width+.1f||box.yMin<0)
+                        Debug.LogError($"Unsafe {place} {name} at {box}, left={left} bottom={bottom}");
+                    foreach(var other in painted)
+                        if(Rect.MinMaxRect(box.x+.1f,box.y+.1f,box.xMax-.1f,box.yMax-.1f).Overlaps(other.r))
+                            Debug.LogError($"Overlapping {place} {name} at {box} and {other.id} at {other.r}");
+                    painted.Add((box,name));
                 }
+                CheckPad(jumpPad,"jump pad");
+                CheckPad(jumpCue,"jump cue");
+                CheckPad(new Rect(Pad.x-PadRadius,Pad.y-PadRadius,2*PadRadius,2*PadRadius),"stick");
+                var available=new System.Collections.Generic.HashSet<string>();
+                for(int i=0;i<padCount;i++)
+                {
+                    PadTarget target=padTargets[i];
+                    CheckPad(target.box,target.move??target.command.ToString());
+                    if(target.command==PadCommand.Move)available.Add(target.move);
+                }
+                foreach(var action in moves)if(!available.Contains(action.id))
+                    Debug.LogError($"Missing direct touch action {action.id} in {place}");
             }
             Debug.Log($"HUMMER_INSETS {place} checked=4");
-            touch=wasTouch;expanded=wasExpanded;reviewSafeArea=null;
+            touch=wasTouch; reviewSafeArea=null;
             yield return new WaitForEndOfFrame();
         }
 

@@ -2,6 +2,7 @@
 // Unity actually persisted in the isolated browser, without a debug player.
 import {chromium,webkit,devices} from 'playwright'
 import assert from 'node:assert/strict'
+import {controls} from './studio/touch-layout.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {serveSite} from './unity-host.mjs'
@@ -111,7 +112,7 @@ try {
   }
   const trails=async()=>{if(mobile)await tap(160,97);else await key('n');await wait(230)}
   const aim=async()=>{if(mobile)await tap(121,48);else await key('x');await wait(535)}
-  const pounce=async()=>{if(mobile)await tap(w-66,h-76);else await key('f');await wait(633)}
+  const pounce=async()=>{if(mobile)await tap(...controls(w,h).action.pounce);else await key('f');await wait(633)}
   if(tour==='upgrade'){
     const {migrate}=await import('./studio/leaf-upgrade.mjs')
     await migrate({page,key,ready,wait,shot,snapshot,until,record,replace:async()=>{

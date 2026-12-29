@@ -132,7 +132,7 @@ namespace Hummer.Game
                 if(Button(box,caption,gold,font))TakeCommand(command,move);
                 return;
             }
-            // Menu, door, two prompts and the move grid are the maximum.
+            // Both rows, the contextual action and a door may be visible at once.
             padTargets??=new PadTarget[moves.Length+4];
             padTargets[padCount++]=new PadTarget{box=box,command=command,move=move};
             DrawButton(box,caption,gold,font);
@@ -151,6 +151,49 @@ namespace Hummer.Game
             if(held&&motor.Phase=="gather"&&motor.PhaseAge>.20f)
                 caption=box.width<110?"Release":touch?"Release to leap":"Release Space to leap";
             Chip(box,caption,font,gold||held);
+        }
+
+        // Keep action names in stable reach. The upper four, nearest
+        // the right thumb, stay together at the right in landscape.
+        static readonly string[] PadOrder={"roll","purr","meow","pounce","loaf","stretch","groom","sit","nap"};
+        Move[] padMoves;
+
+        void DrawMoves(string focus)
+        {
+            if(padMoves==null)
+            {
+                padMoves=new Move[PadOrder.Length];
+                foreach(var action in moves)
+                {
+                    int i=System.Array.IndexOf(PadOrder,action.id);
+                    if(i>=0)padMoves[i]=action;
+                }
+            }
+            padTargets??=new PadTarget[moves.Length+4];
+            bool wide=WideMoves;
+            float x=wide?Left+150:Left-5;
+            float to=wide?Width-Right-114:Width-Right+5;
+            float unit=wide?55:50;
+            float top=Height-Bottom-(wide?unit:2*unit);
+            var tray=R(x,top,to-x,Height-Bottom-top);
+            Fill(tray,Deep,15);
+            var line=new Color(1,.94f,.79f,.25f);
+            if(!wide)Fill(R(x+9,top+unit-.5f,tray.width-18,1),line,0);
+            for(int i=0;i<padMoves.Length;i++)
+            {
+                Move a=padMoves[i];
+                if(a==null)continue;
+                bool second=!wide && i>=4;
+                int count=wide?9:second?5:4;
+                int slot=wide?(i+5)%9:second?i-4:i;
+                float cell=tray.width/count;
+                Rect box=R(x+cell*slot,top+(second?unit:0),cell,unit);
+                padTargets[padCount++]=new PadTarget{box=box,command=PadCommand.Move,move=a.id};
+                if(slot>0)Fill(R(box.x-.5f,box.y+12,1,unit-24),line,0);
+                bool lit=focus==a.id;
+                if(lit)Fill(R(box.x+3,box.y+3,cell-6,unit-6),Gold,11);
+                Label(box,a.label,Mathf.Clamp(cell*.22f,13,16),lit?Ink:Milk,display);
+            }
         }
 
         void Dashboard()
@@ -263,17 +306,17 @@ namespace Hummer.Game
                     float dw=Mathf.Min(w-x-Right,touch?222:290);
                     string title=exit?(touch?"Return to campus":"[B]    Return to campus"):
                         entryCue.Get((walk.DoorName,touch),static k=>(k.touch?"Enter ":"[B]    Enter ")+k.title);
-                    ControlButton(R((x+right-dw)*.5f,floor-(touch?205:147),dw,43),title,true,16,PadCommand.Door);
+                    ControlButton(R((x+right-dw)*.5f,touch?y+112:floor-147,dw,43),title,true,16,PadCommand.Door);
                 }
             }
             float middle=x+(Slim?183:240)+12;
             float noteWidth=right-(Slim?77:157)-12-middle;
             float messageY=late?(noteWidth<350?y+56:y):(right-x<930?y+(motor.InRoom?(walk.Score.Length>0?195:143):walk.Score.Length>0?162:112):y);
-            bool huntTip=touch && !late && walk.OnRounds && !expanded && !motor.Jumping &&
+            bool huntTip=touch && !late && walk.OnRounds && !motor.Jumping &&
                 !motor.InRoom && walk.DoorSlug=="" && !string.IsNullOrEmpty(hint);
-            bool tipAbove=false;
-            Rect tip=huntTip?HuntHint(x,right,h,floor,messageY,hint.Length,out tipAbove):default;
-            if(!late && walk.LeafClose && !expanded && !walk.LeafPinned && !motor.Jumping)
+            if(touch && !late && (motor.InRoom || walk.DoorSlug!=""))messageY=Mathf.Max(messageY,y+164);
+            Rect tip=huntTip?HuntHint(x,right,messageY,hint.Length):default;
+            if(!late && walk.LeafClose && !walk.LeafPinned && !motor.Jumping)
             {
                 Vector3 screen=eye.WorldToScreenPoint(walk.LeafPoint);
                 float pos=screen.x/Scale;
@@ -299,7 +342,7 @@ namespace Hummer.Game
                 {
                     // The existing marker is also a button. Teach one turn,
                     // then name the place as soon as its route is in view.
-                    hint=(offLeft || offRight || centre.z<=0) && !expanded
+                    hint=(offLeft || offRight || centre.z<=0)
                         ? turnCue.Get((walk.GuideName,touch),static k=>k.touch?"Tap "+k.title+" to turn":"X   Turn toward "+k.title)
                         : walk.RouteHint;
                 }
@@ -317,9 +360,10 @@ namespace Hummer.Game
                         if(left+mw>right-85)minY=Mathf.Max(minY,y+98);
                         if(walk.Score.Length>0)minY=Mathf.Max(minY,y+164);
                     }
-                    if(tipAbove || !string.IsNullOrEmpty(msg))minY=Mathf.Max(minY,messageY+50);
-                    // Keep the touch target above Moves, hints and the door prompt.
-                    float reserve=touch&&!late?(!string.IsNullOrEmpty(hint)||walk.DoorSlug!=""?252:202):180;
+                    if(touch&&!late&&walk.DoorSlug!="")minY=Mathf.Max(minY,y+165);
+                    if(huntTip || !string.IsNullOrEmpty(msg) || (touch && !late && !string.IsNullOrEmpty(hint)))minY=Mathf.Max(minY,messageY+50);
+                    // Keep the touch target above the thumbs and the door prompt.
+                    float reserve=touch?late?198:162:180;
                     // Keep the marker above the residents. From the entrance
                     // the whole sunset gathering fits behind one label.
                     bool residents=!late && !walk.OnRounds && (walk.TargetType=="cat" || walk.TargetType=="stage");
@@ -331,7 +375,7 @@ namespace Hummer.Game
                     bool crossing=motor.Jumping&&bounds.x<w*.65f&&bounds.xMax>w*.35f;
                     if(!crossing&&baseY+34<floor-93)
                     {
-                        if(!expanded&&!photo)goalCue=bounds;
+                        if(!photo)goalCue=bounds;
                         string title=late?(preview?KeyHint(round.Upcoming,false):""):walk.GuideName;
                         Chip(bounds,MarkerText(title,m,offLeft?-1:offRight?1:0),14);
                     }
@@ -353,44 +397,29 @@ namespace Hummer.Game
                 var at=steeringFinger<0?Pad:stickCenter;
                 Fill(R(at.x-r,at.y-r,r*2,r*2),new Color(.055f,.165f,.174f,.63f),r);
                 Fill(R(at.x-r*.42f+stick.x*r*.64f,at.y-r*.42f-stick.y*r*.64f,r*.84f,r*.84f),Gold,r*.42f);
-                if(late)
+                // Jump never changes sides or moves as a request arrives.
+                // A second finger can perform any pose while steering.
+                var leap=R(right-101,floor-93,101,66);
+                bool jumpNow=wanted=="jump";
+                if(late && !jumpNow)
                 {
-                    float span=Mathf.Min(214,right-w*.46f);
-                    float by=h-Bottom-64;
-                    if(!expanded)
-                    {
-                        var cue=R(right-span,by-63,span,54);
-                        if(!prompt)ClassHint(cue,hint,16);
-                        else MoveButton(cue,wanted,hint,true,18);
-                        PoseFeedback(cue);
-                    }
-                    MoveButton(R(right-76,by,76,59),"jump","Jump",false,17,true);
-                    ControlButton(R(right-161,by,78,59),expanded?"Close":"Moves",false,15,PadCommand.Menu);
+                    float span=Mathf.Min(214,(right-x)*.38f);
+                    var cue=R(right-span,floor-155,span,54);
+                    if(!prompt)ClassHint(cue,hint,16);
+                    else MoveButton(cue,wanted,hint,true,18);
+                    PoseFeedback(cue);
                 }
-                else
+                MoveButton(leap,"jump",late && jumpNow?hint:"Jump",jumpNow,17,true);
+                // The highlighted action is itself the shortcut. Don't show
+                // the same pounce twice or sit a cue on top of his feet.
+                bool ready=prompt && !late && !jumpNow && (!walk.LeafClose || walk.LinedUp);
+                DrawMoves(!auto && pose!="" ? pose : ready ? wanted : "");
+                if(huntTip)
                 {
-                    float bx=right-98;
-                    string primary=prompt?wanted:"meow";
-                    MoveButton(R(bx,floor-100,98,64),primary,KeyHint(primary,false),chosePose?pose==primary:walk.LeafClose?walk.LinedUp:!leading,19);
-                    string secondary=primary=="jump"?"meow":"jump";
-                    if(!expanded && walk.CanFlush)
-                        MoveButton(R(bx-80,floor-153,74,50),"meow","Meow",false,15);
-                    MoveButton(R(bx-80,floor-87,74,50),secondary,KeyHint(secondary,false),false,15,true);
-                    ControlButton(R(bx+8,floor-161,90,49),expanded?"Close":"Moves",false,16,PadCommand.Menu);
+                    if(string.IsNullOrEmpty(msg))Chip(tip,hint,16);
                 }
-                if(expanded)
-                {
-                    for(int i=0;i<moves.Length;i++)
-                    {
-                        Move a=moves[i];
-                        ControlButton(R(right-280+94*(i%3),floor-318+50*(i/3),90,46),a.label,a.id==(chosePose?pose:wanted),15,PadCommand.Choose,a.id);
-                    }
-                }
-                else if(huntTip)
-                {
-                    if(!tipAbove||string.IsNullOrEmpty(msg))Chip(tip,hint,16);
-                }
-                else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&!string.IsNullOrEmpty(hint))Notice(hint,floor-211);
+                else if(!late&&!motor.Jumping&&!motor.InRoom&&walk.DoorSlug==""&&
+                        !string.IsNullOrEmpty(hint)&&string.IsNullOrEmpty(msg))Notice(hint,messageY);
             }
             else if(late)
             {

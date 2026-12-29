@@ -9,7 +9,7 @@ namespace Hummer.Game
     {
         internal enum Contact { None, Rustle, Flush, Pin, Short, Past, Wide, High }
         internal const float Radius=5.2f, Reach=1.02f, Paw=.24f, AirTime=.49f;
-        const float Scatter=1.63f;
+        internal const float Scatter=1.63f;
         Vector2 centre,from,side;
         float time,span,rest,bend,cooldown,flight,pinned,fromHeight;
         LeafRound.Air wind;

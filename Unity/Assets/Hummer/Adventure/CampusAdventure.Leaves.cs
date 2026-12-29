@@ -61,7 +61,7 @@ namespace Hummer.Game
                     (touch?"Follow the leaf or meow to turn it.":"Follow the leaf or press E to turn it."):"Catch it low or follow it on foot.";
             if(CanFlush && !Practising)
                 return touch?"Watch the wind or meow once here.":"Watch the wind or press E to turn the leaf.";
-            if(d.sqrMagnitude<2.4f*2.4f)return "Give it a little room.";
+            if(d.sqrMagnitude<LeafChase.Scatter*LeafChase.Scatter)return "Give it a little room.";
             if(Vector2.Dot(d.normalized,LeafChase.Head(Yaw))<.89f)
                 return touch?"Tap the patch name to face the leaf.":"X   Face the leaf.";
             if(leaf.Drifting && WindVisible)return "The gold ring shows where it will land.";

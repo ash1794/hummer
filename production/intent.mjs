@@ -29,7 +29,7 @@ export const promises={
     'Follow a normal route through Mess Lawns, the Dhaba, Sunken Field, library and amphitheatre. Land on a garden seat and catch the library ledge. Ask a campus player what they recognise and which path feels false.',
     'unity-campus-shader campus-props lawn dhaba toofan approach player-perches required-catch camera-benches camera-reading','campus-routes campus-memories lawn-browser player-journal player-perches required-catch'),
   class:area('Eight students and a class photo in 45 seconds',
-    'Unity/Assets/Hummer/Class/ Unity/Assets/Hummer/Runtime/ClassSnapshot Unity/Assets/Hummer/Runtime/CampusSound Unity/Assets/Hummer/Runtime/Memories Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/PlayerReview Unity/Assets/Hummer/Runtime/CampusGame Unity/Export/students.mjs tests/studio/unity-touch.mjs tests/studio/unity-sound.mjs tests/studio/unity-visuals.mjs src/bell src/class src/late src/audio src/students src/controls src/game src/main index.html tests/late/',
+    'Unity/Assets/Hummer/Class/ Unity/Assets/Hummer/Runtime/ClassSnapshot Unity/Assets/Hummer/Runtime/CampusSound Unity/Assets/Hummer/Runtime/Memories Unity/Assets/Hummer/Runtime/Hud Unity/Assets/Hummer/Runtime/PlayerReview Unity/Assets/Hummer/Runtime/CampusGame Unity/Export/students.mjs tests/studio/unity-touch.mjs tests/studio/touch-layout.mjs tests/studio/unity-sound.mjs tests/studio/unity-visuals.mjs src/bell src/class src/late src/audio src/students src/controls src/game src/main index.html tests/late/',
     'Stop an automatic clock start, repeated-input win, mismatched guest, clipped portrait, lost record or change to the adventure.',
     'Wait on the lawn on a small phone. In Unity, jump once beside the first pair. Watch Hummer sit, turn one ear and look into the phone before the live print freezes. Listen for the sleeve before his ear turns. Walk away early and recover with Sit. Only a scored picture gets a shutter. The bell marks time running out and all eight earn a purr. Approach the next pair in portrait. See both students. Jump and wait, then repeat Sit. The request must survive. Choose Lounge and check that the live picture freezes with the cheek and curled paws in view. Check unaided recall after the bell. On the same approach compare stopping, repeating Sit, correcting it and following the prompt. Hold forward through a photo, queue the next pose on release and land a flying shot. Finish and share the group photo. Open a friend’s link.',
     'bell-cast class-camera class-score class-shot class-step','class-browser','class-share'),
@@ -50,6 +50,7 @@ export const promises={
 // Each entry names the gameplay promise it exercises, including its helper.
 export const unityPlayerChecks={
   'tests/unity-play.mjs':'class',
+  'tests/unity-actions.mjs':'class',
   'tests/unity-leaves.mjs':'evening',
   'tests/unity-published.mjs':'delivery',
   'tests/unity-host.mjs':'delivery',

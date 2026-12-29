@@ -30,30 +30,12 @@ namespace Hummer.Game
         string TrailButton() => walk.Practising?(touch?"Trails":"Trails   N"):routeButton.Get((walk.Coins,touch),static p=>
             (p.pad?"Trails":"Trails  N")+"   ·   "+p.coins+(p.pad?"":" coins"));
 
-        // The portrait strip just above Moves crosses the cat's head on
-        // short screens. Use the space between the two thumbs when possible,
-        // otherwise borrow the notification row and give receipts priority.
-        internal static Rect HuntHint(float left,float right,float height,float floor,
-            float notices,int length,out bool usesNotice)
+        // Keep guidance above the cat and above both rows of actions.
+        // Short-lived rewards and warnings own this same row first.
+        internal static Rect HuntHint(float left,float right,float notices,int length)
         {
-            float y=floor-211;
-            usesNotice=false;
-            if(y<height*.75f)
-            {
-                if(right-left>=690)
-                {
-                    left+=150;
-                    right-=190;
-                    y=floor-71;
-                }
-                else
-                {
-                    usesNotice=true;
-                    y=notices;
-                }
-            }
             float width=Mathf.Min(right-left,Mathf.Max(157,38+length*9.5f));
-            return R((left+right-width)*.5f,y,width,42);
+            return R((left+right-width)*.5f,notices,width,42);
         }
 
         void SelectTrail(int id,bool travel)

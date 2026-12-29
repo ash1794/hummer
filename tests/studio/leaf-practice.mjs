@@ -2,9 +2,10 @@
 // This checks sustained play without income. It cannot certify enjoyment.
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
+import {controls} from './touch-layout.mjs'
 // Observe the fill of the pounce control on the test viewports.
 export async function lit(page,mobile=false){
-  const clip=mobile?{x:343,y:703,width:12,height:9}:{x:422,y:719,width:13,height:18}
+  const clip=mobile?{x:350,y:662,width:12,height:9}:{x:422,y:719,width:13,height:18}
   const data=await page.screenshot({scale:'css',clip})
   const {channels}=await sharp(data).stats()
   return channels[0].mean>187 && channels[1].mean>141
@@ -12,7 +13,7 @@ export async function lit(page,mobile=false){
 export async function touchStride(client,page,w,h,wait,ms,run=false){
   const {width,height}=page.viewportSize()
   const move=(type,dy)=>client.send('Input.dispatchTouchEvent',{type,
-      touchPoints:type==='touchEnd'?[]:[{x:Math.round(93*width/w),y:Math.round((h-88-dy)*height/h),
+      touchPoints:type==='touchEnd'?[]:[{x:Math.round(93*width/w),y:Math.round((controls(w,h).stick[1]-dy)*height/h),
         force:.7,radiusX:7,radiusY:7,id:1}]})
   await move('touchStart',0)
   await wait(50)
@@ -43,7 +44,7 @@ export async function practise({page,aim,pounce,key,wait,shot,snapshot,sounds,mo
       turns++
       if(turns%3===0){
         meows++
-        if(mobile)await tap(w-161,h-126)
+        if(mobile)await tap(...controls(w,h).action.meow)
         else await key('e')
       }
       else if(turns%2===0){

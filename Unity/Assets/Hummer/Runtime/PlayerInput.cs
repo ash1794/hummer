@@ -9,7 +9,7 @@ namespace Hummer.Game
         int jumpOwner=NoPress;
         Rect jumpCue, jumpPad, goalCue, goalHeader;
 
-        enum PadCommand { Move, Choose, Menu, Door }
+        enum PadCommand { Move, Door }
         struct PadTarget { public Rect box; public PadCommand command; public string move; }
         PadTarget[] padTargets;
         int padCount;
@@ -19,8 +19,6 @@ namespace Hummer.Game
             switch(command)
             {
                 case PadCommand.Door: Door();break;
-                case PadCommand.Menu: expanded=!expanded;break;
-                case PadCommand.Choose: expanded=false;Act(move);break;
                 default: Act(move);break;
             }
         }
@@ -120,7 +118,7 @@ namespace Hummer.Game
             running=false;
             thumbReach=driveTime=extendedTime=strideBlend=trot=0;
         }
-        bool running, dragging, touch, expanded, showPads;
+        bool running, dragging, touch, showPads;
         const int PointerPad=int.MaxValue;
         void Deflect(Vector2 screen)
         {
@@ -132,7 +130,8 @@ namespace Hummer.Game
         float PadRadius=>Mathf.Min(57,Height*.115f);
         // Keep the zero-inset layout on the Web canvas, where CSS already
         // takes the safe area out of the viewport.
-        float PadFloor=>Height-(Bottom-17);
+        bool WideMoves=>Width-Left-Right>=825;
+        float PadFloor=>Height-(Bottom-17)-(WideMoves?0:102);
         Vector2 Pad=>new Vector2(Left+18+PadRadius,PadFloor-PadRadius-31);
 
         int keyTurn;
@@ -175,7 +174,7 @@ namespace Hummer.Game
         {
             StopSteering();
             CancelLeafTurn();
-            dragging=jumpRequested=held=expanded=false;
+            dragging=jumpRequested=held=false;
             lastRunAt=runThrough=-1;
             landingPose="";
             steeringFinger=gazeFinger=-1;
@@ -197,7 +196,6 @@ namespace Hummer.Game
                 else Open(Panel.Pause);
             }
             else if(photo)ShowPhoto(false);
-            else if(expanded)expanded=false;
             else if(playing&&!touch&&round==null&&names)ToggleNames();
             else if(playing)
             {
@@ -358,7 +356,7 @@ namespace Hummer.Game
                     if(tap.phase==TouchPhase.Began)
                     {
                         if(BeginControl(id,screen)){owned|=id==jumpOwner;continue;}
-                        if(steeringFinger<0&&playing&&!photo&&(screen.x<Width*.43f||Vector2.Distance(screen,Pad)<=PadRadius)&&screen.y>Height*.48f)
+                        if(steeringFinger<0&&playing&&!photo&&(screen.x<Width*.43f||Vector2.Distance(screen,Pad)<=PadRadius)&&screen.y>Height*.48f && (WideMoves||screen.y<PadFloor-14))
                         {
                             steeringFinger=id;
                             stickCenter=screen;

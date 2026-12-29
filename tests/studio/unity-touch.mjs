@@ -2,10 +2,12 @@
 // brushes the former pose area. A single pointer tap or a
 // callback in the input controller cannot reproduce that ownership race.
 import assert from 'node:assert/strict'
+import {controls} from './touch-layout.mjs'
 import sharp from 'sharp'
 import {verifyExposure} from './unity-visuals.mjs'
 
 export async function steerAndPose(page,canvas,shot,w,h){
+  const {jump,floor,cue}=controls(w,h)
   const cdp=await page.context().newCDPSession(page)
   const box=await canvas.boundingBox()
   const wait=t=>page.waitForTimeout(t)
@@ -26,11 +28,11 @@ export async function steerAndPose(page,canvas,shot,w,h){
       document.addEventListener(type,e=>window.touchTrace.push([type,...Array.from(e.touches,t=>t.identifier)]),true)
   })
   try{
-    await point(1,93,h-88);await wait(45)
-    await point(1,93,h-101);await wait(55)
-    await point(2,w-56,h-50);await wait(90);await lift(2);await wait(218)
-    await point(3,w-111,h-116);await wait(46)
-    await point(3,w-105,h-122);await wait(40);await lift(3)
+    await point(1,93,floor-88);await wait(45)
+    await point(1,93,floor-101);await wait(55)
+    await point(2,...jump);await wait(90);await lift(2);await wait(218)
+    await point(3,...cue);await wait(46)
+    await point(3,cue[0]+6,cue[1]-6);await wait(40);await lift(3)
     const photo=await shot('thumbs-print',2370)
     const trace=await canvas.evaluate(()=>window.touchTrace)
     assert.equal(trace.filter(([type,...ids])=>type==='touchend'&&ids.length===1&&ids[0]===1).length,2,
@@ -39,11 +41,11 @@ export async function steerAndPose(page,canvas,shot,w,h){
     const paper=await verifyTouchPortrait(photo)
     // Finish steering with the same thumb. Give the second jump no
     // automatic pose, then use only the gold button for the requested shot.
-    await point(1,93,h-138);await wait(2710);await lift(1);await wait(310)
-    await point(4,w-56,h-50);await wait(95);await lift(4)
+    await point(1,93,floor-138);await wait(2710);await lift(1);await wait(310)
+    await point(4,...jump);await wait(95);await lift(4)
     const waiting=await shot('thumbs-lounge-cue',870)
     await assert.rejects(verifyTouchPortrait(waiting),/Missing opening portrait/)
-    await point(5,w-111,h-116);await wait(92);await lift(5)
+    await point(5,...cue);await wait(92);await lift(5)
     const live=await shot('thumbs-lounge-live',335)
     const print=await shot('thumbs-lounge-print',820)
     const frozen=await shot('thumbs-lounge-held',340)

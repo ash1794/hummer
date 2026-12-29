@@ -97,7 +97,14 @@ namespace Hummer.Game
                 if(desktop>=0)QualitySettings.SetQualityLevel(desktop);
                 else Debug.LogError("Missing desktop shadow tier.");
             }
+            #if HUMMER_REVIEW
+            // The offline capture drives simulation explicitly. Keep it
+            // independent of Metal presentation even on scene re-entry
+            // when a locked display stops issuing presentation callbacks.
+            QualitySettings.vSyncCount = 0;
+            #else
             QualitySettings.vSyncCount = 1;
+            #endif
             if(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
                 Debug.Log($"Hummer display compact={CompactRenderer} cascades={pipeline.shadowCascadeCount} atlas={pipeline.mainLightShadowmapResolution} reach={pipeline.shadowDistance}");
             Input.multiTouchEnabled = true;

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import {controls} from './studio/touch-layout.mjs'
 import { verifyExchange, verifyPhotoSounds } from './studio/unity-sound.mjs'
 import { steerAndPose, verifyTouchPortrait } from './studio/unity-touch.mjs'
 import { desktopFrame, verifyDesktop, verifyExposure, verifyPhoto } from './studio/unity-visuals.mjs'
@@ -252,7 +253,7 @@ try {
     const lane=await shot('thumbs-lane',1700)
     await assert.rejects(verifyTouchPortrait(lane),/Missing opening portrait/)
     if(ios){
-      await tap(w-56,h-50)
+      await tap(...controls(w,h).jump)
       // The live print appears before the shutter. At a fixed 2570 ms
       // a busy WebKit run captured "Wait for it" and 0/8. Synchronize on
       // the real audio edge, then check the image and exact cue sequence.
