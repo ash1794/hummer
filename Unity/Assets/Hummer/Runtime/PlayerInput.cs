@@ -152,7 +152,7 @@ namespace Hummer.Game
         }
         void ManualAim()
         {
-            leafTurnTime=0;
+            CancelLeafTurn();
             if(walk==null||photo)return;
             manualUntil=time+1.2f;
             // Hand steering back to the mouse without changing course on
@@ -174,7 +174,7 @@ namespace Hummer.Game
         void ClearInput()
         {
             StopSteering();
-            leafTurnTime=0;
+            CancelLeafTurn();
             dragging=jumpRequested=held=expanded=false;
             lastRunAt=runThrough=-1;
             landingPose="";
@@ -211,7 +211,11 @@ namespace Hummer.Game
             ManualAim();
             // The route may turn around a building before reaching the goal.
             var p=player.position;
-            var target=round?.HasTarget==true?round.Target:walk!=null && (walk.Guiding||walk.LeafClose)?walk.GuideTurn:p;
+            manualOffset=0;
+            // A deliberate request must use this position, even when the
+            // last footprint update was on the other side of a tight corner.
+            var target=round?.HasTarget==true?round.Target:motor.InRoom?motor.RoomExit:
+                walk!=null && (walk.Guiding||walk.LeafClose)?walk.FreshTurn():p;
             pitch=0;
             inputAngle=AdventureData.Distance(p,target)>.01f?AdventureData.Bearing(p,target)*Mathf.Rad2Deg:LookYaw;
             if(walk?.LeafClose==true && !walk.LeafPinned && motor.Grounded &&
@@ -225,17 +229,31 @@ namespace Hummer.Game
         }
 
         float leafTurnTime;
+        bool pounceAfterTurn;
+        void CancelLeafTurn()
+        {
+            leafTurnTime=0;
+            pounceAfterTurn=false;
+        }
         void TurnToLeaf(ref Vector2 movement)
         {
             if(leafTurnTime<=0)return;
             if(walk?.LeafClose!=true || !motor.Grounded || motor.Phase=="gather" ||
-                stick.sqrMagnitude>.0025f || photo || pose!="" ||
-                Mathf.Abs(Mathf.DeltaAngle(LookYaw,inputAngle))<3.6f)
+                stick.sqrMagnitude>.0025f || photo || pose!="" || walk.LeafPinned)
             {
-                leafTurnTime=0;
+                CancelLeafTurn();
                 return;
             }
+            // X then F can arrive within a single frame. Let the feet finish
+            // this turn first. No homing, no second launch and no stale input.
             leafTurnTime-=Tick;
+            if(leafTurnTime<=0 || Mathf.Abs(Mathf.DeltaAngle(LookYaw,inputAngle))<3.6f)
+            {
+                bool launch=pounceAfterTurn;
+                CancelLeafTurn();
+                if(launch)Act("pounce");
+                return;
+            }
             movement=LeafChase.Head(inputAngle*Mathf.Deg2Rad)*.27f;
         }
 
@@ -243,8 +261,8 @@ namespace Hummer.Game
         // must never both consume the same press.
         void AdventureShortcut(KeyCode key)
         {
+            if(key==KeyCode.X){delay=0;FaceGoal();return;}
             if(motor.InRoom||walk.DoorSlug!=""||key==KeyCode.Return){Door();return;}
-            if(key==KeyCode.X){FaceGoal();return;}
             if(key==KeyCode.B)
             {
                 walk.CycleBandana();

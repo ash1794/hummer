@@ -113,8 +113,20 @@ namespace Hummer.Game
             if(!walk.LeafClose || !walk.LinedUp)Debug.LogError("The first leaf is out of reach.");
             yield return Snap("leaf");
             yield return ReviewUI("leaf");
+            // Reproduce a close X + F from the wrong heading. A dragged
+            // camera must cancel the first queue, the second must pin once.
+            var forward=walk.LeafPoint-player.position;
+            forward.y=0;
+            motor.Reset(walk.LeafPoint-forward.normalized*2.13f,Mathf.Atan2(forward.x,forward.z)+1.12f);
+            Advance(4);
+            FaceGoal();
             Act("pounce");
-            Advance(40);
+            if(!pounceAfterTurn || motor.Jumping)Debug.LogError("Pounce ignored the turn.");
+            ManualAim();
+            if(pounceAfterTurn || motor.Jumping)Debug.LogError("Manual aim kept a queued leap.");
+            FaceGoal();
+            Act("pounce");
+            Advance(72);
             if(walk.PatchPins!=1 || walk.Coins!=5)Debug.LogError("First pounce did not earn exactly one pin.");
             yield return Snap("pin");
             Open(Panel.Trails);

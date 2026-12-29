@@ -490,7 +490,7 @@ namespace Hummer.Game
                     touch?"Hold Jump and release to leap.":"X also uses the gold action.");
                 Guide(2,"Adventure   ·   Sunset catnap",
                     "Follow the pawprints. Invite five cats.",
-                    touch?"Tap the marker to face the next turn.":"X   Face the next turn or use a door.",
+                    touch?"Tap a marker to turn. Tap a door to enter.":"X   Face the next turn.    B   Use a door.",
                     touch?"Tap the gold move to invite a cat.":"Q   Show move names or just the keys.");
                 Guide(4,"Free roam   ·   No timer",
                     touch?"Tap Pounce to pin a leaf.":"F   Pounce to pin a leaf.",
@@ -601,10 +601,29 @@ namespace Hummer.Game
                 float mh=mapWidth*250/174;
                 var bounds=R(x+21,y+(height-mh)*.5f,mapWidth,mh);
                 Picture(bounds,chart,false);
+                Vector2 MapPoint(float wx,float wz) => new Vector2(
+                    bounds.x+(-wx/2.78972f+87)*mapWidth/174,bounds.y+(wz/2.78972f+130)*mh/250);
+                // Keep names attached to the data that positions each place.
+                // Let the moving player and destination sit on top of the ink.
+                foreach(var placeMark in AdventureData.Load().landmarks)
+                {
+                    string name=placeMark.name switch {
+                        "Football Field"=>"Field","Sports Complex"=>"Sports","HDFC Library"=>"Library",
+                        "Sunken Field"=>"Sunken","Amphitheatre"=>"Amphi","Dining Hall"=>"Mess",
+                        "Residence Hall 2"=>"RH 2","Dhaba"=>"Dhaba","Atrium"=>"Atrium",_=>null
+                    };
+                    if(name==null)continue;
+                    var xy=MapPoint(placeMark.x,placeMark.z);
+                    float size=Mathf.Clamp(mapWidth/30,11,14);
+                    float tw=10+name.Length*size*.68f;
+                    var plate=R(xy.x-tw*.5f,xy.y-size*.76f,tw,size*1.52f);
+                    Fill(plate,Milk,6);
+                    Label(plate,name,size,Ink);
+                }
                 void Mark(Vector3 point,Color c,float r)
                 {
-                    float u=(-point.x/2.78972f+87)/174,v=(point.z/2.78972f+130)/250;
-                    float a=bounds.x+u*mapWidth,b=bounds.y+v*mh;
+                    var xy=MapPoint(point.x,point.z);
+                    float a=xy.x,b=xy.y;
                     Fill(R(a-r-2,b-r-2,r*2+4,r*2+4),Milk,r+2);
                     Fill(R(a-r,b-r,r*2,r*2),c,r);
                 }
@@ -639,15 +658,22 @@ namespace Hummer.Game
             {
                 int id=page*per+n;
                 if(id>=total)break;
-                bool chosen=walk.TargetType==type&&walk.TargetIndex==id;
+                bool chosen=walk.HasTarget && walk.TargetType==type && walk.TargetIndex==id;
+                bool removable=chosen && type!="cat";
                 if(refresh)
                 {
                     string name=walk.Entry(type,id,out _,out bool done);
-                    journalRows[n]=(name+(done?"   ·   Done":chosen?"   ·   Tracking":""),done);
+                    string hint=removable?"Untrack":done?"Done":chosen?"Tracking":type=="cat"&&walk.FreeRoam?"Adventure":"";
+                    journalRows[n]=(hint==""?name:name+"   ·   "+hint,done);
                 }
                 var row=journalRows[n];
                 if(Button(R(x,y+116+line*n,span,line-4),row.label,chosen,16,!chosen)&&(!row.done||type=="room"))
                 {
+                    if(removable)
+                    {
+                        if(walk.Track("",-1))Open(Panel.None);
+                        return;
+                    }
                     if(!walk.Track(type,id))continue;
                     if(motor.InRoom)Door(false,true);
                     Open(Panel.None);

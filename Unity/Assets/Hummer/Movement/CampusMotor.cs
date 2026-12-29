@@ -201,7 +201,7 @@ namespace Hummer.Game
                 // correction in flight or snapping the root at contact.
                 double angle=Wrap(Atan2(-aim.x,aim.y)-yaw);
                 yaw+=Clamp(angle,-.24,.24);
-                speed=Clamp((aim.magnitude-.24)/ (2*Sqrt(.96/gravity)),5.3,8.95);
+                speed=Clamp((aim.magnitude-.24)/ (2*Sqrt(.96/gravity)),3.2,8.95);
             }
             vx = Sin(yaw) * speed; vz = Cos(yaw) * speed; vy = Sqrt(gravity * .96);
             touch = false; launch = y; coyote = buffer = flight = 0;

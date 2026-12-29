@@ -106,6 +106,54 @@ namespace Hummer.Game
             }
             finally { UnityEngine.Object.DestroyImmediate(body); }
         }
+        // Sample where Hummer emerges from behind real obstacles. A coarse
+        // walk grid cannot see into every gap between a lamp and a wall.
+        static void TestTurns(CampusMotor motor)
+        {
+            using var sample=CampusAdventure.Isolated(motor:motor);
+            int checkedTurns=0;
+            var lift=Vector3.up*.48f;
+            foreach(var (type,id) in new[]{("cat",3),("stage",0),("cat",4),("room",0)})
+            {
+                Check(sample.Track(type,id),"route setup "+type+id);
+                void Test(Vector3 p)
+                {
+                    if(Distance(p,sample.Target)<8)return;
+                    Step(sample,p);
+                    var turn=sample.GuideTurn;
+                    var stride=p+(turn-p).normalized*1.3f;
+                    if(Distance(p,turn)<.08f || motor.Sight(p+lift,turn+lift,.157f,.06f)<1 ||
+                       motor.Sight(p+lift,stride+lift,.157f,.06f)<1)
+                        throw new InvalidOperationException($"Adventure parity: guide into wall at {p:F3} toward {type}{id} via {turn:F3}");
+                    checkedTurns++;
+                }
+                // In the narrow gap behind a lamp at the Dining Hall,
+                // a failed path used to aim straight through campus.
+                Test(new Vector3(-94.664f,0,173.843f));
+                for(int room=0;room<=6;room++)
+                {
+                    var centre=room==6?sample.Stage:At(sample,"room",room);
+                    for(int i=0;i<90;i++)
+                    {
+                        float angle=i*Mathf.PI/45f;
+                        var dir=new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle));
+                        bool behind=false;
+                        for(float range=0;range<48;range+=.24f)
+                        {
+                            var p=centre+dir*range;
+                            p.y=motor.BaseHeight(p.x,p.z);
+                            if(motor.Height(p.x,p.z,float.PositiveInfinity,.1584f)>p.y+.08f)
+                            { behind=true; continue; }
+                            if(behind)Test(p);
+                            behind=false;
+                        }
+                    }
+                }
+            }
+            Check(checkedTurns>900,"no nearby obstacle coverage");
+            Debug.Log($"HUMMER_NEAR_WALL turns={checkedTurns}");
+        }
+
         static void Terrain(CampusMotor motor)
         {
             // These positions are relative to the exported Dhaba table.
@@ -124,8 +172,18 @@ namespace Hummer.Game
             Step(game,lawn);
             Check(game.Request=="purr" && game.ApproachSample(Aim(lawn,toofan))>.7f &&
                 game.ApproachSample(-Aim(lawn,toofan))==0,"open approach or passing by");
-            Step(game,lawn,"purr",1.2f);
-            Check(game.Friends==1,"clear greeting");
+            int score=game.ScoreEvent;
+            Step(game,lawn,"purr",1.02f);
+            Check(game.ScoreEvent==score && game.Friends==0,"rewarded Toofan before accepting the purr");
+            Step(game,stool,"purr",1.12f);
+            Check(game.ScoreEvent==score && game.Friends==0,"a blocked purr paid an invitation");
+            Step(game,lawn);
+            Step(game,lawn,"purr",1.02f);
+            Step(game,lawn,"purr",1.12f);
+            Check(game.Friends==1 && game.ScoreEvent==score+1 && game.Score.Contains("Hello Toofan"),
+                "one clear greeting should acknowledge the invitation and score together");
+            Step(game,lawn,"purr",1.5f);
+            Check(game.ScoreEvent==score+1,"one greeting paid twice");
 
             Check(game.Track("cat",2),"track the field");
             var slope=new Vector3(139.53f,.032f,127.77f);
@@ -287,6 +345,13 @@ namespace Hummer.Game
             Check(game.Perches==6 && game.Coins==100 && !game.Track("perch",0),"six garden discoveries");
             game.FreeRoam=true;
             var wing=At(game,"butterfly",0);
+            foreach(string type in new[]{"room","perch","butterfly"})
+            {
+                using var roam=CampusAdventure.Isolated();
+                roam.FreeRoam=true;
+                Check(roam.Track(type,0) && roam.HasTarget,"start tracking "+type);
+                Check(roam.Track("",-1) && roam.FreeRoam && !roam.HasTarget,"put away "+type+" while roaming");
+            }
             Check(game.Track("butterfly",1) && game.FreeRoam && game.HasTarget,"track butterfly while roaming");
             Step(game,wing+Vector3.up*2.3f,"",0,true);
             Check(game.Butterflies==0,"butterfly above pickup limit");
@@ -507,6 +572,7 @@ namespace Hummer.Game
             {
                 var motor=new CampusMotor(follower.transform);
                 Terrain(motor);
+                TestTurns(motor);
                 Invitations(motor);
             }
             finally { UnityEngine.Object.DestroyImmediate(follower); }

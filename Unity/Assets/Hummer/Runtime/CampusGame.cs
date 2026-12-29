@@ -371,6 +371,15 @@ namespace Hummer.Game
         void Act(string id,bool idle=false)
         {
             if(frozen||place==Place.Home||walk?.Ending==true)return;
+            if(!idle && leafTurnTime>0)
+            {
+                if(id=="pounce" && stick.sqrMagnitude<.0025f && walk?.LeafClose==true && motor.Grounded)
+                {
+                    pounceAfterTurn=true;
+                    return;
+                }
+                CancelLeafTurn();
+            }
             if(!idle&&CanQueuePose&&id!=""&&id==round.Upcoming)
             {
                 // Only buffer the advertised photo pose for this flight.

@@ -313,7 +313,7 @@ namespace Hummer.Game
         public bool Track(string type,int index)
         {
             if (Ending) return false;
-            if (string.IsNullOrEmpty(type) && TargetType=="room") state.target=null;
+            if (string.IsNullOrEmpty(type) && state.target!=null && !StoryTarget(TargetType)) state.target=null;
             else
             {
                 if (!state.Valid(map,type,index)) return false;
@@ -443,6 +443,7 @@ namespace Hummer.Game
             if(state.friends.Contains(index))return;
             var cat=map.friends[index];
             state.friends.Add(index);
+            combo.Accepted(cat);
             leadUntil=time+8;
             wings?.Burst(friends?.PositionOf(index)??cat.at,true);
             Notify(cat.reply);

@@ -86,6 +86,7 @@ namespace Hummer.Game
         string suggestion,suggestionHint;
         Move pending;
         Friend invitation,race;
+        bool greeted;
         public bool Active { get; private set; }
         public int Count => Active?count:0;
         public int SessionBest { get; private set; }
@@ -260,10 +261,19 @@ namespace Hummer.Game
         public void Start(string action,Friend invite)
         {
             invitation=invite;
+            greeted=false;
             pending=map.Find(action);
             if (pending?.scoreAt<0) pending=null;
             earned=judged=false;
             if (action=="pounce") Takeoff(true,invite);
+        }
+        // A requested move may reach its score beat before the cat
+        // accepts it. Only Welcome can confirm this particular greeting.
+        public void Accepted(Friend cat)
+        {
+            if (pending?.id!=cat.action || judged) return;
+            invitation=cat;
+            greeted=true;
         }
         public void Declined() { grace=Math.Max(1.15,grace); }
 
@@ -322,7 +332,7 @@ namespace Hummer.Game
             if (pending!=null)
             {
                 var move=pending;
-                if (!judged && age>=move.scoreAt)
+                if (!judged && age>=move.scoreAt && (invitation==null || greeted))
                 {
                     judged=true;
                     earned=Earn(Evaluate(move,f),action,f,action);

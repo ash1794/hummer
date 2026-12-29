@@ -147,10 +147,40 @@ namespace Hummer.Game
             return Mathf.Abs(lastFloor-q.y)<.05f;
         }
 
+        // A lamp can leave a gap wider than a cat but narrower than the
+        // grid. First leave that gap at paw width, then resume the flooded
+        // route. Otherwise Walk would append the destination through a wall.
+        int LeaveGap(Vector3 p, int origin)
+        {
+            int best=origin;
+            var via=p;
+            float bestCost=float.PositiveInfinity;
+            var lift=Vector3.up*.48f;
+            for(int i=0;i<8;i++)
+            {
+                float angle=i*Mathf.PI*.25f;
+                var q=p+new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*size;
+                q.y=motor.BaseHeight(q.x,q.z);
+                if(motor.Sight(p+lift,q+lift,.1583f,.06f)<1 || !AisleClear(p,q) ||
+                   map.pool.Contains(q) || Mathf.Abs(q.y-p.y)>.26f)continue;
+                int cell=Start(q);
+                if(cost[cell]==int.MaxValue)continue;
+                var grid=Point(cell);
+                float remaining=Distance(q,grid)+size*cost[cell];
+                if(remaining>=bestCost || !Visible(q,grid))continue;
+                bestCost=remaining;
+                via=q;
+                best=cell;
+            }
+            if(best!=origin)route.Add(via);
+            return best;
+        }
+
         void Walk(Vector3 p,Vector3 approach)
         {
             Flood(Cell(approach));
             int at=Start(p);
+            if(motor!=null && cost[at]==int.MaxValue)at=LeaveGap(p,at);
             for (int j=0;j<cost.Length && cost[at]!=int.MaxValue && cost[at]>0;j++)
             {
                 route.Add(Point(at));

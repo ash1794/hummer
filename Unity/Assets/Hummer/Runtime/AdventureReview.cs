@@ -193,7 +193,10 @@ namespace Hummer.Game
                         Debug.LogError($"No prompt for {d.slug} at {player.position}, got {walk.DoorSlug}");
                         continue;
                     }
-                    var key=pass==0?KeyCode.B:KeyCode.X;
+                    AdventureShortcut(KeyCode.X);
+                    if(motor.InRoom||awaitingRoom||!walk.ShowsOnlyRoom(null))
+                        Debug.LogError("Guide shortcut opened "+d.slug);
+                    var key=pass==0?KeyCode.B:KeyCode.Return;
                     if(d.slug=="lecture"&&pass==0)yield return Snap("door-badge");
                     int before=walk.Coins;
                     reduced=pass==1;
@@ -238,6 +241,9 @@ namespace Hummer.Game
                         }
                         motor.Reset(start,0);ResetView();Advance(7);
                     }
+                    AdventureShortcut(KeyCode.X);
+                    if(!motor.InRoom||!walk.ShowsOnlyRoom(d.slug))
+                        Debug.LogError("Guide shortcut left "+d.slug);
                     AdventureShortcut(key);
                     if(!walk.ShowsOnlyRoom(null))Debug.LogError($"Outdoor content missing on exit frame {d.slug}");
                     reduced=priorMotion;

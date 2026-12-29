@@ -154,7 +154,7 @@ namespace Hummer.Game
             float t=Drifting?(time+AirTime)/span:1;
             if(Altitude(t)>.39f)return Vector2.zero;
             var delta=(Drifting?Position(t):At)-player;
-            if(delta.sqrMagnitude<2.4f*2.4f || delta.sqrMagnitude>5.25f*5.25f)return Vector2.zero;
+            if(delta.sqrMagnitude<Scatter*Scatter || delta.sqrMagnitude>5.25f*5.25f)return Vector2.zero;
             var dir=Head(yaw);
             if(Vector2.Dot(delta.normalized,dir)<.9063f)return Vector2.zero;
             return delta;

@@ -35,6 +35,11 @@ namespace Hummer.Game
         public Vector3 RoutePoint => TrailAhead?LeafRound.Sites[Patch]:LeafClose?LeafPoint:Target;
         public bool Guiding => TrailAhead || HasTarget;
         public Vector3 GuideTurn => LeafClose?LeafPoint:TrailAhead?trail.Next(grounded,RoutePoint,leafMark):Waypoint;
+        internal Vector3 FreshTurn()
+        {
+            trail.Invalidate();
+            return GuideTurn;
+        }
         public string GuideName => TrailAhead?LeafRound.Names[Patch]:TrailLabel;
         public string PatchName => LeafRound.Valid(Patch)?LeafRound.Names[Patch]:"Time to nap";
         public int PatchPins => LeafRound.Valid(Patch)?Rounds.pins[Patch]:0;

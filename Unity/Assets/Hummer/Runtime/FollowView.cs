@@ -230,6 +230,16 @@ namespace Hummer.Game
                 dst=view==2?1.15f:view==1?4.5f:2.48f;
                 lens=2*Mathf.Rad2Deg*Mathf.Atan(.5f*height/dst);
                 point=p+(view==2?new Vector3(0,.454f,.31f):new Vector3(0,.265f,-.105f));
+                if(view==2)
+                {
+                    // Keep a small still frame for breathing. When his chin
+                    // drops, give the eyes room above the bottom toolbar.
+                    // This moves only the portrait pivot, never the zoom.
+                    var face=hummer.FaceCentre;
+                    point.y=Mathf.Min(point.y,face.y+.025f);
+                    point.x=Mathf.Clamp(point.x,face.x-.04f,face.x+.04f);
+                    point.z=Mathf.Clamp(point.z,face.z-.04f,face.z+.04f);
+                }
             }
             else if(late)
             {
