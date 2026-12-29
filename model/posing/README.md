@@ -1,5 +1,17 @@
 # Hummer articulation study
 
+## One-paw balance
+
+Run `python3 -B model/posing/test_balance.py` for the timing checks. Add
+`--measure /path/to/cage checks/posing/balance-01` to replay the two
+loaded lifts and an otherwise identical right lift without the shift.
+The shoulder moves towards the supporting foreleg before frame 11.
+The lifted paw touches down by frame 66, while the shoulder still bears
+weight. Each 76-frame take writes a reopened Blender evaluation, linear
+sweep, quarter-frame samples and a CSV of frame, supporting shoulder X
+displacement and free paw clearance in sculpt units. These measurements
+only cover the bare Blender character. Repeat on final runtime vertices.
+
 This study reads the standing quad cage and its three fitted inserts. It produces a separate editable Blender rig and a measured motion test. The active player continues to use its existing character.
 
 From the project root, use Python 3.11 or newer with NumPy and SciPy, a C++17 compiler and Blender 4.5 LTS. Set `CXX` and `BLENDER` to override the executables. Point the second command at a directory containing `body.npz`, `Nose.npz`, `Eye.L.npz` and `Eye.R.npz`. Use a new study name each time.
