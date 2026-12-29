@@ -5,7 +5,8 @@ import unittest
 
 import numpy as np
 
-from pose_guides import LIMBS, Posture, bend, folded, frame, land, limb_targets, measure, pitch, reach
+from pose_guides import (LIMBS, PAWS, Posture, bend, folded, forearm_clearance,
+                         frame, hind_clearance, land, limb_targets, measure, pitch, reach)
 
 
 class GuideTests(unittest.TestCase):
@@ -71,6 +72,63 @@ class GuideTests(unittest.TestCase):
             low = q[end,2]+(toe[i]-origins[end])@r[end,2]
             self.assertGreaterEqual(low,0.)
         self.assertAlmostEqual(q[10,2],np.sin(1.87*strength))
+
+    def test_rising_radius_has_mirrored_clearance_and_fixed_anchors(self):
+        groups = {g:list(range(11*k,11*k+11)) for k,g in enumerate(LIMBS)}
+        s = SimpleNamespace(groups=groups)
+        self.p[list(PAWS),2] = 2.
+        for base,side in ((41,-1),(55,1)):
+            self.p[base] = [side,0.,7.]
+            self.p[base+4] = [side,-.4,6.]
+            self.p[base+8] = [side,-1.,7.]
+        q = np.zeros((44,3))
+        forearm_clearance(s,self.p,q)
+        np.testing.assert_array_equal(q[:22],0.)
+        left,right = q[33:],q[22:33]
+        np.testing.assert_allclose(left,right*[-1.,1.,1.])
+        np.testing.assert_array_equal(right[[0,1,8,9,10]],0.)
+        self.assertLess(right[5,0],0.)
+        self.assertLess(right[5,1],0.)
+        self.assertLess(np.linalg.norm(right[5]),.16)
+
+        self.p[49,1] = -4.
+        q.fill(0.)
+        forearm_clearance(s,self.p,q)
+        np.testing.assert_array_equal(q[:33],0.)
+        self.assertLess(q[38,1],0.)
+        self.p[26,2] = 0.
+        q.fill(0.)
+        forearm_clearance(s,self.p,q)
+        np.testing.assert_array_equal(q,0.)
+
+    def test_hind_guides_keep_the_paw_fixed_through_bank_and_transfer(self):
+        groups = {g:list(range(11*k,11*k+11)) for k,g in enumerate(LIMBS)}
+        s = SimpleNamespace(groups=groups)
+        self.p[[26,40],2] = .7
+        self.p[[17,31],2] = 1.5
+        self.p[[17,31],1] = 7.
+        q = np.zeros((44,3))
+        hind_clearance(s,self.p,q,0.)
+        np.testing.assert_array_equal(q,0.)
+        hind_clearance(s,self.p,q,-.95)
+        np.testing.assert_array_equal(q[[10,21]],0.)
+        np.testing.assert_array_equal(q[22:],0.)
+        self.assertGreater(q[2,2],0.)
+        self.assertGreater(q[15,2],0.)
+        opposite = np.zeros_like(q)
+        hind_clearance(s,self.p,opposite,.95)
+        np.testing.assert_allclose(q[:11],opposite[11:22]*[-1.,1.,1.])
+        np.testing.assert_allclose(q[11:22],opposite[:11]*[-1.,1.,1.])
+
+        self.p[40,2] = 0.
+        q.fill(0.)
+        hind_clearance(s,self.p,q,.65)
+        self.assertLess(q[2,0],0.)
+        np.testing.assert_array_equal(q[6:],0.)
+        self.p[26,2] = 0.
+        q.fill(0.)
+        hind_clearance(s,self.p,q,.65)
+        np.testing.assert_array_equal(q,0.)
 
     def test_load_bearing_paws_do_not_slide(self):
         for k,side in enumerate((-1,1,-1,1)):

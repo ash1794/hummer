@@ -184,9 +184,63 @@ def limb_targets(s, p, q, r, mode):
             q[end,2] = max(q[end,2],s.mesh.floor-low)
 
 
+def forearm_clearance(s, p, q):
+    """Let a rising forearm pass in front of the upper arm in a tight fold.
+
+    Both arms use their own shoulder, elbow and wrist stations. The guide
+    fades out as the wrist extends, the front drops or a paw takes weight.
+    Shoulder, carpus and paw anchors retain their recorded targets.
+    """
+    free = smooth((p[list(PAWS),2].min()-.12)/.78)
+    if not free:
+        return
+    for group,paw,side in zip(LIMBS[2:],PAWS[2:],(-1,1),strict=True):
+        shoulder,elbow,wrist = p[[paw-13,paw-9,paw-5]]
+        axis = wrist-shoulder
+        fold = smooth((2.40-np.linalg.norm(axis))/1.10)
+        rise = smooth((wrist[2]-elbow[2]+.40)/.90)
+        lift = smooth((shoulder[2]-4.60)/1.50)
+        weight = free*fold*rise*lift
+        if weight:
+            # Direct the middle of the radius forward and slightly out.
+            # A soft denominator keeps a collapsed limb well defined.
+            offset = axis+np.array([.59*side,0.,-.22])
+            offset *= .16*weight/np.sqrt(offset@offset+.25)
+            arc = np.array([.04,.28,.68,1.,1.,.72])
+            q[s.groups[group][2:8]] += arc[:,None]*offset
+
+
+def hind_clearance(s, p, q, bank):
+    """Guide the upper legs past one another during a change of support."""
+    lean = smooth((abs(bank)-.36)/.26)
+    if not lean:
+        return
+    thigh = np.array([.46,.90,1.,.81,.39,.09])[:,None]
+    calf = np.array([.07,.29,.72,1.,.81,.10])[:,None]
+    free = smooth((p[list(PAWS[:2]),2].min()-.10)/.43)
+    for k,side in enumerate((-1,1)):
+        ids = s.groups[LIMBS[k]]
+        paw = p[PAWS[k]]
+        # While the far foot bears weight, keep the free stifle outside
+        # the lower abdomen as the pelvis rotates across it.
+        step = lean*(1.-free)*smooth((paw[2]-.07)/.39)
+        lower = smooth((-side*bank-.36)/.26)
+        q[ids[:6]] += step*lower*thigh*np.array([.17*side,-.06,.12])
+
+        # On the side, raise the upper knee and allow the lower calf
+        # to lift away from a folded metatarsus. Keep both pads free.
+        above = smooth((side*bank-.67)/.26)
+        q[ids[:6]] += free*above*thigh*np.array([.04*side,-.04,.095])
+        stifle = p[PAWS[k]-9]
+        fold = smooth((2.85-np.linalg.norm(stifle-paw))/1.08)
+        q[ids[1:7]] += free*lower*fold*calf*np.array([-.075*side,0.,.145])
+
+
 def targets(s, p, q, r, mode):
     """Place the pole targets before the paw-paw and chin clearance solves."""
     limb_targets(s,p,q,r,mode)
+    forearm_clearance(s,p,q)
+    hind_clearance(s,p,q,r[4,2,0])
     seat,prone,_,wash,landing = mode.strengths
     neck = s.groups['neck']
     q[neck,2] -= wash*np.array([.12,.35,.70,.98,1.07,1.02,.61,.23,0])
