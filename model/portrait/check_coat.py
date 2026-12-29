@@ -1,9 +1,10 @@
 """Read-only fitted strand QA. Run once per frozen Blender scene.
 
 blender -b fitted.blend --python-exit-code 1 -P model/portrait/check_coat.py -- checks/lines
-Pass --steps 4 for an additional uniform Catmull-Rom approximation. The default
-uses every stored segment. Only visible CURVES layers are checked. Mesh whiskers are separate. Skin and
-insert tests concern the centerline. Neither mode simulates rendered ribbon edges.
+The default checks each stored edge. Use --cubic to check continuous uniform
+Catmull-Rom or --steps 4 to sample a polyline approximation. Only visible
+CURVES layers are checked. Mesh whiskers are separate. The skin and inserts
+are tested against centerlines. This does not simulate rendered ribbon edges.
 Pass --examples to save sparse per-layer inputs for close inspection.
 """
 
@@ -40,19 +41,63 @@ def refine(p, r, steps):
     return q, width
 
 
-def interpolate(x, ids, t):
-    edge = np.minimum(t.astype(int), x.shape[1] - 2)
-    f = t - edge
-    if x.ndim == 3:
-        f = f[:, None]
-    return x[ids, edge] * (1 - f) + x[ids, edge + 1] * f
+def coefficients(p):
+    """Power coefficients of a uniform cubic with repeated end knots."""
+    a, b = p[:, :-1], p[:, 1:]
+    u = 0.5 * (b - np.concatenate((a[:, :1], a[:, :-1]), axis=1))
+    v = 0.5 * (np.concatenate((b[:, 1:], b[:, -1:]), axis=1) - a)
+    return a, u, 3 * (b - a) - 2 * u - v, 2 * (a - b) + u + v
 
 
-def crossings(parts, p):
+def minimum(z):
+    """Include stationary heights between the stored knots."""
+    a, u, c, h = coefficients(z.astype("f8", copy=False))
+    low = z.min(1)
+    disc = c * c - 3 * h * u
+    w = -c - np.copysign(np.sqrt(np.maximum(disc, 0)), c)
+    # u/w also gives the linear derivative's zero when h is zero.
+    for numerator, denominator in ((u, w), (w, 3 * h)):
+        t = np.divide(numerator, denominator, out=np.zeros_like(u), where=denominator != 0)
+        t[(disc < 0) | (t <= 0) | (t >= 1)] = 0
+        low = np.minimum(low, (a + t * (u + t * (c + t * h))).min(1))
+    return low
+
+
+NODES, WEIGHTS = np.polynomial.legendre.leggauss(12)
+
+
+def arclength(p, rows, cubic):
+    """Integrate the arc only over occupied pieces of each edge."""
+    q = p[rows[:, 0].astype(int)].astype("f8", copy=False)
+    edge = np.arange(q.shape[1] - 1)
+    l = np.clip(rows[:, 1, None] - edge, 0, 1)
+    r = np.clip(rows[:, 2, None] - edge, 0, 1)
+    if not cubic:
+        return ((r - l) * np.linalg.norm(np.diff(q, axis=1), axis=-1)).sum(1)
+    _, u, c, h = coefficients(q)
+    dist = np.zeros_like(l)
+    for node, weight in zip(NODES, WEIGHTS):
+        t = (l + 0.5 * (node + 1) * (r - l))[:, :, None]
+        dist += weight * np.linalg.norm(u + t * (2 * c + t * 3 * h), axis=-1)
+    return (0.5 * (r - l) * dist).sum(1)
+
+
+def entry(p, row, cubic):
+    strand = int(row[0])
+    i = min(int(row[1]), p.shape[1] - 2)
+    t = row[1] - i
+    q = p[strand : strand + 1].astype("f8", copy=False)
+    if cubic:
+        a, u, c, h = coefficients(q)
+        return (a + t * (u + t * (c + t * h)))[0, i]
+    return (1 - t) * q[0, i] + t * q[0, i + 1]
+
+
+def crossings(parts, p, cubic):
     """Get solid intervals. Distinguish emergence from a subsequent return."""
     spans, uncertain = {}, {}
     for key, tree in parts.items():
-        spans[key], uncertain[key] = tree.intervals(p)
+        spans[key], uncertain[key] = tree.cubic(p) if cubic else tree.intervals(p)
     b = spans["body"]
     starts = b[:, 1] == 0
     out = b[starts, 2]
@@ -62,33 +107,37 @@ def crossings(parts, p):
     return spans, uncertain, launch, out, buried
 
 
-def exposed_lengths(events, skin, arc):
+def exposed_lengths(events, skin, p, cubic):
     """Length inside an insert but outside the body, accounting for all overlaps."""
 
-    def distance(i, t):
-        j = min(int(t), arc.shape[1] - 2)
-        return arc[i, j] + (t - j) * (arc[i, j + 1] - arc[i, j])
-
-    result = np.zeros(len(events))
+    owner, pieces = [], []
     for k, (idx, a, b, _, _) in enumerate(events):
         i = int(idx)
         left = np.searchsorted(skin[:, 0], i)
         right = np.searchsorted(skin[:, 0], i, "right")
         for _, u, v, *_ in skin[left:right]:
             if a < min(u, b):
-                result[k] += distance(i, min(u, b)) - distance(i, a)
+                owner.append(k)
+                pieces.append([i, a, min(u, b)])
             a = max(a, v)
         if a < b:
-            result[k] += distance(i, b) - distance(i, a)
-    return result
+            owner.append(k)
+            pieces.append([i, a, b])
+    if not pieces:
+        return np.zeros(len(events))
+    return np.bincount(owner, weights=arclength(p, np.array(pieces), cubic), minlength=len(events))
 
 
 class Scan:
-    def __init__(self, parts, steps, floor):
+    def __init__(self, parts, steps, floor, cubic=False):
+        if cubic and steps != 1:
+            raise ValueError("Use original knots for continuous cubics")
+        self.cubic = cubic
         self.parts, self.steps = parts, steps
         self.lengths = {k: [] for k in parts}
         self.report = {
             "steps_per_edge": steps,
+            "continuous_cubic": cubic,
             "scene_floor": floor,
             "strands": 0,
             "roots_outside": 0,
@@ -119,19 +168,15 @@ class Scan:
         p, r = refine(p, r, self.steps)
         report = self.report
         report["strands"] += len(p)
-        spans, uncertain, launch, out, buried = crossings(self.parts, p)
+        spans, uncertain, launch, out, buried = crossings(self.parts, p, self.cubic)
         report["roots_outside"] += int((~launch).sum())
         report["never_emerged"] += int(buried.sum())
         report["exit_first_edge"] += int(((out <= self.steps) & ~buried).sum())
         report["exit_later"] += int(((out > self.steps) & ~buried).sum())
-        arc = np.empty(p.shape[:2])
-        arc[:, 0] = 0
-        arc[:, 1:] = np.cumsum(
-            np.linalg.norm(np.diff(p.astype("f8", copy=False), axis=1), axis=-1), axis=1
-        )
         keep = np.zeros(len(p), bool)
-        for label, z in (("center", p[:, :, 2]), ("radius_bound", p[:, :, 2] - r)):
-            low = z.min(1)
+        height = p[:, :, 2].astype("f8", copy=False)
+        for label, z in (("center", height), ("radius_bound", height - r)):
+            low = minimum(z) if self.cubic else z.min(1)
             stats = report["ground"].setdefault(
                 label, {"minimum": float("inf"), "below_zero": 0, "below_floor": 0}
             )
@@ -150,7 +195,7 @@ class Scan:
             if not len(rows):
                 continue
             idx = rows[:, 0].astype(int)
-            length = interpolate(arc, idx, rows[:, 2]) - interpolate(arc, idx, rows[:, 1])
+            length = arclength(p, rows, self.cubic)
             positive = length > 0
             rec["surface_only"] += int((~positive).sum())
             idx, rows, length = idx[positive], rows[positive], length[positive]
@@ -168,7 +213,7 @@ class Scan:
                 report["reentering_strands"] += len(np.unique(idx[~loose]))
                 report["reentry_intervals"] += int((~loose).sum())
             else:
-                length = exposed_lengths(rows, spans["body"], arc)
+                length = exposed_lengths(rows, spans["body"], p, self.cubic)
                 rec["covered_by_skin"] += int((length == 0).sum())
                 for face in rows[:, 3].astype(int):
                     part = self.parts[key]
@@ -178,7 +223,7 @@ class Scan:
             self.lengths[key].append(length)
             k = length.argmax()
             if length[k] > rec.get("maximum", -1.0):
-                hit = interpolate(p, idx[k : k + 1], rows[k : k + 1, 1])[0]
+                hit = entry(p, rows[k], self.cubic)
                 rec.update(
                     maximum=float(length[k]),
                     layer=name,
@@ -215,7 +260,7 @@ def run(args):
     if max(zs) != min(zs):
         raise ValueError("A level floor plane is required")
     parts = strand_check.scene_data(scene, strand_check.library(args.out / "strand.so"))
-    scan = Scan(parts, args.steps, zs[0])
+    scan = Scan(parts, args.steps, zs[0], args.cubic)
     for layer, (name, p, r) in enumerate(strand_check.layers(scene)):
         batch = min(32768, 131072 // args.steps)
         for start in range(0, len(p), batch):
@@ -241,6 +286,12 @@ def run(args):
         "The radius bound can include points beyond the actual hair ribbon. "
         "Sparse examples use original layer indices and parameters in refined edges."
     )
+    if args.cubic:
+        report["method"] += (
+            " Contacts use monotone cubic brackets on the original knots. "
+            "Lengths use 12-point Gauss quadrature per occupied edge. "
+            "Floor minima include cubic extrema of z and z minus radius."
+        )
     report["floor_hidden"] = bool(floor.hide_render)
     report["blender"] = bpy.app.version_string
     (args.out / "strands.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
@@ -250,6 +301,8 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--steps", type=int, choices=(1, 2, 4, 8, 16), default=1)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cubic", action="store_true")
+    mode.add_argument("--steps", type=int, choices=(1, 2, 4, 8, 16), default=1)
     parser.add_argument("--examples", action="store_true")
     run(parser.parse_args(sys.argv[sys.argv.index("--") + 1 :]))

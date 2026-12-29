@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from check_coat import Scan, refine
+from check_coat import Scan, minimum, refine
 from test_strand_check import F, Solid, V, library, shafts
 
 
@@ -67,6 +67,35 @@ class CoatCheck(unittest.TestCase):
             scan = Scan({"body": self.parts["body"]}, steps, 0)
             scan.add("layer", 0, p, r)
             self.assertEqual(scan.finish()["contacts"]["body"]["intervals"], entries)
+
+    def test_continuous_bite(self):
+        p = shafts([2, 1.1, 1.1, 2])
+        r = np.full((1, 4), 0.002)
+        scan = Scan({"body": self.parts["body"]}, 1, 0.99, True)
+        scan.add("layer", 0, p, r)
+        d = scan.finish()
+        self.assertEqual(d["contacts"]["body"]["intervals"], 1)
+        self.assertAlmostEqual(d["contacts"]["body"]["at"][2], 1.0)
+        self.assertAlmostEqual(d["ground"]["center"]["minimum"], 0.9875)
+        self.assertAlmostEqual(d["ground"]["radius_bound"]["minimum"], 0.9855)
+        self.assertEqual(d["ground"]["center"]["below_floor"], 1)
+        with self.assertRaises(ValueError):
+            Scan(self.parts, 4, 0, True)
+
+    def test_minimum_against_independent_derivative(self):
+        knots = np.random.default_rng(36).uniform(-1, 1, (50, 6))
+        expected = []
+        for z in knots:
+            m = np.pad(z, (1, 1), mode="edge")
+            d = 0.5 * (m[2:] - m[:-2])
+            low = z.min()
+            for a, b, u, v in zip(z, z[1:], d, d[1:]):
+                curve = np.poly1d([2 * (a - b) + u + v, 3 * (b - a) - 2 * u - v, u, a])
+                for t in np.roots(np.polyder(curve)):
+                    if t.imag == 0 and 0 < t.real < 1:
+                        low = min(low, curve(t.real))
+            expected.append(low)
+        np.testing.assert_allclose(minimum(knots), expected, rtol=0, atol=2e-14)
 
     def test_clean_and_invalid(self):
         scan = Scan(self.parts, 1, 0)
