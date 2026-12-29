@@ -126,8 +126,53 @@ def _scatter(v, n, faces, skin, scale):
     arc = np.linalg.norm(points[:, -1] - p[keep], axis=1)
     drawn = ~extra | ((arc > .16) & (dye[:, 1] > .55) & (radius[:, 1] > .0023))
     keep[keep] = drawn
-    return (tri[keep], bary[keep], p[keep], norm[keep], points[drawn][:, KNOTS],
+    main = (tri[keep], bary[keep], p[keep], norm[keep], points[drawn][:, KNOTS],
             radius[drawn][:, KNOTS], dye[drawn])
+
+    # Preserve the established random stream above. Add fine roots at
+    # the bridge, temples and concha. Reserve a second group in the long
+    # bib and underside where folding removes many guards in motion.
+    x, y, z = center.T
+    face = (z > 8.12) & (y < -2.14) & (z < 10.25)
+    bib = (z > 4.25) & (z < 8.25) & (y < .52)
+    skirt = (z > 3.35) & (z < 5.22) & (y > .62) & (y < 6.24) & (abs(x) < 1.34)
+    groups = [main]
+    for mask, count in ((face, 7100), (pinna, 3300), (bib | skirt, 4400)):
+        _, _, _, tri, bary = scatter(v, n, faces[mask], count, rng, scale, bindings=True)
+        p, norm, bary = attach(v, n, tri, bary, skin)
+        pts, r, c, chosen = strand(p, norm, scale, rng, COUNT/area, selection=True)
+        groups.append((tri[chosen], bary[chosen], p[chosen], norm[chosen],
+                       pts[:, KNOTS], r[:, KNOTS], c))
+    return tuple(np.concatenate(values) for values in zip(*groups))
+
+
+def _fringe(p, norm, pts):
+    """Stagger long tufts and roll their free ends at the soft lower edge."""
+    x, y, z = p.T
+    length = np.linalg.norm(pts[:, -1]-p, axis=1)
+    trunk = smooth(2.4, 4.1, z)*smooth(8.8, 7.7, z)*smooth(9.2, 7.5, y)
+    underside = smooth(5.7, 4.1, z)*smooth(.32, -.53, norm[:,2])
+    bib = smooth(.64, -.53, y)*smooth(-2.9, -2., y)
+    region = trunk*(.16 + .84*np.maximum(underside,bib))*smooth(.33,.73,length)
+    plume = smooth(8.9,10.4,y)*smooth(.57,.88,length)
+    free = np.maximum(region, .48*plume)
+    rng = np.random.default_rng(812)
+    a, b, f = rng.standard_normal((3, len(x)), dtype="f4")
+    direction = unit(pts[:, -1]-p)
+    sideways = unit(np.cross(direction,norm))
+    lift = np.cross(sideways,direction)
+    # Coarse waves follow neighbouring follicles. A second curl splits
+    # each wave near its tip and breaks up the straight downward fringe.
+    wave = np.sin(9.4*x+6.2*y+2.5*z+.66*np.cos(4.6*x-5.1*y))
+    swirl = .093*wave+.074*np.clip(a,-2.,2.)
+    bend = .056*np.cos(6.7*z-9.1*y)+.051*np.clip(b,-2.,2.)
+    roll = lift*bend[:,None] + sideways*swirl[:,None]
+    short = free*np.clip(.124+.127*f+.046*wave,0.,.36)
+    for i,t in enumerate((.37,.81,1.),start=1):
+        arc = t*(1.63*t-.63)
+        pts[:,i] -= (pts[:,i]-p)*(short*t)[:,None]
+        pts[:,i] += roll*(arc*length*free)[:,None]
+
 
 
 def _appearance(data, p, norm, scale, pts, radius, dye):
@@ -138,7 +183,7 @@ def _appearance(data, p, norm, scale, pts, radius, dye):
     ear = smooth(9.87, 10.21, z)*smooth(.38, .76, abs(x))*smooth(.96, .6, abs(y+2.115))
     reach = np.linalg.norm(pts[:, -1] - p, axis=1)
     base = pigment(p, norm, scale)
-    variance = .44 + .50*np.maximum(plume, ear)
+    variance = .30 + .59*np.maximum(plume, ear)
     dye = base + (dye-base)*variance[:, None]
     # Keep the wet line open. An eye-width card would cover the very
     # short nap on the lid, even if its centreline cleared the insert.
@@ -196,6 +241,7 @@ def build(cage, uv, ids, weights, *, poses=None, refined=None):
         base_n = uv.get("base_n", refined["body.base.n"])
         blink = refined["body.blink"]
     tri, bary, p, norm, pts, radius, dye = _scatter(base, base_n, faces, skin, scale)
+    _fringe(p, norm, pts)
     data = np.empty(len(p), RECORD)
     _appearance(data, p, norm, scale, pts, radius, dye)
     if refined is not None:

@@ -91,8 +91,8 @@ Shader "Hummer/Fitted Coat"
                 float3 root = v.position-v.freeEnd;
                 float head = smoothstep(7.62,8.46,root.z)*(1.-smoothstep(-1.,.2,root.y));
                 float ear = head*smoothstep(9.87,10.24,root.z)*smoothstep(.34,.74,abs(root.x));
-                float width = lerp(.68,.36,head)*(1.-.57*ear);
-                p += across*(side*v.normalWidth.w*.080*width*(1.-.47*_Pressed)*(knot<3 ? 1. : .46));
+                float width = lerp(.67,.42,head)*(1.-.49*ear);
+                p += across*(side*v.normalWidth.w*.080*width*(1.-.47*_Pressed)*(knot<3 ? 1. : .39));
                 // Compress the tips in actor space, including the outside
                 // of each ribbon and both edges at a toe or relaxed plume.
                 p.y = max(p.y,.00007);
@@ -106,8 +106,8 @@ Shader "Hummer/Fitted Coat"
                 o.height = p.y;
                 float facing = dot(n,view);
                 o.dye.a *= .36+.64*smoothstep(-.62,.17,facing);
-                o.dye.a *= 1.-(.17+.42*head)*smoothstep(.22,.78,facing);
-                o.dye.a *= 1.-.22*ear;
+                o.dye.a *= 1.-(.17+.20*head)*smoothstep(.22,.78,facing);
+                o.dye.a *= 1.-.13*ear;
                 return o;
             }
 
@@ -119,7 +119,7 @@ Shader "Hummer/Fitted Coat"
                 // Preserve a soft transverse falloff beyond the last mip.
                 float edge = abs(i.uv.x*2.-1.);
                 float alpha = fibres*i.dye.a*(1.-smoothstep(.38,1.,edge));
-                alpha *= 1.-smoothstep(.52,1.,t)*.96;
+                alpha *= 1.-smoothstep(.46,.98,t)*.97;
                 float3 dye = i.dye.rgb*(.81 + .19*smoothstep(0.,.51,t));
                 dye *= 1. + .19*(fibres-.5);
                 float3 result = FittedLight(i.positionWS,SafeNormalize(i.normalWS),dye,1.);
