@@ -267,8 +267,8 @@ def comb(p, n, scale):
         cross = .154*np.sin(station*2.29 + .54) + .081*np.sin(station*4.09 - .8)
         axis[:, 0] += cross*s(5.84, 3.21, station)
         flow[tail] = mix(flow[tail], axis, weight[:, None])
-        length[tail] = mix(length[tail], at([.63, .73, .77, .72, .68, .66, .61, .455]), weight)
-        lift[tail] = mix(lift[tail], at([.54, .684, .764, .763, .723, .690, .638, .478]), weight)
+        length[tail] = mix(length[tail], at([.63, .75, .80, .78, .759, .744, .726, .555]), weight)
+        lift[tail] = mix(lift[tail], at([.54, .684, .764, .776, .753, .734, .702, .548]), weight)
     # The fur above and beside the tail root falls back over the haunch.
     croup = s(7.33, 8.59, y)*s(9.58, 9.04, y)*s(5.08, 5.99, z)
     croup *= s(8.38, 7.43, z)*s(.06, .61, n[:, 1])
@@ -292,6 +292,16 @@ def comb(p, n, scale):
     middle = s(1.29, .39, abs(x))*s(4.48, 5.31, z)*s(7.89, 7.38, z)
     middle *= s(.04, -.28, y)*s(-2.41, -1.87, y)*s(.11, -.41, n[:, 1])
     flow[:, 0] = mix(flow[:, 0], .43*np.sin(3.12*z - 1.3*y + 1.36*x) - .11*x, middle)
+    # The cover hairs lie close along the moving flank. Keep a soft
+    # transition over the round of the pelvis before the tail begins.
+    flank = s(-.68, 1.04, y)*s(8.23, 7.6, y)*s(2.8, 4.65, z)
+    # Preserve the deep, loose skirt underneath. Change the lay of
+    # the outer hairs without shortening the entire outline.
+    flank *= 1. - .92*belly
+    ridge = s(4.12, 6.09, y)*s(8.31, 7.53, y)*s(6.77, 7.57, z)*s(.1, .72, n[:, 2])
+    length *= 1. - .163*flank + .038*belly - .172*feather - .058*chest + .048*ridge
+    lift += .029*ridge - .039*flank + .012*belly
+    flow[:, 1] += .19*flank + .10*belly
     flat = flow - dot(flow, n)[:, None]*n
     dim = np.linalg.norm(flat, axis=1) < .04
     if dim.any():

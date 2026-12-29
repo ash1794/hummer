@@ -130,6 +130,50 @@ It refuses to overwrite an existing video. Review the result at speed
 and stepped. Pose-dependent hair suppression can still cause shimmer.
 The action is a contact exercise with fixed expression and no tongue.
 
+## Both paws and the chin
+
+Repeat the locked take for the left paw using frames 213–276, camera
+232 and a new folder `checks/portrait-action-02`. Repeat the fitted
+still and both strict saved-pose strand checks at frame 244 in
+`checks/portrait-02`. Keep the right side in the original folders.
+The side cameras below render the fitted skin and the dressed pose
+from exactly the same position without saving any changes to the scene.
+
+```sh
+set -e
+python3 -B model/validation/test_fur_contacts.py
+for side in R L
+do
+  id=01
+  if [ "$side" = L ]; then id=02; fi
+  still="checks/portrait-$id"
+  "$BLENDER" --background --factory-startup --disable-autoexec -noaudio \
+    "$still/Hummer-Fitted.blend" --python-exit-code 1 \
+    -P model/validation/wash_views.py -- "checks/chin-$id"
+  python3 -B model/validation/fur_contacts.py "$still/Hummer-Fitted.blend" \
+    checks/quad-study/body.npz "$still/fur-contact.json" --blender "$BLENDER" \
+    --first "Front paw.$side" --second "Muzzle and mouth" --strict
+done
+python3 -B model/validation/wash_review.py checks/quad-study checks/posing/move-01 \
+  --left checks/portrait-action-02 checks/portrait-02 checks/chin-02 \
+  --right checks/portrait-action-01 checks/portrait-01 checks/chin-01
+```
+
+Every retained hair rooted on a paw or muzzle triangle or its boundary
+ring contributes to a height bound. Include the nose and skin, the shaft's
+widest radius and extrema between cubic knots. Require a strictly positive
+gap at every authored frame. A failed bound means the pose needs closer
+inspection. The two envelopes can overlap without a real intersection.
+This conservative horizontal test applies to this specific paw lift.
+
+At each apex, independently assign roots from the saved mesh and test
+opposing tapered tubes at full radius. A single unresolved or intersecting
+pair fails. Half-radius results help locate the problem and cannot grant
+clearance. Confirm image registration, both whisker tiers, the
+[body sweeps](../posing/README.md#combined-contact-review) and the
+actual player view separately. These stills and discrete strand samples
+do not measure every possible hair pair between frames.
+
 ## Art controls
 
 - `pigment.py` evaluates the tabby cap, iris surround, muzzle, shoulder saddle, leg patches, rings and exposed skin from neutral coordinates. Positive X is Hummer’s left. One sculpt unit corresponds to about 47 mm in the game.

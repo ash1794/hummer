@@ -12,6 +12,24 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "portrait"))
 from check_coat import enforce
+from wash_gap import lifting_side
+
+
+def check_gap(report, expected, roots):
+    side = lifting_side(expected.get("label", ""))
+    bound = report.get("wash_gap")
+    if side is None:
+        if bound is not None:
+            raise ValueError("Unexpected raised-paw evidence")
+        return None
+    if (not bound or bound.get("side") != side or bound.get("roots") != roots
+            or any(not 0 < bound.get("counts", {}).get(k, 0) <= roots for k in ("paw", "jaw"))):
+        raise ValueError("Incomplete or mismatched raised-paw coverage")
+    low, high, skin, gap = (bound.get(k, np.nan) for k in ("low_jaw", "high_paw", "skin_gap", "gap"))
+    if (not np.isfinite([low, high, skin, gap]).all() or not 0 < gap <= skin
+            or low <= high or abs(low - high - gap) > 1.e-9):
+        raise ValueError("Raised paw and chin did not clear")
+    return gap
 
 
 def digest(path):
@@ -54,7 +72,7 @@ def check_frame(folder, expected, bounds, motion_hash):
             or header[12:16] != b"IHDR" or struct.unpack(">II", header[16:24]) != dims):
         raise ValueError(f"Wrong image header in {folder.name}")
     stable.update(resolution=dims, requested=guard["requested"])
-    return stable, roots, digest(image)
+    return stable, roots, digest(image), check_gap(report, expected, roots)
 
 
 def verify(sequence, motion, first, last):
@@ -71,10 +89,12 @@ def verify(sequence, motion, first, last):
         raise ValueError("Invalid frame rate")
     lock = digest(motion / "summary.json")
     reference = None
-    strands, files = [], []
+    strands, files, gaps = [], [], []
     for frame in range(first, last + 1):
         path = sequence / f"f{frame:04d}"
-        current, count, sha = check_frame(path, rows[frame-1], [first, last], lock)
+        current, count, sha, gap = check_frame(path, rows[frame-1], [first, last], lock)
+        if gap is not None:
+            gaps.append((gap, frame))
         if reference is None:
             reference = current
         for key in reference:
@@ -84,7 +104,8 @@ def verify(sequence, motion, first, last):
         files.append(sha)
     return dict(first=first, last=last, fps=fps, frames=len(files), settings=reference,
                 total_strands=sum(strands), strand_range=[min(strands), max(strands)], images=files,
-                scope="Discrete Blender poses and strand centerlines. No runtime or inter-frame hair guarantee.")
+                wash_frames=len(gaps), tightest_wash=dict(zip(("gap", "frame"), min(gaps))) if gaps else None,
+                scope="Discrete Blender poses, shaft centerlines and raised paw/chin envelopes. No runtime or inter-frame hair guarantee.")
 
 
 def encode(folder, proof, ffmpeg):

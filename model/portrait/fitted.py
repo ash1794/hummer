@@ -18,6 +18,7 @@ import groom
 import runtime_features as features
 import runtime_whiskers
 import studio
+from wash_gap import WashGap, lifting_side
 from unwrap import mesh, read_frame
 
 
@@ -224,9 +225,15 @@ def main():
     coating(body, args.bake / "normal.png", args.atlas / f"albedo-{args.variant}.png", scale)
     hair = []
     guard = None
+    gap = None
     if args.hairs:
         guard = Clearance.fitted(args.cage, pose, args.out)
-        hair = groom.apply(body, args.hairs, scale, args.seed, pose=pose["body"], use_atlas=True, guard=guard)
+        side = lifting_side(status["label"])
+        if side:
+            with np.load(args.cage / "body.npz") as cage:
+                gap = WashGap(cage, pose, side)
+        hair = groom.apply(body, args.hairs, scale, args.seed, pose=pose["body"],
+                           use_atlas=True, guard=guard, wash=gap)
         if not hair or guard.stats["accepted"] < .98*guard.stats["requested"]:
             raise ValueError(f"Too many lost follicles in this pose: {guard.stats}")
         print("COAT clearance", guard.stats, flush=True)
@@ -255,6 +262,7 @@ def main():
         },
         "variant": args.variant,
         "clearance": guard.stats if guard else None,
+        "wash_gap": gap.result(sum(len(h.data.curves) for h in hair)) if gap else None,
         "whisker_triangles": whiskers,
         "portrait_whiskers": args.portrait_whiskers,
         "cheek_flex": pressure,

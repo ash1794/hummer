@@ -43,7 +43,7 @@ def _angular(a, count, rng):
     return ring[i % count] * (1. - t) + ring[(i + 1) % count] * t
 
 
-def iris_preview(rest, side, seed=941, gaze=(0., .006, .0048, .0155), sunset=.47):
+def iris_preview(rest, side, seed=941, gaze=(0., .004, .0043, .010), sunset=.34):
     """Sample a front-view iris for an offline still, at vertices or texels.
 
     Uses the released pupil response and coordinate convention. Cycles
@@ -66,16 +66,16 @@ def iris_preview(rest, side, seed=941, gaze=(0., .006, .0048, .0155), sunset=.47
     fleck = _angular(angle + .023 * np.sin(r * 20. + angle * 4.), 326, rng)
     gaps = _angular(angle + .024 * np.sin(29. * r + 3. * angle), 194, rng)
     collar = np.exp(-((pupil - 1.14 - .067 * cords - .058 * fleck) / .103) ** 2)
-    rgb = _lerp((.041, .056, .046), (.058, .075, .052), _smooth(.44, .85, r))
-    rgb = _lerp(rgb, (.099, .083, .048), .34 * collar)
+    rgb = _lerp((.119, .151, .099), (.165, .189, .123), _smooth(.44, .85, r))
+    rgb = _lerp(rgb, (.203, .154, .079), .46 * collar)
     grain = .19 * cords + .21 * fibre + .135 * fleck + .126 * gaps
     grain -= .46 * _smooth(1.1, 2.4, gaps + .4 * fleck) * _smooth(1.53, 1.13, pupil)
     rgb *= np.clip(1. + grain, .12, 2.1)[..., None]
     limb = _smooth(.664, .940, r + .012 * fibre)
     rgb = _lerp(rgb, (.009, .009, .010), limb)
-    shade = 1. - .57 * _smooth(-.003, .022, rest[..., 1] + .15 * np.abs(rest[..., 0]))
+    shade = 1. - .39 * _smooth(-.003, .022, rest[..., 1] + .15 * np.abs(rest[..., 0]))
     shade *= 1. - .34 * _smooth(.025, .048, np.abs(rest[..., 0]))
-    rgb *= (1.01 * shade * (1. - .53 * dusk))[..., None]
+    rgb *= (1.01 * shade * (1. - .42 * dusk))[..., None]
     return _lerp((.0017, .0024, .0041), rgb, _smooth(.96, 1.055, pupil)).astype('f4')
 
 
@@ -131,7 +131,7 @@ def _leather(mesh, p):
     bore = np.exp(-((z - arch) / (.024 - .011 * _smooth(.137, .183, x))) ** 4)
     bore *= _smooth(.064, .094, x) * _smooth(.198, .173, x)
     recess = _smooth(.030, .085, inset - .61 * (x - .106))
-    pigment = _lerp((.636, .217, .248), (.412, .081, .116), _smooth(-.483, -.615, z))
+    pigment = _lerp((.598, .235, .248), (.368, .088, .111), _smooth(-.483, -.615, z))
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
     pigment = _lerp(pigment, (.153, .023, .048), septum)
     pigment = _lerp(pigment, (.021, .003, .005), np.minimum(1., 1.36 * bore * recess))

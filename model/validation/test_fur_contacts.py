@@ -4,6 +4,7 @@ import unittest
 
 import numpy as np
 from fur_contacts import run, search, seg
+from wash_review import check_pairs
 
 
 def line(a, b, width=0.02):
@@ -14,6 +15,17 @@ def line(a, b, width=0.02):
 class ContactTests(unittest.TestCase):
     def setUp(self):
         self.x = line((-1, 0, 0), (1, 0, 0))
+
+    def test_require_both_full_radius_reports(self):
+        clear = dict(radiusScale=1, pairs=0, spans=0, unresolved=0)
+        ok = dict(first=["Front paw.L"], second=["Muzzle and mouth"], total=30,
+                  selected=[8, 15], lines=clear, cubic=clear)
+        check_pairs(ok, "L", 30)
+        for patch in (dict(cubic=dict(clear, pairs=1)), dict(lines=dict(clear, unresolved=1)),
+                      dict(cubic=dict(clear, radiusScale=.5)), dict(selected=[0, 15]),
+                      dict(first=["Front paw.R"]), dict(second=["Back"]), dict(total=29)):
+            with self.assertRaises(ValueError):
+                check_pairs(dict(ok, **patch), "L", 30)
 
     def test_projected_crossing(self):
         for height, expected in ((0.07, 0), (0.03, 1)):

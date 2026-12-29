@@ -25,7 +25,7 @@ def squat(rig, name, drop):
     return (np.degrees(root), np.degrees(flex), -np.degrees(.84*flex), -np.degrees(root+.16*flex), 0)
 
 
-def motion(rig):
+def motion(rig, *, wash_pitch=41.0):
     """Yield a whole timeline, including reversals, with no jumps between tests."""
     base = previous = Controls()
     events = [
@@ -50,7 +50,9 @@ def motion(rig):
             ('Retract '+side, 12, Controls(**{arm:(16,3,-21,.10)})),
             ('Elbow regression '+side, 18, Controls(**{arm:(10,-92,49,.22)})),
             ('Raise '+side, 12, Controls(**{arm:(-5,-98,38,.21)})),
-            ('Wash '+side, 20, Controls(head=(52,-3*sign,14*sign), tail=(28,36*sign,15),
+            # The deeper tuck clears naked skin but jams the toe guard
+            # hairs into the chin. Preserve full flexion in Tuck and turns.
+            ('Wash '+side, 20, Controls(head=(wash_pitch,-3*sign,14*sign), tail=(28,36*sign,15),
                                          **{arm:(-10,-98,22,.21)})),
             ('Break contact '+side, 12, Controls(head=(28,0,-12*sign), tail=(32,10*sign,15),
                                                  **{arm:(-4,-85,36,.20)})),

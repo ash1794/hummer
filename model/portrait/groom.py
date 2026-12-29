@@ -272,7 +272,9 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     # longest guard hairs clear of the opening between the legs.
     grain = np.sin(9.13*y + 1.16*np.sin(4.78*x - 1.78*y) + 3.71*z)
     sweep += (.099*grain + .064*combed)*belly
-    size = mix(size, np.minimum(size, length*(1.16 + .029*grain)), belly)
+    # Keep the sparse guard hairs and fill between them so the
+    # underside does not appear as a row of straight spikes.
+    size = mix(size, np.minimum(size, length*(1.089 + .030*grain)), belly)
     size = mix(size, np.minimum(size, length*(1.21+.043*seam)), chest)
     steep = mix(steep, slope+.51*(steep-slope), belly)
     steep = mix(steep, slope+.78*(steep-slope), chest)
@@ -282,7 +284,7 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     size *= 1. + hind*(.25*feet*smooth(.021, .135, z) + .18*rear)
     sweep *= 1.-.18*feet
     fall += size*(.086*belly + .063*chest + .047*rear + .23*hind*feet)
-    radius *= 1.+.111*locks+.108*feet+.059*plume
+    radius *= 1.+.136*locks+.108*feet+.074*plume
     lay = (.185 - .074*grain + .153*smooth(3.95, 4.80, y)*smooth(.43, .86, abs(x)))*belly
     # Nest small groups of cover hairs in broader locks. Warp the
     # neutral coordinates to break up the spacing across the flanks.
@@ -297,12 +299,12 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     # back hairs can share the same lock without crossing at the tips.
     width = .113*coarse + .040*wisps
     strength = np.minimum(1., .245/np.maximum(size,.01))
-    attraction = mix(attraction, 7.8*strength*width, held).astype('f4')
-    sweep = mix(sweep, .073*combed + .092*roll + .066*twist + .052*R[0], held)
+    attraction = mix(attraction, 6.1*strength*width, held).astype('f4')
+    sweep = mix(sweep, .092*combed + .110*roll + .084*twist + .078*R[0], held)
     curl = mix(curl, .034*roll + .014*twist + .026*R[4], held)
     fringe = mix(fringe, .014*twist + .006*R[5], held)
     curl += .053*chest*held*np.sin(6.7*x + 3.13*z + .73*combed)
-    sweep += .081*chest*held*np.sin(6.3*z + 3.65*x - 2.1*y)
+    sweep += .13*chest*held*np.sin(6.3*z + 3.65*x - 2.1*y)
     # Overlap the upper throat with the bib. The longest layer rolls
     # back into the sternum while the back of the belly sweeps to the hip.
     upper = chest*smooth(6.18, 7.09, z)*smooth(7.89, 7.51, z)
@@ -314,7 +316,7 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     ratio += field*(.059*down + .029*free + .022*plume) + .098*upper - .039*breast
     size *= ratio
     fall *= ratio
-    lay -= belly*(.125 + .102*combed)
+    lay -= belly*(.081 + .077*combed)
     # A few slightly stouter guard fibres emerge through each layer.
     radius *= 1. + field*(.052 + .135*guard - .064*down + .068*plume)
     # Long shafts bend toward gravity at the tip. Short down stays springy.
@@ -444,7 +446,8 @@ def hair_material():
     return mat
 
 
-def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_atlas=False, guard=None):
+def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_atlas=False, guard=None,
+          wash=None):
     """Create editable hair curves, using chunks to limit temporary memory."""
     import bpy
     mesh = body.data
@@ -485,6 +488,8 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
                 layer = layer[keep]
                 if not len(pos):
                     continue
+                if wash is not None:
+                    wash.add(tri[ids][chosen][keep], pos, radius)
         hair = bpy.data.hair_curves.new(f'Coat • layer {len(objects)+1:02d}')
         hair.add_curves([pos.shape[1]]*len(pos))
         hair.position_data.foreach_set('vector', pos.ravel())

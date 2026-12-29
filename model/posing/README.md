@@ -152,3 +152,10 @@ Linear vertex sweeps cover the straight path between two sampled skins.
 Quarter frames check additional points on the Blender joint path. Neither
 method covers an arbitrary nonlinear interpolation in Unity. Recheck the
 engine's final triangles, blinks, fur and wardrobe independently.
+
+Use the [paired paw checks](../portrait/README.md#both-paws-and-the-chin)
+before accepting a coat. The standing exercise caps the head dip at 41°
+on the wash. The previous 52° dip passed the skin checks while pushing toe
+fur into the chin. The independent deep tuck retains its original range.
+Do not shorten the exercise, mask the toe hair or introduce a contact
+allowance to make the wash pass.

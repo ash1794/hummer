@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
-from sequence import digest, verify
+from sequence import check_gap, digest, verify
+from wash_gap import WashGap, clearance_low, lifting_side
 
 
 def write(path, obj):
@@ -47,6 +48,43 @@ class SequenceTests(unittest.TestCase):
     def test_locked_frames(self):
         proof = verify(self.folder, self.folder, 1, 2)
         self.assertEqual((proof["fps"], proof["frames"], proof["total_strands"]), (24, 2, 20))
+
+    def test_reject_missing_wrong_or_inconsistent_wash(self):
+        expected = {"label":"Wash R"}
+        info = dict(side="R", roots=10, counts=dict(paw=2, jaw=3),
+                    low_jaw=2., high_paw=1., skin_gap=1.5, gap=1.)
+        self.assertEqual(check_gap({"wash_gap":info}, expected, 10), 1.)
+        for change in (dict(side="L"), dict(counts={}), dict(roots=9),
+                       dict(high_paw=2.), dict(gap=0.), dict(gap=np.nan), dict(skin_gap=.9)):
+            with self.assertRaises(ValueError):
+                check_gap({"wash_gap":dict(info, **change)}, expected, 10)
+        with self.assertRaises(ValueError):
+            check_gap({}, expected, 10)
+        for action in ("Raise", "Wash", "Break contact", "Lower"):
+            self.assertEqual(lifting_side(action + " L"), "L")
+        self.assertIsNone(lifting_side("Tuck R"))
+
+    def test_curve_sags_below_its_knots(self):
+        self.assertLess(clearance_low([[1., .05, .05, 1.]], [[.001]*4]), 0.)
+        with self.assertRaises(ValueError):
+            clearance_low([[1., 1.]], [[.1, -.1]])
+
+    def test_two_covered_regions_required(self):
+        mesh = {"f":np.arange(6).reshape(2, 3), "z":np.array(["Front paw.R", "Muzzle and mouth"])}
+        body = np.zeros((6, 3))
+        body[3:, 2] = 1.
+        gate = WashGap(mesh, {"body":body, "Nose":body[3:]}, "R")
+        pos = np.repeat(body[[0, 3], None, :], 4, axis=1)
+        gate.add(mesh["f"][:1], pos[:1], np.full((1, 4), .1))
+        with self.assertRaises(ValueError):
+            gate.result(1)
+        gate.add(mesh["f"][1:], pos[1:], np.full((1, 4), .1))
+        self.assertAlmostEqual(gate.result(2)["gap"], .8)
+        with self.assertRaises(ValueError):
+            gate.result(3)
+        gate.add(mesh["f"], pos, np.full((2, 4), .6))
+        with self.assertRaises(ValueError):
+            gate.result(4)
 
     def test_mixed_inputs_and_moving_camera(self):
         path = self.folder / "f0002/render.json"

@@ -372,10 +372,19 @@ def _head(c, points, normals, scale):
     pepper = _step(.081, .441, tuft + .21*swirl)
     plume = _stroke(z + .179 - .29*(angle - .714), .119)
     plume *= _step(.463, .591, angle) * _step(1.37, .883, angle)
-    c = _dye(c, (.059, .029, .017), _step(.026, .729, lower))
+    # His right cheek is much paler. The lower bar breaks up behind
+    # the eye and the distal part dissolves into short ivory tips.
+    right = (1. - across) * _step(.60, .78, angle)
+    fade = right * _step(.60, 1.17, angle + .108*cheek + .071*hair)
+    lower *= 1. - .46*right
+    upper *= 1. - .31*fade
+    hook *= 1. - .36*right
+    pale = _step(.133, -.063, marks - path)*_step(-.51, -.29, marks - path)
+    c = _dye(c, (.688, .555, .435), .31*fade*pale)
+    c = _dye(c, (.094, .061, .039), _step(.026, .729, lower))
     stripe = np.maximum(upper, hook*(.58 + .31*across + .47*tuft))
-    c = _dye(c, (.016, .011, .010), _step(.065, .636, stripe))
-    c = _dye(c, (.021, .017, .015), pepper*plume)
+    c = _dye(c, (.038, .025, .020), (1.-.25*fade)*_step(.065, .715, stripe))
+    c = _dye(c, (.034, .025, .022), pepper*plume*(1.-.32*right))
     # Separate pale shafts pick out the edges of the lower stripe.
     silver = _step(.101, .572, .48*cheek - .63*hair - .11*swirl)
     c = _dye(c, (.788, .699, .539), .83*silver*np.maximum(plume, lower))
@@ -412,7 +421,8 @@ def _saddle(c, x, y, z):
     notch = _stroke(along - 2.89 + .09*x, .209)
     # The right-side cleft ends below a soft bridge of brown guard hairs.
     bridge = _step(.12, -.62, x)*_stroke(along - 2.89, .419)
-    edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))*(1 - .493*bridge)
+    edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))*(1 - .824*bridge)
+    edge -= .218*bridge
     edge += _step(4.23, 5.47, along)*(.172 - .34*x + .114*cloud)
     edge += _step(3.14, 4.13, along)*(.086*fleck + .043*rough)
     dye = _step(-.111 - .143*bridge, .106 + .097*bridge, z - edge + fringe)

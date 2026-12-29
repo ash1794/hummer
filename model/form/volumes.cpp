@@ -121,6 +121,38 @@ void refine(Grid &mesh) {
         p[1] += .042 * g((p[2] - 7.889) / .209) * ss(-1.168, -1.619, p[1]) * ss(.926, .136, fabs(p[0]));
     }
     lowerBodyRefine(mesh);
+    // Use one field on the complete face including the nose leather.
+    // The bridge starts between the eyes. The pad and lower jaw turn
+    // back separately, so the nose leads the muzzle in a true profile.
+    for (auto &p : mesh.p) {
+        const double x = fabs(p[0]), y = p[1], z = p[2];
+        const double bridge = ss(-3.24, -3.81, y) * ss(.525, .244, x);
+        const double ala = ss(9.476, 8.988, z) * ss(8.402, 8.725, z);
+        const double reach = bridge * ala;
+        p[1] -= .091 * reach;
+        p[0] *= 1. - .061 * reach;
+        p[2] -= .024 * reach;
+        p[1] += .043 * ss(-3.12, -3.71, y) * ss(.78, .25, x)
+                     * ss(8.74, 8.48, z) * ss(8.01, 8.253, z);
+        // Retain the orbital margin. Give the upper brow a convex roll
+        // and soften the plane between the lower cheek and whisker pad.
+        p[1] -= .064 * ss(-2.371, -3.267, y) * ss(1.0, .18, x)
+                     * ss(9.637, 9.954, z) * ss(10.55, 10.014, z);
+        const double cheek = ss(.42, .902, x) * ss(1.66, 1.389, x) *
+                             ss(8.244, 8.76, z) * ss(9.423, 9.119, z);
+        p[0] *= 1. + .052 * cheek * ss(-1.73, -2.632, y);
+        // Lift the lumbar line as a section. Increasing rib depth here
+        // closes the inguinal fold when the back leg tucks in.
+        double spine = ss(.27, 2.69, y) * ss(6.54, 3.32, y);
+        p[2] += .123 * spine * ss(2.97, 4.27, z);
+        p[0] *= 1. + .029 * spine * ss(4.16, 5.16, z) * ss(8.15, 6.63, z);
+        // Fill the attachment of the neck at the scapula. Preserve the
+        // crest and the measured base of the skull.
+        double mantle = ss(-2.419, -.816, y) * ss(1.88, .615, y) *
+                        ss(5.14, 6.75, z) * ss(9.25, 8.05, z);
+        p[0] *= 1. + .051 * mantle;
+        p[1] -= .092 * mantle * ss(-.497, -1.46, y);
+    }
 }
 // Fair the surface before subdividing. Use the same continuous falloff
 // on both sides and preserve the eyelid, pinna edge, mouth and pad plane.
