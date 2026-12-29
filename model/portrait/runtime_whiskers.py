@@ -4,7 +4,7 @@ Run python3 model/portrait/runtime_whiskers.py CAGE_DIR OUTPUT.npz.
 The mesh is fitted in sculpt space. Use the same transform as the body,
 mapping positions and normals to Unity (-x, z, -y) and reversing triangle
 winding once. Skip any legacy reshaping. Bind all vertices to Head.
-For close paw wipes use wash_pressure and wash_pose on the neutral part.
+Use motion_binding and motion_pose to bend the neutral part during grooming.
 
 Optional fan IDs address R 0..2, then L 0..2. The weight 'flex' replaces
 that fraction of Head influence with a cheek control. In rest space each
@@ -223,12 +223,17 @@ def wash_pressure(paw_center, side, fps=None):
     return result
 
 
-def _wash_rotation(count, pressure, side):
+def _wash_rotation(count, pressure, side, lift):
     # Carry the whisker forward and up as the paw rises from behind it.
     # The first two rings stay seated. Gradually rotate the free segments.
     t = np.clip(np.linspace(0, 1, count-1) / .45, 0, 1)
-    bend = pressure * np.r_[0., t*t*(3 - 2*t)]
+    free = np.r_[0., t*t*(3 - 2*t)]
+    bend = pressure * free
     x, y, z = -.04*bend, -side*.55*bend, -side*.58*bend
+    # A folded neck pushes up under the entire fan. A wrist brushing
+    # the lip also needs to lift the shorter hairs at full strength.
+    y -= side * lift * free
+    z -= side * .65 * lift * free
     cx, cy, cz = np.cos([x, y, z])
     sx, sy, sz = np.sin([x, y, z])
     return np.array([[cz*cy, cz*sy*sx - sz*cx, cz*sy*cx + sz*sx],
@@ -236,18 +241,22 @@ def _wash_rotation(count, pressure, side):
                      [-sy, cy*sx, cy*cx]]).transpose(2, 0, 1)
 
 
-def wash_pose(part, left=0., right=0.):
+def wash_pose(part, left=0., right=0., *, lift=(0., 0.)):
     """Pose a neutral Whiskers part for a wash before applying Head motion.
 
     Returns a shallow copy with new v and n. For a blend-shape export, sample
     each cheek at .25, .50, .75 and 1 and interpolate between adjacent keys.
     Use rigid Head weights with these poses. Leave the optional fan motion off.
+    The lift pair adds left and right under-chin deflections in radians.
+    Use motion_pose when a chest or foreleg can also reach the whiskers.
     """
     xyz, normals = part['v'].copy(), part['n'].copy()
-    for side, pressure in ((1, left), (-1, right)):
+    if np.shape(lift) != (2,) or not all(0 <= u <= 1 for u in lift):
+        raise ValueError("Expected two lift angles between zero and one radian")
+    for side, pressure, angle in ((1, left, lift[0]), (-1, right, lift[1])):
         if not np.isfinite(pressure) or not 0 <= pressure <= 1:
             raise ValueError("Whisker pressure must be between zero and one")
-        if pressure == 0:
+        if pressure == 0 and angle == 0:
             continue
         fan = part['fan']
         cheek = (fan >= 3) if side > 0 else (fan >= 0) & (fan < 3)
@@ -258,7 +267,7 @@ def wash_pose(part, left=0., right=0.):
             # Short hairs close to the lip barely reach the approaching paw.
             reach = np.linalg.norm(centers[-1] - centers[0])
             response = np.clip((reach - .30) / .28, .35, 1.)
-            rotation = _wash_rotation(len(centers), pressure*response, side)
+            rotation = _wash_rotation(len(centers), pressure*response, side, angle)
             # Rotate each segment before accumulating it, preserving its length.
             delta = np.diff(centers, axis=0, prepend=centers[:1])
             steps = np.einsum('ijk,ik->ij', rotation, delta)
@@ -267,6 +276,110 @@ def wash_pose(part, left=0., right=0.):
             xyz[idx] = (path[:, None] + offsets).reshape(-1, 3)
             n = normals[idx].reshape(-1, 4, 3)
             normals[idx] = np.einsum('ijk,ilk->ilj', rotation, n).reshape(-1, 3)
+    return dict(part, v=xyz, n=normals)
+
+
+def motion_binding(body):
+    """Cache vertex indices from the fitted body.npz once per mesh."""
+    faces, regions = body['f'], body['z']
+    names = ('Front paw.L', 'Front paw.R', 'Spine and neck', 'Foreleg.L', 'Foreleg.R')
+    indices = {name: np.unique(faces[regions == name]) for name in names}
+    # The neck label also covers the underside of the rigid jaw. Keep
+    # only tissue behind the head centre in the neutral sculpt.
+    neck = indices['Spine and neck']
+    indices['Spine and neck'] = neck[body['v'][neck, 1] >= whiskers.HEAD[1]]
+    if any(not len(ids) for ids in indices.values()):
+        raise ValueError("Missing forepaw, foreleg or neck skin")
+    return indices
+
+
+def motion_pose(part, body, head, binding, *, floor=False):
+    """Fit the neutral part to one pose, returning the part and paw pressures.
+
+    Pass the posed body vertices, the rigid Head skinning matrix and the result
+    of motion_binding. Both transforms and vertices use sculpt coordinates.
+    Apply Head to the returned part to place it in the world. Enable floor
+    only if the character stands on a level plane at world Z = 0.
+    """
+    head = np.asarray(head, dtype=float)
+    rotation, shift = head[:3, :3], head[:3, 3]
+
+    def local(region):
+        return (body[binding[region]] - shift) @ rotation
+
+    def approach(points, target, near, far):
+        delta = points - target
+        distance = np.sqrt(np.einsum('ij,ij->i', delta, delta).min())
+        u = np.clip((far-distance) / (far-near), 0., 1.)
+        return u*u*(3 - 2*u)
+
+    spine = local('Spine and neck')
+    pressure, lift = [], []
+    for side, name in ((1, 'L'), (-1, 'R')):
+        center = local('Front paw.' + name).mean(axis=0)
+        pressure.append(float(wash_pressure(center, side)))
+        # Sample near the middle of the fan and just under the lip. The
+        # foreleg can pass there with the paw already beyond the muzzle.
+        chest = approach(spine, [side*1.2, -3.65, 8.56], .45, 1.12)
+        wrist = approach(local('Foreleg.' + name), [side*.62, -4.09, 8.2], .105, .32)
+        lift.append(max(.86*chest, .285*wrist))
+    posed = wash_pose(part, *pressure, lift=lift)
+    return (floor_pose(posed, head) if floor else posed), pressure
+
+
+def floor_pose(part, head):
+    """Deflect low whiskers before applying a rigid sculpt-space Head transform.
+
+    Pass the neutral or wash-posed part and Head's skinning matrix. A level
+    floor is at world Z = 0. The returned part stays in the same local frame
+    as its input. Turning entire rings preserves their area near the ground.
+    """
+    head = np.asarray(head, dtype=float)
+    if (head.shape not in ((3, 4), (4, 4)) or not np.isfinite(head).all()
+            or not np.allclose(head[:3, :3].T @ head[:3, :3], np.eye(3), atol=1.e-5)):
+        raise ValueError("Expected a rigid Head transform in sculpt space")
+    up, offset = _unit(head[2, :3]), head[2, 3]
+    span = .22
+    low = (part['v'] @ up + offset < span) & (part['fan'] >= 0)
+    if not low.any():
+        return part
+    xyz, normals = part['v'].copy(), part['n'].copy()
+
+    def tangent(segments):
+        return _unit(np.vstack((segments[0], segments[1:] + segments[:-1], segments[-1])))
+
+    for strand in np.unique(part['strand'][low]):
+        idx = np.flatnonzero(part['strand'] == strand)
+        rings = xyz[idx].astype(float).reshape(-1, 4, 3)
+        centers = rings.mean(1)
+        z = centers @ up + offset
+        # Join the free path with unit slope, then approach the plane
+        # asymptotically. Keep both attachment rings fixed.
+        contact = z < span
+        contact[:2] = False
+        z[contact] = span*span / (2*span - z[contact])
+        dz = np.diff(z)
+        step = np.diff(centers, axis=0)
+        flat = step - (step @ up)[:, None]*up
+        # A vertical segment has no preferred tangent in the floor plane.
+        flat[np.linalg.norm(flat, axis=1) < 1.e-10] = np.cross(up, np.eye(3)[abs(up).argmin()])
+        run = np.sqrt(np.maximum(0., (step*step).sum(1) - dz*dz))
+        bent = _unit(flat)*run[:, None] + dz[:, None]*up
+        path = np.vstack((centers[0], centers[0] + np.cumsum(bent, axis=0)))
+
+        # Transport each section by the shortest rotation between tangents.
+        a, b = tangent(step), tangent(bent)
+        axis = np.cross(a, b)[:, None]
+        denominator = 1 + (a*b).sum(1)[:, None, None]
+
+        def rotate(x):
+            cross = np.cross(axis, x)
+            return x + cross + np.cross(axis, cross) / denominator
+
+        result = path[:, None] + rotate(rings - centers[:, None])
+        xyz[idx[8:]] = result[2:].reshape(-1, 3)
+        n = normals[idx].reshape(-1, 4, 3)
+        normals[idx[8:]] = rotate(n)[2:].reshape(-1, 3)
     return dict(part, v=xyz, n=normals)
 
 
