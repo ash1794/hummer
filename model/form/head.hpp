@@ -133,7 +133,7 @@ double face(double X, double y, double z) {
         // Philtrum and lip step converge under the septum, taper away
         // under the pads. Curves keep a slight lift at the centre.
         if (z < -.19 && x < 1.23) {
-            double lip = -.835 - .041 * ss(.0, .193, x) + .026 * ss(.197, .49, x);
+            double lip = -.845 - .024 * ss(.0, .193, x) + .046 * ss(.197, .49, x);
             shift -= .052 * g((z - lip) / .015) * ss(.265, .045, x);
             shift += .015 * g((z - lip - .038) / .035) * ss(.56, .239, x);
             shift += .004 * g((z - lip + .032) / .028) * ss(.362, .186, x);
@@ -148,7 +148,7 @@ double face(double X, double y, double z) {
             shift -= .027 * G((z + .875 - .196 * (x - .38)) / .105, (x - .439) / .097);
             shift -= .031 * G((z + .778 - .59 * (x - .451)) / .086, (x - .537) / .141);
             shift -= .023 * G((z + .499 - .31 * (x - .426)) / .130, (x - .575) / .198);
-            shift += .046 * G((z + 1.030) / .129, x / .314);
+            shift += .031 * G((z + 1.030) / .129, x / .314);
         }
         shift += .012 * G((x - .254 - .3 * (-z - .13)) / .059, (z + .254) / .147);
         shift += .024 * G((x - .701) / .212, (z + .188 - .307 * (x - .71)) / .091);
@@ -197,15 +197,15 @@ double face(double X, double y, double z) {
         // Two whisker pads, narrowing behind the canine teeth.
         double dx = x - .258 + .222 * (y - 1.297);
         double t = z + .641 + .206 * (y - 1.29) - .111 * (x - .266);
-        double cushion = oval(dx, y - 1.260, t, .329, .301, .201);
-        double lateral = oval(x - .417, y - 1.108, z + .553 + .167 * (y - 1.108), .221, .249, .223);
+        double cushion = oval(dx, y - 1.260, t, .365, .289, .199);
+        double lateral = oval(x - .433, y - 1.108, z + .553 + .167 * (y - 1.108), .241, .256, .224);
         double volume = join(cushion, lateral, .196);
         double inside = ss(-.431, -.681, z) * ss(.374, .148, x);
-        s = join(s, volume, .206 - .182 * inside);
+        s = join(s, volume, .238 - .214 * inside);
         s += .013 * G(x / .026, (z + .782) / .070) * ss(1.382, 1.51, y);
         // The philtrum connects to the oral fissure, not to a horizontal shelf.
-        double arc = z + .819 + .067 * ss(.012, .210, x) - .069 * ss(.193, .492, x);
-        s += .032 * g(arc / .017) * ss(.454, .217, x) * ss(1.08, 1.457, y);
+        double arc = z + .838 + .045 * ss(.012, .210, x) - .071 * ss(.193, .492, x);
+        s += .027 * g(arc / .019) * ss(.454, .217, x) * ss(1.08, 1.457, y);
         s -= .012 * g((arc - .034) / .039) * ss(.498, .242, x) * ss(1.148, 1.464, y);
         s -= .021 * G((z + .932) / .072, x / .227) * ss(1.201, 1.384, y);
         s += .008 * G((z + .978) / .037, x / .241) * ss(1.168, 1.365, y);
@@ -259,13 +259,14 @@ double face(double X, double y, double z) {
         double dx = x - .497, dz = z - .003 * side;
         double u = dx / .236;
         // The upper eye margin stays quiet while the lower lid cups the globe.
-        double mid = .061 * u - .014 - .029 * u * u + .013 * u * u * u + .003 * side - .002 * u * side;
+        double mid = .047 * u - .011 - .009 * u * u + .014 * u * u * u + .003 * side - .002 * u * side;
         double above = ss(-.038, .058, dz - mid);
-        double v = (dz - mid) / (.153 - .009 * above + .003 * side + .003 * u);
-        double r =
-            (sqrt(u * u + v * v * (.999 + (.514 - .369 * above) * u * u + .180 * u * u * u * u + .101 * u)) -
-             1.) *
-            .171;
+        double v = (dz - mid) / (.150 - .039 * above + .003 * side - .001 * u);
+        double r = (sqrt(u * u + v * v *
+                                     (.999 + (.354 - .892 * above) * u * u + .224 * u * u * u * u + .043 * u +
+                                      .179 * above * u)) -
+                    1.) *
+                   .171;
         double R = .395;
         double d2 = sq(x - globeX) + sq(z - globeZ);
         double root = sqrt(max(.034, R * R - d2));

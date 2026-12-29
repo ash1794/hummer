@@ -16,9 +16,9 @@ ROOT = HERE.parents[1]
 AUDIT = ROOT / ".agents/skills/character-sculpt/scripts/audit.py"
 INPUTS = [
     HERE / s
-    for s in ("stone.hpp", "head.hpp", "body.hpp", "volumes.cpp", "studio.py", "calipers.py", "study.py")
+    for s in ("stone.hpp", "head.hpp", "body.hpp", "lower.hpp", "volumes.cpp", "studio.py", "calipers.py", "study.py")
 ] + [HERE.parent / "intended-character.json", AUDIT]
-VIEWS = "face,side,three,straight,sideface,pose,scruff,feet,nape,hip,front,detail,cheek,right"
+VIEWS = "face,side,three,straight,sideface,pose,scruff,feet,nape,hip,front,detail,cheek,right,back"
 PROFILES = {"quick": (".80", "10", "938", "13"), "master": (".56", "14", "1770", "28")}
 
 

@@ -1,5 +1,6 @@
 #include "head.hpp"
 #include "body.hpp"
+#include "lower.hpp"
 // A single falloff across the nose leather, underlying maxilla and pads.
 // The paired eyes remain fixed. A small shared displacement preserves
 // the seat at the nostrils and keeps the lips from dragging into a snout.
@@ -13,9 +14,21 @@ void refine(Grid &mesh) {
         p[1] += .221 * ss(-1.46, -6.85, y);
         if (y < .5 || z > 1.9 || z < -1.71)
             continue;
-        p[0] *= 1. - .060 * ss(.076, -.690, z) * ss(-1.47, -.854, z) * ss(.326, .926, x) * ss(.994, 2.096, y);
+        p[0] *= 1. + .025 * ss(.076, -.560, z) * ss(-1.47, -.854, z) * ss(.326, .926, x) * ss(.994, 2.096, y);
         p[0] *= 1. + .020 * G((z + .154) / .187, (y - 2.602) / .276) * ss(.583, 1.067, x);
-        p[0] *= 1. - .018 * g((z + .817) / .220) * ss(.43, .749, x) * ss(1.761, 2.486, y);
+        p[0] *= 1. + .055 * g((z + .808) / .256) * ss(.43, .749, x) * ss(1.761, 2.486, y);
+        // Widen the jaw behind the pads without moving either eye.
+        double arch = ss(.87, 1.95, y) * ss(3.35, 2.86, y) * ss(-1.25, -.81, z);
+        p[0] *= 1. + .039 * ss(.66, .98, x) * g((z + .31) / .50) * arch;
+        double face = ss(2.34, 3.44, y) * ss(.99, .39, x);
+        p[1] += .050 * ss(-.78, -1.07, z) * ss(-1.49, -1.06, z) * face;
+        p[1] -= .028 * ss(-.011, -.57, z) * ss(-.906, -.744, z) * face;
+        p[2] += .021 * ss(-.832, -1.156, z) * ss(-1.53, -1.19, z) * face;
+        p[2] -= .006 * G(x / .58, (z + .586) / .211) * ss(2.71, 3.51, y);
+        p[0] *= 1. + .095 * g((z + .574) / .258) * ss(2.96, 3.48, y) * ss(.58, .22, x);
+        // Smooth slope from brow to bridge. The orbital rim stays in place.
+        p[1] -=
+            (.032 * g((z + .155) / .288) + .009 * g((z - .204) / .281)) * g(sq(x / .237)) * ss(2.49, 3.10, y);
         if (y < 2.52 || x > 1.04 || z > .21 || z < -1.26)
             continue;
         double a = ss(2.56, 3.501, y) * ss(.996, .128, x);
@@ -40,6 +53,7 @@ void refine(Grid &mesh) {
         // Continuous rise into the ramus when the chin comes forward.
         p[1] += .042 * g((p[2] - 7.889) / .209) * ss(-1.168, -1.619, p[1]) * ss(.926, .136, fabs(p[0]));
     }
+    lowerBodyRefine(mesh);
 }
 // Fair the surface before subdividing. Use the same continuous falloff
 // on both sides and preserve the eyelid, pinna edge, mouth and pad plane.

@@ -69,6 +69,7 @@ class FormTests(unittest.TestCase):
         before = study.fingerprints()
         self.assertIn("model/form/head.hpp", before)
         self.assertIn("model/form/body.hpp", before)
+        self.assertIn("model/form/lower.hpp", before)
         self.assertIn("model/form/volumes.cpp", before)
         self.assertIn("model/intended-character.json", before)
         self.assertIn(".agents/skills/character-sculpt/scripts/audit.py", before)
