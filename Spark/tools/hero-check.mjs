@@ -5,6 +5,7 @@ import {existsSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
+const fitted=process.argv.includes('--fitted')
 const browser=await chromium.launch({channel:existsSync('/Applications/Google Chrome.app')?'chrome':undefined,
   args:['--disable-background-networking','--enable-unsafe-swiftshader']})
 const page=await browser.newPage({viewport:{width:720,height:620}})
@@ -18,12 +19,12 @@ try{
     if(u.origin!==origin)return route.abort()
     if(p==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><style>body{margin:0}</style>
       <script type="importmap">{"imports":{"three":"/build/three.module.js"}}</script>`})
-    if(p==='/Hummer.glb')return route.fulfill({path:resolve('checks/spark/assets/Hummer.glb')})
+    if(p==='/Hummer.glb')return route.fulfill({path:resolve(fitted?'checks/spark/drop/Hummer.glb':'checks/spark/assets/Hummer.glb')})
     if(!/^\/(build|examples\/jsm)\/[\w./-]+\.js$/.test(p)||p.includes('..'))return route.abort()
     return route.fulfill({path:resolve('node_modules/three'+p),contentType:'text/javascript'})
   })
   await page.goto(origin)
-  const info=await page.evaluate(async()=>{
+  const info=await page.evaluate(async(fitted)=>{
     const T=await import('three')
     const {GLTFLoader}=await import('/examples/jsm/loaders/GLTFLoader.js')
     const {scene:hero,animations}=await new GLTFLoader().loadAsync('/Hummer.glb')
@@ -94,8 +95,8 @@ try{
         travel=Math.max(travel,prior.distanceTo(joints[28]))
       }
     }
-    const lens=meshes.find(m=>m.material?.name==='Iris')
-    if(lens?.material.map?.image?.width!==256)throw new Error('Missing iris map')
+    const lens=meshes.find(m=>m.material?.name===(fitted?'Olive':'Iris'))
+    if(lens?.material.map?.image?.width!==(fitted?384:256))throw new Error('Missing iris map')
     // A reflected triangle over one eye would flip its lighting in a
     // standard double-sided renderer. Catch it before portrait review.
     const g=lens.geometry,p=g.attributes.position,n=g.attributes.normal
@@ -110,14 +111,15 @@ try{
       extents.push(bounds())
     }
     return {rest,extents,shortest,longest,travel,clips:animations.length,bones:meshes[0].skeleton.bones.length}
-  })
+  },fitted)
   const {rest,bones,clips,shortest,longest,travel}=info
   console.log({rest,bones,clips,shortest,longest,travel})
   // The 1.495-unit tail is scaled by .37 into 28 segments. Individual
   // tracks have separate key reduction so check actual interpolation.
-  assert(shortest>.0192&&longest<.0203&&travel>.035)
-  assert(Math.abs(rest[1])<.01&&rest[4]>.59&&rest[4]<.83)
-  assert.equal(info.clips,49);assert.equal(info.bones,116)
+  if(fitted)assert(shortest>.008&&longest<.024&&travel>.035)
+  else assert(shortest>.0192&&longest<.0203&&travel>.035)
+  assert(Math.abs(rest[1])<.01&&rest[4]>(fitted?.51:.59)&&rest[4]<(fitted?.57:.83))
+  assert.equal(info.clips,fitted?33:49);assert.equal(info.bones,fitted?90:116)
   assert(info.extents.every(row=>row.every(v=>v!=null&&Math.abs(v)<1.5)))
   const takes=[['idle',.1,'face'],['idle',.1,'side'],['walk',.22,'front'],['run',.27,'side'],
     ['groom',1.66,'angle'],['rise',.14,'angle'],['sit',5.1,'front'],['loaf',4.5,'angle']]
@@ -127,6 +129,6 @@ try{
     const input=await page.screenshot()
     shots.push({input,left:(i%2)*720,top:Math.floor(i/2)*620})
   }
-  await sharp({create:{width:1440,height:2480,channels:3,background:'#d8e2e4'}}).composite(shots).png().toFile('checks/spark/hero-check.png')
+  await sharp({create:{width:1440,height:2480,channels:3,background:'#d8e2e4'}}).composite(shots).png().toFile(fitted?'checks/spark/bake/portrait.png':'checks/spark/hero-check.png')
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

@@ -42,7 +42,7 @@ local function smooth(u)
 end
 local function sample(action,t)
     if action=="sit" then return t+.51*smooth(t/.28)+.38*smooth(t/.78) end
-    if action=="roll" then return t+.68*smooth(t/.94)*(1-smooth((t-1.3)/2.8)) end
+    if action=="roll" then return t+(.16*smooth(t/.38)+.68*smooth(t/.94))*(1-smooth((t-1.3)/2.8)) end
     if action=="stretch" then return t+.38*smooth(t/1.9)*(1-smooth((t-2.2)/4.6)) end
     return t
 end
@@ -148,8 +148,12 @@ local function expose(r,p)
     r.apex={x=p.x,y=p.y,z=p.z,yaw=p.yaw,at=r.elapsed,pose=p.motion,age=p.motionAge}
     table.insert(r.events,"apex")
 end
+local function exposure(r,action)
+    return if action=="sit" and r.firstSit then 1.8 else delay[action]
+end
 local function detect(r,p)
     local action,age=p.action,p.poseAge
+    if action~="sit" or p.airborne then r.firstSit=false end
     if action~=r.lastAction or age<r.previousAge then
         r.seen=false
         if r.request~="" and r.request~="jump" and action~="" and action~=r.request then
@@ -161,7 +165,7 @@ local function detect(r,p)
     local touchdown=p.landed and r.tookOff
     if not p.airborne or p.landed then r.tookOff=false end
     if touchdown then return "landing" end
-    if r.seen or not delay[action] or age+1e-10<delay[action] then return "" end
+    if r.seen or not delay[action] or age+1e-10<exposure(r,action) then return "" end
     r.seen=true
     return action
 end
@@ -210,6 +214,7 @@ local function judge(r,p)
     local inReach=close(target,reach)
     if lead and target and not target.won and target.want=="" and inReach then lead=target end
     local pose=if lead then poseFor(r,lead) else ""
+    r.offeredSit=pose=="sit" and lead.id<2
     local nearest,shot,fallback=nil,nil,nil
     for _,a in ipairs(r.students) do
         if lead and lead.pair==a.pair and not a.won and a.want=="" and close(a,pairReach) then
@@ -232,7 +237,7 @@ local function judge(r,p)
         say(r, if score==8 then "Our prof in AC 02 liked the photo."
             elseif landed then flying[math.ceil(score/2)] else reply[move])
         r.shot={at=r.elapsed,gain=score-r.count,label=if landed then "In flight" else cue[move],
-            frame=if landed then r.apex else {x=p.x,y=p.y,z=p.z,yaw=p.yaw,pose=move,age=sample(move,p.poseAge)}}
+            frame=if landed then r.apex else {x=p.x,y=p.y,z=p.z,yaw=p.yaw,pose=move,age=if r.firstSit then p.poseAge else sample(move,p.poseAge)}}
         table.insert(r.events,"shutter")
     elseif lead then say(r,invitation[pose])
     elseif landed and not shot and nearest then
@@ -251,7 +256,7 @@ local function judge(r,p)
     if not nearest then r.hint=if score==8 then "Class photo complete" else "Find students on the path"
     elseif shot and shot.range<=6 then
         if p.action==shot.want then
-            r.progress=math.min(1,p.poseAge/delay[shot.want])
+            r.progress=math.min(1,p.poseAge/exposure(r,shot.want))
             r.hint="Hold that pose…"
         else
             r.request,r.hint=shot.want,cue[shot.want].." for the photo"
@@ -262,6 +267,13 @@ local function judge(r,p)
     elseif nearest.range>reach then r.hint="Move closer to jump"
     else r.request,r.hint="jump","Jump near them, then pose" end
     r.holding=r.progress>0 and r.progress<1
+    local pair=if shot and shot.range<=6 then shot.pair else 0
+    if pair~=0 and pair~=r.handset then table.insert(r.events,"phone") end
+    r.handset=pair
+    local planted=pair~=0 and r.holding and p.action=="roll" and p.poseAge>=.53
+    if planted and not r.pawDown then table.insert(r.events,"settle") end
+    r.pawDown=planted
+    r.listening=if r.holding then smooth((.43-exposure(r,p.action)+p.poseAge)/.3) else 0
     r.correcting=r.elapsed<r.correction and r.request~="" and r.request~="jump"
 end
 
@@ -413,7 +425,7 @@ local function simulate(r,input)
     if p.action~="" then
         p.poseAge+=tick
         if p.poseAge>=duration[p.action] then act(r,"",false) end
-        p.sampleAge=sample(p.action,p.poseAge)
+        p.sampleAge=if r.firstSit and p.action=="sit" then p.poseAge else sample(p.action,p.poseAge)
     end
     if r.attempted and p.action~="meow" and p.action~="purr" then x,z=0,0 end
     if p.phase=="gather" and r.held and sprint and x*x+z*z>.25 then
@@ -442,7 +454,14 @@ local function simulate(r,input)
         r.idling=true
     end
     if p.landed then
-        if r.queued~="" and r.now<=r.deadline and r.request==r.queued then act(r,r.queued,moving) end
+        -- Only the first clear landing in the opening crossing earns the unhurried sit.
+        -- Walking away or jumping cancels it and leaves the ordinary pose available.
+        if not r.openingUsed and r.offeredSit and r.count==0 and not r.done and r.request=="sit" then
+            r.openingUsed,r.firstSit=true,true
+            act(r,"sit",moving and r.queued=="sit")
+        elseif r.queued~="" and r.now<=r.deadline and r.request==r.queued then
+            act(r,r.queued,moving)
+        end
         r.queued=""
     elseif (not p.airborne and not p.released) or (r.queued~="" and r.now>r.deadline) then r.queued="" end
     if r.count>before and r.attempted and not p.landed then r.resumeAt=r.now+.23 end

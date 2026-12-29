@@ -16,6 +16,25 @@ local function stand(r,x,z,n,action)
     for i=1,n do observe(r,x,0,z,false,false,action,i*tick) end
 end
 
+-- One unassisted landing, a real held look and the student's shutter.
+-- A retreat, another jump or an obscured handset cannot award a picture.
+for _,scenario in ipairs({"first","retreat","wall"}) do
+    local r=Class.new({ground=ground,sight=if scenario=="wall" then function()return 0 end else nil})
+    local phone,shutter,landed=0,0,0
+    for t=1,200 do
+        local _,ev=Class.step(r,tick,{tap=t==1,x=if scenario=="retreat" and t>54 then -1 else 0})
+        if table.find(ev,"phone") then phone+=1 end
+        if table.find(ev,"land") then landed=t end
+        if table.find(ev,"shutter") then
+            shutter+=1
+            assert(t-landed==108 and scenario=="first" and r.count==2)
+        end
+    end
+    assert(landed>0 and shutter==(if scenario=="first" then 1 else 0))
+    if scenario=="first" then assert(phone==1 and r.shot.frame.age>=1.799 and r.shot.frame.age<1.81) end
+    if scenario=="wall" then assert(phone==0 and not r.openingUsed) end
+end
+
 -- Watch the path, hold the button, release, then queue the advertised pose
 -- before the paws have landed. Pause must freeze the entire photo exposure.
 do
@@ -33,6 +52,8 @@ do
     frames(r,240,{paused=true})
     assert(r.progress==before)
     frames(r,75)
+    assert(r.firstSit and r.holding and r.count==0)
+    frames(r,30)
     assert(r.count==2 and r.shot.gain==2 and r.shot.label=="Sit" and r.upcoming=="roll")
     frames(r,2700)
     assert(r.done and r.elapsed==45 and r.finishTime==0 and r.record and r.best.count==2)
@@ -94,7 +115,7 @@ do
     assert(not r.started and r.player.grounded)
     Class.step(r,tick*.5,{tap=true,pose="sit"})
     Class.step(r,tick*.5)
-    frames(r,136)
+    frames(r,155)
     assert(r.count==2 and r.shot.frame.pose=="sit")
 end
 
@@ -104,7 +125,7 @@ do
     local r=Class.new({ground=ground})
     local shutters=0
     local shotZ
-    for t=1,152 do
+    for t=1,220 do
         local _,events=Class.step(r,tick,{z=1,tap=t==1,pose=if t==4 then "sit" else ""})
         if table.find(events,"shutter") then
             shutters+=1
