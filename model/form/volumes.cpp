@@ -4,7 +4,7 @@
 // A single falloff across the nose leather, underlying maxilla and pads.
 // The paired eyes remain fixed. A small shared displacement preserves
 // the seat at the nostrils and keeps the lips from dragging into a snout.
-constexpr double skullScale = 1.127;
+constexpr double skullScale = 1.169;
 void refine(Grid &mesh) {
     for (auto &p : mesh.p) {
         double x = fabs(p[0]), y = -p[1], z = p[2] - eyesZ;
@@ -28,7 +28,20 @@ void refine(Grid &mesh) {
         p[0] *= 1. + .095 * g((z + .574) / .258) * ss(2.96, 3.48, y) * ss(.58, .22, x);
         // Smooth slope from brow to bridge. The orbital rim stays in place.
         p[1] -=
-            (.032 * g((z + .155) / .288) + .009 * g((z - .204) / .281)) * g(sq(x / .237)) * ss(2.49, 3.10, y);
+            (.086 * g((z + .121) / .371) + .015 * g((z - .266) / .219)) * g(sq(x / .226)) * ss(2.49, 3.10, y);
+        // Small independent turns under the nose, lip and mandibular arch.
+        double lower = ss(2.46, 3.41, y) * ss(.700, .132, x);
+        double chin = ss(-.79, -1.14, z) * ss(-1.46, -1.155, z);
+        p[1] += .038 * lower * chin;
+        p[2] += .061 * ss(2.013, 3.071, y) * ss(.916, .185, x) * chin;
+        // Carry the lips into a short lower jaw, leaving a readable pad above.
+        double tip = ss(3.16, 3.52, y) * ss(.469, .204, x);
+        p[1] -= .045 * g((z + .989) / .112) * tip;
+        p[1] += .037 * g((z + .738) / .119) * tip;
+        p[2] -= .010 * G((z + .935) / .089, x / .213) * tip;
+        double bridge = ss(3.292, 3.621, y) * ss(.289, .114, x);
+        p[1] -= .022 * g((z + .625) / .080) * bridge;
+        p[2] -= .027 * g((z + .578) / .126) * bridge;
         if (y < 2.52 || x > 1.04 || z > .21 || z < -1.26)
             continue;
         double a = ss(2.56, 3.501, y) * ss(.996, .128, x);
@@ -38,7 +51,7 @@ void refine(Grid &mesh) {
 
         p[1] += .005 * ss(3.18, 3.65, y) * ss(.475, .094, x) * g((z + .521) / .126);
         p[2] += .011 * ss(3.12, 3.59, y) * ss(.589, .192, x) * g((z + .514) / .187);
-        p[2] -= .021 * g((z + .992) / .24) * ss(2.46, 3.44, y) * ss(.751, .252, x);
+        p[2] -= .010 * g((z + .992) / .24) * ss(2.46, 3.44, y) * ss(.751, .252, x);
         p[2] -= .020 * w * ss(.716, .201, x) * ss(-.926, -.643, z);
     }
     for (auto &p : mesh.p) {

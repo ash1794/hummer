@@ -133,12 +133,12 @@ double face(double X, double y, double z) {
         // Philtrum and lip step converge under the septum, taper away
         // under the pads. Curves keep a slight lift at the centre.
         if (z < -.19 && x < 1.23) {
-            double lip = -.845 - .024 * ss(.0, .193, x) + .046 * ss(.197, .49, x);
+            double lip = -.827 - .059 * ss(.0, .189, x) + .084 * ss(.188, .498, x);
             shift -= .052 * g((z - lip) / .015) * ss(.265, .045, x);
             shift += .015 * g((z - lip - .038) / .035) * ss(.56, .239, x);
             shift += .004 * g((z - lip + .032) / .028) * ss(.362, .186, x);
             shift += .013 * G(x / .178, (z + .816) / .076);
-            shift -= .018 * g((z + .790) / .050) * g(x / .016);
+            shift -= .026 * g((z + .774) / .060) * g(x / .022);
             shift -= .004 * g((z - lip + .051) / .034) * g(x / .299);
             shift += .024 * G((z + .655) / .169, (x - .242) / .201);
             shift += .045 * G((z + .624) / .173, (x - .428) / .163);
@@ -157,7 +157,7 @@ double face(double X, double y, double z) {
         shift += .021 * G((x - .268) / .129, (z - .166) / .141);
         shift += .015 * G((x - .672) / .297, (z + .376) / .188);
         shift += .028 * G((x - .239) / .232, (z + .938) / .135);
-        shift += .050 * G(x / .246, (z + .950) / .124);
+        shift += .024 * G(x / .246, (z + .950) / .124);
         shift += .022 * G(x / .097, (z + .769) / .068);
         shift += .013 * G((x - .591) / .287, (z - .243 - .13 * (x - .51)) / .174);
         shift += .019 * G(x / .225, (z - .143) / .189);
@@ -204,12 +204,15 @@ double face(double X, double y, double z) {
         s = join(s, volume, .238 - .214 * inside);
         s += .013 * G(x / .026, (z + .782) / .070) * ss(1.382, 1.51, y);
         // The philtrum connects to the oral fissure, not to a horizontal shelf.
-        double arc = z + .838 + .045 * ss(.012, .210, x) - .071 * ss(.193, .492, x);
-        s += .027 * g(arc / .019) * ss(.454, .217, x) * ss(1.08, 1.457, y);
-        s -= .012 * g((arc - .034) / .039) * ss(.498, .242, x) * ss(1.148, 1.464, y);
-        s -= .021 * G((z + .932) / .072, x / .227) * ss(1.201, 1.384, y);
+        double arc = z + .826 + .062 * ss(.004, .195, x) - .098 * ss(.196, .520, x);
+        s += .037 * g(arc / .022) * ss(.554, .269, x) * ss(1.08, 1.457, y);
+        s -= .020 * g((arc - .039) / .045) * ss(.498, .242, x) * ss(1.148, 1.464, y);
+        s -= .019 * G((z + .942) / .085, x / .227) * ss(1.201, 1.384, y);
         s += .008 * G((z + .978) / .037, x / .241) * ss(1.168, 1.365, y);
         s -= .010 * G((x - .266) / .178, (z + .989) / .152) * ss(1.092, 1.401, y);
+        // The philtrum rises between the two convex cushions.
+        s += .023 * G(x / .022, (z + .767) / .067) * ss(1.249, 1.434, y);
+        s -= .009 * G((x - .140) / .131, (z + .733) / .096) * ss(1.194, 1.391, y);
         s += .012 * G((x - .549 - .461 * (z + .791)) / .080, (z + .682) / .119) * ss(.902, 1.081, y);
         // Soft follicle recesses follow the forward turn of the face.
         for (int row = 0; row < 3; row++)
@@ -259,12 +262,12 @@ double face(double X, double y, double z) {
         double dx = x - .497, dz = z - .003 * side;
         double u = dx / .236;
         // The upper eye margin stays quiet while the lower lid cups the globe.
-        double mid = .047 * u - .011 - .009 * u * u + .014 * u * u * u + .003 * side - .002 * u * side;
+        double mid = .042 * u - .010 - .006 * u * u + .005 * u * u * u + .003 * side - .002 * u * side;
         double above = ss(-.038, .058, dz - mid);
-        double v = (dz - mid) / (.150 - .039 * above + .003 * side - .001 * u);
+        double v = (dz - mid) / (.145 - .032 * above + .002 * side - .008 * u);
         double r = (sqrt(u * u + v * v *
-                                     (.999 + (.354 - .892 * above) * u * u + .224 * u * u * u * u + .043 * u +
-                                      .179 * above * u)) -
+                                     (.999 + (.467 - .663 * above) * u * u + .196 * u * u * u * u + .091 * u +
+                                      .285 * above * u)) -
                     1.) *
                    .171;
         double R = .395;
@@ -273,20 +276,20 @@ double face(double X, double y, double z) {
         double rise = root + min(0., R * R - d2 - .034) / (2. * root);
         double up = ss(-.05, .046, dz - .168 * dx);
         double skin = globeY + rise;
-        double edge = .010 + .008 * up + .012 * g((r - .011) / .018);
+        double edge = .009 + .004 * up + .009 * g((r - .013) / .023);
         double reach = ss(.158, .011, r) * ss(.385, .656, y) * (1. - ss(.981, 1.648, fabs(u)));
         double w = (y - skin - edge) * .89;
         // Carry the medial lid over the ascending maxilla with a smooth
         // convex transition rather than cutting a shelf across the cheek.
         w -= .043 * ss(.022, .122, r) * ss(.524, .253, x) * ss(.070, -.120, z);
         reach *= 1. - .78 * ss(.016, .107, r) * ss(.422, .237, x) * ss(.090, -.119, z);
-        reach *= 1. - .69 * ss(.014, .130, r) * ss(.073, .166, z);
+        reach *= 1. - .43 * ss(.011, .132, r) * ss(.074, .166, z);
         w -= .004 * up * G((r - .035) / .013, (u - .066) / .805);
         s = mix(s, w, reach);
         double globe = sqrt(d2 + sq(y - globeY)) - globeR;
         s = join(s, globe - .005, .019);
-        s += .008 * g((r - .059) / .025) * ss(.645, .802, y) * (.53 + .66 * up);
-        s -= .008 * g((r - .125) / .080) * ss(.642, .780, y) * (.31 + .76 * up);
+        s += .004 * g((r - .062) / .034) * ss(.645, .802, y) * (.53 + .66 * up);
+        s -= .004 * g((r - .128) / .097) * ss(.642, .780, y) * (.31 + .76 * up);
         s -= .005 * g((r - .088) / .035) * ss(.890, 1.045, y) * (1. - up);
         s += .011 * G((x - .267) / .034, (z + .149) / .036) * ss(.821, .938, y);
         s += .009 * g((z - .089 + .205 * (x - .753)) / .026) * G((x - .791) / .141, (y - .761) / .168);
@@ -344,7 +347,7 @@ double nose(double X, double Y, double Z) {
     double x = fabs(X), y = Y - neckY, z = Z - eyesZ;
     double n = noseProfile.dist(
         z - .038 + .014 * sq(x / .19), x,
-        y + .046 * sq(x / .19) + .046 * ss(-.568, -.464, z) + .055 * ss(-.623, -.763, z), .027, .015);
+        y + .043 * sq(x / .19) + .029 * ss(-.568, -.464, z) + .045 * ss(-.630, -.766, z), .027, .015);
     double wing = oval(x - .146, y - 1.462 + .40 * (x - .147), z + .578 - .20 * (x - .139), .060, .091, .053);
     n = join(n, wing, .029);
     // Sweep from deep in the recess to the outer turnover, under the apex.
