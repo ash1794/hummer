@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from flow import comb, dot, mask, unit
-from groom import scatter, strand
+from groom import _body_layer, _lock, scatter, strand
 from pigment import pigment, tail_axis
 
 
@@ -60,6 +60,34 @@ class Groom(unittest.TestCase):
         self.assertTrue(np.all((rgb>=0) & (rgb<=1)))
         np.testing.assert_array_equal(p, sample(88)[0])
         self.assertFalse(np.array_equal(p, sample(89)[0]))
+
+    def test_cover_hair_lock(self):
+        # A shared field makes the same lock on either side of a seam
+        # and across chunks. Reversing the tangent reverses just the pull.
+        p = self.p/.163
+        pull, roll = _lock(p, self.n)
+        chunks = [_lock(q, u) for q, u in zip(np.array_split(p, 7), np.array_split(self.n, 7))]
+        for expected, parts in zip((pull, roll), zip(*chunks)):
+            np.testing.assert_array_equal(expected, np.concatenate(parts))
+        reverse, same = _lock(p[::-1], -self.n[::-1])
+        np.testing.assert_array_equal(reverse[::-1], -pull)
+        np.testing.assert_array_equal(same[::-1], roll)
+
+    def test_coat_limits(self):
+        roots = np.array([[.2, -3., 9.5], [.9, -2., 10.5], [.7, 9.1, .38],
+                          [.8, 1., .11], [.3, 12., 2.6], [.41, 3., 6.]], 'f4')
+        np.testing.assert_array_equal(_body_layer(roots), [0., 0., 0., 0., 1., 1.])
+        weight = _body_layer(self.p)
+        self.assertTrue(np.all((weight >= 0.) & (weight <= 1.)))
+
+    def test_chin_lay(self):
+        for scale in (1.127, 1.169):
+            p = np.array([[.02, -1.31, -1.04], [-.02, -1.31, -1.04]], 'f4')
+            p = p*scale + np.array([0., -2.115, 9.499], 'f4')
+            n = np.tile(np.array([0., -1., 0.], 'f4'), (2, 1))
+            d, _, _, coverage, _ = comb(p, n, scale)
+            self.assertTrue(np.all(d[:, 2] < -.98))
+            self.assertTrue(np.all(coverage > .95))
 
     def test_area(self):
         # Two patches, same height and region, area ratio 1:8.

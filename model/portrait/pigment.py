@@ -52,38 +52,44 @@ def _stroke(d, radius):
     return np.exp(-np.square(d / radius))
 
 
-def _lids(c, x, y, z, side):
-    # Repeat the aperture coordinates from the sculpt so the soft brown skin
-    # meets the dark waterline even at the two differently angled canthi.
-    u = (x - .497) / .241
-    dz = z - .003 * side
-    mid = .042*u - .010 - .006*u*u + .005*u*u*u + .003*side - .002*u*side
-    above = _step(-.038, .058, dz - mid)
-    v = (dz - mid) / (.152 - .029*above + .002*side - .005*u)
+def lid_space(x, z, side):
+    """Signed distance proxy for both skin and hair at the rolled lid."""
+    u = np.clip((x - .497) / .241, -2.5, 2.5)
+    mid = .055*u - .004 - .010*u*u + .019*u*u*u + .006*side + .006*u*side
+    above = _step(-.038, .058, z - mid)
+    taper = 1.01 - .101*np.minimum(1.1, abs(u))**4
+    v = (z - mid) / ((.151 - .038*above + .002*side - .005*u)*taper)
     shape = .999 + (.598 - .489*above)*u*u + .321*u**4 + .060*u + .192*above*u
-    r = .171 * (np.sqrt(u*u + v*v*shape) - 1)
+    return u, v, above, .171 * (np.sqrt(u*u + v*v*shape) - 1)
+
+
+def _lids(c, x, y, z, side):
+    u, _, above, r = lid_space(x, z, side)
     front = _step(.43, .66, y)
-    tear = _stroke(x - .259 + .19*(z + .153), .035) * _stroke(z + .16, .062)
+    tear = _stroke(x - .260 + .12*(z + .146), .029) * _stroke(z + .153, .047)
     inner = _step(.46, .23, x)
-    soft = _step(.153 + .021*inner, .009, r)
-    c = _dye(c, (.110, .079, .080), front * np.maximum(.64*soft, .88*tear))
-    c = _dye(c, (.081, .042, .034), .71*front*_step(.052, .017, r))
-    dark = _step(.026 + .006*above + .003*inner, .009, r)
-    c = _dye(c, (.012, .009, .010), front*np.maximum(dark, .8*tear))
+    temple = _step(.45, .97, u)
+    soft = _step(.125 + .021*inner, .009, r)
+    c = _dye(c, (.122, .091, .088), front * np.maximum(.58*soft, .80*tear))
+    c = _dye(c, (.079, .049, .042), .66*front*_step(.041, .014, r))
+    # A narrow crease catches the outer light. Keep the temporal point
+    # clear of the dark band that crosses the upper lid.
+    dark = _step(.021 + .004*above + .003*inner - .005*temple, .006, r)
+    c = _dye(c, (.014, .011, .011), front*np.maximum(dark, .67*tear))
     return c
 
 
 def _muzzle(c, x, y, z):
     # Lip step and the lower end of the philtrum under the leather.
-    lip = -.849 - .055*_step(.004, .188, x) + .091*_step(.192, .489, x)
-    arc = _stroke(z - lip, .014) * _step(.445, .148, x)
+    lip = -.831 - .057*_step(.004, .192, x) + .091*_step(.192, .495, x)
+    arc = _stroke(z - lip, .012) * _step(.388, .116, x)
     cleft = _stroke(x, .019) * _step(-.872, -.819, z) * _step(-.655, -.727, z)
-    rim = _stroke(z + .466 + 2.76*x*x, .071) * _stroke(x, .237)
+    rim = _stroke(z + .442 + 2.34*x*x, .081) * _stroke(x, .223)
     skin = _stroke(z + .584, .138) * _stroke(x, .206)
     fade = _step(1.02, 1.27, y)
-    c = _dye(c, (.664, .431, .414), fade*np.maximum(.62*skin, .73*rim))
-    c = _dye(c, (.30, .151, .132), fade*.49*_stroke(z - lip, .048)*_step(.47, .132, x))
-    c = _dye(c, (.126, .073, .081), fade*np.maximum(.72*arc, .91*cleft))
+    c = _dye(c, (.646, .275, .292), fade*np.maximum(.71*skin, .76*rim))
+    c = _dye(c, (.30, .151, .132), fade*.37*_stroke(z - lip, .035)*_step(.411, .126, x))
+    c = _dye(c, (.126, .073, .081), fade*np.maximum(.65*arc, .91*cleft))
     # Three rows of vibrissae emerge from faint pigmented pores.
     for row in range(3):
         k = np.clip(np.rint((x - .201 - .018*row) / .071), 0, 4)
@@ -266,21 +272,20 @@ def _head(c, points, normals, scale):
     cap *= _mix(1., blaze, front)
     cap *= _step(-1.57, -1.035, y)
     # Double fork over one eye and a higher, shorter split over the other.
-    stations = [.24, .4, .52, .63, .72, .80, .90, 1.04]
-    outer_l = _line(z, stations, [.36, .293, .241, .190, .168, .196, .241, .283])
-    outer_r = _line(z, stations, [.44, .382, .303, .242, .221, .213, .201, .279])
+    stations = [.30, .45, .54, .63, .70, .76, .82, .89, 1.02]
+    outer_l = _line(z, stations, [.334, .252, .228, .208, .176, .165, .182, .205, .241])
+    outer_r = _line(z, stations, [.439, .375, .314, .269, .244, .225, .212, .221, .263])
     outer = _mix(outer_r, outer_l, across)
-    # Shorter, closer-set points over the right eye. The longer left
-    # fork opens around the tip of the white blaze.
-    inner = outer - .071 - .059*across - .024*swirl
-    inner += .042*_step(.91, .53, z)*across
-    t = x + .72*edge + .023*np.sin(14*y + 3*z + skew)
-    # Let the dark hairs overlap the off-centre blaze in thin broken forks.
-    fork = _stroke(t - outer, .03 + .013*grain + .004*swirl)
-    fork *= _step(.229, .471, z - .079*(1 - skew) + .062*grain)
-    split = _step(.471, .667, z + .093*swirl + .069*skew)
-    fork = np.maximum(fork, _stroke(t - inner, .022 + .005*across)*split)
-    fork *= _step(-.24, .3, y) * _step(-.686, -.107, grain + .24*swirl)
+    # One fork reaches down to the pale brow. The shorter pair turns
+    # sharply towards the crown and parts over the narrower silver lane.
+    inner = outer - .117 - .014*across + .016*swirl
+    inner += .037*_step(.9, .604, z)*across
+    t = x + .43*edge + .014*np.sin(18*y + 4*z + skew)
+    split = _step(.592, .769, z + .069*swirl + .041*skew)
+    rake = _step(.458, .632, z - .149*(1 - across) + .067*grain)
+    fork = _stroke(t - outer, .037 + .011*grain + .004*swirl)*rake
+    fork = np.maximum(fork, _stroke(t - inner, .033 + .006*grain)*split)
+    fork *= _step(.064, .388, y) * _step(-.812, -.203, grain + .24*swirl)
     crown = _step(.84, .23, y) * _step(.81, .33, x) * _step(-.27, .48, z)
     rails = np.cos(37*crest + .88*swirl + .57*grain + .29*np.sin(16*y + 6*x))
     bars = np.maximum(fork, crown*(.35 + .38*rails + .25*grain))
@@ -312,7 +317,14 @@ def _head(c, points, normals, scale):
     ash = _step(.113, .679, .55*fine - .51*streak + .23*swirl + .186*band)
     mantle = _dye(mantle, (.652, .599, .524), .84*ash)
     joined = np.maximum(cap, _step(.681, .864, z + .121*grain + .053*swirl))
-    c = _dye(c, mantle, .86*bridge*joined)
+    c = _dye(c, mantle, .67*bridge*joined)
+    # Light hairs separate the dark prongs across the parting.
+    lane = _stroke(t - .5*(inner + outer), .043)*split
+    part = _stroke(a + .033 + .021*swirl, .084)
+    sheen = np.maximum(.83*lane, part)*_step(.411, .772, z)*front
+    c = _dye(c, (.835, .786, .719), .81*sheen)
+    prongs = _step(.084, .637, fork)*(1 - .76*shafts)
+    c = _dye(c, (.012, .011, .013), prongs)
     # Two broken lines of walnut hair follow the crown into a taper on
     # the nape. The end bends slightly towards Hummer's right shoulder.
     taper = _step(-.77, -1.61, y)
@@ -341,9 +353,13 @@ def _head(c, points, normals, scale):
     path = _line(angle, [.60, .68, .795, .925, 1.12, 1.38, 1.57, 1.92],
                  [.047, .049, .022, -.042, -.146, -.192, -.168, -.087])
     path += .024*skew*np.sin(6*angle - 4.1)
-    upper = _stroke(marks - path, .021 + .033*_step(.68, 1.18, angle))
-    upper *= _step(.596, .69, angle) * _step(1.76, 1.19, angle)
-    hook = _stroke(marks + .205 - .49*(angle - .68), .042)
+    # The marking picks up just beyond the corner with a few pale roots
+    # interrupting the line where the short lid hairs give way to coat.
+    corner = _step(.916, .687, angle)
+    upper = _stroke(marks - path - (.015 + .010*side)*corner,
+                    .022 + .043*_step(.68, 1.18, angle) + .003*(1. - corner))
+    upper *= _step(.639, .732, angle) * _step(1.76, 1.19, angle)
+    hook = _stroke(marks + .212 - .53*(angle - .68), .037 + .015*across)
     hook *= _step(.468, .687, angle) * _step(1.083, .851, angle)
     lower = _stroke(marks - path + .222 + .026*cheek + .019*skew, .066)
     lower *= _step(.784, 1.034, angle) * _step(1.69, 1.138, angle)
@@ -354,13 +370,13 @@ def _head(c, points, normals, scale):
     pepper = _step(.081, .441, tuft + .21*swirl)
     plume = _stroke(z + .179 - .29*(angle - .714), .119)
     plume *= _step(.463, .591, angle) * _step(1.37, .883, angle)
-    c = _dye(c, (.095, .047, .022), _step(.021, .82, lower))
-    stripe = np.maximum(upper, hook*(.59 + .21*across + .32*tuft))
-    c = _dye(c, (.041, .026, .021), _step(.039, .773, stripe))
+    c = _dye(c, (.059, .029, .017), _step(.026, .729, lower))
+    stripe = np.maximum(upper, hook*(.58 + .31*across + .47*tuft))
+    c = _dye(c, (.016, .011, .010), _step(.065, .636, stripe))
     c = _dye(c, (.021, .017, .015), pepper*plume)
     # Separate pale shafts pick out the edges of the lower stripe.
     silver = _step(.101, .572, .48*cheek - .63*hair - .11*swirl)
-    c = _dye(c, (.788, .699, .539), .71*silver*np.maximum(plume, lower))
+    c = _dye(c, (.788, .699, .539), .83*silver*np.maximum(plume, lower))
     lid = (x < 1.02) & (y > .42) & (abs(z) < .4)
     c[lid] = _lids(c[lid], x[lid], y[lid], z[lid], side[lid])
     mouth = (x < .65) & (y > 1.02) & (z < -.28)
@@ -387,13 +403,14 @@ def _saddle(c, x, y, z):
                  [.73, 1.04, 1.22, 1.49, 1.71, 1.85, 2.04, 2.23, 2.38, 2.56,
                   2.71, 2.91, 3.12, 3.46, 3.99, 4.55, 4.96, 5.33, 5.78],
                  [8.6, 8.0, 7.55, 6.97, 6.41, 6.06, 5.76, 5.65, 5.84, 6.39,
-                  7.18, 7.91, 8.05, 8.01, 8.05, 8.11, 8.08, 8.33, 8.57])
+                  7.18, 7.93, 8.04, 7.90, 7.77, 7.83, 7.98, 8.23, 8.57])
     edge = _mix(right, left, _step(-.24, .37, x))
     # White notches pinch the saddle behind the shoulder blades. A
     # sloping back edge leaves a dark point just left of the spine.
     notch = _stroke(along - 2.89 + .09*x, .209)
     edge += notch*(.356 + .32*abs(x))*_step(.11, .59, abs(x))
-    edge += _step(4.49, 5.58, along)*(.178 - .23*x + .08*cloud)
+    edge += _step(4.23, 5.47, along)*(.172 - .34*x + .114*cloud)
+    edge += _step(3.14, 4.13, along)*(.086*fleck + .043*rough)
     dye = _step(-.111, .106, z - edge + fringe)
     # A tapered spur of dark hair runs along the spine above the white flank.
     spur = _step(3.38, 4.28, y) * _step(5.97, 5.33, along) * _step(7.92, 8.16, z)
@@ -537,11 +554,15 @@ def _tail(c, x, y, z):
     fine = _noise(x*38, y*16, z*31)
     cloud = _noise(6*x, 4*y, 5*z)
     fringe = .084*cloud + .052*fine
-    # A rounded brown cap rolls over the croup onto the tail, leaving
-    # the white interval behind the saddle. It spreads farther on the right.
-    hip = x + .118 + .075*cloud
-    seat = _step(7.181, 7.51, y - .328*hip*hip + .77*fringe)
-    seat *= _step(5.39, 6.47, z + .19*cloud) * _step(1.368, .966, abs(hip + fringe))
+    # Keep the rump white up to the root. The short brown cap breaks
+    # into fine points between overlapping, longer white guard hairs.
+    locks = _noise(16*x, 3.2*y + 2.6*z, 1.75*z)
+    hip = x + .063 + .048*cloud + .05*locks
+    edge = y - .41*hip*hip + .061*np.sin(8*hip + 1.9*cloud)
+    # A thin tongue of brown stays visible along the right silhouette.
+    edge += .518*_stroke(x + .532, .536)*_step(7.47, 7.977, z)
+    seat = _step(7.84, 8.09, edge + .195*cloud + .26*locks + .083*fine)
+    seat *= _step(6.18, 6.87, z + .16*cloud) * _step(.927, .649, abs(hip + fringe))
     mask = np.maximum(seat, _step(.71, .47, np.sqrt(best) - .065*cloud))
     # Carry a warm grey mixture of short dark hair and silver streaks
     # over the root. A wide interrupted mantle replaces a hard part.

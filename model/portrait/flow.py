@@ -4,7 +4,7 @@ The marked foreleg is +X. Lengths are in sculpt units (about 47 mm each).
 Each call is independent of the caller's chunk size and sampling density.
 """
 import numpy as np
-from pigment import ear_surface, helix, pinna, tail_axis
+from pigment import ear_surface, helix, lid_space, pinna, tail_axis
 
 
 def smooth(a, b, x):
@@ -59,12 +59,7 @@ def head(point, normal, scale):
     dx = mix(dx, .83, pad)
     dz = mix(dz, -.13-.48*s(-.62, -.86, z), pad)
     # The very short hairs at the lip, nose and eyelid never span a wet edge.
-    u = np.clip((x-.497)/.241, -2.5, 2.5)
-    mid = .042*u-.010-.006*u*u+.005*u*u*u+.006*side-.002*u*side
-    above = s(-.038, .058, z-mid)
-    v = (z-mid)/(.152-.029*above+.002*side-.005*u)
-    rad = (.999+(.598-.489*above)*u*u+.321*u**4+.060*u+.192*above*u)
-    edge = (np.sqrt(u*u + v*v*rad)-1)*.171
+    u, v, above, edge = lid_space(x, z, side)
     face = s(.44, .75, y)
     eye = face*s(.205, .005, edge)
     dx += 1.28*u*eye
@@ -75,14 +70,18 @@ def head(point, normal, scale):
     lengths = mix(lengths, .071, bridge)
     lengths = mix(lengths, .056, eye)
     rise = .275 + .13*cheek + .11*ruff - .1*eye
-    dense = 1.-face*s(.029, .012, edge)
-    lip = -.849-.055*s(.004, .188, x)+.091*s(.192, .489, x)
+    # Short, outward-swept roots soften the temporal corner. Retain a
+    # clean line of exposed skin at the wet edge.
+    temple = s(.46, .96, u)
+    dense = 1.-face*s(.024+.003*above-.004*temple, .010-.002*temple, edge)
+    lip = -.831-.057*s(.004, .192, x)+.091*s(.192, .495, x)
     seam = np.minimum(abs(z-lip), np.hypot(1.2*x, z-np.clip(z, -.856, -.742)))
-    mouth = s(.77, 1.17, y)*s(.56, .29, x)*s(.068,.012,seam)
+    # Taper the oral seam before its projection turns into the far lip.
+    mouth = s(.77, 1.17, y)*s(.478, .233, x)*s(.045,.006,seam)
     # Limit the bare groove to the line between the leather and the lip.
-    leather = s(.324,.171,x)*s(-.29, -.54, z)*s(-.856, -.648, z)*s(1.05, 1.32, y)
-    dense *= 1.-np.maximum(.78*mouth, leather)
-    lengths *= 1.-.78*np.maximum(mouth, leather)
+    leather = s(.324,.171,x)*s(-.287, -.474, z)*s(-.856, -.648, z)*s(1.05, 1.32, y)
+    dense *= 1.-np.maximum(.61*mouth, leather)
+    lengths *= 1.-np.maximum(.65*mouth, .78*leather)
     # Slightly longer white sweep along the outer cheek, backcombed under jaw.
     wings = s(.52, .88, x)*s(.70, .07, y)*s(.18, -.28, z)
     lengths += .043*wings
@@ -117,6 +116,13 @@ def head(point, normal, scale):
     dz = mix(dz, -.27 - 1.05*s(-.29, -.90, y), poll)
     lengths = mix(lengths, .272 + .103*s(-.61, -1.39, y), poll)
     rise = mix(rise, .238 + .051*s(-.68, -1.37, y), poll)
+    # Let both sides of the chin fall together with a slight sweep
+    # below the lower lip. The outer whisker pads still fan out.
+    chin = s(.49, .19, x)*s(.74, 1.04, y)*s(-.88, -1.01, z)
+    dx = mix(dx, .20*x + .051*side, chin)
+    dy = mix(dy, .79, chin)
+    dz = mix(dz, -.98, chin)
+    lengths += .009*chin*s(.33, .025, x)
     # Preserve the sampled roots and random stream across the rest of
     # the body. Only the lay and colour use the rolled ear coordinates.
     _, coverage, rim, _ = pinna(x, y, z, side, normal)
@@ -279,6 +285,11 @@ def comb(p, n, scale):
     flow[:,0] = mix(flow[:,0], .18*sign, weight)
     flow[:,1] = mix(flow[:,1], .89, weight)
     flow[:,2] = mix(flow[:,2], -1.12, weight)
+    # Sweep the middle of the ruff across the breastbone. Following the
+    # cheeks outward all the way down opens an artificial central part.
+    middle = s(1.29, .39, abs(x))*s(4.48, 5.31, z)*s(7.89, 7.38, z)
+    middle *= s(.04, -.28, y)*s(-2.41, -1.87, y)*s(.11, -.41, n[:, 1])
+    flow[:, 0] = mix(flow[:, 0], .43*np.sin(3.12*z - 1.3*y + 1.36*x) - .11*x, middle)
     flat = flow - dot(flow, n)[:, None]*n
     dim = np.linalg.norm(flat, axis=1) < .04
     if dim.any():

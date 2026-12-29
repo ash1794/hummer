@@ -95,7 +95,7 @@ def _cornea():
     nt.nodes.remove(nt.nodes['Principled BSDF'])
     glass = nt.nodes.new('ShaderNodeBsdfGlass')
     glass.inputs['IOR'].default_value = 1.336
-    glass.inputs['Roughness'].default_value = .023
+    glass.inputs['Roughness'].default_value = .044
     glass.location = (-370, 150)
     # The camera sees refraction. Let light reach the stroma directly
     # without requiring a solved caustic inside this small convex shell.
@@ -163,13 +163,13 @@ def _iris(eye, scale, centre, axis, material, rng):
     collarette = .20 + .056 * _periodic(rng, a, 37) + .033 * fibre
     flecks = np.exp(-((band - collarette) / .070) ** 2)
     limbus = _smooth(.156, .203, radius + .0021 * bundle)
-    pigment = _mix((.050, .063, .045), (.073, .081, .042), _smooth(.03, .65, band))
-    pigment = _mix(pigment, (.176, .109, .046), .47 * flecks)
+    pigment = _mix((.041, .055, .046), (.059, .075, .053), _smooth(.03, .65, band))
+    pigment = _mix(pigment, (.099, .083, .049), .34 * flecks)
     variation = .15 * bundle + .18 * fibre + .12 * fine + .13 * mottling
     pigment *= np.clip(1. + variation, .14, 2.)[..., None]
     pigment = _mix((.004, .007, .005), pigment, _smooth(.0, .064, band))
-    pigment = _mix(pigment, (.006, .005, .005), limbus)
-    pigment *= (.198 + .417 * _smooth(.12, -.055, radius * s))[..., None]
+    pigment = _mix(pigment, (.007, .007, .006), limbus)
+    pigment *= (.200 + .402 * _smooth(.112, -.063, radius * s))[..., None]
     # Tiny trabecular gaps and shorter branching fibres break up the
     # spokes, particularly where the collarette crosses the iris.
     gaps = _periodic(rng, a + .037 * np.sin(19. * band + 4. * a), 193)
@@ -188,7 +188,7 @@ def _iris(eye, scale, centre, axis, material, rng):
                         back[:, :1] * rings))
     depth = np.vstack((.217 * rings, depth[0] - .027, depth[0] - .012, depth,
                        back[:, 1:] * rings))
-    pupil = np.full((3, a.size, 3), (.0012, .0016, .0026))
+    pupil = np.full((3, a.size, 3), (.0018, .0026, .0045))
     pigment = np.vstack((pupil, pigment, np.repeat(pigment[-1:], len(back), axis=0)))
     points = (centre + (radius * c)[..., None] * lat + (radius * s)[..., None] * up
               + depth[..., None] * axis)
@@ -199,14 +199,14 @@ def _nose(body, nose, scale):
     points = _points(nose, scale)
     x, y, z = points.T
     x = np.abs(x) / 1.073
-    z = z + .027
+    z = z + .021
     inset = y - y.min()
     # Turn over the pale bridge into a deeper rose septum. Follow the
     # alar recess in three dimensions, leaving the curled lower lip pink.
     pad = _smooth(-.483, -.615, z)
-    rgb = _mix((.615, .281, .284), (.365, .104, .124), pad)
+    rgb = _mix((.636, .217, .248), (.412, .081, .116), pad)
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
-    rgb = _mix(rgb, (.141, .040, .062), septum)
+    rgb = _mix(rgb, (.153, .023, .048), septum)
     arch = -.590 + .205 * (x - .122) - 1.34 * (x - .127) ** 2
     opening = np.exp(-((z - arch) / (.023 - .011 * _smooth(.137, .183, x))) ** 4)
     rim = _smooth(.066, .096, x) * _smooth(.198, .173, x)
@@ -221,12 +221,18 @@ def _nose(body, nose, scale):
         p = _HEAD + scale * points[index]
         hit, skin, _, _ = body.ray_cast((p[0], -4.8, p[2]), (0, 1, 0))
         separation[i] = (skin.y - p[1]) / scale if hit else .10
-    edge = _smooth(.078, 0., separation) * _smooth(-.579, -.490, z[bridge])
-    rgb[bridge] = _mix(rgb[bridge], (.751, .586, .542), .85 * edge)
+    edge = _smooth(.082, 0., separation) * _smooth(-.551, -.456, z[bridge])
+    rgb[bridge] = _mix(rgb[bridge], (.717, .487, .462), .85 * edge)
     _colour(nose.data, rgb)
     mat, shader = _tissue('Nose • rose leather', .384, .35)
     shader.inputs['Subsurface Weight'].default_value = .155
     shader.inputs['Subsurface Scale'].default_value = .012 * scale
+    leather_detail(mat, shader, scale)
+    _assign(nose, mat)
+
+
+def leather_detail(mat, shader, scale):
+    """Fine keratin cells on both the original and fitted leather."""
     nt = mat.node_tree
     p = nt.nodes.new('ShaderNodeTexCoord')
     p.location = (-1260, 0)
@@ -252,7 +258,6 @@ def _nose(body, nose, scale):
     bump.inputs['Distance'].default_value = .009 * scale
     nt.links.new(rise.outputs[0], bump.inputs['Height'])
     nt.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
-    _assign(nose, mat)
 
 
 def _contour(body, scale, side, a):
@@ -262,9 +267,9 @@ def _contour(body, scale, side, a):
     edge by bisection and sample the outer skin just beyond the crest.
     The trace deliberately skips the back of the socket.
     """
-    origin = np.array((.497, -.024 + .006 * side))
+    origin = np.array((.497, -.017 + .006 * side))
     ca, sa = np.cos(a), np.sin(a)
-    rays = np.stack((.235 * ca, .130 * sa + .050 * ca), axis=-1)
+    rays = np.stack((.235 * ca, .126 * sa + (.074 + .006 * side) * ca), axis=-1)
 
     def depth(x, z):
         source = Vector(_HEAD + scale * np.array((side * x, -1.54, z)))
@@ -281,7 +286,10 @@ def _contour(body, scale, side, a):
 
     ratios = []
     for v in rays:
-        lo, hi = .54, 1.40
+        lo, hi = .54, .72
+        # First contact can be a narrow ledge, especially at the temple.
+        while hi < 1.4 and not depth(*(origin + v * hi)):
+            lo, hi = hi, hi + .022
         for _ in range(12):
             mid = .5 * (lo + hi)
             if depth(*(origin + v * mid)):
@@ -306,9 +314,9 @@ def _lid(body, eye, scale, side, material):
     origin, rays, edge, front = _contour(body, scale, side, a)
     # The lacrimal lake broadens under the nasal corner and tapers into
     # the lower lid. The inner rows disappear underneath the cornea.
-    inner = np.exp(-((a - 3.42) / .38) ** 2)
+    inner = np.exp(-((a - 3.52) / .32) ** 2)
     lower = _smooth(.1, -.55, np.sin(a))
-    inward = .006 + .001 * lower + .018 * inner
+    inward = .005 + .001 * lower + .011 * inner
     u = np.array([-.009, -.007, -.005, -.003, -.001, .001, .003, .005,
                   .007, .009, .011, .013, .015])[:, None]
     shift = u - _smooth(.009, -.006, u) * (inward - .007)
@@ -318,9 +326,9 @@ def _lid(body, eye, scale, side, material):
     d = reached + (front - reached) * reach
     d += np.array([-.004, .000, .0024, .0028, .0026, .003, .0035, .0043,
                    .0042, .0036, .0023, -.0004, -.003])[:, None]
-    d += .006 * inner * np.exp(-((u + .002) / .004) ** 2)
-    black = _mix((.010, .006, .005), (.030, .012, .009), lower * .6)
-    pink = _mix((.032, .010, .010), (.071, .026, .021), _smooth(.005, -.005, u))
+    d += .0031 * inner * np.exp(-((u + .002) / .004) ** 2)
+    black = _mix((.007, .005, .006), (.020, .010, .011), lower * .6)
+    pink = _mix((.016, .008, .009), (.044, .017, .016), _smooth(.005, -.005, u))
     pigment = _mix(black, pink, inner)
     pigment *= (.71 + .29 * _smooth(-.008, .002, u))[..., None]
     p = np.stack([side * px, -d, pz], axis=-1)
@@ -335,8 +343,8 @@ def apply(body, nose, eyes, headscale=1.127, seed=941):
     """
     cornea = _cornea()
     iris, _ = _tissue('Eyes • olive stroma', .77, .0)
-    margin, tissue = _tissue('Eyes • wet palpebral margin', .25, .28)
-    tissue.inputs['Coat Weight'].default_value = .48
+    margin, tissue = _tissue('Eyes • wet palpebral margin', .273, .217)
+    tissue.inputs['Coat Weight'].default_value = .34
     tissue.inputs['Coat Roughness'].default_value = .094
     tissue.inputs['Coat IOR'].default_value = 1.34
     for eye in tuple(eyes):

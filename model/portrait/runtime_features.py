@@ -66,17 +66,17 @@ def iris_preview(rest, side, seed=941, gaze=(0., .006, .0048, .0155), sunset=.47
     fleck = _angular(angle + .023 * np.sin(r * 20. + angle * 4.), 326, rng)
     gaps = _angular(angle + .024 * np.sin(29. * r + 3. * angle), 194, rng)
     collar = np.exp(-((pupil - 1.14 - .067 * cords - .058 * fleck) / .103) ** 2)
-    rgb = _lerp((.067, .085, .054), (.095, .113, .054), _smooth(.44, .85, r))
-    rgb = _lerp(rgb, (.185, .124, .042), .50 * collar)
+    rgb = _lerp((.041, .056, .046), (.058, .075, .052), _smooth(.44, .85, r))
+    rgb = _lerp(rgb, (.099, .083, .048), .34 * collar)
     grain = .19 * cords + .21 * fibre + .135 * fleck + .126 * gaps
     grain -= .46 * _smooth(1.1, 2.4, gaps + .4 * fleck) * _smooth(1.53, 1.13, pupil)
     rgb *= np.clip(1. + grain, .12, 2.1)[..., None]
-    limb = _smooth(.685, .974, r + .012 * fibre)
-    rgb = _lerp(rgb, (.009, .008, .008), limb)
+    limb = _smooth(.664, .940, r + .012 * fibre)
+    rgb = _lerp(rgb, (.009, .009, .010), limb)
     shade = 1. - .57 * _smooth(-.003, .022, rest[..., 1] + .15 * np.abs(rest[..., 0]))
     shade *= 1. - .34 * _smooth(.025, .048, np.abs(rest[..., 0]))
-    rgb *= (1.47 * shade * (1. - .53 * dusk))[..., None]
-    return _lerp((.0014, .0019, .0033), rgb, _smooth(.96, 1.055, pupil)).astype('f4')
+    rgb *= (1.01 * shade * (1. - .53 * dusk))[..., None]
+    return _lerp((.0017, .0024, .0041), rgb, _smooth(.96, 1.055, pupil)).astype('f4')
 
 
 def _axis(side):
@@ -131,9 +131,9 @@ def _leather(mesh, p):
     bore = np.exp(-((z - arch) / (.024 - .011 * _smooth(.137, .183, x))) ** 4)
     bore *= _smooth(.064, .094, x) * _smooth(.198, .173, x)
     recess = _smooth(.030, .085, inset - .61 * (x - .106))
-    pigment = _lerp((.758, .238, .271), (.457, .066, .089), _smooth(-.483, -.615, z))
+    pigment = _lerp((.636, .217, .248), (.412, .081, .116), _smooth(-.483, -.615, z))
     septum = np.exp(-(x / .083) ** 2) * _smooth(-.575, -.724, z)
-    pigment = _lerp(pigment, (.169, .026, .043), septum)
+    pigment = _lerp(pigment, (.153, .023, .048), septum)
     pigment = _lerp(pigment, (.021, .003, .005), np.minimum(1., 1.36 * bore * recess))
     pigment *= (1. - .21 * np.exp(-(x / .006) ** 2) * _smooth(-.553, -.641, z))[:, None]
     # The cage has matching front and rear grids across the recessed seat.
@@ -141,8 +141,8 @@ def _leather(mesh, p):
     front = np.setdiff1d(np.arange(len(p)), rear)
     if len(front) != len(rear) or not np.allclose(p[front, ::2], p[rear, ::2], atol=1e-5):
         raise ValueError('Nose requires a registered front and rear grid')
-    fade = _smooth(.078, 0., y[rear] - y[front]) * _smooth(-.579, -.490, z[front])
-    pigment[front] = _lerp(pigment[front], (.786, .556, .481), .85 * fade)
+    fade = _smooth(.078, 0., y[rear] - y[front]) * _smooth(-.551, -.456, z[front])
+    pigment[front] = _lerp(pigment[front], (.717, .487, .462), .85 * fade)
     pigment[rear] = pigment[front] * (.41 + .43 * fade[:, None])
     rest = p[:, [0, 2, 1]] * (.226, .226, -.226) + (0., .018, -.0156)
     return dict(rest=rest, c=pigment, preview=pigment.copy(), n=mesh['n'],

@@ -137,6 +137,23 @@ def _furnish(p, n, scale, toss, noise, pos, radius, color):
     radius[ids] *= (1.83 + .956*lock + .338*(R[8] > .89))[:, None]
 
 
+def _body_layer(p):
+    """Fade the longer lay out before the head, forefeet and toe pads."""
+    y, z = p[:, 1], p[:, 2]
+    coat = smooth(-2.58, -1.91, y)*smooth(1.21, 2.74, z)
+    coat *= 1.-smooth(7.51, 7.89, z)*smooth(2.42, 1.84, y)
+    return np.maximum(coat, smooth(8.27, 10.1, y)*smooth(.83, 1.4, z))
+
+
+def _lock(q, across):
+    """Transverse offset and shared roll in a warped, neutral-space cell."""
+    cells = np.floor(q+.5)
+    a, b, c = cells.T
+    wobble = xyz(np.sin(4.3*c + 2.7*b), np.sin(1.7*a - 4.7*c),
+                 np.sin(5.3*b + 1.9*a))
+    return dot(cells + .22*wobble - q, across), np.sin(2.5*a + 3.6*b - 4.8*c)
+
+
 def strand(p, n, scale, rng, per_area, *, selection=False):
     """Layer short crimped down, longer cover hairs and sparse guards.
 
@@ -267,8 +284,42 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
     fall += size*(.086*belly + .063*chest + .047*rear + .23*hind*feet)
     radius *= 1.+.111*locks+.108*feet+.059*plume
     lay = (.185 - .074*grain + .153*smooth(3.95, 4.80, y)*smooth(.43, .86, abs(x)))*belly
+    # Nest small groups of cover hairs in broader locks. Warp the
+    # neutral coordinates to break up the spacing across the flanks.
+    # Use the existing draw for the few guards that escape each lock.
+    field = _body_layer(p)
+    warp = xyz(np.sin(b+1.2*np.cos(c)), np.sin(c+.62*np.sin(a)), np.cos(a+.9*np.sin(b)))
+    coarse, roll = _lock(p/.163 + .51*warp, u)
+    wisps, twist = _lock(p/.057 + 1.21*warp + .74, u)
+    free = smooth(.978, .999, toss)
+    held = field*(1.-.64*free)*(1.-.71*down)
+    # Limit lateral travel in sculpt units. The long skirt and short
+    # back hairs can share the same lock without crossing at the tips.
+    width = .113*coarse + .040*wisps
+    strength = np.minimum(1., .245/np.maximum(size,.01))
+    attraction = mix(attraction, 7.8*strength*width, held).astype('f4')
+    sweep = mix(sweep, .073*combed + .092*roll + .066*twist + .052*R[0], held)
+    curl = mix(curl, .034*roll + .014*twist + .026*R[4], held)
+    fringe = mix(fringe, .014*twist + .006*R[5], held)
+    curl += .053*chest*held*np.sin(6.7*x + 3.13*z + .73*combed)
+    sweep += .081*chest*held*np.sin(6.3*z + 3.65*x - 2.1*y)
+    # Overlap the upper throat with the bib. The longest layer rolls
+    # back into the sternum while the back of the belly sweeps to the hip.
+    upper = chest*smooth(6.18, 7.09, z)*smooth(7.89, 7.51, z)
+    breast = chest*smooth(5.61, 6.25, z)*smooth(7.28, 6.46, z)
+    steep += held*((.088*roll + .049*twist + .028*combed)*(1.-.45*plume) - .056*guard)
+    steep += .191*upper + .044*breast
+    steep = np.maximum(steep, .083*field)
+    ratio = 1. + held*((.049*roll + .031*twist)*(1.-.45*plume) - .061*R[2] - .119*guard)
+    ratio += field*(.059*down + .029*free + .022*plume) + .098*upper - .039*breast
+    size *= ratio
+    fall *= ratio
+    lay -= belly*(.125 + .102*combed)
+    # A few slightly stouter guard fibres emerge through each layer.
+    radius *= 1. + field*(.052 + .135*guard - .064*down + .068*plume)
     # Long shafts bend toward gravity at the tip. Short down stays springy.
     bend = (.19*chest + .244*belly)*smooth(.15, 1., size)
+    fold = .226*breast*smooth(-.28, -.78, n[:, 1])*smooth(.22, .65, size)
     positions = np.empty((len(x), 6, 3), np.float32)
     for i, t in enumerate([0., .17, .37, .59, .81, 1.]):
         arc = np.sin(np.pi*t)
@@ -284,6 +335,8 @@ def strand(p, n, scale, rng, per_area, *, selection=False):
         drop = sag*np.linalg.norm(axis, axis=1)
         axis *= (1.-sag)[:, None]
         axis[:, 2] -= drop
+        # The free ends roll round the breastbone towards the forelegs.
+        axis[:, 1] += fold*t*t
         pos = p+size[:, None]*axis
         pos -= (.0018*(1.-t)**5) * n
         pos[:, 2] -= fall*t*t
@@ -330,7 +383,6 @@ def hair_material():
     shaft.location = (-95, 230)
     shaft.model = 'CHIANG'
     shaft.parametrization = 'COLOR'
-    shaft.inputs['Roughness'].default_value = .385
     shaft.inputs['Radial Roughness'].default_value = .51
     shaft.inputs['IOR'].default_value = 1.43
     shaft.inputs['Random Roughness'].default_value = .145
@@ -339,6 +391,23 @@ def hair_material():
     tint.location = (-925, 270)
     info = tree.nodes.new('ShaderNodeHairInfo')
     info.location = (-925, 15)
+    # Keep scattered light around the roots. Narrow the longitudinal
+    # lobe along the exposed tips to show the direction of the coat.
+    rough = tree.nodes.new('ShaderNodeMapRange')
+    rough.location = (-681, -244)
+    rough.inputs['To Min'].default_value = .022
+    rough.inputs['To Max'].default_value = -.196
+    tree.links.new(info.outputs['Intercept'], rough.inputs['Value'])
+    field = tree.nodes.new('ShaderNodeAttribute')
+    field.location = (-925, -244)
+    field.attribute_name = 'Outer lay'
+    sheen = tree.nodes.new('ShaderNodeMath')
+    sheen.operation = 'MULTIPLY_ADD'
+    sheen.location = (-446, -230)
+    sheen.inputs[2].default_value = .385
+    tree.links.new(field.outputs['Fac'], sheen.inputs[0])
+    tree.links.new(rough.outputs['Result'], sheen.inputs[1])
+    tree.links.new(sheen.outputs[0], shaft.inputs['Roughness'])
     ramp = tree.nodes.new('ShaderNodeValToRGB')
     ramp.location = (-679, 60)
     stops = ramp.color_ramp.elements
@@ -353,7 +422,25 @@ def hair_material():
     tree.links.new(info.outputs['Intercept'], ramp.inputs[0])
     tree.links.new(ramp.outputs[0], tone.inputs[2])
     tree.links.new(tone.outputs[0], shaft.inputs['Color'])
-    tree.links.new(shaft.outputs[0], tree.nodes['Material Output'].inputs['Surface'])
+    # Share a small fraction of the long coat's light with a wider,
+    # diffuse lobe. Keep the same dye, including the root-to-tip ramp.
+    layer = tree.nodes.new('ShaderNodeMath')
+    layer.operation = 'MULTIPLY'
+    layer.location = (-253, -260)
+    layer.inputs[1].default_value = .183
+    tree.links.new(field.outputs['Fac'], layer.inputs[0])
+    soft = tree.nodes.new('ShaderNodeBsdfDiffuse')
+    soft.location = (-59, -259)
+    soft.inputs['Roughness'].default_value = .591
+    tree.links.new(tone.outputs[0], soft.inputs['Color'])
+    scatter = tree.nodes.new('ShaderNodeMixShader')
+    scatter.location = (143, 233)
+    tree.links.new(layer.outputs[0], scatter.inputs[0])
+    tree.links.new(shaft.outputs[0], scatter.inputs[1])
+    tree.links.new(soft.outputs[0], scatter.inputs[2])
+    output = tree.nodes['Material Output']
+    output.location = (353, 230)
+    tree.links.new(scatter.outputs[0], output.inputs['Surface'])
     return mat
 
 
@@ -381,6 +468,11 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
                                          selection=moving)
         if not len(pos):
             continue
+        # Sample the outer coat once before posing. Carry its shading
+        # weight through the same cull as the follicle and pigment.
+        rest = pos[:, 0]
+        layer = _body_layer(rest)
+        layer *= .54 + .46*smooth(.82, -.47, rest[:, 1])*smooth(3.8, 5.1, rest[:, 2])
         if moving:
             chosen, = kept
             pos = follow(pos, p[ids][chosen], tri[ids][chosen], bary[ids][chosen],
@@ -390,6 +482,7 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
                 roots = np.einsum("ni,nij->nj", bary[ids][chosen], surface_tri)
                 keep = guard.fit(pos, radius, surface_tri, roots)
                 pos, radius, rgb = pos[keep], radius[keep], rgb[keep]
+                layer = layer[keep]
                 if not len(pos):
                     continue
         hair = bpy.data.hair_curves.new(f'Coat • layer {len(objects)+1:02d}')
@@ -400,6 +493,8 @@ def apply(body, count, headscale=1.127, seed=941, bust=False, *, pose=None, use_
         dye = hair.attributes.new(name='Root dye', type='FLOAT_COLOR', domain='CURVE')
         rgba = np.column_stack((rgb, np.ones(len(rgb), dtype='f4')))
         dye.data.foreach_set('color', rgba.astype('f4', copy=False).ravel())
+        lay = hair.attributes.new(name='Outer lay', type='FLOAT', domain='CURVE')
+        lay.data.foreach_set('value', layer.astype('f4', copy=False).ravel())
         hair.materials.append(mat)
         obj = bpy.data.objects.new(hair.name, hair)
         body.users_collection[0].objects.link(obj)

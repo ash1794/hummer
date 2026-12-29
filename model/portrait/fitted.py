@@ -75,15 +75,15 @@ def coating(body, normal, pigment, scale):
 
 
 def eye_material(me, data, side, seed):
-    wet, rim = eyes._tissue(me.name + " • wet margin", 0.21, 0.31)
-    rim.inputs["Coat Weight"].default_value = 0.41
+    wet, rim = eyes._tissue(me.name + " • wet margin", 0.25, 0.27)
+    rim.inputs["Coat Weight"].default_value = 0.31
     rim.inputs["Coat Roughness"].default_value = 0.09
-    dome, cap = eyes._tissue(me.name + " • dome", 0.064, 0.33)
+    dome, cap = eyes._tissue(me.name + " • dome", 0.070, 0.36)
     cap.inputs["IOR"].default_value = 1.34
     me.materials.append(wet)
     me.materials.append(dome)
     me.polygons.foreach_set("material_index", (data["face_surface"] < -2.5).astype("i4"))
-    eyes._colour(me, data["water"])
+    eyes._colour(me, data["water"] * (0.62, 0.74, 0.82))
     # Sample the shader field in the orbital plane. Interpolating the pupil
     # on the sparse geometry makes a polygonal highlight in close portraits.
     size = 512
@@ -120,6 +120,7 @@ def details(args, pose, rigid):
             mat, shader = eyes._tissue("Nose • leather", 0.387, 0.35)
             shader.inputs["Subsurface Weight"].default_value = 0.09
             shader.inputs["Subsurface Scale"].default_value = 0.010
+            eyes.leather_detail(mat, shader, float((args.cage / "headscale").read_text()))
             me.materials.append(mat)
     part = runtime_whiskers.build(args.cage, seed=args.seed, render=args.portrait_whiskers)["Whiskers"]
     with np.load(args.cage / "body.npz") as data:
