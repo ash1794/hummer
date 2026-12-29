@@ -17,6 +17,8 @@ namespace Hummer.Game
         readonly Material material;
         internal void Articulate(FittedArticulation pose) => pose.Bind(material);
         readonly Texture2D fibres;
+        internal bool Full { get; }
+        internal void Scarf(bool visible) => material.SetFloat("_Outfit",visible?1f:0f);
 
         [StructLayout(LayoutKind.Sequential)]
         struct Vertex
@@ -46,11 +48,13 @@ namespace Hummer.Game
                 fibres.SetPixelData(opacity,0);
                 fibres.Apply(true,true);
                 mesh = new Mesh { name = "Fitted guard hairs" };
-                Load(r,count);
+                Full = !CampusGame.CompactRenderer;
+                Load(r,count,Full?1:4);
                 var shader = Resources.Load<Shader>("FittedCoat");
                 if (!shader) throw new InvalidOperationException("Missing fitted coat shader");
                 material = new Material(shader);
                 material.SetTexture("_Fibres",fibres);
+                material.SetFloat("_Coverage",Full?1f:1.42f);
                 layer = new GameObject("Fitted coat",typeof(MeshFilter),typeof(MeshRenderer));
                 layer.transform.SetParent(parent,false);
                 layer.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -113,8 +117,12 @@ namespace Hummer.Game
             v.axisKnot.a = 5; dst[start+5] = v;
         }
 
-        void Load(BinaryReader r, int count)
+        void Load(BinaryReader r, int original, int step)
         {
+            // Locks are ordered by length. Retain every fourth strand across
+            // the whole distribution on compact devices, including the plume.
+            const int recordSize=72;
+            int count=(original+step-1)/step;
             const VertexAttributeFormat bytes = VertexAttributeFormat.UNorm8;
             mesh.SetVertexBufferParams(6*count,
                 new VertexAttributeDescriptor(VertexAttribute.Position),
@@ -138,6 +146,8 @@ namespace Hummer.Game
                 for (int i=0; i<n; i++)
                 {
                     Lock(r,verts,6*i);
+                    if(step>1)
+                        r.BaseStream.Seek(recordSize*Math.Min(step-1,original-1-(start+i)*step),SeekOrigin.Current);
                     for (int k=0; k<12; k++) indices[12*i+k] = 6*(start+i)+Strip[k];
                 }
                 mesh.SetVertexBufferData(verts,0,6*start,6*n);

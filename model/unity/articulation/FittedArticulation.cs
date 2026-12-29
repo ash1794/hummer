@@ -9,7 +9,7 @@ namespace Hummer.Game
     {
         static readonly int EarL = Shader.PropertyToID("_FittedEarL");
         static readonly int EarR = Shader.PropertyToID("_FittedEarR");
-        static readonly int Jaw = Shader.PropertyToID("_FittedJaw");
+        static readonly int JawProperty = Shader.PropertyToID("_FittedJaw");
         // Inverse of the two local orientations in the fitted registration.
         static readonly Quaternion Right = new Quaternion(-.18259060f,-.34947910f,.04371221f,.91794024f);
         static readonly Quaternion Left = new Quaternion(-.18511023f,.39277401f,.00362719f,.90080499f);
@@ -56,7 +56,7 @@ namespace Hummer.Game
         {
             destination.SetVector(EarL, left);
             destination.SetVector(EarR, right);
-            destination.SetVector(Jaw, MouthEnabled ? jaw : Vector4.zero);
+            destination.SetVector(JawProperty, MouthEnabled ? jaw : Vector4.zero);
         }
     }
 }

@@ -108,6 +108,13 @@ namespace Hummer.Game
             surface.SetVector(Gaze,gaze);
         }
 
+        internal void Scarf(bool visible, Color swatch)
+        {
+            var tint=swatch.linear;
+            tint.a=visible?1f:0f;
+            surface.SetVector("_Kerchief",tint);
+        }
+
         public void Dispose()
         {
             RuntimeAssets.Remove(root);

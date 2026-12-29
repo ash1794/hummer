@@ -27,8 +27,10 @@ Shader "Hummer/Fitted Coat"
             CBUFFER_START(UnityPerMaterial)
                 float4 _CoatRows[261];
                 float _Pressed;
+                float _Outfit, _Coverage;
                 float4 _FittedEarL, _FittedEarR, _FittedJaw;
             CBUFFER_END
+            #include "../../FittedCloth.hlsl"
             #include "../../articulation/FittedArticulation.hlsl"
             TEXTURE2D(_Fibres); SAMPLER(sampler_Fibres);
 
@@ -93,10 +95,17 @@ Shader "Hummer/Fitted Coat"
                 // The long, pale pinna lock spans the entire inner
                 // fold. Keep it considerably finer than a chest lock.
                 float3 root = v.position-v.freeEnd;
+                float cloth=1.;
+                if(_Outfit>.5)
+                {
+                    float2 distance=Kerchief(root);
+                    float2 endGap=Kerchief(rest);
+                    cloth=smoothstep(.01,.17,-max(min(distance.x,distance.y),min(endGap.x,endGap.y)));
+                }
                 float head = smoothstep(7.62,8.46,root.z)*(1.-smoothstep(-1.,.2,root.y));
                 float ear = head*smoothstep(9.87,10.24,root.z)*smoothstep(.34,.74,abs(root.x));
                 float width = lerp(.67,.42,head)*(1.-.49*ear);
-                p += across*(side*v.normalWidth.w*.080*width*(1.-.47*_Pressed)*(knot<3 ? 1. : .39));
+                p += across*(side*v.normalWidth.w*.080*width*cloth*_Coverage*(1.-.47*_Pressed)*(knot<3 ? 1. : .39));
                 // Compress the tips in actor space, including the outside
                 // of each ribbon and both edges at a toe or relaxed plume.
                 p.y = max(p.y,.00007);
@@ -106,7 +115,7 @@ Shader "Hummer/Fitted Coat"
                 o.normalWS = TransformObjectToWorldNormal(n);
                 o.uv = float2(.5+.5*side,t);
                 o.dye = v.dye;
-                o.dye.a *= 1.-.33*_Pressed;
+                o.dye.a *= (1.-.33*_Pressed)*cloth;
                 o.height = p.y;
                 float facing = dot(n,view);
                 o.dye.a *= .36+.64*smoothstep(-.62,.17,facing);

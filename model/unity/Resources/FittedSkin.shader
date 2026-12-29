@@ -17,7 +17,9 @@ Shader "Hummer/FittedSkin"
         CBUFFER_START(UnityPerMaterial)
         float4 _FittedRig[261], _FittedBlink, _FittedGaze;
         float4 _FittedEarL, _FittedEarR, _FittedJaw;
+        float4 _Kerchief;
         CBUFFER_END
+        #include "../FittedCloth.hlsl"
         #include "../articulation/FittedArticulation.hlsl"
         struct FittedInput
         {
@@ -82,6 +84,7 @@ Shader "Hummer/FittedSkin"
                 float2 uv:TEXCOORD4;
                 float3 color:TEXCOORD5;
                 float height:TEXCOORD6;
+                float3 bindPoint:TEXCOORD7;
             };
             Sample Vert(FittedInput v)
             {
@@ -91,6 +94,7 @@ Shader "Hummer/FittedSkin"
                 o.world=TransformObjectToWorld(p);
                 o.positionCS=TransformWorldToHClip(o.world);
                 o.height=p.y;
+                o.bindPoint=v.p;
                 o.n=TransformObjectToWorldNormal(n);
                 o.tangent=float4(TransformObjectToWorldDir(t),-v.tangent.w);
                 o.color=v.pigment.rgb;
@@ -149,6 +153,18 @@ Shader "Hummer/FittedSkin"
                     n=SafeNormalize(n*max(.48,detail.z)+.86*(t*detail.x+b*detail.y));
                     float3 pigment=SAMPLE_TEXTURE2D(_Base,sampler_Base,i.uv).rgb;
                     pigment=FittedMouth(pigment,i.feature.xyz);
+                    if(_Kerchief.a>.5)
+                    {
+                        float2 seam=Kerchief(i.bindPoint);
+                        float hem=min(seam.x,seam.y);
+                        float fw=clamp(fwidth(hem),.003,.055);
+                        float fold=seam.x + .040*sin(i.bindPoint.x*3.+i.bindPoint.y*2.);
+                        float pleat=.92+.12*sin(17.*fold)+.075*cos(fold*24.+.2);
+                        float stitch=1.-smoothstep(.010,.010+fw,abs(hem-.056));
+                        float3 cotton=_Kerchief.rgb*pleat*(.70+.30*smoothstep(0.,.038,hem));
+                        cotton=lerp(cotton,sqrt(_Kerchief.rgb)*.83,stitch*.47);
+                        pigment=lerp(pigment,cotton,smoothstep(-fw,fw,hem));
+                    }
                     color=FittedLight(i.world,n,pigment,1.);
                 }
                 else if(i.feature.w < -2.)

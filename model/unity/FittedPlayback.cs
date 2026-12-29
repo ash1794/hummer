@@ -105,6 +105,14 @@ namespace Hummer.Game
         }
 
         internal void Coat(float value) => locks.Coat(value);
+        internal bool WearingScarf { get; private set; }
+        internal bool FullCoat => locks.Full;
+        internal void Scarf(bool visible, Color swatch)
+        {
+            WearingScarf=visible;
+            surface.Scarf(visible,swatch);
+            locks.Scarf(visible);
+        }
 
         public void Dispose()
         {
